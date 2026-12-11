@@ -3,6 +3,7 @@ import { api } from './server/api'
 import type { Env } from './server/auth'
 import { renderPage } from './page'
 import { renderPortal } from './portal/page'
+import { renderStroopPage } from './stroop/page'
 
 const app = new Hono<Env>()
 
@@ -28,6 +29,14 @@ app.get('/games/block-flow', (c) => {
 })
 app.get('/games/block-flow/', (c) => c.redirect('/games/block-flow', 301))
 app.get('/block-flow', (c) => c.redirect('/games/block-flow', 301))
+
+// BRAIN TOUCH : STROOP
+app.get('/games/stroop', (c) => {
+  c.header('Cache-Control', 'no-cache')
+  return c.html(renderStroopPage())
+})
+app.get('/games/stroop/', (c) => c.redirect('/games/stroop', 301))
+app.get('/stroop', (c) => c.redirect('/games/stroop', 301))
 
 app.notFound((c) => (c.req.path.startsWith('/api') ? c.json({ error: 'not_found' }, 404) : c.redirect('/')))
 

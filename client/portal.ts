@@ -195,6 +195,7 @@ async function renderContinue() {
 
 /* ---------------------------------------------------------------- ranking */
 let rankPeriod = 'day'
+let rankGame = 'blockflow'
 async function loadRanking() {
   const body = $('rank-body')
   if (!token) {
@@ -203,18 +204,24 @@ async function loadRanking() {
   }
   body.innerHTML = '<div class="loading"><span class="spinner"></span></div>'
   try {
+    const stroop = rankGame === 'stroop'
+    if (stroop && rankPeriod === 'challenge') rankPeriod = 'week'
+    document.querySelectorAll<HTMLElement>('[data-period]').forEach((x) => {
+      x.classList.toggle('on', x.dataset.period === rankPeriod)
+      x.hidden = stroop && x.dataset.period === 'challenge'
+    })
     const q = rankPeriod === 'challenge' ? '?mode=daily' : `?period=${rankPeriod}`
-    const d = await api<any>('/rankings' + q)
+    const d = await api<any>((stroop ? '/stroop/rankings' : '/rankings') + q)
     if (currentTab !== 'ranking') return
     const top3 = d.top.slice(0, 3)
     const order = [top3[1], top3[0], top3[2]]
     const row = (r: any) => `<li class="rank-row ${profile && r.userId === profile.id ? 'me' : ''}"><span class="rk-no">${r.rank}</span>${avatarHtml(r.avatar, 'avatar sm')}<span class="rk-name">${esc(r.nickname)}<small>Lv.${r.level}</small></span><b>${fmt(r.score)}</b></li>`
     body.innerHTML = `
-      <p class="rank-note">${rankPeriod === 'challenge' ? `${esc(d.key)} 데일리 챌린지 · ` : ''}${fmt(d.participants)}명 참여 · 한 게임 최고 점수 · KST</p>
+      <p class="rank-note">${rankPeriod === 'challenge' ? `${esc(d.key)} 데일리 챌린지 · ` : ''}${fmt(d.participants)}명 참여 · ${stroop ? '단계별 최고 점수의 합' : '한 게임 최고 점수'} · KST</p>
       ${d.top.length === 0 ? '<p class="empty">아직 기록이 없습니다. 첫 기록의 주인공이 되어 보세요!</p>' : `
       <div class="podium">${order.map((r: any, i: number) => r ? `<div class="pd p${[2, 1, 3][i]}">${avatarHtml(r.avatar, 'avatar lg')}<span class="pd-name">${esc(r.nickname)}</span><b>${fmt(r.score)}</b><div class="pd-base">${[2, 1, 3][i]}</div></div>` : '<div class="pd"></div>').join('')}</div>
       <ol class="rank-list">${d.top.slice(3).map(row).join('')}</ol>`}
-      <div class="my-rank">${d.me ? `<span>나의 순위</span><b>${d.me.rank}위</b><span>${fmt(d.me.score)}점</span>` : '<span>이 기간 내 기록이 없습니다</span><a href="/games/block-flow">플레이하기</a>'}</div>`
+      <div class="my-rank">${d.me ? `<span>나의 순위</span><b>${d.me.rank}위</b><span>${fmt(d.me.score)}점</span>` : `<span>이 기간 내 기록이 없습니다</span><a href="${stroop ? '/games/stroop' : '/games/block-flow'}">플레이하기</a>`}</div>`
   } catch {
     body.innerHTML = '<p class="empty">랭킹을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>'
   }
@@ -293,6 +300,13 @@ function bind() {
     b.addEventListener('click', () => {
       rankPeriod = b.dataset.period!
       document.querySelectorAll<HTMLElement>('[data-period]').forEach((x) => x.classList.toggle('on', x === b))
+      loadRanking()
+    })
+  )
+  document.querySelectorAll<HTMLElement>('[data-rank-game]').forEach((b) =>
+    b.addEventListener('click', () => {
+      rankGame = b.dataset.rankGame!
+      document.querySelectorAll<HTMLElement>('[data-rank-game]').forEach((x) => x.classList.toggle('on', x === b))
       loadRanking()
     })
   )

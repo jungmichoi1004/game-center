@@ -2,8 +2,8 @@
  * - App shell (/, css, js, icons): stale-while-revalidate → instant offline start
  * - /api/*: network only (never cached – rankings / credits must be live)
  */
-const CACHE = 'bt-portal-v2'
-const SHELL = ['/', '/games/block-flow', '/static/portal.css', '/static/portal.js', '/static/app.css', '/static/game.js', '/static/icons/logo.svg', '/static/icons/icon-192.png', '/manifest.webmanifest']
+const CACHE = 'bt-portal-v3'
+const SHELL = ['/', '/games/block-flow', '/static/portal.css', '/static/portal.js', '/static/app.css', '/static/game.js', '/games/stroop', '/static/stroop.css', '/static/stroop.js', '/static/icons/logo.svg', '/static/icons/icon-192.png', '/manifest.webmanifest']
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))

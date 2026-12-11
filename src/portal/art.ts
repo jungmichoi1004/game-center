@@ -29,6 +29,14 @@ export function gameArt(id: string, uid: string): string {
       const cells: [number, number, string][] = [[0,0,'a'],[1,0,'a'],[3,0,'d'],[0,1,'a'],[2,1,'b'],[3,1,'d'],[0,2,'c'],[1,2,'c'],[2,2,'b'],[3,2,'b'],[1,3,'e'],[2,3,'e']]
       return svg(`<defs>${lg(u('a'), '#6EA8FF', '#3566D6')}${lg(u('b'), '#6FE3F0', '#1A9BB3')}${lg(u('c'), '#B49BFF', '#6D45D9')}${lg(u('d'), '#FFD27A', '#E09A2A')}${lg(u('e'), '#FF9DC2', '#D9558D')}</defs>${cells.map(([c, r, f]) => blk(c, r, f)).join('')}`)
     }
+    case 'stroop': {
+      const tile = (x: number, y: number, r: number, a: string, b: string, t: string, col: string) =>
+        `<g transform="rotate(${r} ${x + 22} ${y + 18})"><rect x="${x}" y="${y}" width="44" height="36" rx="9" fill="url(#${u(a)})"/><rect x="${x + 5}" y="${y + 3}" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="${x + 22}" y="${y + 25}" font-size="15" font-weight="900" text-anchor="middle" fill="${col}" font-family="sans-serif">${t}</text></g>`
+      return svg(`<defs>${lg(u('a'), '#FFFFFF', '#E6E1FF')}${lg(u('b'), '#FF8A96', '#E23B4E')}${lg(u('c'), '#64A8FF', '#2A63D6')}${lg(u('d'), '#4BE596', '#16A35A')}</defs>
+        ${tile(10, 18, -9, 'a', '', '파랑', '#2DBE6E')}${tile(64, 12, 8, 'a', '', '노랑', '#E23B4E')}
+        <rect x="18" y="66" width="38" height="38" rx="11" fill="url(#${u('b')})"/><rect x="64" y="66" width="38" height="38" rx="11" fill="url(#${u('c')})"/>
+        <circle cx="37" cy="85" r="7" fill="#fff" fill-opacity=".9"/><rect x="76" y="78" width="14" height="14" rx="2.5" fill="#fff" fill-opacity=".9"/>`)
+    }
     case 'bubble': {
       const b: [number, number, number, string][] = [[38,40,20,'a'],[78,36,16,'b'],[60,72,22,'c'],[28,82,13,'d'],[92,74,12,'a'],[84,98,9,'b']]
       return svg(`<defs>${lg(u('a'), '#7FD8FF', '#2A8FE0')}${lg(u('b'), '#FFB5D2', '#E2558E')}${lg(u('c'), '#C6B2FF', '#7653E0')}${lg(u('d'), '#9BF0C4', '#2BB57A')}</defs>${b
