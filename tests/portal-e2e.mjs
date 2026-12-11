@@ -27,7 +27,7 @@ async function run(deviceName, viewport) {
   const noHScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   check(`[${tag}] no horizontal page scroll`, noHScroll)
   const tiles = await page.locator('#all-games .tile').count()
-  check(`[${tag}] all games listed from registry`, tiles === 5, `${tiles} tiles`)
+  check(`[${tag}] all games listed from registry`, tiles === 6, `${tiles} tiles`)
   const gradientsOk = await page.evaluate(() => {
     const ids = [...document.querySelectorAll('linearGradient')].map((g) => g.id)
     return ids.length > 0 && new Set(ids).size === ids.length

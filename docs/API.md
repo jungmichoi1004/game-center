@@ -59,3 +59,15 @@ Base: `/api` · JSON · 인증: `Authorization: Bearer <64-hex token>` · 모든
 |---|---|---|
 | GET | `/admin/settings` | 현재 설정 |
 | PUT | `/admin/settings` | 부분 갱신, 키/값 검증. `dailyCreditCap, levelUpReward, bestRecordReward, weeklyRankRewards[], missionRewards{id:n}, minMsPerMove, maxSessionAgeMs, rateLimitPerMin` |
+
+## STROOP (`/api/stroop/*`, 모두 Bearer 토큰 필요)
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/stroop/progress` | 15단계 `{stage, chapter, boss, targets{pass,s2,s3}, best, stars, plays, cleared, unlocked}` + `summary{cleared, stars, maxStars, recommended, bestScore, todayPlays, streak, lastFocus}` |
+| POST | `/stroop/sessions` | body `{stage}`. 잠긴 단계면 **403** `{error:'stage_locked', requires:{stage, score, best}}`. 성공 시 `{sessionId, seed, stage, engineVersion, targets}` |
+| POST | `/stroop/sessions/:id/submit` | body `{responses:[[answer,rtMs]...], score, engineVersion}`. answer −1 = 누르지 않음/시간초과. 서버가 seed로 문제를 재생성해 재채점. 응답 `{status:'verified', score, stars, passed, targets, prevBest, isBest, firstClear, xp, next{stage, unlocked, newlyUnlocked}, metrics, prev}`. 거부 시 422 `{reason: bad_length|bad_response|bad_answer|bad_rt|score_mismatch|too_fast|implausible_rt|session_expired}`. 재제출은 `duplicate:true` |
+| GET | `/stroop/stats` | 전체 평균 지표(정확도, 평균 반응, 간섭 차이, 전환 지연, 참기 실패율, 기억 정답률) + 최근 20판 |
+| GET | `/stroop/rankings?period=day\|week\|month\|all` | 점수 = 기간 내 단계별 최고 점수의 합. 동점 → 별 많은 순 → 먼저 달성 |
+
+해금 규칙: `stage N+1 unlocked ⇔ stroop_progress(N).best_score ≥ targets[N].pass`. 엔진 버전 `s1.0.0` (`src/stroop/engine.ts`, 클라이언트·서버 공용).

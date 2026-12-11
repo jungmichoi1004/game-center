@@ -148,10 +148,12 @@ function renderWorld() {
     renderWorld()
   })
   // map: 3 stages climbing upward, bottom → top, alternating sides
-  const W = Math.min($('world-scroll').clientWidth - 0, 484)
-  const H = 470
+  const scrollEl = $('world-scroll')
+  const W = Math.min(scrollEl.clientWidth, 484)
+  // fit the 3-stage map into the visible area (small phones) — note sits below and scrolls
+  const H = Math.round(Math.min(520, Math.max(330, scrollEl.clientHeight - 24)))
   const xs = [W * 0.3, W * 0.72, W * 0.36]
-  const ys = [H - 70, H - 220, H - 370]
+  const ys = [H - 126, H * 0.5, H * 0.18 + 22]
   const pts = stages.map((s, i) => ({ s, x: xs[i], y: ys[i] }))
   const startP: [number, number] = [W * 0.5, H + 20]
   const endP: [number, number] = [W * 0.8, -20]
@@ -169,7 +171,7 @@ function renderWorld() {
   let html = `<svg class="path" viewBox="0 0 ${W} ${H}"><path d="${cr(all)}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="30" stroke-linecap="round" transform="translate(0,6)"/>
     <path d="${cr(all)}" fill="none" stroke="#3B2F7E" stroke-width="30" stroke-linecap="round"/>
     ${doneIdx ? `<path d="${cr(all.slice(0, doneIdx + 2))}" fill="none" stroke="#FFD15C" stroke-width="7" stroke-dasharray="2 13" stroke-linecap="round"/>` : ''}</svg>`
-  html += `<div class="ban" style="top:${H - 26}px;background:linear-gradient(180deg,${ch.color[0]},${ch.color[1]})">${ch.n}장 ${ch.name} <small>${ch.sub}</small></div>`
+  html += `<div class="ban" style="top:${H - 40}px;background:linear-gradient(180deg,${ch.color[0]},${ch.color[1]})">${ch.n}장 ${ch.name} <small>${ch.sub}</small></div>`
   for (const p of pts) {
     const info = stageOf(p.s.n)
     const unlocked = info ? info.unlocked : p.s.n === 1
@@ -184,7 +186,7 @@ function renderWorld() {
     if (p.s.boss) inner += `<svg class="crown"><use href="#i-crown"/></svg>`
     if (info?.stars) inner += `<span class="ns">${starsHtml(info.stars, 17)}</span>`
     else inner += `<span class="bl">${unlocked ? `목표 ${fmt(targetsFor(p.s.n).pass)}` : `${p.s.n}단계`}</span>`
-    if (isNow) inner += `<span class="pin" style="--av:${avColor(S.profile?.avatar ?? 0)}">${initial(S.profile?.nickname)}</span>`
+    if (isNow) inner += `<span class="pin ${p.x < W / 2 ? 'r' : 'l'}" style="--av:${avColor(S.profile?.avatar ?? 0)}">${initial(S.profile?.nickname)}</span>`
     html += `<button type="button" class="${cls}" style="${style}" data-stage="${p.s.n}" aria-label="${p.s.n}단계${unlocked ? '' : ' 잠김'}">${inner}</button>`
   }
   const w = $('world')

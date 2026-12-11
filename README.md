@@ -1,6 +1,25 @@
-# BRAIN TOUCH : BLOCK FLOW
+# 원브레인센터 · BRAIN TOUCH 시리즈
 
-**Touch. Match. Flow.** — 모바일 세로 화면 전용 8×8 블록 퍼즐 웹 게임 (브레인터치 시리즈 1편)
+모바일 세로 화면 전용 두뇌 게임 시리즈. 현재 플레이 가능한 게임:
+- **BLOCK FLOW** (`/games/block-flow`) — 8×8 블록 퍼즐 (시리즈 1편)
+- **STROOP** (`/games/stroop`) — 색과 글자의 대결, 5장 15단계 · 목표 점수 잠금 (시리즈 2편, 40~60대 대상)
+
+## 0. BRAIN TOUCH : STROOP
+
+| 영역 | 내용 | 상태 |
+|---|---|---|
+| 5장 15단계 | 1장 기초(4색) → 2장 함정 버튼(6색·버튼 글자색 함정·위치 섞기) → 3장 뒤집기(색↔뜻 규칙 전환) → 4장 참기(멈춤 카드 누르지 않기) → 5장 기억("방금 전 색은?") · 장마다 3단계째는 보스 | ✅ |
+| **목표 점수 잠금** | 단계 N의 서버 검증 최고 점수가 목표 이상일 때만 N+1 세션 발급 (`403 stage_locked`). 건너뛰기 없음 | ✅ |
+| 점수 | 정답 100 + 속도 보너스 0~150, 콤보 배율 +5%/연속, 10콤보부터 피버 ×2, 남은 하트 ×200 보너스 | ✅ |
+| 하트 3개 | 실수·시간초과·멈춤 카드 누름 시 1개 감소. **0개여도 끝까지 풀고**, 이후 실수는 −100점 | ✅ |
+| 별 기준 | ★ 통과 / ★★ 우수 / ★★★ 완벽 (단계별 목표 점수, `src/stroop/targets.ts`) | ✅ |
+| 목표 점수 보정 | `scripts/stroop-calibrate.ts` 몬테카를로: 통과 = "정확도 85%·평균 반응 1.3초" 기준 플레이어가 약 60% 확률로 통과, ★★★ = 40~60대 모델 집단 상위 약 15% | ✅ (모델 기반, 실사용 데이터 보정 필요) |
+| 플레이 횟수 | 무제한. 클리어한 단계는 언제든 재도전(별 3개 다시 따기) 가능, 최고 기록은 내려가지 않음 | ✅ |
+| 화면 | 홈(로고·오늘의 도전·연속 출석) / 월드 맵(장 탭·길·보스 왕관·잠금) / 목표 점수 팝업 / NEW RULE 튜토리얼 + 연습 3문제 / 플레이(목표선 점수 막대·하트·콤보·피버) / 결과(클리어·미달 원인·집중 유지 지수) / 내 기록 / 랭킹 / 설정 | ✅ |
+| 두뇌 지표 | 정확도, 평균 반응, 간섭 차이(다른 색−같은 색 반응), 전환 지연, 참기 성공률, 기억 정답률, 집중 유지 지수 — 세션별 D1 저장 (뉴로메트릭 연동용) | ✅ |
+| 서버 검증 | 서버 seed로 문제 재생성 + 응답 전체 재채점, 점수 위조·다른 seed·too_fast·180ms 미만 반응 다수(봇) 거부, 멱등 제출 | ✅ |
+| 효과음 · 진동 | Web Audio 합성 효과음(배경음악 없음), 진동 ON/OFF | ✅ (청감·실기기 미검증) |
+| 뉴로메트릭 회원 연동 | `users.external_id` 예약, 지표 컬럼 준비 | ❌ 미구현 |
 
 ## 1. 구현된 기능
 
@@ -27,6 +46,7 @@
 ## 2. 접속 경로 (URI)
 
 - `/` — **원브레인센터 메인페이지** (시안 C · 게임 갤러리). 탭: 홈 / 게임(`#games`) / 랭킹(`#ranking`) / 내 정보(`#me`)
+- `/games/stroop` — STROOP 게임 (`#world|records|ranking` 해당 탭 열기, `/stroop` → 301)
 - `/games/block-flow` — BLOCK FLOW 게임 (`?resume=1` 저장된 게임 바로 이어하기, `#ranking|missions|records|rewards|settings` 해당 시트 열기)
 - `/block-flow`, `/games/block-flow/` → `/games/block-flow` 301
 - `/mockups/` — 메인페이지 시안 A/B/C (디자인 참고용 정적 파일)
@@ -37,6 +57,8 @@
   - `GET /api/missions`, `POST /api/missions/:id/claim`
   - `GET /api/rewards`, `POST /api/rewards/weekly/claim`, `GET /api/stats`
   - `GET|PUT /api/admin/settings` (헤더 `x-admin-key`)
+  - STROOP: `GET /api/stroop/progress`, `POST /api/stroop/sessions`, `POST /api/stroop/sessions/:id/submit`, `GET /api/stroop/stats`, `GET /api/stroop/rankings?period=day|week|month|all`
+- `/mockups/stroop/` (v1), `/mockups/stroop/v2.html`, `/mockups/stroop/v3.html`(확정 디자인), `/mockups/stroop/v3-gate.html`(목표 점수 화면) — 스트룹 시안
 
 ## 3. 구조
 
@@ -108,6 +130,8 @@ docs/                API.md, LICENSES.md
 - `credit_ledger` — 모든 크레딧 이동. `ref` UNIQUE로 멱등 지급, `is_test=1`. 잔액은 SUM으로 계산
 - `settings` — 관리자 설정 (JSON)
 - `rate_limits` — 분 단위 고정 윈도 요청 제한
+- `stroop_sessions` — STROOP 세션 (seed, stage, 검증 점수·별·통과 여부, 정확도·평균 반응·간섭·전환·참기·기억·집중 지수) — `migrations/0002_stroop.sql`
+- `stroop_progress` — 사용자×단계 최고 점수·별·플레이 수·첫 클리어 시각 (잠금 판정 기준)
 
 클라이언트 저장: IndexedDB(`save`, `token`, `submitQueue`). 실패 시 localStorage로 대체합니다. 오프라인에서 끝난 랭킹 게임은 큐에 넣었다가 온라인이 되면 제출합니다(서버 멱등 처리).
 
@@ -124,6 +148,10 @@ npm test                            # 엔진 유닛 테스트 (vitest)
 npm run test:api                    # API 통합 테스트 (서버 실행 필요)
 npx playwright install chromium && node tests/e2e.mjs   # 게임 모바일 E2E + 스크린샷
 node tests/portal-e2e.mjs           # 메인페이지 E2E
+npx vitest run tests/stroop.test.ts            # STROOP 엔진 유닛
+npx vitest run tests/stroop-api.int.test.ts    # STROOP API 통합 (서버 실행 필요, 약 1분)
+node tests/stroop-e2e.mjs                      # STROOP 모바일 E2E (실제 플레이)
+npx esbuild scripts/stroop-calibrate.ts --bundle --platform=node --format=esm --outfile=/tmp/cal.mjs && node /tmp/cal.mjs --write   # 목표 점수 재보정
 node tests/perf.mjs                 # 렌더 프레임 시간 측정
 ```
 
@@ -146,6 +174,9 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 | 오디오 과부하 (0.6초간 120개 동시 이벤트) | audio-stress.mjs | 출력 피크 0.89 (클리핑 없음), 동시 발음 22개로 제한, 버퍼 45개 사전 렌더 |
 | 배경음악 (오프라인 렌더 측정, 음악만) | music-render.mjs | 바탕음 −44dB 일정 (콤보 중에도 −43dB), 클리핑 없음, 게임마다 다른 화음 진행 |
 | 메인페이지 E2E — iPhone 13 / SE(320px) / Pixel 7: 레지스트리 목록, 가로 스크롤 없음, 탭바가 내용 가리지 않음, 상세 시트, 능력 필터·검색, 랭킹·내 정보, 게임과 계정 공유, 이어하기 카드 → `?resume=1` 정확한 복원, `#missions` 딥링크, JS 오류 0 | portal-e2e.mjs | **61/61 PASS** |
+| STROOP 엔진 (15단계 구성, 목표 점수 순서, 결정성, 장별 특수 카드 생성·정답 규칙, 함정 버튼 글자색, 콤보/피버, 하트→감점·끝까지 진행, 멈춤 카드, 간섭 지표, 서버 재채점 일치, 잘못된 응답 거부) | vitest 13개 | **13/13 PASS** |
+| STROOP API (인증, 신규 사용자 1단계만 열림, **목표 미달 시 다음 단계 403**, 목표 달성 시 해금, 재도전 허용·최고 기록 유지, 멱등 제출, 점수 위조/다른 seed/too_fast/봇 반응 거부, 타인 세션 거부, 통계·랭킹) | vitest 11개 (실제 서버+D1) | **11/11 PASS** |
+| STROOP 모바일 E2E — iPhone SE / Pixel 7: 홈·월드·잠금 시트·목표 팝업·튜토리얼·연습→본게임·일시정지, **나쁜 플레이 → 미달·2단계 잠김 유지**, 완벽 플레이 → 클리어·별 3개·2단계 열림, 기록·랭킹, 포털 연결, JS 오류 0 | stroop-e2e.mjs | **51/51 PASS** |
 | **iPhone Safari / Android Chrome 실기기** | — | ⚠️ **미검증** |
 | 실기기 터치감·햅틱·오디오 지연·발열·60FPS·장시간 플레이 | — | ⚠️ **미검증** |
 | 음향의 청감 품질 | — | ⚠️ **미검증** (헤드리스 환경이라 소리 청취 불가) |
@@ -160,9 +191,13 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 주간 랭킹 보상은 사용자가 직접 수령하는 방식이며, 자동 정산(cron)은 없습니다.
 - 특수 블록, 친구·소셜, 음성 대화는 범위 밖입니다(구조상 확장 가능).
 
+- STROOP 목표 점수는 시뮬레이션 모델로 정한 값입니다. 실제 40~60대 플레이 데이터로 재보정이 필요합니다.
+- STROOP 반응시간은 브라우저 `performance.now()` 기준이라 기기별 터치 지연이 섞입니다(의학적 측정값 아님).
+
 ## 10. 권장 다음 단계
 1. iPhone/Android 실기기에서 터치 오프셋(`liftFor`), 햅틱, 오디오 지연, 프레임 측정 → 수치 보정
 2. 실제 이용자 플레이 데이터로 `GEN_PARAMS`, `FAMILY_WEIGHTS`, 콤보 유예 튜닝
 3. 원브레인월드 인증 provider 추가 (`external_id` 매핑) 및 크레딧 API 연동
 4. 관리자 대시보드, 이상 기록 탐지 (점수/시간 분포)
 5. 테마별 BGM, 다이내믹 오디오 레이어
+6. STROOP: 실사용 점수 분포로 `targets.ts` 재보정, 뉴로메트릭 회원 연동(지표 전달), 끝없는 모드·오늘의 도전(연령대별 순위)
