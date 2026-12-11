@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRAIN TOUCH : STROOP 시안</title>
+<style>
+:root{--bg:#0D1528;--panel:#17243A;--panel2:#1D2B46;--line:rgba(168,181,200,.13);--t1:#F1F5F9;--t2:#A8B5C8;--t3:#7A889E;--blue:#4C8DFF;--gold:#F0BE4A;--green:#3CC78A;
+--red:#FF5A5F;--cblue:#4C8DFF;--yellow:#F5C542;--cgreen:#3CC78A;--purple:#A07CF0;--orange:#FF9A4D;
+--font:-apple-system,BlinkMacSystemFont,'Pretendard','Apple SD Gothic Neo','Noto Sans KR',sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:#070b16;font-family:var(--font);color:var(--t1);-webkit-font-smoothing:antialiased;padding:40px;display:flex;gap:36px;flex-wrap:wrap;justify-content:center}
+.wrap{display:flex;flex-direction:column;align-items:center;gap:16px}
+.cap{width:390px;text-align:center}
+.cap b{display:block;font-size:20px;font-weight:800}
+.cap span{display:block;font-size:14px;color:var(--t2);margin-top:6px;line-height:1.5}
+.phone{width:390px;height:844px;border-radius:44px;overflow:hidden;position:relative;background:radial-gradient(120% 50% at 50% 0%,#182544 0%,var(--bg) 58%);box-shadow:0 0 0 10px #1a2133,0 30px 70px rgba(0,0,0,.6);display:flex;flex-direction:column;padding:54px 20px 26px}
+.notch{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:120px;height:32px;border-radius:20px;background:#000}
+.ico{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.hbtn{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;background:rgba(23,36,58,.7);border:1px solid var(--line);color:var(--t2)}
+.row{display:flex;align-items:center;justify-content:space-between}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:66px;border-radius:20px;font-size:21px;font-weight:800;color:#fff;background:linear-gradient(180deg,#5B9BFF,#3A74E6);box-shadow:0 10px 26px rgba(58,116,230,.35),inset 0 1px 0 rgba(255,255,255,.25)}
+.btn2{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:18px;font-size:17px;font-weight:700;background:var(--panel2);border:1px solid var(--line)}
+.chip{font-size:13px;font-weight:700;color:var(--t2);padding:6px 11px;border-radius:999px;background:rgba(13,21,40,.6);border:1px solid var(--line)}
+/* 1 home */
+.logo{display:flex;flex-direction:column;align-items:center;margin-top:18px}
+.lm{width:96px;height:96px;border-radius:28px;background:linear-gradient(150deg,#22396A,#17243A);border:1px solid rgba(124,166,255,.25);display:grid;place-items:center;font-size:34px;font-weight:900;letter-spacing:-1px}
+.series{font-size:12px;font-weight:700;letter-spacing:.34em;color:var(--t2);margin-top:16px}
+.title{font-size:44px;font-weight:900;letter-spacing:.04em;margin-top:2px;background:linear-gradient(180deg,#fff,#c9d8f2);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{font-size:16px;color:var(--t2);margin-top:6px}
+.reco{margin-top:26px;padding:18px;border-radius:22px;background:var(--panel);border:1px solid var(--line)}
+.reco small{font-size:13px;font-weight:800;letter-spacing:.08em;color:#9CC2FF}
+.reco h3{font-size:22px;font-weight:800;margin-top:6px}
+.reco p{font-size:15px;color:var(--t2);margin-top:4px}
+.bar{height:8px;border-radius:8px;background:rgba(168,181,200,.15);margin-top:14px;overflow:hidden}.bar i{display:block;height:100%;width:47%;border-radius:8px;background:linear-gradient(90deg,var(--blue),#2EC4D9)}
+.nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:auto}
+.nav div{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 4px;border-radius:18px;background:var(--panel);border:1px solid var(--line);font-size:14px;font-weight:700;color:var(--t2)}
+.nav .ico{color:var(--t1)}
+/* 2 stage map */
+.ch{margin-top:12px}
+.ch-h{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+.ch-h b{font-size:15px;font-weight:800}.ch-h span{font-size:12.5px;color:var(--t3)}
+.st{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.s{border-radius:16px;padding:10px 6px;text-align:center;background:var(--panel);border:1px solid var(--line);position:relative}
+.s .n{font-size:22px;font-weight:900}
+.s .stars{font-size:12px;color:var(--gold);letter-spacing:1px;margin-top:2px}
+.s .meta{font-size:11.5px;color:var(--t3);margin-top:2px}
+.s.done{border-color:rgba(60,199,138,.35)}
+.s.cur{background:linear-gradient(160deg,#2B4F8F,#1D2B46);border-color:#7EA9FF;box-shadow:0 0 0 2px rgba(124,166,255,.25)}
+.s.lock{opacity:.42}
+.s .new{position:absolute;top:-7px;right:-4px;font-size:10px;font-weight:900;color:#2a1d00;background:var(--gold);padding:2px 6px;border-radius:6px}
+/* 3 rule intro */
+.stage-tag{font-size:13px;font-weight:800;letter-spacing:.14em;color:#9CC2FF;text-align:center;margin-top:20px}
+.rule-title{font-size:30px;font-weight:900;text-align:center;margin-top:8px;line-height:1.3}
+.demo{margin-top:24px;padding:22px;border-radius:24px;background:var(--panel);border:1px solid var(--line)}
+.demo-row{display:flex;align-items:center;gap:14px}
+.demo-row+.demo-row{margin-top:16px;padding-top:16px;border-top:1px dashed var(--line)}
+.sig{flex:none;width:92px;padding:8px 0;border-radius:12px;text-align:center;font-size:14px;font-weight:800}
+.sig.c{background:rgba(76,141,255,.16);color:#9CC2FF;border:1px solid rgba(76,141,255,.4)}
+.sig.m{background:rgba(240,190,74,.14);color:var(--gold);border:1px solid rgba(240,190,74,.45)}
+.dw{font-size:34px;font-weight:900;width:80px;text-align:center}
+.arrow{color:var(--t3);font-size:20px}
+.ans{font-size:16px;font-weight:800;white-space:nowrap}
+.cd{margin:26px auto 0;width:150px;height:150px;border-radius:50%;display:grid;place-items:center;font-size:76px;font-weight:900;border:3px solid rgba(124,166,255,.4);box-shadow:0 0 0 12px rgba(76,141,255,.08)}
+.hint{text-align:center;font-size:15px;color:var(--t2);margin-top:16px}
+/* 4 play */
+.hud{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:8px}
+.hud-mid{text-align:center}.hud-mid small{display:block;font-size:12px;font-weight:700;letter-spacing:.16em;color:var(--t3)}.hud-mid b{font-size:15px;font-weight:800}
+.prog{display:flex;gap:3px;margin-top:14px}.prog i{flex:1;height:5px;border-radius:3px;background:rgba(168,181,200,.16)}.prog i.ok{background:var(--green)}.prog i.no{background:#E06B6B}.prog i.now{background:#9CC2FF}
+.rule{margin:18px auto 0;display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;font-size:16px;font-weight:800;align-self:center}
+.rule.m{background:rgba(240,190,74,.14);color:var(--gold);border:1.5px solid rgba(240,190,74,.55)}
+.card{margin-top:16px;height:250px;border-radius:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--panel);border:2px solid rgba(240,190,74,.45);position:relative}
+.word{font-size:88px;font-weight:900;letter-spacing:.02em}
+.timer{position:absolute;left:24px;right:24px;bottom:22px;height:8px;border-radius:8px;background:rgba(168,181,200,.15);overflow:hidden}.timer i{display:block;height:100%;width:62%;background:linear-gradient(90deg,#3CC78A,#2EC4D9);border-radius:8px}
+.combo{position:absolute;top:16px;right:18px;font-size:13px;font-weight:800;color:#9CC2FF}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:auto}
+.cb{height:86px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;color:#fff;position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -4px 0 rgba(0,0,0,.18)}
+.cb.pressed{outline:3px solid #fff;outline-offset:3px}
+/* 5 result */
+.res-top{text-align:center;margin-top:16px}
+.badge{display:inline-block;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:900;letter-spacing:.12em;color:#2a1d00;background:linear-gradient(180deg,#FFE6A3,#E9A93A)}
+.big{font-size:70px;font-weight:900;margin-top:8px;line-height:1}
+.big small{font-size:22px;color:var(--t2);font-weight:700;margin-left:4px}
+.stars2{font-size:28px;color:var(--gold);letter-spacing:4px;margin-top:6px}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:20px}
+.kpi div{padding:14px 6px;border-radius:16px;background:var(--panel);border:1px solid var(--line);text-align:center}
+.kpi dt{font-size:12.5px;color:var(--t3)}.kpi dd{margin:4px 0 0;font-size:21px;font-weight:800}
+.inter{margin-top:10px;padding:16px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
+.inter .row b{font-size:15px}.inter .row span{font-size:13px;color:var(--t3)}
+.ib{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--t2)}
+.ib span{width:56px}.ib i{height:10px;border-radius:6px;display:block}
+.ib em{font-style:normal;font-weight:700;color:var(--t1);margin-left:auto}
+.next{margin-top:12px;padding:14px 16px;border-radius:18px;background:rgba(60,199,138,.1);border:1px solid rgba(60,199,138,.3);font-size:15px;line-height:1.5}
+.next b{color:#6FE0A8}
+.mock{position:absolute;top:58px;right:20px;font-size:10px;color:var(--t3)}
+</style></head><body>
+
+<!-- 1 HOME -->
+<div class="wrap"><div class="phone" id="s1"><div class="notch"></div>
+  <div class="row"><div class="hbtn"><svg class="ico" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></div><span class="chip">Lv.7 · PLAYER</span></div>
+  <div class="logo">
+    <div class="lm"><span style="color:var(--red)">색</span><span style="color:var(--cblue)">글</span></div>
+    <p class="series">BRAIN TOUCH</p>
+    <h1 class="title">STROOP</h1>
+    <p class="sub">글자에 속지 말고, 색을 보세요</p>
+  </div>
+  <div class="reco">
+    <small>오늘의 추천</small>
+    <h3>7단계 · 간섭 훈련</h3>
+    <p>지난 기록 6단계 ★★★ · 정확도 92%</p>
+    <div class="bar"><i></i></div>
+    <p style="font-size:13px;margin-top:8px">15단계 중 7단계 진행</p>
+  </div>
+  <div style="margin-top:18px" class="btn"><svg class="ico" viewBox="0 0 24 24" style="fill:#fff;stroke:none"><path d="M8 5.5v13l10.5-6.5z"/></svg>7단계 시작</div>
+  <div class="nav" style="margin-top:auto">
+    <div><svg class="ico" viewBox="0 0 24 24"><path d="M4 7l5-2 6 2 5-2v12l-5 2-6-2-5 2z"/><path d="M9 5v12M15 7v12"/></svg>단계 지도</div>
+    <div><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4M11.5 16V8M16 16v-6.5"/></svg>내 기록</div>
+    <div><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.4.9a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.4-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4.9 2-3.4z"/></svg>설정</div>
+  </div>
+</div><div class="cap"><b>① 게임 홈</b><span>오늘의 추천 단계와 진행률을 보여주고<br>큰 버튼 하나로 바로 시작</span></div></div>
+
+<!-- 2 STAGE MAP -->
+<div class="wrap"><div class="phone" id="s2"><div class="notch"></div>
+  <div class="row"><div class="hbtn"><svg class="ico" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></div><b style="font-size:19px">단계 지도</b><span style="width:48px"></span></div>
+  <div class="ch"><div class="ch-h"><b>1장 · 기초</b><span>4색 · 넉넉한 시간</span></div>
+    <div class="st"><div class="s done"><div class="n">1</div><div class="stars">★★★</div><div class="meta">3.5초</div></div><div class="s done"><div class="n">2</div><div class="stars">★★★</div><div class="meta">3.2초</div></div><div class="s done"><div class="n">3</div><div class="stars">★★☆</div><div class="meta">3.0초</div></div></div></div>
+  <div class="ch"><div class="ch-h"><b>2장 · 확장</b><span>6색으로 늘어나요</span></div>
+    <div class="st"><div class="s done"><div class="n">4</div><div class="stars">★★★</div><div class="meta">3.0초</div></div><div class="s done"><div class="n">5</div><div class="stars">★★☆</div><div class="meta">2.8초</div></div><div class="s done"><div class="n">6</div><div class="stars">★★★</div><div class="meta">2.6초</div></div></div></div>
+  <div class="ch"><div class="ch-h"><b>3장 · 간섭</b><span>글자와 색이 항상 달라요</span></div>
+    <div class="st"><div class="s cur"><div class="n">7</div><div class="stars" style="color:#9CC2FF">도전 중</div><div class="meta">2.6초</div></div><div class="s lock"><div class="n">8</div><div class="stars">🔒</div><div class="meta">버튼 섞임</div></div><div class="s lock"><div class="n">9</div><div class="stars">🔒</div><div class="meta">2.4초</div></div></div></div>
+  <div class="ch"><div class="ch-h"><b>4장 · 전환</b><span>색 ↔ 뜻 규칙이 바뀌어요</span></div>
+    <div class="st"><div class="s lock"><span class="new">NEW</span><div class="n">10</div><div class="stars">🔒</div><div class="meta">규칙 전환</div></div><div class="s lock"><div class="n">11</div><div class="stars">🔒</div><div class="meta">2.4초</div></div><div class="s lock"><div class="n">12</div><div class="stars">🔒</div><div class="meta">2.2초</div></div></div></div>
+  <div class="ch"><div class="ch-h"><b>5장 · 복합</b><span>모든 규칙 · 최소 1.8초</span></div>
+    <div class="st"><div class="s lock"><div class="n">13</div><div class="stars">🔒</div><div class="meta">2.2초</div></div><div class="s lock"><div class="n">14</div><div class="stars">🔒</div><div class="meta">2.0초</div></div><div class="s lock"><div class="n">15</div><div class="stars">🔒</div><div class="meta">1.8초</div></div></div></div>
+</div><div class="cap"><b>② 단계 지도 (15단계 · 5장)</b><span>3단계마다 규칙이 하나씩 추가<br>40~60대 기준, 제한시간은 1.8초 아래로 내리지 않음</span></div></div>
+
+<!-- 3 RULE INTRO -->
+<div class="wrap"><div class="phone" id="s3"><div class="notch"></div>
+  <div class="row"><div class="hbtn"><svg class="ico" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg></div><span class="chip">10단계 · 새 규칙</span></div>
+  <p class="stage-tag">STAGE 10 · 전환</p>
+  <h2 class="rule-title">위에 나오는 표시를 보고<br>고르는 기준이 바뀌어요</h2>
+  <div class="demo">
+    <div class="demo-row"><span class="sig c">글자 색</span><span class="dw" style="color:var(--cgreen)">빨강</span><span class="arrow">→</span><span class="ans" style="color:var(--cgreen)">초록 고르기</span></div>
+    <div class="demo-row"><span class="sig m">글자 뜻</span><span class="dw" style="color:var(--cgreen)">빨강</span><span class="arrow">→</span><span class="ans" style="color:var(--red)">빨강 고르기</span></div>
+  </div>
+  <p class="hint" style="margin-top:14px">연습 3문제 후 본 게임이 시작돼요 · 20문항</p>
+  <div class="cd">3</div>
+  <p class="hint">천천히, 정확하게</p>
+</div><div class="cap"><b>③ 규칙 안내 + 3·2·1</b><span>새 규칙이 나오는 단계(1·4·7·10·13)에서만<br>예시와 연습 문제로 안내</span></div></div>
+
+<!-- 4 PLAY -->
+<div class="wrap"><div class="phone" id="s4"><div class="notch"></div>
+  <div class="hud"><div class="hbtn"><svg class="ico" viewBox="0 0 24 24"><rect x="7" y="5.5" width="3.5" height="13" rx="1"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1"/></svg></div>
+    <div class="hud-mid"><small>STAGE 10</small><b>12 / 20</b></div>
+    <div class="hbtn"><svg class="ico" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/></svg></div></div>
+  <div class="prog"><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="no"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="now"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <span class="rule m"><svg class="ico" viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M5 6h14M12 6v13M8 19h8"/></svg>글자 뜻을 고르세요</span>
+  <div class="card"><span class="combo">연속 6</span><span class="word" style="color:var(--cblue)">노랑</span><div class="timer"><i></i></div></div>
+  <div class="grid" style="margin-top:22px">
+    <div class="cb" style="background:var(--red)">빨강</div><div class="cb" style="background:var(--cblue)">파랑</div>
+    <div class="cb pressed" style="background:#E2AE22">노랑</div><div class="cb" style="background:var(--cgreen)">초록</div>
+    <div class="cb" style="background:var(--purple)">보라</div><div class="cb" style="background:var(--orange)">주황</div>
+  </div>
+</div><div class="cap"><b>④ 플레이</b><span>규칙 표시(색=파랑 / 뜻=금색 테두리) · 큰 글자<br>엄지로 누르기 쉬운 큰 버튼 · 문항별 진행 표시</span></div></div>
+
+<!-- 5 RESULT -->
+<div class="wrap"><div class="phone" id="s5"><div class="notch"></div>
+  <div class="row"><div class="hbtn"><svg class="ico" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg></div><span class="chip">10단계 완료</span></div>
+  <div class="res-top"><span class="badge">CLEAR</span><p class="big">920<small>점</small></p><p class="stars2">★★★</p></div>
+  <dl class="kpi"><div><dt>정확도</dt><dd>95%</dd></div><div><dt>평균 반응</dt><dd>1.21초</dd></div><div><dt>최대 연속</dt><dd>14</dd></div></dl>
+  <div class="inter"><div class="row"><b>집중 유지 지수</b><span>색이 달라도 흔들림이 적을수록 좋아요</span></div>
+    <div class="ib"><span>같은 색</span><i style="width:44%;background:#3CC78A"></i><em>1.02초</em></div>
+    <div class="ib"><span>다른 색</span><i style="width:56%;background:#F0BE4A"></i><em>1.31초</em></div>
+    <p style="font-size:13px;color:var(--t2);margin-top:10px">차이 0.29초 · 지난번보다 0.05초 줄었어요</p></div>
+  <div class="next">다음 추천: <b>11단계</b><br><span style="color:var(--t2);font-size:13.5px">정확도 90% 이상이면 다음 단계가 열려요</span></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto"><div class="btn2">다시 하기</div><div class="btn" style="min-height:56px;font-size:18px">11단계로</div></div>
+</div><div class="cap"><b>⑤ 결과</b><span>점수·별점·정확도·반응속도<br>같은 색/다른 색 반응 차이(스트룹 간섭)로 성장 확인</span></div></div>
+
+</body></html>
