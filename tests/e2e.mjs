@@ -75,11 +75,12 @@ async function run(deviceName, viewport) {
     await page.waitForTimeout(250)
   }
 
-  // place first piece at top-left
+  // place first piece at top-left (remember its cells: 8 shapes have an empty top-left cell)
+  const firstCells = await page.evaluate(() => window.__bt.cellsOf(0))
   await dragPiece(0, 0, 0)
   const state1 = await page.evaluate(() => JSON.parse(JSON.stringify(window.__bt.game)))
   check(`[${tag}] touch drag places piece on board`, state1.moves === 1 && state1.cells.some((v) => v > 0), `moves=${state1.moves} score=${state1.score}`)
-  check(`[${tag}] placed at drop location (cell 0,0 filled)`, state1.cells[0] > 0)
+  check(`[${tag}] placed at drop location (piece cells at 0,0)`, firstCells.every(([r, c]) => state1.cells[r * 8 + c] > 0), JSON.stringify(firstCells))
 
   // drop outside board (above the board, in the HUD area) → piece returns, no move
   async function dropOutside(endX, endY) {

@@ -148,6 +148,9 @@ npm test                            # 엔진 유닛 테스트 (vitest)
 npm run test:api                    # API 통합 테스트 (서버 실행 필요)
 npx playwright install chromium && node tests/e2e.mjs   # 게임 모바일 E2E + 스크린샷
 node tests/portal-e2e.mjs           # 메인페이지 E2E
+node tests/bf-layout.mjs            # BLOCK FLOW 화면 크기 5종 배치·글자 크기 검사
+N=25 node tests/bf-drag-repro.mjs   # BLOCK FLOW 첫 드래그 반복 재현 (기기 2종 × N회)
+node tests/bf-toast.mjs             # BLOCK FLOW 튜토리얼 안내 표시/숨김
 npx vitest run tests/stroop.test.ts            # STROOP 엔진 유닛
 npx vitest run tests/stroop-api.int.test.ts    # STROOP API 통합 (서버 실행 필요, 약 1분)
 node tests/stroop-e2e.mjs                      # STROOP 모바일 E2E (실제 플레이)
@@ -179,6 +182,9 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 | STROOP 모바일 E2E — iPhone SE / Pixel 7: 홈·월드·잠금 시트·목표 팝업·튜토리얼·연습→본게임·일시정지, **나쁜 플레이 → 미달·2단계 잠김 유지**, 완벽 플레이 → 클리어·별 3개·2단계 열림, 기록·랭킹, 포털 연결, JS 오류 0 | stroop-e2e.mjs | **51/51 PASS** |
 | STROOP 특수 단계 실플레이 — 14단계까지 서버 해금 후 4·6·7·9·10·12·13·15단계 플레이: 함정 버튼·뜻 규칙·멈춤 카드·기억 문제 표시/정답 판정, 규칙 띠 문구, 버튼 라벨, 화면 안 배치, 결과 특별 지표, 서버 지표 저장 | stroop-full.mjs | **89/89 PASS** |
 | STROOP 화면 크기 5종(iPhone SE 375×667, 320×568, iPhone 13, Pixel 7, Galaxy S9+) — 6색 보스 단계를 실제 터치로만 끝까지 플레이: 버튼 전부 화면 안, 카드·버튼 겹침 없음, 버튼 높이 ≥52px, 글자 ≥48px, 알림이 카드·버튼을 가리지 않음, 목표 팝업 시작 버튼 스크롤 없이 보임 | stroop-layout.mjs | **56/56 PASS** |
+| BLOCK FLOW 화면 크기 5종(320×568, iPhone SE, iPhone 13, Pixel 7, Galaxy S9+): 홈 요소 화면 안, 하단 메뉴 터치 높이 ≥44px, 글자 ≥13px(TEST 표시 ≥12px), 게임 화면 스크롤 없음, 칸 ≥34px, 블록 트레이 화면 안, 상단 버튼 ≥40px, 결과 버튼 보임, 5개 시트 닫기 버튼 보임, JS 오류 0 | bf-layout.mjs | **71/71 PASS** |
+| BLOCK FLOW 첫 드래그 반복 재현 — Pixel 7 / iPhone SE 각 25회, 타이밍을 바꿔 가며 새 게임 직후 첫 블록 드래그 | bf-drag-repro.mjs | **실패 0/50**, JS 오류 0 (수정 전 15/50 실패) |
+| BLOCK FLOW 튜토리얼 안내 — 첫 게임에 표시, 첫 블록을 놓으면 즉시 사라짐, 두 번째 게임엔 다시 안 나옴 | bf-toast.mjs | **5/5 PASS** |
 | **iPhone Safari / Android Chrome 실기기** | — | ⚠️ **미검증** |
 | 실기기 터치감·햅틱·오디오 지연·발열·60FPS·장시간 플레이 | — | ⚠️ **미검증** |
 | 음향의 청감 품질 | — | ⚠️ **미검증** (헤드리스 환경이라 소리 청취 불가) |

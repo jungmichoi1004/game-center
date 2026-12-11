@@ -225,7 +225,18 @@ function clearTimers() {
   ctx.timers = []
 }
 
+let beginning = false
 async function begin(n: number) {
+  if (beginning) return // double tap → one session
+  beginning = true
+  try {
+    await beginInner(n)
+  } finally {
+    beginning = false
+  }
+}
+
+async function beginInner(n: number) {
   closeOverlay()
   const st = stageOf(n)
   if (st && !st.unlocked) return openLocked(n)

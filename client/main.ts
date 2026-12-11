@@ -117,6 +117,11 @@ function toast(msg: string, ms = 2200) {
   clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => t.classList.remove('show'), ms)
 }
+function hideToast() {
+  clearTimeout(toastTimer)
+  $('toast').classList.remove('show')
+}
+let tutorialToast = false
 
 function confirmModal(text: string, okLabel = '확인'): Promise<boolean> {
   return new Promise((resolve) => {
@@ -180,8 +185,13 @@ async function ensureAuth(): Promise<void> {
       setToken(null)
       return ensureAuth()
     }
+    if (e instanceof ApiError && e.status === 429 && !authRetry) {
+      // shared IP (e.g. many tablets at one center) hit the limit → quietly retry later, game stays playable
+      authRetry = window.setTimeout(() => { authRetry = 0; ensureAuth().then(renderProfile) }, 20000)
+    }
   }
 }
+let authRetry = 0
 
 function setProfile(p: Profile | null) {
   if (!p) return
@@ -231,7 +241,20 @@ function renderContinue() {
 }
 
 /* ------------------------------------------------------------ game flow */
+let starting = false
 async function startNewGame(mode: Mode) {
+  if (starting) return // double tap → one game / one server session
+  starting = true
+  const btns = [$('btn-start'), $('btn-new')]
+  try {
+    await startNewGameInner(mode, () => btns.forEach((b) => b.setAttribute('aria-busy', 'true')))
+  } finally {
+    starting = false
+    btns.forEach((b) => b.removeAttribute('aria-busy'))
+  }
+}
+
+async function startNewGameInner(mode: Mode, busy: () => void) {
   audio.unlock()
   if (save && !save.state.over) {
     const label = save.mode === 'flow' ? 'FLOW' : save.mode === 'daily' ? '데일리 챌린지' : '연습'
@@ -247,6 +270,7 @@ async function startNewGame(mode: Mode) {
     seed = dailySeed(challengeDate)
   }
   if (mode !== 'practice' && token && online) {
+    busy()
     try {
       const r = await api<{ sessionId: string; seed: number; challengeDate: string | null; engineVersion: string }>('/sessions', { body: { mode }, timeout: 5000 })
       if (r.engineVersion === ENGINE_VERSION) {
@@ -267,7 +291,8 @@ async function startNewGame(mode: Mode) {
   enterGame(true)
   persistNow()
   if (!lsGet('tutorial', { done: false }).done) {
-    setTimeout(() => toast('블록을 끌어서 게임판에 놓아 보세요', 3200), 500)
+    tutorialToast = true
+    setTimeout(() => { if (tutorialToast && moves.length === 0) toast('블록을 끌어서 게임판에 놓아 보세요', 3200) }, 500)
     lsSet('tutorial', { done: true })
   }
 }
@@ -301,6 +326,7 @@ function doMove(slot: number, r: number, c: number): MoveResult | null {
   const res = applyMove(game, [slot, r, c])
   if (!res.ok) return res
   moves.push([slot, r, c])
+  if (tutorialToast) { tutorialToast = false; hideToast() } // hint done → don't keep covering the board
   const sh = piece ? SHAPES[piece.shape] : SHAPES[0]
   const x = ((c + sh.w / 2) / 8) * 2 - 1
   audio.place(sh.size, x)
@@ -457,6 +483,8 @@ async function onGameOver() {
 let resultSession: string | null = null
 function showResult(st: GameState, mode: Mode, isBest: boolean, ranked: boolean) {
   resultSession = sessionId
+  tutorialToast = false
+  hideToast()
   const el = $('result')
   const modeLabel = mode === 'flow' ? 'FLOW' : mode === 'daily' ? `DAILY · ${challengeDate}` : 'PRACTICE'
   el.innerHTML = `
@@ -997,6 +1025,10 @@ async function boot() {
     audio,
     get stage() { return currentStage },
     canPlace: (s: number, r: number, c: number) => !!game && canPlacePiece(game, s, r, c),
+    cellsOf: (s: number) => {
+      const p = game?.tray[s]
+      return p ? SHAPES[p.shape].cells : null
+    },
     shapeOf: (s: number) => {
       const p = game?.tray[s]
       return p ? { w: SHAPES[p.shape].w, h: SHAPES[p.shape].h } : null
