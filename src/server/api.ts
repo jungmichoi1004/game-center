@@ -5,6 +5,7 @@
 import { Hono } from 'hono'
 import { resolveUser, type Env, type AuthUser } from './auth'
 import { loadSettings, validateSettingsPatch, type ServerSettings } from './config'
+import { stroopApi } from './stroop-api'
 import { cleanNickname, randomToken, randomU32, rateLimit, safeEqual, sha256Hex } from './util'
 import { ENGINE_VERSION, replay, type Move } from '../engine/game'
 import {
@@ -102,6 +103,8 @@ function publicUser(u: AuthUser, credits: number) {
     creditsAreTest: true,
   }
 }
+
+api.route('/stroop', stroopApi)
 
 /* ------------------------------------------------------------------ health */
 api.get('/health', (c) => c.json({ ok: true, engineVersion: ENGINE_VERSION, supported: SUPPORTED_ENGINE_VERSIONS, time: Date.now() }))
