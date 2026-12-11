@@ -831,8 +831,7 @@ function renderSettings(body: HTMLElement) {
   body.innerHTML = `
     <h3 class="sheet-h">사운드</h3>
     ${sw('muted', '전체 음소거')}
-    ${sw('music', '배경음악', '아주 작은 소리로 깔리고, 콤보가 이어지면 부드러운 피아노가 조용히 더해집니다.')}
-    ${seg('musicStyle', '배경음악 스타일', [['subtle', '아주 은은하게'], ['groove', '조금 더 풍성하게']])}
+    ${sw('music', '배경음악', '아주 작은 바탕음만 조용히 깔립니다. 스테이지가 오르면 화음만 부드럽게 바뀝니다.')}
     ${slider('musicVolume', '배경음악 음량')}
     ${sw('sfx', '효과음')}
     ${slider('sfxVolume', '효과음 음량')}

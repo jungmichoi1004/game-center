@@ -163,6 +163,8 @@ export class AdaptiveMusic {
   private rnd = rng(1)
   private voices: Voice[] = []
   private target = { bed: 0, arp: 0, perc: 0, bell: 0 }
+  /** melodic/rhythmic layers disabled: background pad only */
+  private readonly layersEnabled = false
   private activeUntil = { arp: 0, perc: 0, bell: 0 }
 
   constructor(private host: MusicHost, dest: AudioNode) {
@@ -302,16 +304,10 @@ export class AdaptiveMusic {
   }
 
   private levels() {
+    // Bed only (player feedback: keep just the quiet background pad).
+    // arp / perc / bell layers are kept in code for a possible future option but never enabled.
     if (this.style === 'off') return { bed: 0, arp: 0, perc: 0, bell: 0 }
-    const c = this.combo
-    const s = this.stage
-    const groove = this.style === 'groove'
-    return {
-      bed: 1,
-      arp: c >= 2 ? Math.min(1, 0.7 + 0.1 * (c - 2)) : groove ? 0.5 : 0,
-      perc: groove && c >= 4 ? Math.min(1, 0.7 + 0.1 * (c - 4)) : 0,
-      bell: c >= 4 ? Math.min(1, 0.6 + 0.1 * (c - 4)) : groove && s >= 3 ? 0.4 : 0,
-    }
+    return { bed: 1, arp: 0, perc: 0, bell: 0 }
   }
 
   private applyLevels(t: number, tc: number) {
@@ -397,7 +393,7 @@ export class AdaptiveMusic {
       this.startChord(t, this.stepDur() * 16)
     }
     if (s8 === 0) this.applyLevels(t, this.combo > 0 ? 0.12 : 0.9)
-    if (this.style === 'off') return
+    if (this.style === 'off' || !this.layersEnabled) return
     const h = this.host
     const r = this.rnd
 
