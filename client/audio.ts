@@ -1,56 +1,44 @@
 /**
  * Audio engine (Web Audio API).
  *
- * All sounds are synthesized procedurally in code — no external sound files,
- * hence no licensing issues and no download cost. Short SFX are pre-rendered
- * once into AudioBuffers ("pre-loaded & decoded") right after the first user
- * gesture, so triggering them is a single AudioBufferSourceNode start → minimal
- * latency. The ambient background music is generated in real time by a
- * look-ahead scheduler.
- *
- * Musical system: everything lives in D major pentatonic (D E F# A B), so any
- * combination of SFX + BGM is consonant. Combo level walks up the scale →
- * "rising musical" feedback. Small, *musical* variations (scale-degree choice,
- * ±few cents detune, velocity) avoid robotic repetition without sounding random.
- *
- * Mix: sfxBus + musicBus → DynamicsCompressor (limiter) → master → destination.
- * A voice cap prevents pile-ups from distorting the output.
+ * - All sounds are synthesized in code (no audio files → no licensing risk,
+ *   no download). Tones are rendered into AudioBuffers once (lazily + idle
+ *   pre-render after the first gesture) so triggering is a single buffer
+ *   source start → minimal latency.
+ * - Music is handled by `AdaptiveMusic` (client/music.ts): an almost inaudible
+ *   bed + gameplay-driven layers (combo) + per-stage key/tempo changes.
+ * - SFX are harmony-aware: placement / clear sounds use the chord the music is
+ *   currently on, so the game "plays" the music. Combo walks up the chord.
+ * - Mix: sfxBus + musicBus → DynamicsCompressor (limiter) → master. Voice cap
+ *   prevents pile-ups from distorting the output.
  */
 import type { Instrument } from './theme'
+import { AdaptiveMusic, mtof, stageDef, type MusicStyle } from './music'
 
 export interface AudioSettings {
   muted: boolean
   music: boolean
+  musicStyle: 'subtle' | 'groove'
   sfx: boolean
   musicVolume: number // 0..1
   sfxVolume: number // 0..1
 }
 
-const SR_TARGET = 44100
-const MAX_VOICES = 22
-// D major pentatonic, semitone offsets from D
-const PENTA = [0, 2, 4, 7, 9]
-const D4 = 293.66
-
-function noteFreq(degree: number, octave = 0): number {
-  const oct = Math.floor(degree / 5)
-  const st = PENTA[((degree % 5) + 5) % 5] + 12 * (oct + octave)
-  return D4 * Math.pow(2, st / 12)
-}
+const MAX_VOICES = 32
 
 type Partial = [ratio: number, amp: number, decay: number]
-const INSTRUMENTS: Record<Instrument, { partials: Partial[]; attack: number; noise: number; len: number }> = {
-  // glass / crystal: slightly inharmonic, bright, long ring
-  glass: { partials: [[1, 1, 1.25], [2.0, 0.42, 0.75], [3.01, 0.22, 0.45], [4.17, 0.12, 0.3], [5.43, 0.06, 0.2]], attack: 0.002, noise: 0.05, len: 1.6 },
-  // celesta / bell
-  bell: { partials: [[1, 1, 1.4], [2.76, 0.4, 0.6], [5.4, 0.18, 0.35], [8.93, 0.08, 0.18]], attack: 0.001, noise: 0.03, len: 1.8 },
-  // marimba: woody, short
-  marimba: { partials: [[1, 1, 0.55], [3.93, 0.32, 0.12], [9.2, 0.08, 0.05]], attack: 0.001, noise: 0.08, len: 0.9 },
-  // soft: rounded electric-piano-like
-  soft: { partials: [[1, 1, 1.0], [2, 0.3, 0.5], [3, 0.1, 0.3]], attack: 0.006, noise: 0.015, len: 1.4 },
+type ToneKind = Instrument | 'pluck' | 'mbell'
+const TONES: Record<ToneKind, { partials: Partial[]; attack: number; noise: number; len: number }> = {
+  // SFX instruments (theme dependent)
+  glass: { partials: [[1, 1, 1.1], [2.0, 0.38, 0.65], [3.01, 0.18, 0.4], [4.17, 0.08, 0.25]], attack: 0.002, noise: 0.04, len: 1.4 },
+  bell: { partials: [[1, 1, 1.2], [2.76, 0.32, 0.5], [5.4, 0.12, 0.3]], attack: 0.001, noise: 0.03, len: 1.5 },
+  marimba: { partials: [[1, 1, 0.5], [3.93, 0.28, 0.1], [9.2, 0.06, 0.04]], attack: 0.001, noise: 0.07, len: 0.8 },
+  soft: { partials: [[1, 1, 0.9], [2, 0.28, 0.45], [3, 0.08, 0.25]], attack: 0.006, noise: 0.012, len: 1.2 },
+  // music instruments
+  pluck: { partials: [[1, 1, 0.38], [2, 0.36, 0.18], [3, 0.12, 0.1], [4, 0.05, 0.07]], attack: 0.004, noise: 0.02, len: 0.8 },
+  mbell: { partials: [[1, 1, 0.9], [2, 0.22, 0.45], [3, 0.08, 0.28], [4.2, 0.04, 0.18]], attack: 0.002, noise: 0.01, len: 1.3 },
 }
 
-/** Deterministic tiny PRNG for noise generation (keeps renders identical). */
 function noiseGen(seed = 1) {
   let s = seed >>> 0
   return () => {
@@ -72,15 +60,17 @@ export class AudioEngine {
   private instrument: Instrument = 'glass'
   private settings: AudioSettings
   private unlocked = false
-  private music: AmbientMusic | null = null
+  music: AdaptiveMusic | null = null
+  private scheduler = 0
   private lastPlay = new Map<string, number>()
   private hidden = false
+  private game = { active: false, stage: 1, combo: 0 }
 
   constructor(settings: AudioSettings) {
     this.settings = { ...settings }
   }
 
-  /** Call from a user gesture (pointerdown / click). Safe to call repeatedly. */
+  /** Call from a user gesture. Safe to call repeatedly. */
   unlock() {
     if (this.unlocked && this.ctx) {
       if (this.ctx.state !== 'running' && !this.hidden) this.ctx.resume().catch(() => {})
@@ -89,17 +79,36 @@ export class AudioEngine {
     const AC: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext
     if (!AC) return
     try {
-      // respect the iPhone silent switch & mix with other apps' audio
       const nav = navigator as any
-      if (nav.audioSession) nav.audioSession.type = 'ambient'
+      if (nav.audioSession) nav.audioSession.type = 'ambient' // respect iOS silent switch
     } catch { /* not supported */ }
     let ctx: AudioContext
     try {
-      ctx = new AC({ latencyHint: 'interactive', sampleRate: SR_TARGET } as any)
+      ctx = new AC({ latencyHint: 'interactive' })
     } catch {
       ctx = new AC()
     }
-    this.ctx = ctx
+    this.initGraph(ctx)
+    // iOS: start a sound inside the gesture to fully unlock
+    const b = ctx.createBuffer(1, 1, ctx.sampleRate)
+    const s = ctx.createBufferSource()
+    s.buffer = b
+    s.connect(ctx.destination)
+    s.start(0)
+    ctx.resume().catch(() => {})
+    this.unlocked = true
+    this.scheduler = window.setInterval(() => {
+      if (this.ctx && this.ctx.state === 'running') this.music?.tick(this.ctx.currentTime)
+    }, 50)
+    this.prerenderIdle()
+    if (this.game.active) this.syncMusic()
+  }
+
+  private offline = false
+
+  /** Builds the node graph on any (real or offline) context. */
+  private initGraph(ctx: BaseAudioContext) {
+    this.ctx = ctx as AudioContext
     this.limiter = ctx.createDynamicsCompressor()
     this.limiter.threshold.value = -12
     this.limiter.knee.value = 8
@@ -113,56 +122,56 @@ export class AudioEngine {
     this.musicBus.connect(this.limiter)
     this.limiter.connect(this.master)
     this.master.connect(ctx.destination)
+    this.renderFixed()
+    this.music = new AdaptiveMusic(
+      {
+        ctx,
+        note: (kind, midi, when, gain, pan, dest) => this.playTone(kind as ToneKind, midi, { when, gain, pan, dest }),
+        hit: (key, when, gain, pan, dest) => this.play(key, { when, gain, pan, dest }),
+        onStageStart: (stage, when) => this.stageChime(stage, when),
+      },
+      this.musicBus
+    )
+    this.music.setStyle(this.settings.musicStyle, ctx.currentTime)
     this.applySettings()
-    // iOS needs a sound started inside the gesture to fully unlock
-    const b = ctx.createBuffer(1, 1, ctx.sampleRate)
-    const s = ctx.createBufferSource()
-    s.buffer = b
-    s.connect(ctx.destination)
-    s.start(0)
-    ctx.resume().catch(() => {})
-    this.unlocked = true
-    this.renderAll()
-    this.music = new AmbientMusic(ctx, this.musicBus, (deg, oct, vel, when) => this.musicNote(deg, oct, vel, when))
-    if (this.settings.music && !this.settings.muted) this.music.start()
   }
 
   get ready() {
     return !!this.ctx && this.ctx.state === 'running'
   }
 
+  private musicWanted() {
+    return this.settings.music && !this.settings.muted && this.game.active
+  }
+
+  private syncMusic() {
+    const m = this.music
+    if (!m || !this.ctx) return
+    const now = this.ctx.currentTime
+    if (this.musicWanted()) {
+      if (!m.isRunning) {
+        m.start(now, this.game.stage)
+        m.setCombo(this.game.combo, now)
+      }
+    } else if (m.isRunning) m.stop(now, 1.2)
+  }
+
   setSettings(s: AudioSettings) {
     this.settings = { ...s }
     this.applySettings()
-    if (this.music) {
-      if (s.music && !s.muted) this.music.start()
-      else this.music.stop()
-    }
+    if (this.music && this.ctx) this.music.setStyle(s.musicStyle as MusicStyle, this.ctx.currentTime)
+    this.syncMusic()
   }
 
   setInstrument(i: Instrument) {
-    if (i === this.instrument) return
     this.instrument = i
-    if (this.ctx) this.renderInstrument(i)
   }
 
-  /** Called on page visibility change. Suspends the context while hidden. */
   setHidden(hidden: boolean) {
     this.hidden = hidden
     if (!this.ctx) return
-    if (hidden) {
-      this.music?.pause()
-      this.ctx.suspend().catch(() => {})
-    } else {
-      this.ctx.resume().then(() => {
-        if (this.settings.music && !this.settings.muted) this.music?.resume()
-      }).catch(() => {})
-    }
-  }
-
-  /** Musical intensity hint for the dynamic music system (0..1). */
-  setIntensity(v: number) {
-    this.music?.setIntensity(v)
+    if (hidden) this.ctx.suspend().catch(() => {})
+    else this.ctx.resume().catch(() => {})
   }
 
   private applySettings() {
@@ -171,7 +180,36 @@ export class AudioEngine {
     const s = this.settings
     this.master.gain.setTargetAtTime(s.muted ? 0 : 0.9, t, 0.03)
     this.sfxBus.gain.setTargetAtTime(s.sfx ? s.sfxVolume : 0, t, 0.03)
-    this.musicBus.gain.setTargetAtTime(s.music ? s.musicVolume * 0.55 : 0, t, 0.25)
+    this.musicBus.gain.setTargetAtTime(s.music ? s.musicVolume : 0, t, 0.25)
+  }
+
+  /* ------------------------------------------------------ game music API */
+  gameStart(stage: number, combo: number) {
+    this.game = { active: true, stage, combo }
+    if (this.music && this.ctx && this.music.isRunning) this.music.stop(this.ctx.currentTime, 0.4)
+    this.syncMusic()
+    if (this.music && !this.music.isRunning) this.music.setStage(stage)
+  }
+
+  gameStop() {
+    this.game.active = false
+    if (this.music && this.ctx) this.music.stop(this.ctx.currentTime, 1.5)
+  }
+
+  gameCombo(c: number) {
+    this.game.combo = c
+    if (this.music && this.ctx) this.music.setCombo(c, this.ctx.currentTime)
+  }
+
+  /** Stage up: music changes key on the next beat (or chime immediately if music is off). */
+  gameStage(stage: number) {
+    this.game.stage = stage
+    if (!this.music || !this.ctx) return
+    if (this.music.isRunning) this.music.setStage(stage)
+    else {
+      this.music.setStage(stage)
+      this.stageChime(stage, this.ctx.currentTime + 0.05)
+    }
   }
 
   /* --------------------------------------------------------- rendering */
@@ -183,8 +221,8 @@ export class AudioEngine {
     return buf
   }
 
-  private renderTone(freq: number, inst: Instrument, seed: number): AudioBuffer {
-    const def = INSTRUMENTS[inst]
+  private renderTone(freq: number, kind: ToneKind, seed: number): AudioBuffer {
+    const def = TONES[kind]
     return this.makeBuffer(def.len, (d, sr) => {
       const rnd = noiseGen(seed)
       const twoPi = Math.PI * 2
@@ -200,14 +238,12 @@ export class AudioEngine {
           if (env < 1e-5) break
         }
       }
-      // short filtered noise "strike" transient
-      const nLen = Math.floor(sr * 0.012)
+      const nLen = Math.floor(sr * 0.01)
       let lp = 0
       for (let i = 0; i < nLen; i++) {
-        lp += (rnd() - lp) * 0.5
+        lp += (rnd() - lp) * 0.45
         d[i] += lp * def.noise * (1 - i / nLen) * 3
       }
-      // attack ramp + normalize
       const aLen = Math.max(1, Math.floor(def.attack * sr))
       let peak = 0
       for (let i = 0; i < d.length; i++) {
@@ -215,7 +251,6 @@ export class AudioEngine {
         peak = Math.max(peak, Math.abs(d[i]))
       }
       const g = peak > 0 ? 0.8 / peak : 1
-      // gentle fade-out tail
       const fLen = Math.floor(sr * 0.08)
       for (let i = 0; i < d.length; i++) {
         d[i] *= g
@@ -224,42 +259,53 @@ export class AudioEngine {
     })
   }
 
-  private renderInstrument(inst: Instrument) {
-    // two and a half octaves of pentatonic notes (degrees -5..14)
-    for (let deg = -5; deg <= 14; deg++) {
-      const key = `n:${inst}:${deg}`
-      if (!this.buffers.has(key)) this.buffers.set(key, this.renderTone(noteFreq(deg, 1), inst, deg + 50))
+  private tone(kind: ToneKind, midi: number): AudioBuffer {
+    const m = Math.round(midi)
+    const key = `t:${kind}:${m}`
+    let b = this.buffers.get(key)
+    if (!b) {
+      b = this.renderTone(mtof(m), kind, m * 7 + kind.length)
+      this.buffers.set(key, b)
     }
+    return b
   }
 
-  private renderAll() {
-    const t0 = performance.now()
-    this.renderInstrument(this.instrument)
-    if (this.instrument !== 'soft') this.renderInstrument('soft') // used by music
-    // placement "click": woody body thump + tight click transient
+  /** Pre-render the commonly used tone ranges in small idle chunks (no jank). */
+  private prerenderIdle() {
+    const jobs: [ToneKind, number][] = []
+    for (let m = 55; m <= 84; m++) jobs.push(['pluck', m])
+    for (let m = 60; m <= 100; m++) jobs.push([this.instrument, m])
+    for (let m = 74; m <= 100; m++) jobs.push(['mbell', m])
+    const run = () => {
+      for (let i = 0; i < 6 && jobs.length; i++) {
+        const [k, m] = jobs.shift()!
+        this.tone(k, m)
+      }
+      if (jobs.length) setTimeout(run, 16)
+    }
+    setTimeout(run, 30)
+  }
+
+  private renderFixed() {
+    // placement: soft woody thump + tight click
     this.buffers.set('place', this.makeBuffer(0.16, (d, sr) => {
       const rnd = noiseGen(7)
       let ph = 0
       let lp = 0
       for (let i = 0; i < d.length; i++) {
         const t = i / sr
-        const f = 210 * Math.exp(-t * 28) + 95
+        const f = 200 * Math.exp(-t * 28) + 92
         ph += (2 * Math.PI * f) / sr
-        const body = Math.sin(ph) * Math.exp(-t * 38) * 0.9
         lp += (rnd() - lp) * 0.35
-        const click = lp * Math.exp(-t * 900) * 1.4
-        const tick = Math.sin(2 * Math.PI * 1320 * t) * Math.exp(-t * 120) * 0.18
-        d[i] = body + click + tick
+        d[i] = Math.sin(ph) * Math.exp(-t * 38) * 0.9 + lp * Math.exp(-t * 900) * 1.3 + Math.sin(2 * Math.PI * 1320 * t) * Math.exp(-t * 120) * 0.14
       }
     }))
-    // pick-up tick: small bright glassy tick
-    this.buffers.set('pick', this.makeBuffer(0.12, (d, sr) => {
+    this.buffers.set('pick', this.makeBuffer(0.1, (d, sr) => {
       for (let i = 0; i < d.length; i++) {
         const t = i / sr
-        d[i] = (Math.sin(2 * Math.PI * 1760 * t) * 0.5 + Math.sin(2 * Math.PI * 2640 * t) * 0.18) * Math.exp(-t * 55) * Math.min(1, i / 40)
+        d[i] = (Math.sin(2 * Math.PI * 1760 * t) * 0.5 + Math.sin(2 * Math.PI * 2640 * t) * 0.15) * Math.exp(-t * 60) * Math.min(1, i / 40)
       }
     }))
-    // UI tap: soft round click
     this.buffers.set('tap', this.makeBuffer(0.07, (d, sr) => {
       let ph = 0
       for (let i = 0; i < d.length; i++) {
@@ -268,42 +314,63 @@ export class AudioEngine {
         d[i] = Math.sin(ph) * Math.exp(-t * 70) * 0.55 * Math.min(1, i / 30)
       }
     }))
-    // deny / return: soft descending "boop" (no harsh buzzer)
     this.buffers.set('deny', this.makeBuffer(0.22, (d, sr) => {
       let ph = 0
       for (let i = 0; i < d.length; i++) {
         const t = i / sr
-        const f = 330 - 90 * Math.min(1, t / 0.12)
-        ph += (2 * Math.PI * f) / sr
+        ph += (2 * Math.PI * (330 - 90 * Math.min(1, t / 0.12))) / sr
         d[i] = (Math.sin(ph) + 0.25 * Math.sin(ph * 2)) * Math.exp(-t * 16) * 0.5 * Math.min(1, i / 120)
       }
     }))
-    // shimmer: airy filtered noise swell used under big clears
-    this.buffers.set('shimmer', this.makeBuffer(1.2, (d, sr) => {
+    this.buffers.set('shimmer', this.makeBuffer(1.1, (d, sr) => {
       const rnd = noiseGen(99)
       let hp = 0, prev = 0
       for (let i = 0; i < d.length; i++) {
         const t = i / sr
         const n = rnd()
-        hp = 0.92 * (hp + n - prev)
+        hp = 0.93 * (hp + n - prev)
         prev = n
-        const env = Math.min(1, t / 0.05) * Math.exp(-t * 3.2)
-        d[i] = hp * env * 0.22
+        d[i] = hp * Math.min(1, t / 0.05) * Math.exp(-t * 3.5) * 0.18
       }
     }))
-    console.debug('[audio] rendered buffers in', Math.round(performance.now() - t0), 'ms')
+    // music percussion: soft, round, never harsh
+    this.buffers.set('kick', this.makeBuffer(0.32, (d, sr) => {
+      let ph = 0
+      for (let i = 0; i < d.length; i++) {
+        const t = i / sr
+        ph += (2 * Math.PI * (46 + 64 * Math.exp(-t * 32))) / sr
+        d[i] = Math.sin(ph) * Math.exp(-t * 10) * Math.min(1, i / 60) * 0.85
+      }
+    }))
+    this.buffers.set('shaker', this.makeBuffer(0.09, (d, sr) => {
+      const rnd = noiseGen(31)
+      let a = 0, b = 0, pa = 0, pb = 0
+      for (let i = 0; i < d.length; i++) {
+        const t = i / sr
+        const n = rnd()
+        a = 0.8 * (a + n - pa); pa = n
+        b = 0.8 * (b + a - pb); pb = a
+        d[i] = b * Math.min(1, t / 0.004) * Math.exp(-t * 55) * 0.45
+      }
+    }))
+    this.buffers.set('tick', this.makeBuffer(0.05, (d, sr) => {
+      const rnd = noiseGen(5)
+      for (let i = 0; i < d.length; i++) {
+        const t = i / sr
+        d[i] = Math.sin(2 * Math.PI * 1900 * t) * Math.exp(-t * 95) * 0.35 + rnd() * Math.exp(-t * 260) * 0.12
+      }
+    }))
   }
 
   /* ----------------------------------------------------------- playback */
-  private play(key: string, opts: { when?: number; rate?: number; gain?: number; detune?: number; pan?: number; bus?: GainNode } = {}) {
+  private play(key: string | AudioBuffer, opts: { when?: number; rate?: number; gain?: number; detune?: number; pan?: number; dest?: AudioNode } = {}) {
     const ctx = this.ctx
-    if (!ctx || ctx.state !== 'running') return
-    const buf = this.buffers.get(key)
+    if (!ctx || (ctx.state !== 'running' && !this.offline)) return
+    const buf = typeof key === 'string' ? this.buffers.get(key) : key
     if (!buf) return
     const now = ctx.currentTime
-    // voice cap: stop the oldest voice
     this.voices = this.voices.filter((v) => v.t > now)
-    if (this.voices.length >= MAX_VOICES) {
+    if (!this.offline && this.voices.length >= MAX_VOICES) {
       const old = this.voices.shift()
       try { old?.src.stop() } catch { /* already stopped */ }
     }
@@ -313,38 +380,43 @@ export class AudioEngine {
     if (opts.detune) src.detune.value = opts.detune
     const g = ctx.createGain()
     g.gain.value = opts.gain ?? 1
-    let node: AudioNode = g
     src.connect(g)
+    let node: AudioNode = g
     if (opts.pan && (ctx as any).createStereoPanner) {
       const p = ctx.createStereoPanner()
       p.pan.value = Math.max(-1, Math.min(1, opts.pan))
       g.connect(p)
       node = p
     }
-    node.connect(opts.bus || this.sfxBus)
+    node.connect(opts.dest || this.sfxBus)
     const when = Math.max(now, opts.when ?? now)
     src.start(when)
     this.voices.push({ src, t: when + buf.duration / (opts.rate || 1) })
   }
 
-  private note(deg: number, opts: { when?: number; gain?: number; inst?: Instrument; pan?: number; bus?: GainNode } = {}) {
-    const inst = opts.inst || this.instrument
-    const d = Math.max(-5, Math.min(14, deg))
-    this.play(`n:${inst}:${d}`, { when: opts.when, gain: opts.gain, detune: (Math.random() - 0.5) * 6, pan: opts.pan, bus: opts.bus })
+  private playTone(kind: ToneKind, midi: number, opts: { when?: number; gain?: number; pan?: number; dest?: AudioNode } = {}) {
+    if (!this.ctx) return
+    this.play(this.tone(kind, midi), { ...opts, detune: (Math.random() - 0.5) * 5 })
   }
 
-  private musicNote(deg: number, oct: number, vel: number, when: number) {
-    const d = Math.max(-5, Math.min(14, deg + oct * 5))
-    this.play(`n:soft:${d}`, { when, gain: vel, bus: this.musicBus, detune: (Math.random() - 0.5) * 4 })
-  }
-
-  /** Rate-limit identical sounds fired within `ms` (e.g. rapid UI taps). */
   private throttle(key: string, ms: number): boolean {
     const t = performance.now()
-    const last = this.lastPlay.get(key) || 0
-    if (t - last < ms) return false
+    if (t - (this.lastPlay.get(key) || 0) < ms) return false
     this.lastPlay.set(key, t)
     return true
+  }
+
+  /** Chord tones of the current harmony in [lo, hi). */
+  private chord(lo: number, hi: number): number[] {
+    return this.music ? this.music.chordTones(lo, hi) : [60, 64, 67, 71].filter((m) => m >= lo && m < hi)
+  }
+
+  /** Ascending ladder of chord tones over several octaves (for combo climbing). */
+  private ladder(lo: number, hi: number): number[] {
+    const base = this.chord(lo, lo + 12)
+    const out: number[] = []
+    for (let o = 0; o < 4; o++) for (const m of base) if (m + 12 * o < hi) out.push(m + 12 * o)
+    return out.sort((a, b) => a - b)
   }
 
   /* --------------------------------------------------------- game events */
@@ -353,211 +425,131 @@ export class AudioEngine {
   }
 
   pick() {
-    if (this.throttle('pick', 30)) this.play('pick', { gain: 0.32, rate: 0.98 + Math.random() * 0.04 })
+    if (this.throttle('pick', 30)) this.play('pick', { gain: 0.3, rate: 0.98 + Math.random() * 0.04 })
   }
 
-  /** size: cells in the piece; x: -1..1 horizontal position for subtle panning */
   place(size: number, x = 0) {
     const rate = 1.08 - Math.min(size, 9) * 0.025 + (Math.random() - 0.5) * 0.03
-    this.play('place', { gain: 0.75, rate, pan: x * 0.25 })
-    // tiny tonal accent on a chord tone keeps placements musical
-    const chordTones = [0, 2, 3]
-    this.note(5 + chordTones[Math.floor(Math.random() * 3)], { gain: 0.07, pan: x * 0.25 })
+    this.play('place', { gain: 0.72, rate, pan: x * 0.25 })
+    // quiet chord-tone accent → placements blend with the music
+    const tones = this.chord(72, 84)
+    if (tones.length) this.playTone(this.instrument, tones[Math.floor(Math.random() * tones.length)], { gain: 0.06, pan: x * 0.25 })
   }
 
   deny() {
-    if (this.throttle('deny', 120)) this.play('deny', { gain: 0.42 })
+    if (this.throttle('deny', 120)) this.play('deny', { gain: 0.4 })
   }
 
-  /**
-   * Line clear: chord voicing grows with the number of lines; the root walks
-   * up the pentatonic scale with the combo count.
-   */
+  /** Line clear: chord voicing grows with lines, start note climbs with combo. */
   clear(lines: number, combo: number, x = 0) {
     const ctx = this.ctx
     if (!ctx) return
     const t = ctx.currentTime + 0.005
-    const root = Math.min(Math.max(combo - 1, 0), 7) // 0..7 scale steps
-    // degrees relative to root (pentatonic): 0 root, 2 third-ish, 3 fifth, 5 octave, 7 tenth
-    const voicing = lines <= 1 ? [0, 5] : lines === 2 ? [0, 3, 5] : lines === 3 ? [0, 2, 3, 5] : [0, 2, 3, 5, 7, 8]
-    const strum = lines >= 3 ? 0.035 : 0.025
-    voicing.forEach((v, i) => {
-      this.note(root + v, { when: t + i * strum, gain: (i === 0 ? 0.55 : 0.4) * (lines >= 3 ? 0.9 : 1), pan: x * 0.3 + (i - voicing.length / 2) * 0.08 })
-    })
-    if (lines >= 2 || combo >= 3) this.play('shimmer', { when: t, gain: Math.min(0.25 + lines * 0.1 + combo * 0.03, 0.6) })
-    // high combo: bright sparkle run on top
-    if (combo >= 4) {
-      for (let i = 0; i < Math.min(combo - 2, 5); i++) this.note(root + 8 + i, { when: t + 0.12 + i * 0.045, gain: 0.16 })
+    this.music?.duck(t)
+    const lad = this.ladder(64, 100)
+    const count = lines <= 1 ? 2 : lines === 2 ? 3 : lines === 3 ? 4 : 6
+    const start = Math.min(Math.max(combo - 1, 0), Math.max(0, lad.length - count))
+    const strum = lines >= 3 ? 0.04 : 0.03
+    for (let i = 0; i < count; i++) {
+      const m = lad[start + i]
+      if (m === undefined) break
+      this.playTone(this.instrument, m, { when: t + i * strum, gain: i === 0 ? 0.5 : 0.36, pan: x * 0.3 + (i - count / 2) * 0.07 })
     }
+    if (lines >= 2 || combo >= 3) this.play('shimmer', { when: t, gain: Math.min(0.2 + lines * 0.08 + combo * 0.02, 0.5) })
   }
 
   perfect() {
     const ctx = this.ctx
     if (!ctx) return
     const t = ctx.currentTime + 0.25
-    ;[0, 2, 3, 5, 7, 8, 10, 13].forEach((d, i) => this.note(d, { when: t + i * 0.06, gain: 0.35 }))
-    ;[5, 8, 10].forEach((d) => this.note(d, { when: t + 0.6, gain: 0.3 }))
-    this.play('shimmer', { when: t, gain: 0.55 })
+    this.ladder(64, 100).slice(0, 9).forEach((m, i) => this.playTone(this.instrument, m, { when: t + i * 0.06, gain: 0.32 }))
+    this.play('shimmer', { when: t, gain: 0.5 })
+  }
+
+  private majorArp(stage: number, lo: number): number[] {
+    const r = stageDef(stage).root
+    let base = r
+    while (base < lo) base += 12
+    return [base, base + 4, base + 7, base + 12, base + 16]
+  }
+
+  /** New stage: bright rising bell figure in the NEW key, exactly on the beat. */
+  stageChime(stage: number, when: number) {
+    const notes = this.majorArp(stage, 72)
+    notes.forEach((m, i) => this.playTone('mbell', m, { when: when + i * 0.075, gain: 0.32, pan: (i - 2) * 0.12 }))
+    this.play('shimmer', { when, gain: 0.3 })
   }
 
   bestRecord() {
     const ctx = this.ctx
     if (!ctx) return
     const t = ctx.currentTime + 0.05
-    ;[[3, 0], [5, 0.12], [7, 0.24], [10, 0.4]].forEach(([d, dt]) => this.note(d, { when: t + dt, gain: 0.38 }))
-    ;[5, 8].forEach((d) => this.note(d, { when: t + 0.4, gain: 0.28 }))
+    const n = this.majorArp(this.game.stage, 67)
+    ;[[n[1], 0], [n[2], 0.12], [n[3], 0.24], [n[4], 0.4]].forEach(([m, dt]) => this.playTone(this.instrument, m, { when: t + dt, gain: 0.34 }))
+    this.playTone(this.instrument, n[3] + 7, { when: t + 0.4, gain: 0.24 })
   }
 
   levelUp() {
     const ctx = this.ctx
     if (!ctx) return
     const t = ctx.currentTime + 0.05
-    ;[0, 3, 5, 8].forEach((d, i) => this.note(d, { when: t + i * 0.08, gain: 0.34, inst: 'bell' in INSTRUMENTS ? this.instrument : 'glass' }))
+    this.majorArp(this.game.stage, 72).slice(0, 4).forEach((m, i) => this.playTone('mbell', m, { when: t + i * 0.08, gain: 0.32 }))
   }
 
   gameOver() {
     const ctx = this.ctx
     if (!ctx) return
     const t = ctx.currentTime + 0.05
-    ;[5, 3, 1, 0].forEach((d, i) => this.note(d - 5, { when: t + i * 0.22, gain: 0.3, inst: 'soft' }))
-    this.music?.setIntensity(0)
-  }
-}
-
-/**
- * Generative ambient music: a slow I–vi–IV–V style progression in D major
- * (Dmaj9 → Bm9 → Gmaj9 → Asus) with a warm detuned pad, a soft sub-bass and
- * sparse pentatonic "piano" figures. Intensity (combo) increases note density
- * — this is the hook for a fuller dynamic-music system later.
- */
-class AmbientMusic {
-  private timer: number | null = null
-  private nextBarTime = 0
-  private bar = 0
-  private running = false
-  private intensity = 0
-  private padNodes: { osc: OscillatorNode[]; gain: GainNode }[] = []
-  private filter: BiquadFilterNode
-  private readonly barLen = 60 / 66 * 4 // seconds per bar at 66 BPM
-  private rng = noiseGen(2024)
-
-  // chords as semitone offsets from D3, and their pentatonic "melody" degrees
-  private chords = [
-    { pad: [0, 7, 14, 16], bass: 0, mel: [0, 2, 3, 4, 5, 7] }, // Dmaj9
-    { pad: [-3, 4, 10, 14], bass: -3, mel: [4, 5, 7, 9, 2, 0] }, // Bm9 (B D F# A C#)
-    { pad: [-7, 4, 9, 11], bass: -7, mel: [3, 4, 5, 7, 8, 1] }, // Gmaj9
-    { pad: [-5, 2, 7, 12], bass: -5, mel: [3, 5, 6, 8, 1, 2] }, // Asus
-  ]
-
-  constructor(private ctx: AudioContext, private out: GainNode, private noteFn: (deg: number, oct: number, vel: number, when: number) => void) {
-    this.filter = ctx.createBiquadFilter()
-    this.filter.type = 'lowpass'
-    this.filter.frequency.value = 1100
-    this.filter.Q.value = 0.4
-    this.filter.connect(out)
+    this.chord(60, 76).reverse().forEach((m, i) => this.playTone('soft', m, { when: t + i * 0.22, gain: 0.28 }))
+    this.gameStop()
   }
 
-  setIntensity(v: number) {
-    this.intensity = Math.max(0, Math.min(1, v))
-    const t = this.ctx.currentTime
-    this.filter.frequency.setTargetAtTime(1100 + this.intensity * 1400, t, 1.5)
-  }
-
-  start() {
-    if (this.running) return
-    this.running = true
-    this.nextBarTime = this.ctx.currentTime + 0.3
-    this.tick()
-    this.timer = window.setInterval(() => this.tick(), 250)
-  }
-
-  stop() {
-    this.running = false
-    if (this.timer !== null) clearInterval(this.timer)
-    this.timer = null
-    const t = this.ctx.currentTime
-    for (const p of this.padNodes) {
-      p.gain.gain.cancelScheduledValues(t)
-      p.gain.gain.setTargetAtTime(0, t, 0.4)
-      p.osc.forEach((o) => { try { o.stop(t + 2) } catch { /* noop */ } })
+  /* ---------------------------------------------------- test / diagnostics */
+  /**
+   * Renders a scripted gameplay soundtrack offline (for previews / QA).
+   * events: [time, action, value] with action 'combo' | 'clear' | 'stage' | 'place'
+   */
+  static async renderPreview(settings: AudioSettings, seconds: number, events: [number, string, number][], seed = 1, sampleRate = 44100) {
+    const ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate)
+    const eng = new AudioEngine({ ...settings, muted: false })
+    eng.offline = true
+    eng.initGraph(ctx)
+    const m = eng.music!
+    m.start(0, 1, seed)
+    eng.game = { active: true, stage: 1, combo: 0 }
+    const evs = [...events].sort((a, b) => a[0] - b[0])
+    let k = 0
+    // a tiny shim so SFX schedule at the event time instead of ctx.currentTime (=0 offline)
+    const at = (t: number, fn: () => void) => {
+      Object.defineProperty(ctx, 'currentTime', { value: t, configurable: true })
+      fn()
     }
-    this.padNodes = []
-  }
-
-  pause() {
-    if (this.timer !== null) clearInterval(this.timer)
-    this.timer = null
-  }
-
-  resume() {
-    if (!this.running) return this.start()
-    if (this.timer !== null) return
-    this.nextBarTime = Math.max(this.nextBarTime, this.ctx.currentTime + 0.2)
-    this.timer = window.setInterval(() => this.tick(), 250)
-  }
-
-  private tick() {
-    const ahead = this.ctx.currentTime + 1.2
-    while (this.running && this.nextBarTime < ahead) {
-      this.scheduleBar(this.nextBarTime)
-      this.nextBarTime += this.barLen * 2 // each chord lasts 2 bars
-      this.bar++
-    }
-    // drop finished pad nodes
-    this.padNodes = this.padNodes.slice(-3)
-  }
-
-  private scheduleBar(t: number) {
-    const ch = this.chords[this.bar % this.chords.length]
-    const dur = this.barLen * 2
-    const D3 = 146.83
-    // pad: 4 voices, 2 detuned oscillators each
-    const gain = this.ctx.createGain()
-    gain.gain.setValueAtTime(0, t)
-    gain.gain.linearRampToValueAtTime(0.085, t + 1.8)
-    gain.gain.setValueAtTime(0.085, t + dur - 0.2)
-    gain.gain.linearRampToValueAtTime(0, t + dur + 1.8)
-    gain.connect(this.filter)
-    const oscs: OscillatorNode[] = []
-    for (const st of ch.pad) {
-      for (const det of [-6, 6]) {
-        const o = this.ctx.createOscillator()
-        o.type = 'triangle'
-        o.frequency.value = D3 * Math.pow(2, st / 12)
-        o.detune.value = det
-        o.connect(gain)
-        o.start(t)
-        o.stop(t + dur + 2)
-        oscs.push(o)
+    for (let t = 0; t < seconds; t += 0.05) {
+      while (k < evs.length && evs[k][0] <= t) {
+        const [et, a, v] = evs[k++]
+        at(et, () => {
+          if (a === 'combo') m.setCombo(v, et)
+          else if (a === 'stage') { eng.game.stage = v; m.setStage(v) }
+          else if (a === 'clear') { eng.clear(v, eng.game.combo); }
+          else if (a === 'place') eng.place(3, 0)
+          if (a === 'combo') eng.game.combo = v
+        })
       }
+      at(t, () => m.tick(t))
     }
-    // sub bass
-    const b = this.ctx.createOscillator()
-    const bg = this.ctx.createGain()
-    b.type = 'sine'
-    b.frequency.value = (D3 / 2) * Math.pow(2, ch.bass / 12)
-    bg.gain.setValueAtTime(0, t)
-    bg.gain.linearRampToValueAtTime(0.12, t + 0.6)
-    bg.gain.setTargetAtTime(0.0, t + dur - 0.6, 0.6)
-    b.connect(bg)
-    bg.connect(this.out)
-    b.start(t)
-    b.stop(t + dur + 2)
-    oscs.push(b)
-    this.padNodes.push({ osc: oscs, gain })
+    delete (ctx as any).currentTime
+    return ctx.startRendering()
+  }
 
-    // sparse melodic figures on 8th-note grid
-    const step = this.barLen / 8
-    const density = 0.16 + this.intensity * 0.3
-    let last = -1
-    for (let i = 0; i < 16; i++) {
-      const strong = i % 4 === 0
-      if (this.rng() * 0.5 + 0.5 < 1 - (strong ? density * 1.6 : density)) continue
-      let idx = Math.floor((this.rng() * 0.5 + 0.5) * ch.mel.length)
-      if (idx === last) idx = (idx + 1) % ch.mel.length
-      last = idx
-      const vel = (strong ? 0.42 : 0.28) * (0.85 + (this.rng() * 0.5 + 0.5) * 0.3)
-      this.noteFn(ch.mel[idx], 0, vel, t + i * step + (this.rng() * 0.012))
+
+  diagnostics() {
+    return {
+      state: this.ctx?.state,
+      sampleRate: this.ctx?.sampleRate,
+      buffers: this.buffers.size,
+      voices: this.voices.length,
+      musicRunning: !!this.music?.isRunning,
+      stage: this.music?.currentStage,
     }
   }
 }

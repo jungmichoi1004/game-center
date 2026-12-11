@@ -11,6 +11,7 @@ import { kvDel, kvGet, kvSet, lsGet, lsSet } from './storage'
 import { api, ApiError, flushQueue, queueSubmit, setToken } from './net'
 import { GameView, type FxLevel, type Quality } from './view'
 import { THEMES, themeById } from './theme'
+import { stageDef, stageForLines, linesForStage } from './music'
 
 /* ------------------------------------------------------------------ types */
 type Mode = 'flow' | 'daily' | 'practice'
@@ -46,7 +47,7 @@ interface Profile {
 }
 
 const DEFAULT_SETTINGS: Settings = {
-  muted: false, music: true, sfx: true, musicVolume: 0.5, sfxVolume: 0.85,
+  muted: false, music: true, musicStyle: 'subtle', sfx: true, musicVolume: 0.7, sfxVolume: 0.85,
   vibration: true, tapAssist: false, fx: 'high', quality: 'auto', theme: 'crystal',
 }
 const AVATAR_COLORS = ['#4C8DFF', '#2EC4D9', '#8C6CF0', '#3CC78A', '#FF9A4D', '#F06A9F', '#F0BE4A', '#5B7FA8', '#E07A5F', '#81B29A', '#9D8DF1', '#56CFE1']
@@ -79,6 +80,7 @@ let bestAtStart = 0
 let bestCelebrated = false
 let saveTimer = 0
 let online = navigator.onLine
+let currentStage = 1
 
 const view = new GameView($<HTMLCanvasElement>('game-canvas'), $('stage'), themeById(settings.theme), {
   place: (slot, r, c) => doMove(slot, r, c),
@@ -286,11 +288,11 @@ function continueGame() {
 
 function enterGame(fresh: boolean) {
   showScreen('game')
-  $('hud-mode').textContent = currentMode === 'flow' ? 'FLOW' : currentMode === 'daily' ? 'DAILY' : 'PRACTICE'
   view.setInputEnabled(true)
   view.setState(game!, fresh)
+  currentStage = stageForLines(game!.stats.linesCleared)
   updateHud(false)
-  audio.setIntensity(0)
+  audio.gameStart(currentStage, game!.combo)
 }
 
 function doMove(slot: number, r: number, c: number): MoveResult | null {
@@ -307,9 +309,15 @@ function doMove(slot: number, r: number, c: number): MoveResult | null {
   if (lines) {
     audio.clear(lines, res.combo, x)
     haptics.fire(res.combo >= 2 || lines >= 2 ? 'combo' : 'clear', res.combo)
-    audio.setIntensity(Math.min(1, res.combo / 6))
+    audio.gameCombo(res.combo)
+    const st = stageForLines(game.stats.linesCleared)
+    if (st > currentStage) {
+      currentStage = st
+      audio.gameStage(st)
+      setTimeout(() => view.banner(`STAGE ${st}`, stageDef(st).name.toUpperCase(), st % 5 === 0), res.combo >= 2 || lines >= 2 ? 1150 : 650)
+    }
   } else if (res.comboBroken) {
-    audio.setIntensity(0)
+    audio.gameCombo(0)
   }
   if (res.perfect) audio.perfect()
   if (!bestCelebrated && bestAtStart > 0 && game.score > bestAtStart) {
@@ -331,6 +339,10 @@ let scoreRaf = 0
 function updateHud(animate: boolean, res?: MoveResult) {
   if (!game) return
   const target = game.score
+  const modeName = currentMode === 'flow' ? 'FLOW' : currentMode === 'daily' ? 'DAILY' : 'PRACTICE'
+  $('hud-mode').textContent = `${modeName} · STAGE ${currentStage}`
+  const nextNeed = linesForStage(currentStage + 1), curNeed = linesForStage(currentStage)
+  $('hud-mode').style.setProperty('--stage-p', String(Math.min(1, (game.stats.linesCleared - curNeed) / (nextNeed - curNeed))))
   const best = Math.max(bestAtStart, target)
   $('hud-best').textContent = fmt(best)
   cancelAnimationFrame(scoreRaf)
@@ -414,6 +426,7 @@ async function loadSave() {
 async function onGameOver() {
   if (!game) return
   view.setInputEnabled(false)
+  audio.gameStop()
   persistNow()
   save = null
   const final = JSON.parse(JSON.stringify(game)) as GameState
@@ -452,7 +465,7 @@ function showResult(st: GameState, mode: Mode, isBest: boolean, ranked: boolean)
       ${isBest ? '<p class="result-best-badge">NEW BEST</p>' : ''}
       <p class="result-label">점수</p>
       <p class="result-score" id="result-score">0</p>
-      <p class="result-sub">최고 기록 ${fmt(Math.max(bestFor(mode), st.score))}</p>
+      <p class="result-sub">최고 기록 ${fmt(Math.max(bestFor(mode), st.score))} · STAGE ${stageForLines(st.stats.linesCleared)} 도달</p>
       <dl class="result-stats">
         <div><dt>제거한 줄</dt><dd>${fmt(st.stats.linesCleared)}</dd></div>
         <div><dt>최대 콤보</dt><dd>${st.stats.maxCombo}</dd></div>
@@ -517,6 +530,7 @@ function onSubmitResult(sid: string, data: any) {
 }
 
 function goHome() {
+  audio.gameStop()
   if (game && !game.over) persistNow()
   showScreen('home')
   renderMode()
@@ -803,13 +817,14 @@ function renderSettings(body: HTMLElement) {
   const slider = (key: 'musicVolume' | 'sfxVolume', label: string) => `
     <label class="set-row"><span>${label}</span>
       <input type="range" min="0" max="100" step="5" data-range="${key}" value="${Math.round(settings[key] * 100)}"></label>`
-  const seg = (key: 'fx' | 'quality', label: string, opts: [string, string][]) => `
+  const seg = (key: 'fx' | 'quality' | 'musicStyle', label: string, opts: [string, string][]) => `
     <div class="set-row col"><span>${label}</span>
       <div class="seg">${opts.map(([v, l]) => `<button class="seg-btn ${settings[key] === v ? 'is-active' : ''}" data-seg="${key}" data-val="${v}">${l}</button>`).join('')}</div></div>`
   body.innerHTML = `
     <h3 class="sheet-h">사운드</h3>
     ${sw('muted', '전체 음소거')}
-    ${sw('music', '배경음악')}
+    ${sw('music', '배경음악', '평소엔 거의 들리지 않고, 줄을 지우고 콤보가 쌓일수록 리듬이 살아납니다. 스테이지마다 조성·템포가 바뀝니다.')}
+    ${seg('musicStyle', '배경음악 스타일', [['subtle', '은은하게'], ['groove', '리듬감 있게']])}
     ${slider('musicVolume', '배경음악 음량')}
     ${sw('sfx', '효과음')}
     ${slider('sfxVolume', '효과음 음량')}
@@ -853,7 +868,7 @@ function renderSettings(body: HTMLElement) {
   })
   body.querySelectorAll<HTMLButtonElement>('[data-seg]').forEach((b) =>
     b.addEventListener('click', () => {
-      const k = b.dataset.seg as 'fx' | 'quality'
+      const k = b.dataset.seg as 'fx' | 'quality' | 'musicStyle'
       ;(settings as any)[k] = b.dataset.val
       if (k === 'quality') view.setQuality(settings.quality)
       persistSettings()
@@ -964,6 +979,7 @@ async function boot() {
     get save() { return save },
     view,
     audio,
+    get stage() { return currentStage },
     canPlace: (s: number, r: number, c: number) => !!game && canPlacePiece(game, s, r, c),
     shapeOf: (s: number) => {
       const p = game?.tray[s]

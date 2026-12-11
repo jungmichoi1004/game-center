@@ -299,3 +299,7 @@ input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 
 /* during gameplay toasts appear at the top so they never cover the tray */
 #app.in-game .toast { top: calc(var(--safe-t) + 70px); bottom: auto; transform: translate(-50%, -12px); }
 #app.in-game .toast.show { transform: translate(-50%, 0); }
+/* stage progress underline under the mode label */
+.hud-mode { position: relative; white-space: nowrap; letter-spacing: .14em; }
+.hud-mode::after { content: ''; position: absolute; left: 50%; bottom: -3px; width: 44px; height: 2px; border-radius: 2px; transform: translateX(-50%);
+  background: linear-gradient(90deg, #9cc2ff calc(var(--stage-p, 0) * 100%), rgba(168,181,200,.18) 0); }
