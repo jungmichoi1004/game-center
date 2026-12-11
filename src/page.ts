@@ -12,6 +12,7 @@ const I = {
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
   close: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
+  undo: '<path d="M9 7 4.5 11.5 9 16"/><path d="M5 11.5h9a5 5 0 0 1 0 10h-3"/>',
   refresh: '<path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V8h-3.5"/>',
 }
 const svg = (k: keyof typeof I, cls = '') =>
@@ -118,6 +119,7 @@ export function renderPage(): string {
     <header id="hud" class="hud">
       <button id="btn-home" class="hud-btn" type="button" aria-label="홈으로">${svg('home')}</button>
       <div class="hud-best" aria-label="최고 점수">${svg('crown', 'crown')}<span id="hud-best">0</span></div>
+      <button id="btn-undo" class="hud-btn hud-undo" type="button" aria-label="마지막 블록 되돌리기 (1회)" hidden disabled>${svg('undo')}<i id="undo-count" class="undo-count">1</i></button>
       <div class="hud-score"><span id="hud-mode" class="hud-mode">FLOW</span><b id="hud-score">0</b></div>
       <div id="hud-combo" class="hud-combo" aria-live="polite"><b id="hud-combo-n">x2</b><span class="combo-pips"><i></i><i></i><i></i></span></div>
       <button id="btn-sound" class="hud-btn" type="button" aria-label="소리">${svg('soundOn', 'on')}${svg('soundOff', 'off')}</button>

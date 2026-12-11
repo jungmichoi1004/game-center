@@ -325,3 +325,64 @@ input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 
   .credit-chip .test-badge { font-size: 12px; padding: 0 4px; }
   .portal-back { width: 42px; height: 42px; }
 }
+
+/* ---------------------------------------------------- practice undo button */
+.hud > #btn-home { grid-area: home; } .hud > .hud-best { grid-area: best; } .hud > .hud-score { grid-area: score; }
+.hud > .hud-combo { grid-area: combo; } .hud > #btn-sound { grid-area: sound; } .hud > #btn-undo { grid-area: undo; }
+.hud { grid-template-areas: "home best score combo sound"; }
+#app.practice .hud { grid-template-columns: 44px 44px minmax(0,1fr) auto minmax(0,1fr) 44px; gap: 4px; grid-template-areas: "home undo best score combo sound"; }
+#app.practice .hud-btn { width: 44px; height: 44px; }
+#app.practice .hud-mode { letter-spacing: .08em; }
+.hud-undo { position: relative; color: var(--text); }
+.hud-undo:disabled { opacity: .38; }
+.hud-undo .undo-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-style: normal; font-size: 12px; font-weight: 800; line-height: 18px; color: #fff; background: #3a74e6; box-shadow: 0 0 0 2px var(--panel, #0d1528); }
+.hud-undo.used .undo-count { background: #4a5873; }
+/* very narrow phones: practice best score lives on the result card, the HUD keeps only what fits */
+@media (max-width: 350px) {
+  #app.practice .hud { gap: 3px; grid-template-columns: 44px 44px minmax(0,1fr) auto 44px; grid-template-areas: "home undo score combo sound"; }
+  #app.practice .hud-best { display: none; }
+}
+.undo-result { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.undo-result .ico { width: 20px; height: 20px; }
+
+/* ---------------------------------------------------- result: compare with last game */
+.result-compare { margin: 10px 0 0; font-size: 15px; font-weight: 700; color: var(--text-2); }
+.result-compare b { font-weight: 900; }
+.result-compare.up { color: #7ee2a8; }
+.result-compare.down { color: var(--text-2); }
+.result-compare-sub { margin: 4px 0 0; font-size: 13px; color: var(--text-3); }
+.result-compare-sub b { color: var(--gold); }
+
+/* ---------------------------------------------------- 큰 글씨 (bigText setting) */
+html.big-text .mode-tab { font-size: 16px; }
+html.big-text .mode-desc, html.big-text .home-best { font-size: 15.5px; }
+html.big-text .profile-name { font-size: 16px; }
+html.big-text .profile-level { font-size: 14.5px; }
+html.big-text .home-nav button { font-size: 14.5px; }
+html.big-text .hud-mode { font-size: 13.5px; }
+html.big-text .hud-best { font-size: 16px; }
+html.big-text .hud-combo b { font-size: 14px; }
+html.big-text .toast { font-size: 16.5px; }
+html.big-text .modal-card p { font-size: 18px; }
+html.big-text .sheet-head h2 { font-size: 22px; }
+html.big-text .sheet-note, html.big-text .sheet-foot, html.big-text .about { font-size: 14.5px; }
+html.big-text .sheet-h { font-size: 16px; }
+html.big-text .set-row { font-size: 17px; }
+html.big-text .set-row small { font-size: 14px; }
+html.big-text .seg-btn { font-size: 15px; }
+html.big-text .rank-name { font-size: 16.5px; }
+html.big-text .rank-name small { font-size: 13px; }
+html.big-text .mission-title { font-size: 17px; }
+html.big-text .mission-val, html.big-text .level-xp, html.big-text .stat dt { font-size: 14px; }
+html.big-text .ledger li, html.big-text .weekly-box, html.big-text .my-rank, html.big-text .empty { font-size: 16px; }
+html.big-text .theme-card { font-size: 15px; } html.big-text .theme-card small { font-size: 13px; }
+html.big-text .result-label { font-size: 16px; }
+html.big-text .result-sub, html.big-text .result-server { font-size: 15px; }
+html.big-text .result-stats dt { font-size: 13.5px; }
+html.big-text .result-stats dd { font-size: 19px; }
+html.big-text .result-compare { font-size: 17px; }
+html.big-text .result-compare-sub { font-size: 15px; }
+@media (max-width: 350px) {
+  html.big-text .home-nav button { font-size: 13.5px; }
+  html.big-text .mode-tab { font-size: 14.5px; padding: 0 8px; }
+}

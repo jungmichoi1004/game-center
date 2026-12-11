@@ -29,7 +29,7 @@ for (const [dev, vp] of [['iPhone SE', { width: 320, height: 568 }], ['iPhone SE
     const v = window.__bt.view
     const hud = [...document.querySelectorAll('#hud *')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.getBoundingClientRect().width > 0)
     const small = hud.map((e) => ({ t: e.textContent.trim().slice(0, 12), fs: parseFloat(getComputedStyle(e).fontSize) })).filter((x) => x.fs < 12)
-    const btns = [...document.querySelectorAll('#hud button')].map((e) => e.getBoundingClientRect())
+    const btns = [...document.querySelectorAll('#hud button')].filter((e) => !e.hidden && getComputedStyle(e).display !== 'none').map((e) => e.getBoundingClientRect())
     const cv = document.getElementById('game-canvas').getBoundingClientRect()
     return { cell: v.cell, trayCell: v.trayCell ?? null, trayBottom: cv.top + v.trayY + v.trayH, vh: innerHeight, small, btnMin: Math.min(...btns.map((r) => Math.min(r.width, r.height))), scroll: document.documentElement.scrollHeight > innerHeight + 1 }
   })

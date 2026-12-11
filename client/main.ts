@@ -1,7 +1,7 @@
 /**
  * App controller: screens, game flow, auto-save, server sync, sheets.
  */
-import { ENGINE_VERSION, applyMove, canPlacePiece, newGame, type GameState, type Move, type MoveResult } from '../src/engine/game'
+import { ENGINE_VERSION, applyMove, canPlacePiece, cloneState, newGame, pieceFits, type GameState, type Move, type MoveResult } from '../src/engine/game'
 import { SHAPES } from '../src/engine/shapes'
 import { SCORE_RULES, comboMultiplierLabel } from '../src/engine/scoring'
 import { levelFromXp, tierFor, kstDate, dailySeed } from '../src/engine/progression'
@@ -31,6 +31,7 @@ interface Settings extends AudioSettings {
   v?: number
   vibration: boolean
   tapAssist: boolean
+  bigText: boolean
   fx: FxLevel
   quality: Quality
   theme: string
@@ -50,7 +51,7 @@ interface Profile {
 
 const DEFAULT_SETTINGS: Settings = {
   muted: false, music: true, musicStyle: 'subtle', sfx: true, musicVolume: 0.45, sfxVolume: 0.85, v: 2,
-  vibration: true, tapAssist: false, fx: 'high', quality: 'auto', theme: 'crystal',
+  vibration: true, tapAssist: false, bigText: false, fx: 'high', quality: 'auto', theme: 'crystal',
 }
 const MODE_DESC: Record<Mode, string> = {
   flow: '시간제한 없는 기본 모드 · 랭킹 기록',
@@ -121,7 +122,63 @@ function hideToast() {
   clearTimeout(toastTimer)
   $('toast').classList.remove('show')
 }
-let tutorialToast = false
+let tutorialActive = false // first-game finger demo running
+
+/* practice-mode undo: one step back, once per game */
+let undoSnap: { state: GameState; movesLen: number; bestCelebrated: boolean } | null = null
+let undoUsed = false
+/** set when a practice game just ended – lets the result screen undo the last move */
+let undoFromResult: { prevLast: number; score: number } | null = null
+const UNDO_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4.5 11.5 9 16"/><path d="M5 11.5h9a5 5 0 0 1 0 10h-3"/></svg>'
+
+function renderUndo() {
+  const b = document.getElementById('btn-undo') as HTMLButtonElement | null
+  if (!b) return
+  const practice = currentMode === 'practice'
+  document.getElementById('app')!.classList.toggle('practice', practice)
+  b.hidden = !practice
+  const can = practice && !!game && !game.over && !!undoSnap && !undoUsed
+  b.disabled = !can
+  b.classList.toggle('used', undoUsed)
+  b.setAttribute('aria-label', undoUsed ? '되돌리기 (이번 게임에서 사용함)' : '마지막 블록 되돌리기 (1회)')
+  $('undo-count').textContent = undoUsed ? '0' : '1'
+}
+
+function undoLast(fromResult = false) {
+  if (currentMode !== 'practice' || !undoSnap || undoUsed) return false
+  game = undoSnap.state
+  moves.length = undoSnap.movesLen
+  bestCelebrated = undoSnap.bestCelebrated
+  undoSnap = null
+  undoUsed = true
+  if (fromResult) {
+    const u = undoFromResult
+    if (u) {
+      // the ended game was already counted – take it back out of the local stats
+      const local = lsGet('localStats', { games: 0, total: 0, maxCombo: 0, blocks: 0, perfects: 0 })
+      local.games = Math.max(0, local.games - 1)
+      local.total = Math.max(0, local.total - u.score)
+      lsSet('localStats', local)
+      lastScores.practice = u.prevLast
+      lsSet('lastScores', lastScores)
+    }
+    undoFromResult = null
+    showScreen('game')
+  }
+  view.setInputEnabled(true)
+  view.setState(game)
+  currentStage = stageForLines(game.stats.linesCleared)
+  updateHud(false)
+  if (fromResult) audio.gameStart(currentStage, game.combo)
+  audio.tap()
+  persistNow()
+  renderUndo()
+  toast('마지막 블록을 되돌렸습니다', 1400)
+  return true
+}
+
+/* last score per mode (for “지난번보다 +N점” on the result card); -1 = no previous game */
+const lastScores: Record<Mode, number> = lsGet('lastScores', { flow: -1, daily: -1, practice: -1 })
 
 function confirmModal(text: string, okLabel = '확인'): Promise<boolean> {
   return new Promise((resolve) => {
@@ -157,6 +214,9 @@ function persistSettings() {
   haptics.enabled = settings.vibration
   view.fx = settings.fx
   view.tapAssist = settings.tapAssist
+  document.documentElement.classList.toggle('big-text', !!settings.bigText)
+  view.textScale = settings.bigText ? 1.15 : 1
+  view.invalidate()
   document.documentElement.classList.toggle('reduced-fx', settings.fx === 'off')
   $('btn-sound').classList.toggle('muted', settings.muted)
 }
@@ -288,12 +348,21 @@ async function startNewGameInner(mode: Mode, busy: () => void) {
   startedAt = Date.now()
   bestAtStart = bestFor(mode)
   bestCelebrated = false
+  undoSnap = null
+  undoUsed = false
+  undoFromResult = null
   enterGame(true)
   persistNow()
   if (!lsGet('tutorial', { done: false }).done) {
-    tutorialToast = true
-    setTimeout(() => { if (tutorialToast && moves.length === 0) toast('블록을 끌어서 게임판에 놓아 보세요', 3200) }, 500)
-    lsSet('tutorial', { done: true })
+    // finger demo loops until the first block is placed (done flag is set only then)
+    tutorialActive = true
+    if (!view.startDemo(450)) {
+      tutorialActive = false
+      toast('블록을 끌어서 게임판에 놓아 보세요', 3200)
+    }
+  } else if (mode === 'practice' && !lsGet('undoHint', { done: false }).done) {
+    lsSet('undoHint', { done: true })
+    setTimeout(() => toast('연습 모드에서는 ↶ 버튼으로 마지막 블록을 한 번 되돌릴 수 있어요', 3400), 600)
   }
 }
 
@@ -308,6 +377,9 @@ function continueGame() {
   startedAt = save.startedAt
   bestAtStart = bestFor(currentMode)
   bestCelebrated = game.score > bestAtStart && bestAtStart > 0
+  undoSnap = null
+  undoUsed = false
+  undoFromResult = null
   enterGame(false)
 }
 
@@ -317,16 +389,24 @@ function enterGame(fresh: boolean) {
   view.setState(game!, fresh)
   currentStage = stageForLines(game!.stats.linesCleared)
   updateHud(false)
+  renderUndo()
   audio.gameStart(currentStage, game!.combo)
 }
 
 function doMove(slot: number, r: number, c: number): MoveResult | null {
   if (!game || game.over) return null
   const piece = game.tray[slot]
+  const snap = currentMode === 'practice' && !undoUsed ? { state: cloneState(game), movesLen: moves.length, bestCelebrated } : null
   const res = applyMove(game, [slot, r, c])
   if (!res.ok) return res
   moves.push([slot, r, c])
-  if (tutorialToast) { tutorialToast = false; hideToast() } // hint done → don't keep covering the board
+  if (snap) undoSnap = snap
+  if (tutorialActive) {
+    tutorialActive = false
+    view.stopDemo()
+    lsSet('tutorial', { done: true })
+    setTimeout(() => toast('잘하셨어요! 가로나 세로 한 줄을 채우면 사라집니다', 2600), 350)
+  }
   const sh = piece ? SHAPES[piece.shape] : SHAPES[0]
   const x = ((c + sh.w / 2) / 8) * 2 - 1
   audio.place(sh.size, x)
@@ -356,7 +436,12 @@ function doMove(slot: number, r: number, c: number): MoveResult | null {
   }
   updateHud(true, res)
   schedulePersist()
+  renderUndo()
   if (res.gameOver) onGameOver()
+  else if (!lsGet('nofitHint', { done: false }).done && game.tray.some((p, i) => p && !pieceFits(game!, i))) {
+    lsSet('nofitHint', { done: true })
+    setTimeout(() => toast('흐린 블록은 지금 놓을 자리가 없어요. 줄을 지워 공간을 만드세요', 3400), lines ? 900 : 300)
+  }
   return res
 }
 
@@ -365,7 +450,7 @@ let scoreRaf = 0
 function updateHud(animate: boolean, res?: MoveResult) {
   if (!game) return
   const target = game.score
-  const modeName = currentMode === 'flow' ? 'FLOW' : currentMode === 'daily' ? 'DAILY' : 'PRACTICE'
+  const modeName = currentMode === 'flow' ? 'FLOW' : currentMode === 'daily' ? 'DAILY' : '연습'
   $('hud-mode').textContent = `${modeName} · STAGE ${currentStage}`
   const nextNeed = linesForStage(currentStage + 1), curNeed = linesForStage(currentStage)
   $('hud-mode').style.setProperty('--stage-p', String(Math.min(1, (game.stats.linesCleared - curNeed) / (nextNeed - curNeed))))
@@ -461,6 +546,10 @@ async function onGameOver() {
   const isBest = final.score > prevBest
   localBest[mode] = Math.max(localBest[mode] || 0, final.score)
   lsSet('localBest', localBest)
+  const prevLast = lastScores[mode] ?? -1
+  lastScores[mode] = final.score
+  lsSet('lastScores', lastScores)
+  undoFromResult = mode === 'practice' && undoSnap && !undoUsed ? { prevLast, score: final.score } : null
   const local = lsGet('localStats', { games: 0, total: 0, maxCombo: 0, blocks: 0, perfects: 0 })
   local.games++
   local.total += final.score
@@ -475,15 +564,30 @@ async function onGameOver() {
   }
   setTimeout(() => {
     audio.gameOver()
-    showResult(final, mode, isBest && prevBest > 0, !!sid)
+    showResult(final, mode, isBest && prevBest > 0, !!sid, prevLast, prevBest)
     if (sid) flushQueue(onSubmitResult)
   }, 1150)
 }
 
 let resultSession: string | null = null
-function showResult(st: GameState, mode: Mode, isBest: boolean, ranked: boolean) {
+function compareHtml(score: number, prevLast: number, prevBest: number, isBest: boolean): string {
+  let main: string
+  if (prevLast < 0) main = '<p class="result-compare">첫 기록입니다. 다음 판에 도전해 보세요!</p>'
+  else {
+    const d = score - prevLast
+    main = d > 0 ? `<p class="result-compare up">지난번보다 <b>+${fmt(d)}점</b> ▲</p>`
+      : d < 0 ? `<p class="result-compare down">지난번보다 <b>${fmt(-d)}점</b> 낮아요</p>`
+      : '<p class="result-compare">지난번과 같은 점수예요</p>'
+  }
+  const gap = prevBest - score
+  const sub = !isBest && prevBest > 0 && gap > 0 ? `<p class="result-compare-sub">최고 기록까지 <b>${fmt(gap)}점</b> 남았어요</p>` : ''
+  return main + sub
+}
+
+function showResult(st: GameState, mode: Mode, isBest: boolean, ranked: boolean, prevLast = -1, prevBest = 0) {
   resultSession = sessionId
-  tutorialToast = false
+  tutorialActive = false
+  view.stopDemo()
   hideToast()
   const el = $('result')
   const modeLabel = mode === 'flow' ? 'FLOW' : mode === 'daily' ? `DAILY · ${challengeDate}` : 'PRACTICE'
@@ -494,6 +598,7 @@ function showResult(st: GameState, mode: Mode, isBest: boolean, ranked: boolean)
       <p class="result-label">점수</p>
       <p class="result-score" id="result-score">0</p>
       <p class="result-sub">최고 기록 ${fmt(Math.max(bestFor(mode), st.score))} · STAGE ${stageForLines(st.stats.linesCleared)} 도달</p>
+      ${compareHtml(st.score, prevLast, prevBest, isBest)}
       <dl class="result-stats">
         <div><dt>제거한 줄</dt><dd>${fmt(st.stats.linesCleared)}</dd></div>
         <div><dt>최대 콤보</dt><dd>${st.stats.maxCombo}</dd></div>
@@ -506,6 +611,7 @@ function showResult(st: GameState, mode: Mode, isBest: boolean, ranked: boolean)
         : '<span class="muted">오프라인 게임 · 랭킹 미반영</span>'
       }</div>
       <div class="result-actions">
+        ${undoFromResult ? `<button class="btn-secondary undo-result" id="result-undo" type="button">${UNDO_ICON}<span>마지막 블록 되돌리기 (1회)</span></button>` : ''}
         <button class="btn-primary" id="result-retry" type="button">다시 하기</button>
         <button class="btn-secondary" id="result-home" type="button">홈으로</button>
       </div>
@@ -524,6 +630,8 @@ function showResult(st: GameState, mode: Mode, isBest: boolean, ranked: boolean)
   step()
   $('result-retry').onclick = () => { audio.tap(); hideResult(); startNewGame(mode) }
   $('result-home').onclick = () => { audio.tap(); hideResult(); goHome() }
+  const ub = document.getElementById('result-undo')
+  if (ub) ub.onclick = () => { if (undoFromResult) { hideResult(); undoLast(true) } }
 }
 
 function hideResult() {
@@ -558,6 +666,8 @@ function onSubmitResult(sid: string, data: any) {
 }
 
 function goHome() {
+  view.stopDemo()
+  tutorialActive = false
   audio.gameStop()
   if (game && !game.over) persistNow()
   showScreen('home')
@@ -858,6 +968,10 @@ function renderSettings(body: HTMLElement) {
     <h3 class="sheet-h">조작 · 진동</h3>
     ${sw('vibration', '진동', haptics.supported ? '' : '이 기기/브라우저는 진동을 지원하지 않습니다')}
     ${sw('tapAssist', '터치 보조 모드', '블록을 탭해 선택 → 게임판을 탭해 위치 확인 → 한 번 더 탭해 배치')}
+    <h3 class="sheet-h">보기</h3>
+    ${sw('bigText', '큰 글씨', '메뉴·결과·설정 화면의 글자를 크게 보여 줍니다')}
+    <div class="set-row"><span>플레이 방법 다시 보기<small>다음 게임에서 손가락 안내가 다시 나옵니다</small></span>
+      <button class="btn-secondary small" id="tutorial-reset" type="button">다시 보기</button></div>
     <h3 class="sheet-h">그래픽</h3>
     ${seg('fx', '애니메이션 효과', [['high', '기본'], ['low', '줄임'], ['off', '최소']])}
     ${seg('quality', '그래픽 품질', [['auto', '자동'], ['high', '고품질'], ['saver', '절전']])}
@@ -882,6 +996,7 @@ function renderSettings(body: HTMLElement) {
       audio.tap()
       if (el.dataset.set === 'vibration' && el.checked) haptics.fire('clear')
       if (el.dataset.set === 'tapAssist') view.setState(game || newGame(1))
+      if (el.dataset.set === 'bigText') toast(settings.bigText ? '큰 글씨를 켰습니다' : '큰 글씨를 껐습니다', 1200)
     })
   )
   body.querySelectorAll<HTMLInputElement>('[data-range]').forEach((el) => {
@@ -903,6 +1018,13 @@ function renderSettings(body: HTMLElement) {
       renderSettings(body)
     })
   )
+  $('tutorial-reset').addEventListener('click', () => {
+    audio.tap()
+    lsSet('tutorial', { done: false })
+    lsSet('nofitHint', { done: false })
+    lsSet('undoHint', { done: false })
+    toast('다음 게임에서 플레이 방법을 다시 보여 드릴게요', 2200)
+  })
   $('nick-save').addEventListener('click', async () => {
     const v = ($('nick-input') as HTMLInputElement).value
     try {
@@ -942,6 +1064,7 @@ function bindUi() {
   $('btn-continue').addEventListener('click', () => { audio.tap(); continueGame() })
   $('btn-new').addEventListener('click', () => { audio.tap(); startNewGame(selectedMode) })
   $('btn-home').addEventListener('click', () => { audio.unlock(); audio.tap(); goHome() })
+  $('btn-undo').addEventListener('click', () => { audio.unlock(); undoLast(false) })
   $('btn-sound').addEventListener('click', () => {
     audio.unlock()
     settings.muted = !settings.muted
@@ -1024,6 +1147,12 @@ async function boot() {
     view,
     audio,
     get stage() { return currentStage },
+    get demo() { return view.demoActive },
+    get undo() { return { snap: !!undoSnap, used: undoUsed, fromResult: !!undoFromResult } },
+    undoLast: () => undoLast(false),
+    fits: (s: number) => !!game && !!game.tray[s] && pieceFits(game, s),
+    shapeCount: SHAPES.length,
+    shapeSize: (i: number) => SHAPES[i]?.cells.length ?? 0,
     canPlace: (s: number, r: number, c: number) => !!game && canPlacePiece(game, s, r, c),
     cellsOf: (s: number) => {
       const p = game?.tray[s]

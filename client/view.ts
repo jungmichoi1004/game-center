@@ -82,6 +82,12 @@ export class GameView {
   fx: FxLevel = 'high'
   quality: Quality = 'auto'
   tapAssist = false
+  /** 1 = normal, ~1.15 = "큰 글씨" setting (canvas labels) */
+  textScale = 1
+  /** first-game finger demo (drag a tray piece onto the board) */
+  private demo: null | { slot: number; r: number; c: number; t0: number } = null
+  private demoWanted = false
+  private demoTimer = 0
 
   constructor(private canvas: HTMLCanvasElement, private stage: HTMLElement, theme: Theme, private hooks: ViewHooks) {
     this.theme = theme
@@ -100,6 +106,7 @@ export class GameView {
     this.selected = null
     this.tapPreview = null
     this.hiddenSlots.clear()
+    this.stopDemo()
     this.grayFrom = s.over ? performance.now() - 5000 : -1
     this.anims = this.anims.filter((a) => a.kind === 'banner' || a.kind === 'float')
     if (animateTray) this.trayIn()
@@ -189,9 +196,42 @@ export class GameView {
     this.invalidate()
   }
 
-  /** Hint flash (used by "how to play" on first game) */
+  /** Starts the looping finger demo: a hand drags one tray piece to a free spot. */
+  startDemo(delay = 400): boolean {
+    const s = this.state
+    if (!s || s.over) return false
+    let best: { slot: number; r: number; c: number; d: number } | null = null
+    for (let slot = 0; slot < 3 && !best; slot++) {
+      const p = s.tray[slot]
+      if (!p) continue
+      const sh = SHAPES[p.shape]
+      for (let r = 0; r <= 8 - sh.h; r++)
+        for (let c = 0; c <= 8 - sh.w; c++) {
+          if (!canPlacePiece(s, slot, r, c)) continue
+          const d = Math.hypot(r + sh.h / 2 - 4.5, c + sh.w / 2 - 4)
+          if (!best || d < best.d) best = { slot, r, c, d }
+        }
+    }
+    if (!best) return false
+    this.demo = { slot: best.slot, r: best.r, c: best.c, t0: performance.now() + delay }
+    this.demoWanted = true
+    this.invalidate()
+    return true
+  }
+
+  stopDemo() {
+    this.demo = null
+    this.demoWanted = false
+    clearTimeout(this.demoTimer)
+    this.invalidate()
+  }
+
+  get demoActive() {
+    return !!this.demo
+  }
+
   hasActivity() {
-    return this.anims.length > 0 || !!this.drag || this.particles.some((p) => p.alive)
+    return this.anims.length > 0 || !!this.drag || !!this.demo || this.particles.some((p) => p.alive)
   }
 
   /* ================================================================ layout */
@@ -297,6 +337,7 @@ export class GameView {
           target: null, lines: null, overBoard: false,
         }
         this.tapPreview = null
+        this.demo = null // user is trying – pause the demo (resumes if the drop fails)
         this.hooks.onPick(slot)
         this.updateTarget()
         this.invalidate()
@@ -401,6 +442,10 @@ export class GameView {
     const to = this.trayPiecePos(d.slot)
     this.anims.push({ t0: performance.now(), dur: 200, kind: 'return', data: { slot: d.slot, from: cur, to } })
     if (deny) this.hooks.onDeny(true)
+    if (this.demoWanted) {
+      clearTimeout(this.demoTimer)
+      this.demoTimer = window.setTimeout(() => { if (this.demoWanted && !this.drag && !this.demo) this.startDemo(0) }, 1600)
+    }
     this.invalidate()
   }
 
@@ -680,7 +725,8 @@ export class GameView {
         g.fill()
         g.restore()
       }
-      this.drawPiece(sh, p.color, pos.x + ox - (sh.w * this.trayCell * (sc - 1)) / 2, pos.y - (sh.h * this.trayCell * (sc - 1)) / 2, this.trayCell * sc, alpha * (fits || s.over ? 1 : 0.38), !fits && !s.over)
+      this.drawPiece(sh, p.color, pos.x + ox - (sh.w * this.trayCell * (sc - 1)) / 2, pos.y - (sh.h * this.trayCell * (sc - 1)) / 2, this.trayCell * sc, alpha * (fits || s.over ? 1 : 0.32), !fits && !s.over)
+      if (!fits && !s.over && alpha > 0.5) this.drawNoFit(slot)
     }
     // returning pieces
     for (const a of returning.values()) {
@@ -710,6 +756,8 @@ export class GameView {
       g.restore()
       this.drawPiece(sh, p.color, pos.x, pos.y, sz, 1, false)
     }
+
+    if (this.demo && !d) this.drawDemo(now)
 
     // particles
     if (this.fx !== 'off') {
@@ -819,6 +867,141 @@ export class GameView {
       g.fillStyle = '#A8B5C8'
       g.fillText(a.data.sub, 0, size * 0.78)
     }
+    g.restore()
+  }
+
+  /** "놓을 곳 없음" pill under a tray piece that cannot be placed anywhere. */
+  private drawNoFit(slot: number) {
+    const g = this.ctx
+    const px = Math.round(13 * this.textScale)
+    const cx = this.trayX + this.slotW * (slot + 0.5)
+    const y = this.trayY + this.trayH - px * 0.9
+    g.save()
+    g.font = `700 ${px}px ${FONT}`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    const text = '놓을 곳 없음'
+    const tw = Math.min(g.measureText(text).width, this.slotW - 12)
+    g.fillStyle = 'rgba(13,21,40,0.82)'
+    roundRect(g, cx - tw / 2 - 8, y - px * 0.8, tw + 16, px * 1.6, px * 0.8)
+    g.fill()
+    g.strokeStyle = 'rgba(168,181,200,0.35)'
+    g.lineWidth = 1
+    g.stroke()
+    g.fillStyle = '#C5D0E0'
+    g.fillText(text, cx, y + 0.5, this.slotW - 12)
+    g.restore()
+  }
+
+  /** Looping finger demo: press a tray piece → drag it to a free spot → release. */
+  private drawDemo(now: number) {
+    const dm = this.demo!
+    const s = this.state!
+    const p = s.tray[dm.slot]
+    if (!p) { this.demo = null; return }
+    const el = now - dm.t0
+    if (el < 0) return
+    const CYCLE = 2800
+    const t = el % CYCLE
+    const sh = SHAPES[p.shape]
+    const g = this.ctx
+    const cell = this.cell
+    const from = this.trayPiecePos(dm.slot)
+    const fromSize = this.trayCell
+    const toX = this.bx + dm.c * cell, toY = this.by + dm.r * cell
+    // phases (ms): 0–350 hand in · 350–650 press · 650–1650 drag · 1650–2100 drop · 2100–2800 fade
+    const k = t < 650 ? 0 : t < 1650 ? ease.inOut((t - 650) / 1000) : 1
+    const size = fromSize + (cell - fromSize) * k
+    const px = from.x + (toX - from.x) * k
+    const py = from.y + (toY - from.y) * k
+    const fade = t < 350 ? t / 350 : t > 2100 ? Math.max(0, 1 - (t - 2100) / 500) : 1
+    // target outline (where it will land)
+    if (t >= 650) {
+      g.save()
+      g.globalAlpha = 0.5 * fade * (t < 1650 ? (t - 650) / 1000 : 1)
+      g.strokeStyle = '#F1F5F9'
+      g.lineWidth = 2
+      g.setLineDash([5, 4])
+      for (const [dr, dc] of sh.cells) {
+        roundRect(g, toX + dc * cell + 3, toY + dr * cell + 3, cell - 6, cell - 6, cell * 0.22)
+        g.stroke()
+      }
+      g.restore()
+    }
+    // ghost piece travelling with the finger
+    if (t >= 350) this.drawPiece(sh, p.color, px, py, size, 0.85 * fade, false)
+    // finger tip sits just under the piece (like a real drag with lift)
+    const tipX = px + (sh.w * size) / 2
+    const tipY = py + sh.h * size + Math.min(cell * 0.9, 34) * k + size * 0.2 * (1 - k)
+    const pressed = t >= 350 && t < 1650
+    if (t >= 350 && t < 900 && this.fx !== 'off') {
+      const rk = (t - 350) / 550
+      g.save()
+      g.globalAlpha = (1 - rk) * 0.6 * fade
+      g.strokeStyle = '#9CC2FF'
+      g.lineWidth = 3
+      g.beginPath()
+      g.arc(from.x + (sh.w * fromSize) / 2, from.y + sh.h * fromSize + fromSize * 0.2, 8 + rk * cell * 0.9, 0, Math.PI * 2)
+      g.stroke()
+      g.restore()
+    }
+    this.drawHand(tipX, tipY, cell, fade, pressed)
+    // caption
+    const fpx = Math.round(15 * this.textScale)
+    g.save()
+    g.globalAlpha = Math.min(1, el / 350)
+    g.font = `800 ${fpx}px ${FONT}`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    const text = '블록을 끌어서 게임판에 놓으세요'
+    const maxW = this.bw - 24
+    const tw = Math.min(g.measureText(text).width, maxW)
+    const cy = this.by + Math.max(cell * 0.75, fpx * 1.3)
+    g.fillStyle = 'rgba(13,21,40,0.86)'
+    roundRect(g, this.bx + this.bw / 2 - tw / 2 - 14, cy - fpx * 1.05, tw + 28, fpx * 2.1, fpx)
+    g.fill()
+    g.strokeStyle = 'rgba(156,194,255,0.45)'
+    g.lineWidth = 1.5
+    g.stroke()
+    g.fillStyle = '#F1F5F9'
+    g.fillText(text, this.bx + this.bw / 2, cy + 1, maxW)
+    g.restore()
+  }
+
+  /** Simple pointing hand; (x, y) is the fingertip. */
+  private drawHand(x: number, y: number, cell: number, alpha: number, pressed: boolean) {
+    if (alpha <= 0) return
+    const g = this.ctx
+    const u = (Math.max(cell, 30) * 1.45) / 24 // hand is ~24 units tall
+    g.save()
+    g.globalAlpha = alpha
+    g.translate(x, y)
+    g.scale(u * (pressed ? 0.92 : 1), u * (pressed ? 0.92 : 1))
+    g.rotate(-0.18)
+    const path = new Path2D()
+    const rr = (x0: number, y0: number, w: number, h: number, r: number) => {
+      path.moveTo(x0 + r, y0)
+      path.arcTo(x0 + w, y0, x0 + w, y0 + h, r)
+      path.arcTo(x0 + w, y0 + h, x0, y0 + h, r)
+      path.arcTo(x0, y0 + h, x0, y0, r)
+      path.arcTo(x0, y0, x0 + w, y0, r)
+      path.closePath()
+    }
+    rr(-2.6, 0, 5.2, 14, 2.6) // index finger
+    rr(1.8, 7.2, 4.6, 8, 2.3)
+    rr(5.6, 8.4, 4.4, 7.4, 2.2)
+    rr(9.0, 9.8, 4, 6.6, 2)
+    rr(-3.2, 11, 16.4, 12.5, 5) // palm
+    rr(-7.2, 12.4, 6.6, 4.4, 2.2) // thumb
+    g.shadowColor = 'rgba(0,0,0,0.45)'
+    g.shadowBlur = 8
+    g.shadowOffsetY = 3
+    g.fillStyle = '#F8FAFC'
+    g.fill(path, 'nonzero')
+    g.shadowColor = 'transparent'
+    g.strokeStyle = 'rgba(30,44,70,0.9)'
+    g.lineWidth = 1.1
+    g.stroke(path)
     g.restore()
   }
 
