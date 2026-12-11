@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRAIN TOUCH : STROOP 시안 v2</title>
+<style>
+:root{
+  --paper:#F6F1E7;--paper2:#EFE8DA;--card:#FFFFFF;--ink:#1D2233;--ink2:#4A5163;--ink3:#8A8F9C;--rule:#E3DACA;
+  --coral:#F2643D;--coral2:#D94E2A;
+  --red:#E5484D;--blue:#2F6FED;--green:#1F9D63;--yellow:#D9A300;--purple:#7C5CDB;--orange:#EA7A1E;
+  --c1:#1F9D63;--c2:#2F6FED;--c3:#E5484D;--c4:#7C5CDB;--c5:#EA7A1E;
+  --disp:'NanumSquareRound','NanumSquare_ac','Noto Sans CJK KR',sans-serif;
+  --body:'Noto Sans CJK KR','NanumSquare_ac',sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:#2B2E37;font-family:var(--body);color:var(--ink);-webkit-font-smoothing:antialiased;padding:40px;display:flex;gap:36px;flex-wrap:wrap;justify-content:center}
+.wrap{display:flex;flex-direction:column;align-items:center;gap:16px}
+.cap{width:390px;text-align:center;color:#F3EEE4}
+.cap b{display:block;font-family:var(--disp);font-size:20px;font-weight:800}
+.cap span{display:block;font-size:14px;color:#B9B3A7;margin-top:6px;line-height:1.5}
+.phone{width:390px;height:844px;border-radius:44px;overflow:hidden;position:relative;background:var(--paper);box-shadow:0 0 0 10px #0E0F13,0 30px 70px rgba(0,0,0,.5);display:flex;flex-direction:column;padding:54px 20px 26px}
+.notch{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:120px;height:32px;border-radius:20px;background:#000;z-index:5}
+.ico{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.top{display:flex;align-items:center;justify-content:space-between;height:48px}
+.hbtn{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--ink);box-shadow:0 2px 0 var(--rule)}
+.brand{font-family:var(--disp);font-size:12px;font-weight:800;letter-spacing:.28em;color:var(--ink2)}
+.pill{font-size:13px;font-weight:700;color:var(--ink2);padding:7px 12px;border-radius:999px;background:var(--card);box-shadow:0 2px 0 var(--rule)}
+.cta{display:flex;align-items:center;justify-content:center;gap:10px;height:68px;border-radius:999px;font-family:var(--disp);font-size:22px;font-weight:800;color:#fff;background:var(--coral);box-shadow:0 6px 0 var(--coral2),0 14px 26px rgba(242,100,61,.3)}
+.ghost{display:flex;align-items:center;justify-content:center;height:60px;border-radius:999px;font-family:var(--disp);font-size:18px;font-weight:800;color:var(--ink);background:var(--card);box-shadow:0 4px 0 var(--rule)}
+
+/* ===== 1 HOME ===== */
+.hero{position:relative;height:250px;margin-top:6px}
+.wc{position:absolute;width:168px;height:116px;border-radius:24px;background:var(--card);display:grid;place-items:center;font-family:var(--disp);font-size:46px;font-weight:900;box-shadow:0 3px 0 var(--rule),0 18px 30px rgba(29,34,51,.10)}
+.wc.a{left:22px;top:30px;transform:rotate(-9deg);color:var(--blue)}
+.wc.b{right:22px;top:14px;transform:rotate(7deg);color:var(--green)}
+.wc.c{left:50%;top:118px;transform:translateX(-50%) rotate(-2deg);color:var(--red);width:190px;height:124px;font-size:52px;z-index:2}
+.wc small{position:absolute;bottom:10px;font-family:var(--body);font-size:11px;font-weight:700;color:var(--ink3);letter-spacing:.04em}
+.ttl{text-align:center;margin-top:6px}
+.ttl h1{font-family:var(--disp);font-size:46px;font-weight:900;letter-spacing:-.01em;line-height:1}
+.ttl h1 em{font-style:normal;color:var(--coral)}
+.ttl p{font-size:16px;color:var(--ink2);margin-top:10px}
+.today{margin-top:20px;display:flex;align-items:center;gap:16px;padding:18px;border-radius:26px;background:var(--ink);color:#fff}
+.ring{flex:none;width:74px;height:74px;border-radius:50%;background:conic-gradient(var(--coral) 0 47%,rgba(255,255,255,.14) 47% 100%);display:grid;place-items:center}
+.ring div{width:58px;height:58px;border-radius:50%;background:var(--ink);display:grid;place-items:center;text-align:center;line-height:1}
+.ring b{font-family:var(--disp);font-size:22px;font-weight:900}.ring small{display:block;font-size:10px;color:#AEB4C2;margin-top:3px}
+.today .tx small{font-size:12.5px;font-weight:700;color:#FFB59E;letter-spacing:.06em}
+.today .tx h3{font-family:var(--disp);font-size:21px;font-weight:800;margin-top:4px}
+.today .tx p{font-size:13.5px;color:#C5CAD6;margin-top:4px}
+.week{display:flex;justify-content:space-between;margin-top:16px;padding:0 6px}
+.week div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--ink3)}
+.week i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--paper2);font-style:normal;font-size:14px;color:var(--ink3)}
+.week i.on{background:var(--green);color:#fff}
+.week i.td{background:var(--card);border:2.5px dashed var(--coral);color:var(--coral)}
+.home-foot{margin-top:auto;display:flex;flex-direction:column;gap:14px}
+.links{display:flex;justify-content:center;gap:26px;font-size:14.5px;font-weight:700;color:var(--ink2)}
+.links span{display:flex;align-items:center;gap:6px}.links .ico{width:19px;height:19px}
+
+/* ===== 2 MAP ===== */
+.map-h{text-align:center;margin-top:6px}
+.map-h h2{font-family:var(--disp);font-size:26px;font-weight:900}
+.map-h p{font-size:14px;color:var(--ink2);margin-top:4px}
+.map{position:relative;flex:1;margin-top:8px}
+.map svg.path{position:absolute;inset:0;width:100%;height:100%}
+.chap{position:absolute;font-size:12.5px;font-weight:800;padding:4px 10px;border-radius:999px;color:#fff}
+.chap span{font-weight:600;opacity:.85;margin-left:4px}
+.nd{position:absolute;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--disp);font-size:22px;font-weight:900;line-height:1}
+.nd.done{color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.nd.lock{background:var(--paper2);color:var(--ink3);border:2px solid var(--rule)}
+.nd.cur{width:72px;height:72px;margin:-36px 0 0 -36px;background:var(--ink);color:#fff;font-size:27px;box-shadow:0 0 0 7px rgba(242,100,61,.3),0 5px 0 #000}
+.nd .st{font-family:var(--body);font-size:9.5px;font-weight:700;letter-spacing:0;margin-top:4px;opacity:.95}
+.nd.done .st{color:#FFE27A;letter-spacing:.5px}
+.nd.cur .st{color:#FFB59E;font-size:10.5px}
+.newb{position:absolute;top:-9px;right:-12px;background:var(--purple);color:#fff;font-size:10px;font-weight:900;padding:2px 6px;border-radius:7px;font-family:var(--body)}
+.legend{display:flex;justify-content:center;gap:14px;font-size:12.5px;color:var(--ink2);font-weight:600}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+
+/* ===== 3 RULE ===== */
+.r-tag{align-self:center;margin-top:14px;font-size:13px;font-weight:800;color:#fff;background:var(--c4);padding:6px 14px;border-radius:999px}
+.r-ttl{font-family:var(--disp);font-size:29px;font-weight:900;text-align:center;line-height:1.32;margin-top:14px}
+.r-ttl em{font-style:normal;color:var(--c4)}
+.rc{margin-top:18px;border-radius:26px;background:var(--card);overflow:hidden;box-shadow:0 3px 0 var(--rule)}
+.rc + .rc{margin-top:12px}
+.rc-h{display:flex;align-items:center;gap:10px;padding:12px 18px;font-family:var(--disp);font-size:18px;font-weight:900;color:#fff}
+.rc-h .ico{width:22px;height:22px}
+.rc-b{display:flex;align-items:center;justify-content:space-between;padding:16px 20px}
+.rc-w{font-family:var(--disp);font-size:44px;font-weight:900}
+.rc-ar{color:var(--ink3)}
+.rc-a{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:16px;background:var(--paper);font-size:18px;font-weight:800}
+.dot{width:22px;height:22px;border-radius:50%}
+.r-note{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:14px 16px;border-radius:18px;background:var(--paper2);font-size:14.5px;line-height:1.55;color:var(--ink2)}
+.r-note b{color:var(--ink)}
+.r-foot{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+.r-foot .sub{text-align:center;font-size:14px;color:var(--ink2)}
+
+/* ===== 4 PLAY ===== */
+.p-top{display:flex;align-items:center;gap:12px}
+.p-prog{flex:1}
+.p-prog .lb{display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:var(--ink2)}
+.p-prog .lb b{font-family:var(--disp);color:var(--ink);font-size:15px}
+.p-bar{display:flex;gap:3px;margin-top:7px}
+.p-bar i{flex:1;height:7px;border-radius:4px;background:var(--paper2)}
+.p-bar i.ok{background:var(--green)}.p-bar i.no{background:var(--red)}.p-bar i.now{background:var(--ink)}
+.p-card{margin-top:18px;border-radius:32px;background:var(--card);box-shadow:0 4px 0 var(--rule),0 20px 34px rgba(29,34,51,.08);overflow:hidden;position:relative}
+.p-rule{display:flex;align-items:center;justify-content:center;gap:10px;height:58px;background:var(--ink);color:#fff;font-family:var(--disp);font-size:21px;font-weight:900}
+.p-rule .ico{width:24px;height:24px}
+.p-rule .k{color:#FFC94D}
+.p-word{height:200px;display:grid;place-items:center;font-family:var(--disp);font-size:96px;font-weight:900;letter-spacing:.02em}
+.p-time{position:absolute;left:0;bottom:0;height:10px;width:100%;background:var(--paper2)}
+.p-time i{display:block;height:100%;width:62%;background:var(--green)}
+.p-combo{position:absolute;top:72px;right:16px;font-size:13px;font-weight:800;color:var(--coral);background:#FFF0EA;padding:4px 10px;border-radius:999px}
+.p-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:auto}
+.pb{height:84px;border-radius:24px;background:var(--card);display:flex;align-items:center;gap:14px;padding:0 20px;font-family:var(--disp);font-size:25px;font-weight:900;color:var(--ink);box-shadow:0 5px 0 var(--rule)}
+.pb .dot{width:34px;height:34px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
+.pb.ok{background:#E8F7EF;box-shadow:0 0 0 3px var(--green),0 5px 0 #BFE5D0}
+.pb.ok:after{content:'✓';margin-left:auto;color:var(--green);font-size:24px}
+.p-hint{text-align:center;font-size:13px;color:var(--ink3);margin-top:12px}
+
+/* ===== 5 RESULT ===== */
+.cert{margin-top:10px;border-radius:30px;background:var(--card);box-shadow:0 4px 0 var(--rule);padding:22px 20px 18px;position:relative;text-align:center}
+.stamp{position:absolute;top:16px;right:16px;width:74px;height:74px;border-radius:50%;border:3px solid var(--coral);color:var(--coral);display:grid;place-items:center;transform:rotate(12deg);font-family:var(--disp);font-size:14px;font-weight:900;line-height:1.1;text-align:center}
+.cert small{font-size:13px;font-weight:800;color:var(--c4);letter-spacing:.06em}
+.cert .sc{font-family:var(--disp);font-size:68px;font-weight:900;line-height:1;margin-top:8px}
+.cert .sc span{font-size:22px;color:var(--ink3);margin-left:4px}
+.cert .stars{font-size:28px;letter-spacing:5px;color:#E0A100;margin-top:4px}
+.cert .kp{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;padding-top:14px;border-top:2px dashed var(--rule)}
+.cert .kp div{font-size:12.5px;color:var(--ink3);font-weight:700}
+.cert .kp b{display:block;font-family:var(--disp);font-size:22px;color:var(--ink);margin-top:3px}
+.focus{margin-top:12px;border-radius:26px;background:var(--ink);color:#fff;padding:16px 18px;display:flex;gap:14px;align-items:center}
+.gauge{flex:none;width:116px}
+.gauge svg{width:116px;height:66px;display:block}
+.gauge p{text-align:center;font-size:11.5px;color:#AEB4C2;margin-top:2px}
+.focus h4{font-family:var(--disp);font-size:17px;font-weight:900}
+.focus .cmp{font-size:13px;color:#C5CAD6;margin-top:6px;line-height:1.6}
+.focus .cmp b{color:#fff}
+.focus .up{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:800;color:#7EE2AE;background:rgba(31,157,99,.22);padding:3px 9px;border-radius:999px}
+.trend{margin-top:12px;border-radius:22px;background:var(--card);box-shadow:0 3px 0 var(--rule);padding:12px 16px}
+.trend .h{display:flex;justify-content:space-between;font-size:13.5px;font-weight:800}
+.trend .h span{color:var(--ink3);font-weight:600}
+.trend svg{width:100%;height:56px;display:block;margin-top:4px}
+.res-foot{margin-top:auto;display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+</style></head><body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5 9 4zM9 4v13M15 6.5v13"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+</svg>
+
+<!-- 1 HOME -->
+<div class="wrap"><div class="phone" id="s1"><div class="notch"></div>
+  <div class="top"><div class="hbtn"><svg class="ico"><use href="#i-back"/></svg></div><span class="brand">BRAIN TOUCH</span><span class="pill">Lv.7</span></div>
+  <div class="hero">
+    <div class="wc a">파랑</div>
+    <div class="wc b">노랑</div>
+    <div class="wc c">초록<small>글자 말고, 색은?</small></div>
+  </div>
+  <div class="ttl"><h1>색깔 <em>스트룹</em></h1><p>글자에 속지 말고, 색을 보세요</p></div>
+  <div class="today">
+    <div class="ring"><div><span><b>7</b><small>/ 15단계</small></span></div></div>
+    <div class="tx"><small>오늘의 훈련</small><h3>7단계 · 간섭 훈련</h3><p>약 2분 · 지난 기록 정확도 92%</p></div>
+  </div>
+  <div class="week">
+    <div><i class="on">✓</i>월</div><div><i class="on">✓</i>화</div><div><i>·</i>수</div><div><i class="on">✓</i>목</div><div><i class="td">!</i>오늘</div><div><i>·</i>토</div><div><i>·</i>일</div>
+  </div>
+  <div class="home-foot">
+    <div class="cta"><svg class="ico"><use href="#i-play"/></svg>훈련 시작</div>
+    <div class="links"><span><svg class="ico"><use href="#i-map"/></svg>단계 지도</span><span><svg class="ico"><use href="#i-chart"/></svg>내 기록</span><span><svg class="ico"><use href="#i-gear"/></svg>설정</span></div>
+  </div>
+</div><div class="cap"><b>① 게임 홈</b><span>색과 글자가 엇갈린 카드로 게임을 바로 이해시키고<br>오늘 할 단계 · 이번 주 출석 · 큰 시작 버튼 하나</span></div></div>
+
+<!-- 2 MAP -->
+<div class="wrap"><div class="phone" id="s2"><div class="notch"></div>
+  <div class="top"><div class="hbtn"><svg class="ico"><use href="#i-back"/></svg></div><span class="pill">★ 17 / 45</span></div>
+  <div class="map-h"><h2>단계 지도</h2><p>한 장(3단계)마다 규칙이 하나씩 늘어나요</p></div>
+  <div class="map" id="map"></div>
+  <div class="legend"><span><i style="background:var(--ink)"></i>지금</span><span><i style="background:var(--green)"></i>통과</span><span><i style="background:var(--paper2);border:1.5px solid var(--rule)"></i>잠김</span></div>
+</div><div class="cap"><b>② 단계 지도 (5장 · 15단계)</b><span>구불구불 이어지는 길 위에 장마다 다른 색<br>제한시간 3.5초 → 1.8초 (1.8초 아래로는 내리지 않음)</span></div></div>
+
+<!-- 3 RULE -->
+<div class="wrap"><div class="phone" id="s3"><div class="notch"></div>
+  <div class="top"><div class="hbtn"><svg class="ico"><use href="#i-x"/></svg></div><span class="pill">10단계</span></div>
+  <span class="r-tag">4장 · 전환 · 새 규칙</span>
+  <div class="r-ttl">위쪽 띠를 보고<br><em>고르는 기준</em>을 바꾸세요</div>
+  <div class="rc">
+    <div class="rc-h" style="background:var(--blue)"><svg class="ico"><use href="#i-drop"/></svg>색 고르기</div>
+    <div class="rc-b"><span class="rc-w" style="color:var(--green)">빨강</span><span class="rc-ar">→</span><span class="rc-a"><i class="dot" style="background:var(--green)"></i>초록</span></div>
+  </div>
+  <div class="rc">
+    <div class="rc-h" style="background:var(--ink)"><svg class="ico"><use href="#i-book"/></svg>뜻 고르기</div>
+    <div class="rc-b"><span class="rc-w" style="color:var(--green)">빨강</span><span class="rc-ar">→</span><span class="rc-a"><i class="dot" style="background:var(--red)"></i>빨강</span></div>
+  </div>
+  <div class="r-note"><svg class="ico" style="flex:none;color:var(--ink2)"><use href="#i-info"/></svg><span>띠 색이 <b>파랑이면 색</b>, <b>검정이면 뜻</b>을 고르세요. 서두르지 않아도 괜찮아요.</span></div>
+  <div class="r-foot">
+    <div class="sub">연습 3문제 → 본 게임 20문제</div>
+    <div class="cta">연습 시작</div>
+  </div>
+</div><div class="cap"><b>③ 규칙 안내</b><span>새 규칙이 나오는 단계(1·4·7·10·13)에서만<br>그림 예시와 연습 3문제로 천천히 안내</span></div></div>
+
+<!-- 4 PLAY -->
+<div class="wrap"><div class="phone" id="s4"><div class="notch"></div>
+  <div class="p-top">
+    <div class="hbtn"><svg class="ico"><use href="#i-pause"/></svg></div>
+    <div class="p-prog"><div class="lb"><span>10단계</span><b>12 / 20</b></div>
+      <div class="p-bar"><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="no"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="now"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="hbtn"><svg class="ico"><use href="#i-sound"/></svg></div>
+  </div>
+  <div class="p-card">
+    <div class="p-rule"><svg class="ico"><use href="#i-book"/></svg>글자 <span class="k">뜻</span>을 고르세요</div>
+    <span class="p-combo">연속 6</span>
+    <div class="p-word" style="color:var(--blue)">노랑</div>
+    <div class="p-time"><i></i></div>
+  </div>
+  <div class="p-grid">
+    <div class="pb"><i class="dot" style="background:var(--red)"></i>빨강</div>
+    <div class="pb"><i class="dot" style="background:var(--blue)"></i>파랑</div>
+    <div class="pb ok"><i class="dot" style="background:var(--yellow)"></i>노랑</div>
+    <div class="pb"><i class="dot" style="background:var(--green)"></i>초록</div>
+    <div class="pb"><i class="dot" style="background:var(--purple)"></i>보라</div>
+    <div class="pb"><i class="dot" style="background:var(--orange)"></i>주황</div>
+  </div>
+  <div class="p-hint">버튼은 흰 바탕 + 색 동그라미 + 이름 (색약도 구분 가능)</div>
+</div><div class="cap"><b>④ 플레이</b><span>카드 위 띠로 규칙 표시(파랑=색 / 검정=뜻)<br>흰 종이 카드 위 큰 글자 · 아래 띠로 남은 시간</span></div></div>
+
+<!-- 5 RESULT -->
+<div class="wrap"><div class="phone" id="s5"><div class="notch"></div>
+  <div class="top"><div class="hbtn"><svg class="ico"><use href="#i-x"/></svg></div><span class="pill">10단계 결과</span></div>
+  <div class="cert">
+    <div class="stamp">통과<br>PASS</div>
+    <small>4장 · 전환 · 10단계</small>
+    <div class="sc">920<span>점</span></div>
+    <div class="stars">★★★</div>
+    <div class="kp"><div>정확도<b>95%</b></div><div>평균 반응<b>1.21초</b></div><div>최대 연속<b>14</b></div></div>
+  </div>
+  <div class="focus">
+    <div class="gauge">
+      <svg viewBox="0 0 116 66"><path d="M10 60a48 48 0 0 1 96 0" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="11" stroke-linecap="round"/><path d="M10 60a48 48 0 0 1 82 -34" fill="none" stroke="#7EE2AE" stroke-width="11" stroke-linecap="round"/><text x="58" y="58" text-anchor="middle" fill="#fff" font-size="22" font-weight="900" font-family="NanumSquareRound">78</text></svg>
+      <p>집중 유지 지수</p>
+    </div>
+    <div><h4>색에 덜 흔들렸어요</h4>
+      <div class="cmp">같은 색 <b>1.02초</b> · 다른 색 <b>1.31초</b><br>차이 0.29초</div>
+      <span class="up">▲ 지난번보다 0.05초 줄었어요</span></div>
+  </div>
+  <div class="trend">
+    <div class="h">최근 5회 집중 유지 지수<span>12/7 ~ 오늘</span></div>
+    <svg viewBox="0 0 320 56"><polyline points="10,44 85,40 160,34 235,30 310,18" fill="none" stroke="#1D2233" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><g fill="#fff" stroke="#1D2233" stroke-width="2.5"><circle cx="10" cy="44" r="5"/><circle cx="85" cy="40" r="5"/><circle cx="160" cy="34" r="5"/><circle cx="235" cy="30" r="5"/></g><circle cx="310" cy="18" r="7" fill="#F2643D"/></svg>
+  </div>
+  <div class="res-foot"><div class="ghost">다시 하기</div><div class="cta" style="height:60px;font-size:19px">11단계 열림 →</div></div>
+</div><div class="cap"><b>⑤ 결과</b><span>통과 도장 · 점수와 핵심 3지표<br>집중 유지 지수 게이지 + 최근 5회 변화 그래프</span></div></div>
+
+<script>
+// Serpentine stage map
+const map=document.getElementById('map'),W=350,H=map.clientHeight||560
+const chaps=[['기초','4색'],['확장','6색'],['간섭','항상 다른 색'],['전환','색↔뜻 규칙'],['복합','모든 규칙']]
+const xs=[62,175,288],rowH=H/5,pts=[]
+let html=''
+for(let r=0;r<5;r++){const y=r*rowH+rowH*.62;const order=r%2?[2,1,0]:[0,1,2]
+  const lx=r%2?'right:0':'left:0'
+  html+=`<span class="chap" style="top:${r*rowH+2}px;${lx};left:${r%2?'auto':'0'};background:var(--c${r+1})">${r+1}장 ${chaps[r][0]}<span>${chaps[r][1]}</span></span>`
+  for(let k=0;k<3;k++)pts.push([xs[order[k]],y,r*3+k+1,r])}
+const seg=(n)=>{let d=`M${pts[0][0]} ${pts[0][1]}`;for(let i=1;i<n;i++){const [x0,y0]=pts[i-1],[x,y]=pts[i];if(y===y0)d+=` L${x} ${y}`;else{const ex=x0>W/2?W-10:10;d+=` C${ex} ${y0}, ${ex} ${y}, ${x} ${y}`}}return d}
+let svg=`<svg class="path" viewBox="0 0 ${W} ${H}"><path d="${seg(pts.length)}" fill="none" stroke="#E3DACA" stroke-width="12" stroke-linecap="round"/><path d="${seg(7)}" fill="none" stroke="#1D2233" stroke-width="5" stroke-dasharray="2 10" stroke-linecap="round"/></svg>`
+const stars={1:'★★★',2:'★★★',3:'★★☆',4:'★★★',5:'★★☆',6:'★★★'}
+const sec=[3.5,3.2,3.0,3.0,2.8,2.6,2.6,2.5,2.4,2.4,2.3,2.2,2.2,2.0,1.8]
+for(const [x,y,n,r] of pts){
+  const t=sec[n-1].toFixed(1)+'초'
+  if(n<7)html+=`<div class="nd done" style="left:${x}px;top:${y}px;background:var(--c${r+1})">${n}<span class="st">${stars[n]}</span></div>`
+  else if(n===7)html+=`<div class="nd cur" style="left:${x}px;top:${y}px">7<span class="st">지금</span></div>`
+  else html+=`<div class="nd lock" style="left:${x}px;top:${y}px">${n===10?'<span class="newb">NEW</span>':''}${n}<span class="st">${t}</span></div>`}
+map.innerHTML=svg+html
+</script>
+</body></html>

@@ -1,9 +1,11 @@
-// Renders the STROOP flow mockups to PNG (one per screen + combined strip).
+// Renders the STROOP flow mockups to PNG. Usage: node tests/stroop-mock-shots.mjs [page] [prefix]
 import { chromium } from 'playwright'
+const page = process.argv[2] || ''
+const prefix = process.argv[3] || 'stroop_mock'
 const b = await chromium.launch()
 const p = await b.newPage({ viewport: { width: 2300, height: 1100 }, deviceScaleFactor: 2 })
-await p.goto('http://localhost:3000/mockups/stroop/', { waitUntil: 'networkidle' })
-await p.waitForTimeout(300)
-for (let i = 1; i <= 5; i++) await (await p.$(`#s${i}`)).evaluateHandle((el) => el.parentElement).then((h) => h.asElement().screenshot({ path: `screenshots/stroop_mock_${i}.png` }))
-await p.screenshot({ path: 'screenshots/stroop_mock_all.png', fullPage: true })
+await p.goto(`http://localhost:3000/mockups/stroop/${page}`, { waitUntil: 'networkidle' })
+await p.waitForTimeout(400)
+for (let i = 1; i <= 5; i++) await (await p.$(`#s${i}`)).evaluateHandle((el) => el.parentElement).then((h) => h.asElement().screenshot({ path: `screenshots/${prefix}_${i}.png` }))
+await p.screenshot({ path: `screenshots/${prefix}_all.png`, fullPage: true })
 await b.close()
