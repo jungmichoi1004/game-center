@@ -27,7 +27,7 @@ export interface AudioSettings {
 const MAX_VOICES = 32
 
 type Partial = [ratio: number, amp: number, decay: number]
-type ToneKind = Instrument | 'pluck' | 'mbell'
+type ToneKind = Instrument | 'pluck' | 'mbell' | 'keys'
 const TONES: Record<ToneKind, { partials: Partial[]; attack: number; noise: number; len: number }> = {
   // SFX instruments (theme dependent)
   glass: { partials: [[1, 1, 1.1], [2.0, 0.38, 0.65], [3.01, 0.18, 0.4], [4.17, 0.08, 0.25]], attack: 0.002, noise: 0.04, len: 1.4 },
@@ -36,6 +36,8 @@ const TONES: Record<ToneKind, { partials: Partial[]; attack: number; noise: numb
   soft: { partials: [[1, 1, 0.9], [2, 0.28, 0.45], [3, 0.08, 0.25]], attack: 0.006, noise: 0.012, len: 1.2 },
   // music instruments
   pluck: { partials: [[1, 1, 0.38], [2, 0.36, 0.18], [3, 0.12, 0.1], [4, 0.05, 0.07]], attack: 0.004, noise: 0.02, len: 0.8 },
+  // soft felt-piano-like keys: slow attack, no click transient, mellow partials
+  keys: { partials: [[1, 1, 1.1], [2, 0.18, 0.5], [3, 0.05, 0.3]], attack: 0.018, noise: 0, len: 1.6 },
   mbell: { partials: [[1, 1, 0.9], [2, 0.22, 0.45], [3, 0.08, 0.28], [4.2, 0.04, 0.18]], attack: 0.002, noise: 0.01, len: 1.3 },
 }
 
@@ -273,7 +275,7 @@ export class AudioEngine {
   /** Pre-render the commonly used tone ranges in small idle chunks (no jank). */
   private prerenderIdle() {
     const jobs: [ToneKind, number][] = []
-    for (let m = 55; m <= 84; m++) jobs.push(['pluck', m])
+    for (let m = 55; m <= 80; m++) jobs.push(['keys', m])
     for (let m = 60; m <= 100; m++) jobs.push([this.instrument, m])
     for (let m = 74; m <= 100; m++) jobs.push(['mbell', m])
     const run = () => {
@@ -476,8 +478,7 @@ export class AudioEngine {
   /** New stage: bright rising bell figure in the NEW key, exactly on the beat. */
   stageChime(stage: number, when: number) {
     const notes = this.majorArp(stage, 72)
-    notes.forEach((m, i) => this.playTone('mbell', m, { when: when + i * 0.075, gain: 0.32, pan: (i - 2) * 0.12 }))
-    this.play('shimmer', { when, gain: 0.3 })
+    notes.slice(0, 4).forEach((m, i) => this.playTone('mbell', m, { when: when + i * 0.14, gain: 0.18, pan: (i - 2) * 0.1 }))
   }
 
   bestRecord() {

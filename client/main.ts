@@ -27,6 +27,7 @@ interface SaveData {
   savedAt: number
 }
 interface Settings extends AudioSettings {
+  v?: number
   vibration: boolean
   tapAssist: boolean
   fx: FxLevel
@@ -47,7 +48,7 @@ interface Profile {
 }
 
 const DEFAULT_SETTINGS: Settings = {
-  muted: false, music: true, musicStyle: 'subtle', sfx: true, musicVolume: 0.7, sfxVolume: 0.85,
+  muted: false, music: true, musicStyle: 'subtle', sfx: true, musicVolume: 0.45, sfxVolume: 0.85, v: 2,
   vibration: true, tapAssist: false, fx: 'high', quality: 'auto', theme: 'crystal',
 }
 const AVATAR_COLORS = ['#4C8DFF', '#2EC4D9', '#8C6CF0', '#3CC78A', '#FF9A4D', '#F06A9F', '#F0BE4A', '#5B7FA8', '#E07A5F', '#81B29A', '#9D8DF1', '#56CFE1']
@@ -61,6 +62,13 @@ const MODE_DESC: Record<Mode, string> = {
 /* ------------------------------------------------------------------ state */
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const settings: Settings = lsGet('settings', DEFAULT_SETTINGS)
+// v2: calmer music defaults – lower volumes saved by earlier versions
+if ((settings.v || 1) < 2) {
+  settings.musicVolume = Math.min(settings.musicVolume, 0.45)
+  settings.musicStyle = 'subtle'
+  settings.v = 2
+  lsSet('settings', settings)
+}
 const audio = new AudioEngine(settings)
 const haptics = new Haptics()
 haptics.enabled = settings.vibration
@@ -823,8 +831,8 @@ function renderSettings(body: HTMLElement) {
   body.innerHTML = `
     <h3 class="sheet-h">사운드</h3>
     ${sw('muted', '전체 음소거')}
-    ${sw('music', '배경음악', '평소엔 거의 들리지 않고, 줄을 지우고 콤보가 쌓일수록 리듬이 살아납니다. 스테이지마다 조성·템포가 바뀝니다.')}
-    ${seg('musicStyle', '배경음악 스타일', [['subtle', '은은하게'], ['groove', '리듬감 있게']])}
+    ${sw('music', '배경음악', '아주 작은 소리로 깔리고, 콤보가 이어지면 부드러운 피아노가 조용히 더해집니다.')}
+    ${seg('musicStyle', '배경음악 스타일', [['subtle', '아주 은은하게'], ['groove', '조금 더 풍성하게']])}
     ${slider('musicVolume', '배경음악 음량')}
     ${sw('sfx', '효과음')}
     ${slider('sfxVolume', '효과음 음량')}

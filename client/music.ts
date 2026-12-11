@@ -54,13 +54,13 @@ export interface StageDef {
 
 /** Stage palettes: key rises every stage, tempo gently increases. */
 export const STAGES: StageDef[] = [
-  { name: 'Dawn', root: 48, bpm: 88, progs: [P.pop, P.climb, P.axis] }, // C
-  { name: 'Breeze', root: 50, bpm: 91, progs: [P.axis, P.sad2happy, P.pop] }, // D
-  { name: 'Ripple', root: 52, bpm: 94, progs: [P.royal, P.climb, P.jazz] }, // E
-  { name: 'Glow', root: 53, bpm: 97, progs: [P.climb, P.jazz, P.royal] }, // F
-  { name: 'Rise', root: 55, bpm: 100, progs: [P.royal, P.axis, P.pop] }, // G
-  { name: 'Shine', root: 57, bpm: 103, progs: [P.sad2happy, P.royal, P.climb] }, // A
-  { name: 'Aurora', root: 58, bpm: 106, progs: [P.axis, P.jazz, P.royal] }, // Bb
+  { name: 'Dawn', root: 48, bpm: 66, progs: [P.pop, P.climb, P.axis] }, // C
+  { name: 'Breeze', root: 50, bpm: 67, progs: [P.axis, P.sad2happy, P.pop] }, // D
+  { name: 'Ripple', root: 52, bpm: 69, progs: [P.royal, P.climb, P.jazz] }, // E
+  { name: 'Glow', root: 53, bpm: 70, progs: [P.climb, P.jazz, P.royal] }, // F
+  { name: 'Rise', root: 55, bpm: 72, progs: [P.royal, P.axis, P.pop] }, // G
+  { name: 'Shine', root: 57, bpm: 74, progs: [P.sad2happy, P.royal, P.climb] }, // A
+  { name: 'Aurora', root: 58, bpm: 76, progs: [P.axis, P.jazz, P.royal] }, // Bb
 ]
 
 export function stageDef(stage: number): StageDef {
@@ -106,10 +106,10 @@ const PENTA = [0, 2, 4, 7, 9]
 
 /** Mixer levels (absolute linear gain of each layer at level 1). */
 const MIX = {
-  bed: 0.075, // deliberately very quiet
-  arp: 0.34,
-  perc: 0.3,
-  bell: 0.18,
+  bed: 0.045, // almost inaudible
+  arp: 0.15, // soft keys, quarter notes
+  perc: 0.1, // only in "조금 더 풍성하게" at high combo, very soft
+  bell: 0.07,
 }
 
 export interface MusicHost {
@@ -172,7 +172,7 @@ export class AdaptiveMusic {
     this.bedGain = ctx.createGain()
     this.bedFilter = ctx.createBiquadFilter()
     this.bedFilter.type = 'lowpass'
-    this.bedFilter.frequency.value = 900
+    this.bedFilter.frequency.value = 650
     this.bedFilter.Q.value = 0.3
     this.arpGain = ctx.createGain()
     this.percGain = ctx.createGain()
@@ -308,9 +308,9 @@ export class AdaptiveMusic {
     const groove = this.style === 'groove'
     return {
       bed: 1,
-      arp: c >= 1 ? Math.min(1, 0.6 + 0.12 * (c - 1)) : groove ? 0.45 : 0,
-      perc: c >= 3 ? Math.min(1, 0.65 + 0.1 * (c - 3)) : groove && s >= 2 ? 0.5 : 0,
-      bell: c >= 5 ? Math.min(1, 0.65 + 0.1 * (c - 5)) : groove && s >= 4 ? 0.4 : 0,
+      arp: c >= 2 ? Math.min(1, 0.7 + 0.1 * (c - 2)) : groove ? 0.5 : 0,
+      perc: groove && c >= 4 ? Math.min(1, 0.7 + 0.1 * (c - 4)) : 0,
+      bell: c >= 4 ? Math.min(1, 0.6 + 0.1 * (c - 4)) : groove && s >= 3 ? 0.4 : 0,
     }
   }
 
@@ -401,23 +401,19 @@ export class AdaptiveMusic {
     const h = this.host
     const r = this.rnd
 
-    // pluck arpeggio
-    if (t < this.activeUntil.arp) {
-      const tones = this.chordTones(57, 69)
+    // soft keys arpeggio – quarter notes (calm), groove adds one gentle off-beat
+    const arpHit = s8 % 2 === 0 || (this.style === 'groove' && s8 === 5)
+    if (t < this.activeUntil.arp && arpHit) {
+      const tones = this.chordTones(55, 67)
       const ext = [...tones, ...tones.map((n) => n + 12)]
-      const n = ext[this.arp[s8] % ext.length]
-      const vel = s8 === 0 ? 1 : s8 % 2 === 0 ? 0.8 : 0.62
-      h.note('pluck', n, t, vel * (0.94 + r() * 0.12), s8 % 2 ? 0.18 : -0.18, this.arpGain)
+      const n = ext[this.arp[s8 >> 1] % ext.length]
+      const vel = s8 === 0 ? 0.9 : 0.7
+      h.note('keys', n, t, vel * (0.94 + r() * 0.1), s8 % 4 ? 0.15 : -0.15, this.arpGain)
     }
-    // soft percussion
-    if (t < this.activeUntil.perc) {
-      if (s8 === 0 || s8 === 4) h.hit('kick', t, 0.9, 0, this.percGain)
-      if (this.combo >= 6 && s8 === 7) h.hit('kick', t, 0.5, 0, this.percGain)
-      h.hit('shaker', t, (s8 % 2 ? 0.55 : 0.3) * (0.9 + r() * 0.2), 0.25, this.percGain)
-      if ((this.stage >= 3 || this.combo >= 4) && (s8 === 2 || s8 === 6)) h.hit('tick', t, 0.5, -0.2, this.percGain)
-    }
-    // bell motif
-    if (t < this.activeUntil.bell && this.bellRhythm.includes(s8)) {
+    // very soft heartbeat-like kick on beat 1 only
+    if (t < this.activeUntil.perc && s8 === 0) h.hit('kick', t, 0.8, 0, this.percGain)
+    // sparse bell: at most twice per bar
+    if (t < this.activeUntil.bell && (this.bellRhythm[0] === s8 || (this.combo >= 6 && this.bellRhythm[1] === s8))) {
       const def = stageDef(this.stage)
       const deg = this.motif[this.motifPos % this.motif.length]
       this.motifPos++

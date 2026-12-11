@@ -20,7 +20,7 @@ await p.waitForFunction(() => !!window.__bt)
 async function render(name, seed, style, evs = events, secs = 40) {
   const r = await p.evaluate(async ({ seed, style, evs, secs }) => {
     const AE = window.__bt.audio.constructor
-    const s = { muted: false, music: true, musicStyle: style, sfx: true, musicVolume: 0.7, sfxVolume: 0.85 }
+    const s = { muted: false, music: true, musicStyle: style, sfx: true, musicVolume: 0.45, sfxVolume: 0.85 }
     const buf = await AE.renderPreview(s, secs, evs, seed)
     const L = buf.getChannelData(0), R = buf.getChannelData(1), sr = buf.sampleRate
     const rmsDb = (a, b) => { let s = 0; for (let i = a * sr; i < b * sr; i++) s += (L[i | 0] ** 2 + R[i | 0] ** 2) / 2; return (10 * Math.log10(s / ((b - a) * sr) + 1e-12)).toFixed(1) }
@@ -44,6 +44,8 @@ async function render(name, seed, style, evs = events, secs = 40) {
 
 // bed-only (no events) to measure the background level on its own
 const bed = await render('bed_only_subtle', 11, 'subtle', [], 20)
+const musicOnly = events.filter((e) => e[1] === 'combo' || e[1] === 'stage')
+await render('music_only_subtle', 101, 'subtle', musicOnly)
 const a = await render('game_A_subtle', 101, 'subtle')
 const c = await render('game_B_subtle', 202, 'subtle')
 await render('game_A_groove', 101, 'groove')
