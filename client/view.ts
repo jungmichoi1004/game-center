@@ -210,7 +210,7 @@ export class GameView {
 
     const pad = Math.max(10, Math.min(18, W * 0.04))
     // board gets the largest area; tray height is proportional to the cell size
-    const trayRatio = 3.35 // tray height in board cells
+    const trayRatio = 3.7 // tray height in board cells
     let bw = Math.min(W - pad * 2, 560)
     let cell = bw / 8
     const gap = Math.max(10, H * 0.025)
@@ -229,7 +229,7 @@ export class GameView {
     const trayW = Math.min(W - pad, this.bw + this.cell * 1.2)
     this.trayX = Math.round((W - trayW) / 2)
     this.slotW = trayW / 3
-    this.trayCell = Math.min(this.cell * 0.58, this.slotW / 5.3, this.trayH / 5.3)
+    this.trayCell = Math.min(this.cell * 0.64, this.slotW / 5.4, this.trayH / 5.4)
     this.sprites.clear()
     this.buildBoardCache()
     this.invalidate()

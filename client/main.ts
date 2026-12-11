@@ -1,7 +1,7 @@
 /**
  * App controller: screens, game flow, auto-save, server sync, sheets.
  */
-import { ENGINE_VERSION, applyMove, newGame, type GameState, type Move, type MoveResult } from '../src/engine/game'
+import { ENGINE_VERSION, applyMove, canPlacePiece, newGame, type GameState, type Move, type MoveResult } from '../src/engine/game'
 import { SHAPES } from '../src/engine/shapes'
 import { SCORE_RULES, comboMultiplierLabel } from '../src/engine/scoring'
 import { levelFromXp, tierFor, kstDate, dailySeed } from '../src/engine/progression'
@@ -139,6 +139,7 @@ function avatarHtml(i: number, cls = 'avatar') {
 
 function showScreen(id: 'home' | 'game') {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('is-active', s.id === 'screen-' + id)
+  document.getElementById('app')!.classList.toggle('in-game', id === 'game')
   view.setHidden(id !== 'game')
 }
 
@@ -355,10 +356,10 @@ function updateHud(animate: boolean, res?: MoveResult) {
     }
   }
   const combo = $('hud-combo')
-  const active = game.combo >= 1
+  const active = game.combo >= 2
   combo.classList.toggle('show', active)
   if (active) {
-    $('hud-combo-n').textContent = game.combo >= 2 ? `COMBO ${game.combo}` : 'COMBO'
+    $('hud-combo-n').textContent = `COMBO ${game.combo}`
     combo.title = comboMultiplierLabel(game.combo + 1)
     const left = SCORE_RULES.comboWindow - game.sinceClear
     combo.querySelectorAll('i').forEach((pip, i) => pip.classList.toggle('on', i < left))
@@ -958,7 +959,22 @@ async function boot() {
     navigator.serviceWorker.register('/sw.js').catch(() => {})
   }
   // expose a tiny debug/testing surface (no secrets)
-  ;(window as any).__bt = { get game() { return game }, get save() { return save }, view, audio }
+  ;(window as any).__bt = {
+    get game() { return game },
+    get save() { return save },
+    view,
+    audio,
+    canPlace: (s: number, r: number, c: number) => !!game && canPlacePiece(game, s, r, c),
+    shapeOf: (s: number) => {
+      const p = game?.tray[s]
+      return p ? { w: SHAPES[p.shape].w, h: SHAPES[p.shape].h } : null
+    },
+    place: (s: number, r: number, c: number) => {
+      const res = doMove(s, r, c)
+      view.invalidate()
+      return !!res?.ok
+    },
+  }
 }
 
 boot()

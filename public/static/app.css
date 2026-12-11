@@ -296,3 +296,6 @@ input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01ms !important; }
 }
+/* during gameplay toasts appear at the top so they never cover the tray */
+#app.in-game .toast { top: calc(var(--safe-t) + 70px); bottom: auto; transform: translate(-50%, -12px); }
+#app.in-game .toast.show { transform: translate(-50%, 0); }

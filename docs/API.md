@@ -1,0 +1,61 @@
+# BLOCK FLOW API 명세 (v1, engine 1.0.0)
+
+Base: `/api` · JSON · 인증: `Authorization: Bearer <64-hex token>` · 모든 응답 `Cache-Control: no-store`
+
+오류 형식: `{ "error": "<code>", ...extra }`
+
+| 코드 | 의미 |
+|---|---|
+| 401 `unauthorized` | 토큰 없음/무효 |
+| 403 `forbidden` | 관리자 키 불일치 |
+| 404 `session_not_found` / `mission_not_today` | 대상 없음 (타인 세션 포함) |
+| 409 `already_claimed` / `session_rejected` | 중복 수령 / 이미 거부된 세션 |
+| 422 `rejected` + `reason` | 서버 검증 실패 (`score_mismatch`, `illegal_move_N`, `too_fast`, `session_expired`) |
+| 429 `rate_limited` | 분당 요청 한도 초과 (기본 60/분/사용자) |
+
+## 인증 / 프로필
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/health` | `{ ok, engineVersion, supported[] }` |
+| POST | `/auth/guest` | body `{ nickname?, avatar? }` → `{ token, user }`. 토큰은 1회만 반환, 서버엔 SHA-256 해시만 저장 |
+| GET | `/me` | `{ user }` (level, tier, xp, bestScore, credits, creditsAreTest) |
+| PATCH | `/me` | body `{ nickname?, avatar? }` 닉네임 2–12자 (문자/숫자/공백/_.-) |
+
+## 게임 세션 (서버 점수 검증)
+| Method | Path | 설명 |
+|---|---|---|
+| POST | `/sessions` | body `{ mode: "flow" \| "daily" }` → `{ sessionId, seed, mode, engineVersion, challengeDate }`. seed는 서버가 생성 (daily는 KST 날짜별 고정) |
+| POST | `/sessions/:id/submit` | body `{ moves: [[slot,row,col],...], score, engineVersion }` |
+
+**검증 절차**: 세션 소유자 확인 → 엔진 버전 지원 확인 → 세션 유효기간(기본 7일) → 최소 소요시간(`moves × minMsPerMove`) → 서버에서 seed로 **전체 게임 재시뮬레이션** (모든 수의 합법성, 블록 생성 순서 동일성) → 게임 종료 상태 확인 → 클라이언트 점수와 서버 계산 점수 일치 확인 → `open→verified` 원자적 전환(UPDATE … WHERE status='open') → XP/레벨/보상 지급.
+
+재제출은 멱등: 이미 verified면 `{ status:"verified", duplicate:true }` 반환, 추가 지급 없음. 동시 4중 제출 테스트에서 1회만 지급됨을 확인.
+
+응답 예: `{ status, score, stats, xp, isBest, levelBefore, levelAfter, rewards:[{reason,amount}], user }`
+
+## 랭킹
+`GET /rankings?period=day|week|month|all` · `GET /rankings?mode=daily[&date=YYYY-MM-DD]`
+
+- 기준: 기간 내 **한 게임 최고 점수** (사용자당 1행). 누적 점수/플레이 시간 아님
+- 동점: 먼저 달성(submitted_at 빠른 순) → 세션 id
+- 기간 경계: KST (일: 00:00, 주: 월요일 00:00 ISO week, 월: 1일)
+- 응답: `{ period, key, participants, top[50]: {rank,userId,nickname,avatar,level,score,at}, me }`
+
+## 미션 / 보상 (테스트 크레딧)
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/missions` | 오늘(KST)의 미션 3개 + 진행도 (서버 검증 게임만 집계) |
+| POST | `/missions/:id/claim` | 완료 미션 보상. ref `mission:{user}:{day}:{id}` UNIQUE → 중복 불가 |
+| GET | `/rewards` | 잔액, 지난주 순위 보상 정보, 원장 30건, 정책 |
+| POST | `/rewards/weekly/claim` | 지난주 FLOW 랭킹 보상 (ref `weekly:{user}:{week}`) |
+| GET | `/stats` | 전체/오늘/주/월 최고, 게임 수, 평균, 최대 콤보, 제거 블록, 퍼펙트, 최근 30게임 |
+
+크레딧 잔액 = `credit_ledger` 합계 (비정규화 컬럼 없음). 미션·레벨업·최고기록 보상은 일일 한도(`dailyCreditCap`) 적용. 모든 행 `is_test=1`.
+
+## 관리자
+헤더 `x-admin-key: <ADMIN_KEY>` (Cloudflare secret, 16자 이상, 상수시간 비교)
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/admin/settings` | 현재 설정 |
+| PUT | `/admin/settings` | 부분 갱신, 키/값 검증. `dailyCreditCap, levelUpReward, bestRecordReward, weeklyRankRewards[], missionRewards{id:n}, minMsPerMove, maxSessionAgeMs, rateLimitPerMin` |
