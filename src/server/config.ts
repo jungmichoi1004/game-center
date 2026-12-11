@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: ServerSettings = {
   missionRewards: {},
   minMsPerMove: 120,
   maxSessionAgeMs: 7 * 24 * 3600 * 1000,
-  rateLimitPerMin: 60,
+  rateLimitPerMin: 100,
 }
 
 export async function loadSettings(db: D1Database): Promise<ServerSettings> {

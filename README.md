@@ -164,12 +164,15 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 
 - 플랫폼: Cloudflare Pages + D1 (사용자 본인 Cloudflare 계정)
 - 상태: ✅ **배포됨** (2026-12-11)
-- 주소: https://brain-touch-games.pages.dev
+- 주소: **https://training.ilovebrain.kr** (2차 도메인, Cloudflare DNS CNAME → brain-touch-games.pages.dev, SSL 활성)
+  - 기본 주소: https://brain-touch-games.pages.dev (같은 사이트)
+  - ⚠️ ilovebrain.kr 영역 전체에 Cloudflare 보안 확인(challenge)이 걸려 있어 해외(샌드박스, 미국)에서는 API 요청이 403으로 막힘. 기존 bc.·touch. 하위 도메인도 동일. 한국 실기기 확인 필요. 현재 API 토큰에는 방화벽 규칙 읽기/수정 권한이 없음.
   - 메인(원브레인센터): `/` · BLOCK FLOW: `/games/block-flow` · STROOP: `/games/stroop` · 상태 확인: `/api/health`
 - Pages 프로젝트: `brain-touch-games` (production branch `main`)
 - D1 DB: `brain-touch-games-db` (id `5b35a19f-de74-4620-b744-bae6b4be8c5a`), 마이그레이션 0001·0002 적용 완료
 - 같은 계정의 기존 `webapp` 프로젝트(hasri.co.kr 연결)와 `webapp-production` DB는 다른 서비스용이라 **건드리지 않았습니다**.
 - 관리자 API(`/api/admin/*`): `ADMIN_KEY` 비밀값을 넣지 않아 **꺼진 상태**입니다(항상 403). 필요할 때 `echo "<16자 이상>" | npx wrangler pages secret put ADMIN_KEY --project-name brain-touch-games` 후 재배포.
+- 접속 제한: 같은 IP(같은 와이파이) 기준 1분에 100회 (`src/server/config.ts` `rateLimitPerMin`, 관리자 API로 변경 가능)
 - 재배포: `npm run deploy` · 새 마이그레이션: `npm run db:migrate:prod`
 
 ## 8. 테스트 결과 (2026-12-11, 샌드박스)
