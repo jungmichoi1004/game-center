@@ -32,5 +32,6 @@ lerna-debug.log*
 # misc
 .DS_Store
 public/static/game.js
+public/static/portal.js
 test-results/
 screenshots/

@@ -1,14 +1,14 @@
 {
-  "name": "BRAIN TOUCH : BLOCK FLOW",
-  "short_name": "BLOCK FLOW",
-  "description": "Touch. Match. Flow. 누구나 바로 즐기는 8×8 블록 퍼즐",
+  "name": "원브레인센터 · BRAIN TOUCH",
+  "short_name": "원브레인센터",
+  "description": "원브레인센터 브레인터치 게임 — 터치 한 번으로 시작하는 두뇌 게임 시리즈",
   "lang": "ko",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0D1528",
-  "theme_color": "#0D1528",
+  "theme_color": "#101830",
   "categories": ["games", "puzzle"],
   "icons": [
     { "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

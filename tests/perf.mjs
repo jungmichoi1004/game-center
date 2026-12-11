@@ -4,7 +4,7 @@ import { chromium, devices } from 'playwright'
 const b = await chromium.launch()
 const ctx = await b.newContext(devices['Pixel 7'])
 const p = await ctx.newPage()
-await p.goto('http://localhost:3000', { waitUntil: 'networkidle' })
+await p.goto('http://localhost:3000/games/block-flow', { waitUntil: 'networkidle' })
 await p.tap('#btn-start'); await p.waitForTimeout(500)
 const r = await p.evaluate(async () => {
   const v = window.__bt.view, g = window.__bt.game

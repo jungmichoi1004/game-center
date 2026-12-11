@@ -3,7 +3,7 @@ import { chromium, devices } from 'playwright'
 const b = await chromium.launch()
 const ctx = await b.newContext(devices['iPhone 13'])
 const p = await ctx.newPage()
-await p.goto('http://localhost:3000', { waitUntil: 'networkidle' })
+await p.goto('http://localhost:3000/games/block-flow', { waitUntil: 'networkidle' })
 await p.evaluate(() => indexedDB.deleteDatabase('brain-touch-block-flow'))
 await p.reload({ waitUntil: 'networkidle' })
 await p.tap('#btn-start'); await p.waitForTimeout(600)

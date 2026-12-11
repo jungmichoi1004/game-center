@@ -3,7 +3,7 @@ const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-requ
 const ctx = await b.newContext(devices['iPhone 13'])
 const p = await ctx.newPage()
 const errs = []; p.on('pageerror', e => errs.push(e.message))
-await p.goto('http://localhost:3000', { waitUntil: 'networkidle' })
+await p.goto('http://localhost:3000/games/block-flow', { waitUntil: 'networkidle' })
 await p.tap('#btn-start'); await p.waitForTimeout(500)
 const r = await p.evaluate(async () => {
   const a = window.__bt.audio

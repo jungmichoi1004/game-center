@@ -26,7 +26,10 @@
 
 ## 2. 접속 경로 (URI)
 
-- `/` — 게임 (SPA)
+- `/` — **원브레인센터 메인페이지** (시안 C · 게임 갤러리). 탭: 홈 / 게임(`#games`) / 랭킹(`#ranking`) / 내 정보(`#me`)
+- `/games/block-flow` — BLOCK FLOW 게임 (`?resume=1` 저장된 게임 바로 이어하기, `#ranking|missions|records|rewards|settings` 해당 시트 열기)
+- `/block-flow`, `/games/block-flow/` → `/games/block-flow` 301
+- `/mockups/` — 메인페이지 시안 A/B/C (디자인 참고용 정적 파일)
 - `/api/*` — REST API, 상세는 [`docs/API.md`](docs/API.md)
   - `POST /api/auth/guest`, `GET|PATCH /api/me`
   - `POST /api/sessions`, `POST /api/sessions/:id/submit`
@@ -36,6 +39,12 @@
   - `GET|PUT /api/admin/settings` (헤더 `x-admin-key`)
 
 ## 3. 구조
+
+### 메인페이지 (원브레인센터 포털)
+- 게임 목록은 `src/portal/games.ts` 레지스트리 하나에서 관리합니다. **새 게임 추가 = 항목 1개 추가 + `src/portal/art.ts`에 썸네일 추가.** 출시 시 `status: 'live'`와 `path`를 지정합니다.
+- 서버가 HTML을 렌더링하고(`src/portal/page.ts`), `client/portal.ts`가 탭·검색·능력별 필터·상세 시트·이어하기 카드·랭킹·내 정보를 담당합니다.
+- 게스트 계정과 저장 게임(IndexedDB)을 게임과 공유하므로, 메인에서 바로 "이어서 하기"와 내 기록·랭킹이 보입니다.
+- "준비 중" 게임(MEMORY, BUBBLE, MERGE, RHYTHM)은 시리즈 계획용 자리입니다. "출시되면 알려 주세요"는 이 기기에만 관심 표시를 저장합니다(서버 알림 없음).
 
 ```
 src/engine/          ← 순수 TS 게임 엔진 (브라우저·Workers 공용, DOM 없음)
@@ -48,8 +57,10 @@ src/engine/          ← 순수 TS 게임 엔진 (브라우저·Workers 공용, 
   progression.ts     XP·레벨·등급, 미션 카탈로그, KST 날짜/주, 데일리 시드
 src/server/          ← Hono API (Cloudflare Pages Functions + D1)
   api.ts auth.ts config.ts util.ts
-src/index.tsx        라우팅 + 보안 헤더,  src/page.ts  HTML 셸 + SVG 로고
-client/              ← 브라우저 (esbuild → public/static/game.js, 의존성 0)
+src/index.tsx        라우팅 + 보안 헤더,  src/page.ts  게임 HTML 셸 + SVG 로고
+src/portal/          메인페이지: games.ts(레지스트리) art.ts(썸네일) page.ts(HTML)
+client/              ← 브라우저 (esbuild → public/static/game.js + portal.js, 의존성 0)
+  portal.ts          메인페이지 동작,  avatar.ts  공용 아바타
   view.ts            Canvas 2D 렌더러 + 입력 + 이펙트 (온디맨드 렌더)
   audio.ts           Web Audio 엔진 (합성 SFX, 리미터, 오프라인 미리듣기 렌더)
   music.ts           적응형 음악 (STAGE 정의, 콤보 레이어, 화성 공유)
@@ -111,7 +122,8 @@ npx wrangler pages dev dist --local --port 3000
 
 npm test                            # 엔진 유닛 테스트 (vitest)
 npm run test:api                    # API 통합 테스트 (서버 실행 필요)
-npx playwright install chromium && node tests/e2e.mjs   # 모바일 에뮬레이션 E2E + 스크린샷
+npx playwright install chromium && node tests/e2e.mjs   # 게임 모바일 E2E + 스크린샷
+node tests/portal-e2e.mjs           # 메인페이지 E2E
 node tests/perf.mjs                 # 렌더 프레임 시간 측정
 ```
 
@@ -133,6 +145,7 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 | 렌더 성능 | perf.mjs (헤드리스 데스크톱 CPU) | 프레임 중앙값 0.1ms, p95 0.2ms, 유휴 시 0fps, JS 힙 14MB |
 | 오디오 과부하 (0.6초간 120개 동시 이벤트) | audio-stress.mjs | 출력 피크 0.89 (클리핑 없음), 동시 발음 22개로 제한, 버퍼 45개 사전 렌더 |
 | 배경음악 (오프라인 렌더 측정, 음악만) | music-render.mjs | 바탕음 −44dB 일정 (콤보 중에도 −43dB), 클리핑 없음, 게임마다 다른 화음 진행 |
+| 메인페이지 E2E — iPhone 13 / SE(320px) / Pixel 7: 레지스트리 목록, 가로 스크롤 없음, 탭바가 내용 가리지 않음, 상세 시트, 능력 필터·검색, 랭킹·내 정보, 게임과 계정 공유, 이어하기 카드 → `?resume=1` 정확한 복원, `#missions` 딥링크, JS 오류 0 | portal-e2e.mjs | **61/61 PASS** |
 | **iPhone Safari / Android Chrome 실기기** | — | ⚠️ **미검증** |
 | 실기기 터치감·햅틱·오디오 지연·발열·60FPS·장시간 플레이 | — | ⚠️ **미검증** |
 | 음향의 청감 품질 | — | ⚠️ **미검증** (헤드리스 환경이라 소리 청취 불가) |

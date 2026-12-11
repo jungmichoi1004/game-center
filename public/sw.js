@@ -2,8 +2,8 @@
  * - App shell (/, css, js, icons): stale-while-revalidate → instant offline start
  * - /api/*: network only (never cached – rankings / credits must be live)
  */
-const CACHE = 'bt-blockflow-v1'
-const SHELL = ['/', '/static/app.css', '/static/game.js', '/static/icons/logo.svg', '/static/icons/icon-192.png', '/manifest.webmanifest']
+const CACHE = 'bt-portal-v2'
+const SHELL = ['/', '/games/block-flow', '/static/portal.css', '/static/portal.js', '/static/app.css', '/static/game.js', '/static/icons/logo.svg', '/static/icons/icon-192.png', '/manifest.webmanifest']
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
@@ -16,7 +16,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return
-  const key = url.pathname === '/' ? '/' : url.pathname // ignore ?v= cache-busters for offline fallback
+  const key = url.pathname // ignore ?v= cache-busters for offline fallback
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = (await cache.match(e.request)) || (await cache.match(key))
@@ -26,7 +26,8 @@ self.addEventListener('fetch', (e) => {
           return res
         })
         .catch(() => cached)
-      return url.pathname === '/' ? net.then((r) => r || cached) : cached || net
+      const isPage = !url.pathname.startsWith('/static/') && !url.pathname.includes('.')
+      return isPage ? net.then((r) => r || cached) : cached || net
     })
   )
 })

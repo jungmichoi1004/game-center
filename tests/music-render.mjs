@@ -14,7 +14,7 @@ events.push([20.2, 'stage', 2], [31, 'combo', 0])
 
 const b = await chromium.launch()
 const p = await b.newPage()
-await p.goto('http://localhost:3000', { waitUntil: 'networkidle' })
+await p.goto('http://localhost:3000/games/block-flow', { waitUntil: 'networkidle' })
 await p.waitForFunction(() => !!window.__bt)
 
 async function render(name, seed, style, evs = events, secs = 40) {

@@ -4,7 +4,8 @@
 import { chromium, devices } from 'playwright'
 import { mkdirSync } from 'node:fs'
 
-const BASE = process.env.BASE || 'http://localhost:3000'
+const ORIGIN = process.env.BASE || 'http://localhost:3000'
+const BASE = ORIGIN + '/games/block-flow'
 mkdirSync('screenshots', { recursive: true })
 const results = []
 const check = (name, ok, info = '') => {

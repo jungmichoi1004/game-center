@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { api } from './server/api'
 import type { Env } from './server/auth'
 import { renderPage } from './page'
+import { renderPortal } from './portal/page'
 
 const app = new Hono<Env>()
 
@@ -14,10 +15,19 @@ app.use('*', async (c, next) => {
 
 app.route('/api', api)
 
+// OneBrain Center main page (game portal)
 app.get('/', (c) => {
+  c.header('Cache-Control', 'no-cache')
+  return c.html(renderPortal())
+})
+
+// BRAIN TOUCH : BLOCK FLOW
+app.get('/games/block-flow', (c) => {
   c.header('Cache-Control', 'no-cache')
   return c.html(renderPage())
 })
+app.get('/games/block-flow/', (c) => c.redirect('/games/block-flow', 301))
+app.get('/block-flow', (c) => c.redirect('/games/block-flow', 301))
 
 app.notFound((c) => (c.req.path.startsWith('/api') ? c.json({ error: 'not_found' }, 404) : c.redirect('/')))
 

@@ -1,22 +1,19 @@
-// Bundles the browser game (client/main.ts + shared engine) into public/static/game.js
-import { build } from 'esbuild'
+// Bundles browser code into public/static/:
+//   client/main.ts   → game.js    (BRAIN TOUCH : BLOCK FLOW)
+//   client/portal.ts → portal.js  (OneBrain Center main page)
+import { build, context } from 'esbuild'
 
 const watch = process.argv.includes('--watch')
 const opts = {
-  entryPoints: ['client/main.ts'],
+  entryPoints: { game: 'client/main.ts', portal: 'client/portal.ts' },
   bundle: true,
   format: 'esm',
   target: ['es2020'],
   minify: !watch,
   sourcemap: watch ? 'inline' : false,
-  outfile: 'public/static/game.js',
+  outdir: 'public/static',
   legalComments: 'none',
   logLevel: 'info',
 }
-if (watch) {
-  const { context } = await import('esbuild')
-  const ctx = await context(opts)
-  await ctx.watch()
-} else {
-  await build(opts)
-}
+if (watch) await (await context(opts)).watch()
+else await build(opts)

@@ -1,0 +1,131 @@
+/**
+ * BRAIN TOUCH game registry — single source of truth for the portal
+ * (server-rendered main page + client detail sheets).
+ *
+ * To add a game: append an entry here, add its thumbnail to art.ts and
+ * (when it is playable) set status 'live' + path.
+ */
+export type AbilityId = 'memory' | 'focus' | 'think' | 'speed'
+
+export interface Ability {
+  id: AbilityId
+  label: string
+  color: string
+  /** inline SVG inner markup (24×24 viewBox, stroke icon) */
+  icon: string
+}
+
+export const ABILITIES: Ability[] = [
+  { id: 'memory', label: '기억력', color: '#3A74E6', icon: '<rect x="4" y="5" width="7" height="10" rx="2"/><rect x="13" y="9" width="7" height="10" rx="2"/>' },
+  { id: 'focus', label: '집중력', color: '#1A9BB3', icon: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>' },
+  { id: 'think', label: '사고력', color: '#6D45D9', icon: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 20 7.5M12 12v9M12 12 4 7.5"/>' },
+  { id: 'speed', label: '순발력', color: '#E0803A', icon: '<path d="M13 3 5 13h6l-1 8 8-10h-6z"/>' },
+]
+
+export interface GameInfo {
+  id: string
+  name: string
+  ko: string
+  tagline: string
+  desc: string
+  howTo: string[]
+  features: string[]
+  abilities: AbilityId[]
+  time: string
+  status: 'live' | 'soon'
+  path?: string
+  featured: boolean
+  /** slide background gradient */
+  bg: [string, string]
+}
+
+export const GAMES: GameInfo[] = [
+  {
+    id: 'blockflow',
+    name: 'BLOCK FLOW',
+    ko: '블록 플로우',
+    tagline: '블록 퍼즐',
+    desc: '세 개의 블록을 8×8 판에 배치해 가로·세로 줄을 완성하세요. 시간제한 없이 내 속도로 즐기는 차분한 퍼즐입니다.',
+    howTo: [
+      '아래의 블록을 손가락으로 끌어 판 위에 놓아요',
+      '가로나 세로 한 줄을 채우면 블록이 사라져요',
+      '연달아 줄을 지우면 콤보 점수가 올라가요',
+      '놓을 곳이 없으면 게임이 끝나요',
+    ],
+    features: ['FLOW · 데일리 챌린지 · 연습 모드', '일간·주간·월간 랭킹', '데일리 미션 · 레벨'],
+    abilities: ['think', 'focus'],
+    time: '5~10분',
+    status: 'live',
+    path: '/games/block-flow',
+    featured: true,
+    bg: ['#3566D6', '#22396A'],
+  },
+  {
+    id: 'memory',
+    name: 'MEMORY',
+    ko: '메모리',
+    tagline: '카드 기억',
+    desc: '뒤집힌 카드의 위치를 기억해 같은 그림을 찾아보세요.',
+    howTo: [],
+    features: [],
+    abilities: ['memory', 'focus'],
+    time: '3~5분',
+    status: 'soon',
+    featured: true,
+    bg: ['#5A64D8', '#2B3270'],
+  },
+  {
+    id: 'bubble',
+    name: 'BUBBLE',
+    ko: '버블',
+    tagline: '색 맞추기',
+    desc: '같은 색 버블을 세 개 이상 이어 터뜨리는 가벼운 게임입니다.',
+    howTo: [],
+    features: [],
+    abilities: ['speed'],
+    time: '3~5분',
+    status: 'soon',
+    featured: true,
+    bg: ['#C44B82', '#5A2448'],
+  },
+  {
+    id: 'merge',
+    name: 'MERGE',
+    ko: '머지',
+    tagline: '숫자 합치기',
+    desc: '같은 숫자를 합쳐 더 큰 수를 만들어 가는 전략 퍼즐입니다.',
+    howTo: [],
+    features: [],
+    abilities: ['think'],
+    time: '5분',
+    status: 'soon',
+    featured: false,
+    bg: ['#D9763A', '#6B3519'],
+  },
+  {
+    id: 'rhythm',
+    name: 'RHYTHM',
+    ko: '리듬',
+    tagline: '리듬 터치',
+    desc: '음악에 맞춰 화면을 터치하며 리듬을 이어가세요.',
+    howTo: [],
+    features: [],
+    abilities: ['focus', 'speed'],
+    time: '2~3분',
+    status: 'soon',
+    featured: false,
+    bg: ['#1A9BB3', '#124858'],
+  },
+]
+
+export function gameById(id: string): GameInfo | undefined {
+  return GAMES.find((g) => g.id === id)
+}
+
+export function abilityLabel(ids: AbilityId[]): string {
+  return ids.map((id) => ABILITIES.find((a) => a.id === id)?.label || id).join(' · ')
+}
+
+export function searchText(g: GameInfo): string {
+  return [g.name, g.ko, g.tagline, g.desc, abilityLabel(g.abilities)].join(' ').toLowerCase()
+}

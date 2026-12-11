@@ -11,6 +11,7 @@ import { kvDel, kvGet, kvSet, lsGet, lsSet } from './storage'
 import { api, ApiError, flushQueue, queueSubmit, setToken } from './net'
 import { GameView, type FxLevel, type Quality } from './view'
 import { THEMES, themeById } from './theme'
+import { AVATAR_COLORS, avatarHtml, esc } from './avatar'
 import { stageDef, stageForLines, linesForStage } from './music'
 
 /* ------------------------------------------------------------------ types */
@@ -51,8 +52,6 @@ const DEFAULT_SETTINGS: Settings = {
   muted: false, music: true, musicStyle: 'subtle', sfx: true, musicVolume: 0.45, sfxVolume: 0.85, v: 2,
   vibration: true, tapAssist: false, fx: 'high', quality: 'auto', theme: 'crystal',
 }
-const AVATAR_COLORS = ['#4C8DFF', '#2EC4D9', '#8C6CF0', '#3CC78A', '#FF9A4D', '#F06A9F', '#F0BE4A', '#5B7FA8', '#E07A5F', '#81B29A', '#9D8DF1', '#56CFE1']
-const AVATAR_GLYPHS = ['◆', '●', '▲', '■', '★', '♥', '✦', '⬢', '✚', '◐', '❖', '✿']
 const MODE_DESC: Record<Mode, string> = {
   flow: '시간제한 없는 기본 모드 · 랭킹 기록',
   daily: '오늘 모두에게 같은 블록이 주어집니다',
@@ -108,9 +107,6 @@ view.setQuality(settings.quality)
 audio.setInstrument(themeById(settings.theme).instrument)
 
 /* --------------------------------------------------------------- helpers */
-function esc(s: unknown): string {
-  return String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!)
-}
 const fmt = (n: number) => (n || 0).toLocaleString('ko-KR')
 
 let toastTimer = 0
@@ -142,10 +138,6 @@ function confirmModal(text: string, okLabel = '확인'): Promise<boolean> {
   })
 }
 
-function avatarHtml(i: number, cls = 'avatar') {
-  const k = ((i % 12) + 12) % 12
-  return `<span class="${cls}" style="--av:${AVATAR_COLORS[k]}">${AVATAR_GLYPHS[k]}</span>`
-}
 
 function showScreen(id: 'home' | 'game') {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('is-active', s.id === 'screen-' + id)
@@ -966,6 +958,21 @@ function bindUi() {
   window.addEventListener('resize', setVh)
 }
 
+/** Links from the OneBrain Center main page: ?resume=1 and #ranking|missions|records|rewards|settings */
+function handleDeepLink() {
+  const url = new URL(location.href)
+  const resume = url.searchParams.get('resume') === '1'
+  const sheet = url.hash.slice(1) as SheetId
+  if (resume || sheet) history.replaceState(null, '', url.pathname)
+  if (resume && save && !save.state.over) {
+    selectedMode = save.mode
+    renderMode()
+    continueGame()
+    return
+  }
+  if (sheet && sheet in SHEET_TITLES) openSheet(sheet)
+}
+
 async function boot() {
   bindUi()
   persistSettings()
@@ -977,6 +984,8 @@ async function boot() {
   renderProfile()
   flushQueue(onSubmitResult)
   refreshMissionDot()
+  handleDeepLink()
+  window.addEventListener('hashchange', () => handleDeepLink())
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('/sw.js').catch(() => {})
   }
