@@ -34,8 +34,9 @@ function ruleTip(d: StageDef): string {
   else if (d.switchP) tips.push('위쪽 띠가 <b>색</b>이면 글자 색, <b>뜻</b>이면 글자 내용을 고르세요.')
   else if (d.trap) tips.push('버튼 글자의 색은 함정! <b>버튼에 쓰인 이름</b>을 보고 누르세요.')
   else tips.push('글자 내용 말고 <b>글자의 색</b>을 고르세요.')
-  if (d.shuffle) tips.push('버튼 위치가 매번 바뀌어요.')
-  tips.push('빠르게 · 연속으로 맞힐수록 점수가 커져요.')
+  // extra sentences are hidden on short screens (CSS .tx) so the start button never covers the key rule
+  if (d.shuffle) tips.push('<span class="tx">버튼 위치가 매번 바뀌어요.</span>')
+  tips.push('<span class="tx">빠르게 · 연속으로 맞힐수록 점수가 커져요.</span>')
   return tips.join(' ')
 }
 
@@ -577,6 +578,7 @@ async function finish() {
       }
     }
   } else note = '오프라인 연습이라 기록은 저장되지 않아요.'
+  S.lastStage = c.n
   const prevInfo = stageOf(c.n)
   renderResult(c.n, local, server, note, prevInfo?.cleared || false, c.mode)
   ctx = null

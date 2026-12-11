@@ -126,6 +126,10 @@ function currentChapter(): number {
 }
 
 function renderWorld() {
+  if (S.lastStage) {
+    worldChapter = stageDef(S.lastStage).chapter
+    S.lastStage = 0
+  }
   if (!worldChapter) worldChapter = currentChapter()
   const pr = S.progress
   const sm = pr?.summary

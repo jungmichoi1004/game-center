@@ -49,6 +49,8 @@ export const S = {
   nav: (_tab: 'home' | 'world' | 'records' | 'ranking') => {},
   refresh: async () => {},
   openStage: (_n: number) => {},
+  /** stage just played — world map opens on its chapter */
+  lastStage: 0,
 }
 
 export function saveSettings() {
@@ -68,6 +70,7 @@ export function show(id: ScreenId) {
   document.querySelectorAll<HTMLElement>('.scr').forEach((s) => s.classList.toggle('on', s.id === 'scr-' + id))
   const tabbed = ['home', 'world', 'records', 'ranking'].includes(id)
   $('tabbar').hidden = !tabbed
+  $('st-app').classList.toggle('playing', id === 'play')
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === id))
 }
 

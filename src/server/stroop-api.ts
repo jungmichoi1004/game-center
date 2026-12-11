@@ -49,7 +49,9 @@ async function progressMap(db: D1Database, userId: number): Promise<Map<number, 
 export function isUnlocked(map: Map<number, ProgressRow>, n: number): boolean {
   if (n <= 1) return true
   const prev = map.get(n - 1)
-  return !!prev && prev.best_score >= targetsFor(n - 1).pass
+  // cleared_at is set the first time the pass target was reached → re-calibrating
+  // TARGETS later never re-locks a stage the player already opened.
+  return !!prev && (!!prev.cleared_at || prev.best_score >= targetsFor(n - 1).pass)
 }
 
 function stageList(map: Map<number, ProgressRow>) {
@@ -63,7 +65,7 @@ function stageList(map: Map<number, ProgressRow>) {
       best: p?.best_score ?? 0,
       stars: p?.stars ?? 0,
       plays: p?.plays ?? 0,
-      cleared: !!p?.cleared_at,
+      cleared: !!p?.cleared_at || (p?.best_score ?? 0) >= targetsFor(s.n).pass,
       unlocked: isUnlocked(map, s.n),
     }
   })
