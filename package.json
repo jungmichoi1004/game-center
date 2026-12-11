@@ -1,20 +1,31 @@
 {
-  "name": "webapp",
+  "name": "brain-touch-block-flow",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "wrangler pages dev",
-    "deploy": "npm run build && wrangler pages deploy",
+    "build:client": "node scripts/build-client.mjs",
+    "build": "node scripts/build-client.mjs && vite build",
+    "dev:sandbox": "wrangler pages dev dist --local --ip 0.0.0.0 --port 3000",
+    "preview": "wrangler pages dev dist --local",
+    "deploy": "npm run build && wrangler pages deploy dist --branch main",
+    "test": "vitest run tests/engine.test.ts",
+    "test:api": "vitest run tests/api.int.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "db:migrate:local": "wrangler d1 migrations apply webapp-production --local",
+    "db:migrate:prod": "wrangler d1 migrations apply webapp-production --remote",
+    "db:reset": "rm -rf .wrangler/state/v3/d1 && npm run db:migrate:local",
     "cf-typegen": "wrangler types --env-interface CloudflareBindings"
   },
   "dependencies": {
     "hono": "^4.13.16"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
     "@hono/vite-build": "^1.11.1",
     "@hono/vite-dev-server": "^0.26.1",
+    "typescript": "^7.0.2",
     "vite": "^8.1.4",
+    "vitest": "^3.2.7",
     "wrangler": "^4.110.0"
-  }
+  },
+  "version": "1.0.0"
 }
