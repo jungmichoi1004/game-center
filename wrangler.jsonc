@@ -1,15 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "webapp",
+  "name": "brain-touch-games",
   "compatibility_date": "2026-11-23",
   "pages_build_output_dir": "./dist",
   "compatibility_flags": ["nodejs_compat"],
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "webapp-production",
-      // Replace with the real id from `wrangler d1 create webapp-production` before deploying.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "brain-touch-games-db",
+      "database_id": "5b35a19f-de74-4620-b744-bae6b4be8c5a",
       "migrations_dir": "migrations"
     }
   ]

@@ -162,9 +162,15 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 
 ## 7. 배포
 
-- 플랫폼: Cloudflare Pages + D1
-- 상태: ❌ **아직 배포하지 않음** (샌드박스 미리보기만)
-- 절차: `wrangler d1 create webapp-production` → 출력된 id를 `wrangler.jsonc`의 `database_id`에 입력 → `npm run db:migrate:prod` → `wrangler pages secret put ADMIN_KEY` → `npm run deploy`
+- 플랫폼: Cloudflare Pages + D1 (사용자 본인 Cloudflare 계정)
+- 상태: ✅ **배포됨** (2026-12-11)
+- 주소: https://brain-touch-games.pages.dev
+  - 메인(원브레인센터): `/` · BLOCK FLOW: `/games/block-flow` · STROOP: `/games/stroop` · 상태 확인: `/api/health`
+- Pages 프로젝트: `brain-touch-games` (production branch `main`)
+- D1 DB: `brain-touch-games-db` (id `5b35a19f-de74-4620-b744-bae6b4be8c5a`), 마이그레이션 0001·0002 적용 완료
+- 같은 계정의 기존 `webapp` 프로젝트(hasri.co.kr 연결)와 `webapp-production` DB는 다른 서비스용이라 **건드리지 않았습니다**.
+- 관리자 API(`/api/admin/*`): `ADMIN_KEY` 비밀값을 넣지 않아 **꺼진 상태**입니다(항상 403). 필요할 때 `echo "<16자 이상>" | npx wrangler pages secret put ADMIN_KEY --project-name brain-touch-games` 후 재배포.
+- 재배포: `npm run deploy` · 새 마이그레이션: `npm run db:migrate:prod`
 
 ## 8. 테스트 결과 (2026-12-11, 샌드박스)
 
