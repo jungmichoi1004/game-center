@@ -178,8 +178,36 @@ def sign_text(im, s):
                              for t in s['lines']], pad=s.get('pad', 6))
 
 
+def sign_youtube_tv(im, s):
+    """벽 TV 화면: 최정미의 뇌과학 유튜브 영상"""
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = s['box']; p = s.get('inset', 3)
+    bx = (x0 + p, y0 + p, x1 - p, y1 - p)
+    w = bx[2] - bx[0]; h = bx[3] - bx[1]
+    d.rectangle(bx, fill=(250, 250, 252))
+    # 왼쪽: 영상 썸네일 (진한 청록 바탕 + 뇌 그림 + 재생 단추)
+    tw = int(w * 0.46); th = int(h * 0.78); tx = bx[0] + int(w * 0.04); ty = bx[1] + (h - th) // 2
+    d.rounded_rectangle((tx, ty, tx + tw, ty + th), radius=6, fill=(38, 92, 112))
+    cx = tx + tw // 2; cy = ty + th // 2; r = int(min(tw, th) * 0.3)
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(255, 214, 120), width=3)
+    d.line((cx, cy - r + 4, cx, cy + r - 4), fill=(255, 214, 120), width=3)
+    d.arc((cx - r // 2 - 3, cy - r // 2, cx + 3, cy + r // 2), 90, 270, fill=(255, 214, 120), width=3)
+    d.arc((cx - 3, cy - r // 2, cx + r // 2 + 3, cy + r // 2), 270, 90, fill=(255, 214, 120), width=3)
+    pb = int(r * 0.9); px_ = tx + tw - pb - 6; py_ = ty + th - int(pb * 0.75) - 6
+    d.rounded_rectangle((px_, py_, px_ + pb, py_ + int(pb * 0.7)), radius=5, fill=(230, 50, 45))
+    tr = int(pb * 0.2); mx = px_ + pb // 2; my = py_ + int(pb * 0.35)
+    d.polygon([(mx - tr + 2, my - tr), (mx - tr + 2, my + tr), (mx + tr + 2, my)], fill='white')
+    # 오른쪽: 채널 이름
+    rx0 = tx + tw + int(w * 0.04)
+    draw_lines(d, (rx0, bx[1] + int(h * 0.08), bx[2] - int(w * 0.03), bx[3] - int(h * 0.3)),
+               [('최정미의', 'NanumSquareRoundEB', 30, (40, 40, 48)), ('뇌과학', 'NanumSquareRoundEB', 34, (40, 40, 48))], pad=2, gap=6)
+    sb = (rx0 + 4, bx[3] - int(h * 0.26), bx[2] - int(w * 0.05), bx[3] - int(h * 0.1))
+    d.rounded_rectangle(sb, radius=(sb[3] - sb[1]) // 2, fill=(230, 50, 45))
+    draw_lines(d, sb, [('유튜브 구독', 'NanumSquareRoundB', 16, (255, 255, 255))], pad=2)
+
+
 SIGNS = dict(onebrain_board=sign_onebrain_board, onebrain_poster=sign_onebrain_poster,
-             youtube_poster=sign_youtube_poster, text=sign_text)
+             youtube_poster=sign_youtube_poster, youtube_tv=sign_youtube_tv, text=sign_text)
 
 
 def apply_signs(im, signs):
