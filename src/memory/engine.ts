@@ -9,7 +9,7 @@
  */
 import { Rng, seedToState } from '../engine/rng'
 
-export const MEMORY_ENGINE_VERSION = 'm1.0.0'
+export const MEMORY_ENGINE_VERSION = 'm1.1.0'
 export const START_HEARTS = 3
 export const HEART_BONUS = 150
 export const DEAD_PENALTY = 50
@@ -17,8 +17,8 @@ export const MAX_COMBO_STEPS = 10
 /** fastest plausible human tap (ms) — used by the server speed check */
 export const MIN_TAP_MS = 120
 
-export type Kind = 'where' | 'seq' | 'digits' | 'pairs' | 'path'
-export const KINDS: Kind[] = ['where', 'seq', 'digits', 'pairs', 'path']
+export type Kind = 'where' | 'seq' | 'digits' | 'pairs' | 'path' | 'shop' | 'names' | 'appt' | 'change'
+export const KINDS: Kind[] = ['where', 'seq', 'digits', 'pairs', 'path', 'shop', 'names', 'appt', 'change']
 
 /* ------------------------------------------------------------------ content */
 export const HOME_ITEMS = [
@@ -31,6 +31,41 @@ export const HOME_ITEMS = [
   { id: 'umbrella', ko: '우산' },
 ]
 export const CARD_FACES = ['coffee', 'cake', 'croissant', 'teapot', 'donut', 'icecream', 'bread', 'cheese', 'apple', 'banana']
+/** 마트 진열대 상품 */
+export const GOODS = [
+  { id: 'apple', ko: '사과' },
+  { id: 'milk', ko: '우유' },
+  { id: 'bread', ko: '식빵' },
+  { id: 'egg', ko: '달걀' },
+  { id: 'fish', ko: '생선' },
+  { id: 'carrot', ko: '당근' },
+  { id: 'banana', ko: '바나나' },
+  { id: 'cheese', ko: '치즈' },
+  { id: 'coffee', ko: '커피' },
+  { id: 'cake', ko: '케이크' },
+  { id: 'croissant', ko: '크루아상' },
+  { id: 'donut', ko: '도넛' },
+  { id: 'icecream', ko: '아이스크림' },
+  { id: 'teapot', ko: '녹차' },
+]
+/** 모임 — face variants are drawn by the client from the index; names are shared with the server */
+export const FACE_COUNT = 12
+export const NAMES = ['김영희', '박철수', '이순자', '최민호', '정경자', '강정훈', '윤미숙', '장상철', '임옥순', '한동수', '오춘자', '서재석', '신명숙', '권태호', '황금순', '조성민']
+/** 달력 */
+export const DAYS = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일']
+export const TIMES = ['오전 9시', '오전 10시', '오전 11시', '오후 1시', '오후 2시', '오후 3시', '오후 4시', '오후 5시']
+export const PLACES = [
+  { id: 'hospital', ko: '병원' },
+  { id: 'bank', ko: '은행' },
+  { id: 'salon', ko: '미용실' },
+  { id: 'pharmacy', ko: '약국' },
+  { id: 'friends', ko: '친구 모임' },
+  { id: 'market', ko: '시장' },
+  { id: 'class', ko: '노래 교실' },
+  { id: 'birthday', ko: '손주 생일' },
+]
+/** 거실 물건 (HOME_ITEMS + 탁자 위 물건) */
+export const LIVING_ITEMS = ['key', 'glasses', 'wallet', 'remote', 'pill', 'watch', 'umbrella', 'teapot', 'coffee', 'apple', 'milk', 'cake']
 
 export interface ChapterDef {
   n: number
@@ -48,11 +83,11 @@ export const CHAPTERS: ChapterDef[] = [
   { n: 2, key: 'door', place: '아파트 현관', game: '불빛 순서', kind: 'seq', available: true, icon: 'p-door', skill: '순서 기억' },
   { n: 3, key: 'phone', place: '휴대폰', game: '번호 기억', kind: 'digits', available: true, icon: 'p-phone', skill: '숫자 기억' },
   { n: 4, key: 'cafe', place: '카페', game: '카드 짝 맞추기', kind: 'pairs', available: true, icon: 'p-cup', skill: '시각 기억' },
-  { n: 5, key: 'mart', place: '마트', game: '장보기 목록', kind: 'soon', available: false, icon: 'p-cart', skill: '지연 회상' },
+  { n: 5, key: 'mart', place: '마트', game: '장보기 목록', kind: 'shop', available: true, icon: 'p-cart', skill: '목록 기억' },
   { n: 6, key: 'park', place: '공원', game: '길 기억', kind: 'path', available: true, icon: 'p-tree', skill: '길 기억' },
-  { n: 7, key: 'people', place: '모임', game: '얼굴과 이름', kind: 'soon', available: false, icon: 'p-people', skill: '이름 기억' },
-  { n: 8, key: 'cal', place: '달력', game: '약속 기억', kind: 'soon', available: false, icon: 'p-cal', skill: '일화 기억' },
-  { n: 9, key: 'living', place: '거실', game: '무엇이 바뀌었나', kind: 'soon', available: false, icon: 'p-sofa', skill: '변화 감지' },
+  { n: 7, key: 'people', place: '모임', game: '얼굴과 이름', kind: 'names', available: true, icon: 'p-people', skill: '이름 기억' },
+  { n: 8, key: 'cal', place: '달력', game: '약속 기억', kind: 'appt', available: true, icon: 'p-cal', skill: '약속 기억' },
+  { n: 9, key: 'living', place: '거실', game: '무엇이 바뀌었나', kind: 'change', available: true, icon: 'p-sofa', skill: '변화 감지' },
   { n: 10, key: 'fest', place: '마을 축제', game: '종합 보스', kind: 'boss', available: true, icon: 'p-flag', skill: '종합' },
 ]
 
@@ -62,6 +97,10 @@ export const KIND_INFO: Record<Kind, { game: string; skill: string; chapter: num
   digits: { game: '번호 기억', skill: '숫자 기억', chapter: 3 },
   pairs: { game: '카드 짝 맞추기', skill: '시각 기억', chapter: 4 },
   path: { game: '길 기억', skill: '길 기억', chapter: 6 },
+  shop: { game: '장보기 목록', skill: '목록 기억', chapter: 5 },
+  names: { game: '얼굴과 이름', skill: '이름 기억', chapter: 7 },
+  appt: { game: '약속 기억', skill: '약속 기억', chapter: 8 },
+  change: { game: '무엇이 바뀌었나', skill: '변화 감지', chapter: 9 },
 }
 
 /* ---------------------------------------------------------------- round specs */
@@ -71,6 +110,10 @@ export type RoundSpec =
   | { kind: 'digits'; len: number; showMs: number }
   | { kind: 'pairs'; cols: number; rows: number; pairs: number; previewMs: number; tries: number }
   | { kind: 'path'; size: number; len: number; stepMs: number }
+  | { kind: 'shop'; items: number; goods: number; cols: number; showMs: number }
+  | { kind: 'names'; people: number; showMs: number }
+  | { kind: 'appt'; items: number; time: boolean; showMs: number }
+  | { kind: 'change'; cols: number; rows: number; objects: number; showMs: number }
 
 const W = (cols: number, rows: number, items: number, showMs: number): RoundSpec => ({ kind: 'where', cols, rows, items, showMs })
 const Q = (len: number, intervalMs: number, cols = 3, rows = 3): RoundSpec => ({ kind: 'seq', cols, rows, len, intervalMs })
@@ -80,6 +123,12 @@ const P = (pairs: number, previewMs: number, factor: number): RoundSpec => {
   return { kind: 'pairs', cols, rows: (pairs * 2) / cols, pairs, previewMs, tries: Math.ceil(pairs * factor) }
 }
 const T = (size: number, len: number, stepMs: number): RoundSpec => ({ kind: 'path', size, len, stepMs })
+const S = (items: number, goods: number, showMs: number): RoundSpec => ({ kind: 'shop', items, goods, cols: goods <= 9 ? 3 : 4, showMs })
+const N = (people: number, showMs: number): RoundSpec => ({ kind: 'names', people, showMs })
+const A = (items: number, time: boolean, showMs: number): RoundSpec => ({ kind: 'appt', items, time, showMs })
+const C = (cols: number, rows: number, objects: number, showMs: number): RoundSpec => ({ kind: 'change', cols, rows, objects, showMs })
+/** pause between the two pictures of 무엇이 바뀌었나 (counted in the server's time check) */
+export const CHANGE_BLANK_MS = 800
 
 export interface StageDef {
   n: number
@@ -104,12 +153,24 @@ const SPECS: Record<number, [string, RoundSpec[]]> = {
   10: ['카페 메뉴', [P(4, 4000, 3), P(6, 4000, 3)]],
   11: ['더 많은 메뉴', [P(6, 3500, 2.5), P(6, 3500, 2.5)]],
   12: ['16장의 카드', [P(6, 3000, 2.2), P(8, 3500, 2.2)]],
+  13: ['오늘의 장보기', [S(3, 9, 5000), S(3, 9, 5000), S(3, 9, 5000)]],
+  14: ['조금 긴 목록', [S(4, 9, 5500), S(4, 12, 5500), S(5, 12, 6000)]],
+  15: ['큰 장보기', [S(5, 12, 6000), S(6, 12, 6500), S(6, 12, 6500)]],
   16: ['산책길', [T(4, 4, 700), T(4, 5, 700), T(4, 5, 700), T(4, 6, 700)]],
   17: ['넓은 공원', [T(5, 5, 650), T(5, 6, 650), T(5, 6, 650), T(5, 7, 650)]],
   18: ['구불구불한 길', [T(5, 6, 600), T(5, 7, 600), T(5, 7, 600), T(5, 8, 600)]],
-  28: ['축제 준비', [W(4, 3, 4, 4000), D(6), Q(5, 800), P(6, 3500, 2.5)]],
-  29: ['축제 한마당', [T(5, 6, 650), D(7), Q(6, 800, 4, 3), W(4, 4, 5, 4500)]],
-  30: ['마을 축제', [W(4, 4, 5, 4500), Q(6, 750, 4, 3), D(7), P(8, 3500, 2.2), T(5, 7, 600)]],
+  19: ['새 이웃', [N(2, 6000), N(2, 6000), N(3, 7500)]],
+  20: ['모임 친구들', [N(3, 7500), N(3, 7500), N(4, 9000)]],
+  21: ['동창회', [N(4, 9000), N(4, 9000), N(5, 10500)]],
+  22: ['이번 주 약속', [A(2, false, 6000), A(2, false, 6000), A(3, false, 7000)]],
+  23: ['바쁜 한 주', [A(3, false, 7000), A(3, false, 7000), A(4, false, 8000)]],
+  24: ['약속 시간까지', [A(2, true, 7000), A(3, true, 8500), A(3, true, 8500)]],
+  25: ['거실 둘러보기', [C(3, 3, 4, 4000), C(3, 3, 4, 4000), C(3, 3, 5, 4000), C(3, 3, 5, 4000), C(3, 3, 5, 4000)]],
+  26: ['물건이 많은 거실', [C(4, 3, 6, 4500), C(4, 3, 6, 4500), C(4, 3, 7, 4500), C(4, 3, 7, 4500), C(4, 3, 7, 4500)]],
+  27: ['큰 거실', [C(4, 4, 8, 5000), C(4, 4, 8, 5000), C(4, 4, 9, 5000), C(4, 4, 9, 5000), C(4, 4, 10, 5000)]],
+  28: ['축제 준비', [W(4, 3, 4, 4000), S(4, 9, 5500), D(6), Q(5, 800), N(3, 7500), P(6, 3500, 2.5)]],
+  29: ['축제 한마당', [T(5, 6, 650), A(3, false, 7000), D(7), C(4, 3, 6, 4500), Q(6, 800, 4, 3), W(4, 4, 5, 4500)]],
+  30: ['마을 축제', [W(4, 4, 5, 4500), S(5, 12, 6000), Q(6, 750, 4, 3), N(4, 9000), D(7), A(3, true, 8500), P(8, 3500, 2.2), C(4, 4, 8, 5000), T(5, 7, 600)]],
 }
 
 export const STAGE_COUNT = 30
@@ -170,6 +231,22 @@ export type Round =
   | { kind: 'digits'; showMs: number; digits: number[] }
   | { kind: 'pairs'; cols: number; rows: number; previewMs: number; tries: number; cards: number[] }
   | { kind: 'path'; size: number; stepMs: number; path: number[] }
+  | { kind: 'shop'; cols: number; showMs: number; list: number[]; goods: number[] }
+  | { kind: 'names'; showMs: number; people: { face: number; name: number }[]; order: number[]; options: number[][] }
+  | { kind: 'appt'; showMs: number; time: boolean; items: { place: number; day: number; time: number }[]; order: number[]; options: number[][] }
+  | { kind: 'change'; cols: number; rows: number; showMs: number; before: number[]; after: number[]; target: number; ctype: 'new' | 'gone' | 'swap' }
+
+/** 약속 option code: day*8 + time (time ignored in day-only rounds) */
+export const apptCode = (day: number, time: number) => day * 8 + time
+/** index of the correct option for question q of a names / appt round */
+export function answerOf(r: Round, q: number): number {
+  if (r.kind === 'names') return r.options[q].indexOf(r.people[r.order[q]].name)
+  if (r.kind === 'appt') {
+    const it = r.items[r.order[q]]
+    return r.options[q].indexOf(r.time ? apptCode(it.day, it.time) : apptCode(it.day, 0))
+  }
+  return -1
+}
 
 function shuffle<T>(rng: Rng, a: T[]): T[] {
   for (let i = a.length - 1; i > 0; i--) {
@@ -234,6 +311,73 @@ export function makeRound(rng: Rng, s: RoundSpec): Round {
     }
     case 'path':
       return { kind: 'path', size: s.size, stepMs: s.stepMs, path: walk(rng, s.size, s.len) }
+    case 'shop': {
+      const pick = pickDistinct(rng, GOODS.length, s.goods)
+      return { kind: 'shop', cols: s.cols, showMs: s.showMs, list: pick.slice(0, s.items), goods: shuffle(rng, pick.slice()) }
+    }
+    case 'names': {
+      const faces = pickDistinct(rng, FACE_COUNT, s.people)
+      const names = pickDistinct(rng, NAMES.length, NAMES.length)
+      const people = faces.map((face, i) => ({ face, name: names[i] }))
+      const order = shuffle(rng, people.map((_, i) => i))
+      const options = order.map((pi) => {
+        const right = people[pi].name
+        const others = shuffle(rng, people.filter((_, k) => k !== pi).map((p) => p.name))
+        const pool = names.slice(s.people) // names nobody in this round has
+        const opts = [right, ...others.slice(0, 2)]
+        let k = rng.int(pool.length)
+        while (opts.length < 4) {
+          const v = pool[k % pool.length]
+          if (!opts.includes(v)) opts.push(v)
+          k++
+        }
+        return shuffle(rng, opts)
+      })
+      return { kind: 'names', showMs: s.showMs, people, order, options }
+    }
+    case 'appt': {
+      const places = pickDistinct(rng, PLACES.length, s.items)
+      const days = pickDistinct(rng, DAYS.length, s.items)
+      const items = places.map((place, i) => ({ place, day: days[i], time: rng.int(TIMES.length) }))
+      const order = shuffle(rng, items.map((_, i) => i))
+      const options = order.map((ii) => {
+        const it = items[ii]
+        const right = s.time ? apptCode(it.day, it.time) : apptCode(it.day, 0)
+        const opts = [right]
+        const add = (v: number) => { if (!opts.includes(v) && opts.length < 4) opts.push(v) }
+        // the other appointments' answers are the most tempting mistakes
+        for (const o of shuffle(rng, items.filter((_, k) => k !== ii))) add(s.time ? apptCode(o.day, o.time) : apptCode(o.day, 0))
+        if (s.time) {
+          add(apptCode(it.day, (it.time + 1 + rng.int(TIMES.length - 1)) % TIMES.length))
+          add(apptCode((it.day + 1 + rng.int(6)) % 7, it.time))
+        }
+        let guard = 0
+        while (opts.length < 4 && guard++ < 100) add(s.time ? apptCode(rng.int(7), rng.int(TIMES.length)) : apptCode(rng.int(7), 0))
+        return shuffle(rng, opts.slice(0, 4))
+      })
+      return { kind: 'appt', showMs: s.showMs, time: s.time, items, order, options }
+    }
+    case 'change': {
+      const n = s.cols * s.rows
+      const cells = pickDistinct(rng, n, s.objects)
+      const objs = pickDistinct(rng, LIVING_ITEMS.length, Math.min(LIVING_ITEMS.length, s.objects + 1))
+      const before = Array.from({ length: n }, () => -1)
+      cells.forEach((cell, i) => (before[cell] = objs[i]))
+      const after = before.slice()
+      const types: ('new' | 'gone' | 'swap')[] = s.objects < n ? ['new', 'gone', 'swap'] : ['gone', 'swap']
+      const ctype = types[rng.int(types.length)]
+      const spare = objs[s.objects] // an object that is not in the room
+      let target: number
+      if (ctype === 'new') {
+        const empty = before.map((v, i) => (v < 0 ? i : -1)).filter((i) => i >= 0)
+        target = empty[rng.int(empty.length)]
+        after[target] = spare
+      } else {
+        target = cells[rng.int(cells.length)]
+        after[target] = ctype === 'gone' ? -1 : spare
+      }
+      return { kind: 'change', cols: s.cols, rows: s.rows, showMs: s.showMs, before, after, target, ctype }
+    }
   }
 }
 
@@ -251,7 +395,9 @@ export function displayMs(rounds: Round[]): number {
     else if (r.kind === 'seq') t += r.seq.length * r.intervalMs
     else if (r.kind === 'digits') t += r.showMs
     else if (r.kind === 'pairs') t += r.previewMs
-    else t += r.path.length * r.stepMs
+    else if (r.kind === 'path') t += r.path.length * r.stepMs
+    else if (r.kind === 'change') t += r.showMs + CHANGE_BLANK_MS
+    else t += r.showMs
   }
   return t
 }
@@ -313,6 +459,7 @@ export class MemRun {
   open = -1
   matched = new Set<number>()
   triesUsed = 0
+  picked = new Set<number>()
 
   constructor(public stage: number, public rounds: Round[]) {}
 
@@ -406,6 +553,49 @@ export class MemRun {
         const m = this.miss(10 * c)
         return { type: 'roundFail', points: m.points, done: true, heartLost: m.heartLost, marks }
       }
+      case 'shop': {
+        // tap goods (index into r.goods) in any order; as many picks as items on the list
+        if (v < 0 || v >= r.goods.length || this.picked.has(v)) return null
+        this.picked.add(v)
+        this.taps.push(v)
+        this.pos++
+        const done = (this.roundDone = this.pos >= r.list.length)
+        if (r.list.includes(r.goods[v])) {
+          this.stat('shop', true)
+          return { type: 'ok', points: this.gain(100), done }
+        }
+        this.stat('shop', false)
+        const m = this.miss()
+        return { type: 'bad', points: m.points, done, heartLost: m.heartLost }
+      }
+      case 'names':
+      case 'appt': {
+        // one multiple-choice answer (option index 0..3) per question
+        if (v < 0 || v >= r.options[this.pos].length) return null
+        const expect = answerOf(r, this.pos)
+        this.taps.push(v)
+        this.pos++
+        const done = (this.roundDone = this.pos >= r.order.length)
+        if (v === expect) {
+          this.stat(r.kind, true)
+          return { type: 'ok', points: this.gain(100), done, expect }
+        }
+        this.stat(r.kind, false)
+        const m = this.miss()
+        return { type: 'bad', points: m.points, done, heartLost: m.heartLost, expect }
+      }
+      case 'change': {
+        if (v < 0 || v >= r.cols * r.rows) return null
+        this.taps.push(v)
+        this.roundDone = true
+        if (v === r.target) {
+          this.stat('change', true)
+          return { type: 'roundOk', points: this.gain(150), done: true, expect: r.target }
+        }
+        this.stat('change', false)
+        const m = this.miss()
+        return { type: 'roundFail', points: m.points, done: true, heartLost: m.heartLost, expect: r.target }
+      }
       case 'pairs': {
         if (v < 0 || v >= r.cards.length || this.matched.has(v) || v === this.open) return null
         this.taps.push(v)
@@ -453,6 +643,7 @@ export class MemRun {
     this.open = -1
     this.matched = new Set()
     this.triesUsed = 0
+    this.picked = new Set()
     if (this.ri >= this.rounds.length) {
       this.finished = true
       this.heartBonus = this.hearts * HEART_BONUS
@@ -520,6 +711,9 @@ export function perfectTaps(r: Round): number[] {
   if (r.kind === 'seq') return r.seq.slice()
   if (r.kind === 'path') return r.path.slice(1)
   if (r.kind === 'digits') return r.digits.slice()
+  if (r.kind === 'shop') return r.list.map((g) => r.goods.indexOf(g))
+  if (r.kind === 'names' || r.kind === 'appt') return r.order.map((_, q) => answerOf(r, q))
+  if (r.kind === 'change') return [r.target]
   const taps: number[] = []
   const used = new Set<number>()
   for (let i = 0; i < r.cards.length; i++) {

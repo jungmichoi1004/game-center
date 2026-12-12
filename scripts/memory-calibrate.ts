@@ -40,7 +40,33 @@ function simTaps(rng: Rng, r: Round, a: number): number[] {
     const k = rng.int(L)
     return [...target.slice(0, k), (target[k] + 1 + rng.int(n - 1)) % n]
   }
+  if (r.kind === 'shop') {
+    // remembers each list item with probability a, otherwise picks a random other good
+    const out: number[] = []
+    const used = new Set<number>()
+    for (const g of r.list) {
+      let v = r.goods.indexOf(g)
+      if (rng.next() >= a || used.has(v)) {
+        const free = r.goods.map((_, i) => i).filter((i) => !used.has(i) && i !== v)
+        v = free[rng.int(free.length)]
+      }
+      used.add(v)
+      out.push(v)
+    }
+    return out
+  }
+  if (r.kind === 'names' || r.kind === 'appt') {
+    // multiple choice (4): correct with p = a, then a random guess among the rest
+    const per = r.kind === 'names' ? Math.pow(a, 1 + (r.people.length - 2) * 0.25) : Math.pow(a, 1 + (r.items.length - 2) * 0.25 + (r.time ? 0.4 : 0))
+    return perfectTaps(r).map((ans) => (rng.next() < per ? ans : (ans + 1 + rng.int(3)) % 4))
+  }
+  if (r.kind === 'change') {
+    const n = r.cols * r.rows
+    const p = Math.pow(a, 1 + (r.before.filter((x) => x >= 0).length - 4) * 0.12)
+    return [rng.next() < p ? r.target : (r.target + 1 + rng.int(n - 1)) % n]
+  }
   // pairs
+  if (r.kind !== 'pairs') throw new Error('unknown kind')
   const cards = r.cards
   const known = new Map<number, number>() // index → face
   cards.forEach((f, i) => { if (rng.next() < a * 0.75) known.set(i, f) })

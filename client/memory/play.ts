@@ -5,6 +5,7 @@
  */
 import { Rng } from '../../src/engine/rng'
 import {
+  CHAPTERS,
   DAILY,
   KIND_INFO,
   MEMORY_ENGINE_VERSION,
@@ -70,6 +71,42 @@ const HOW: Record<Kind, { title: string; steps: [string, string, string][]; pic:
     ],
     pic: ['coffee', 'cake'],
   },
+  shop: {
+    title: '장보기 <em>목록</em>을 외우고<br>진열대에서 고르세요',
+    steps: [
+      ['장보기 목록이 잠깐 보여요', '살 물건 이름과 그림을 외우세요', 'eye'],
+      ['진열대에서 골라 담기', '목록에 있던 물건만 골라요 · 순서는 상관없어요', 'tap'],
+      ['단계마다 목록이 길어져요', '틀리게 담으면 하트가 줄어요', 'up'],
+    ],
+    pic: ['milk', 'apple'],
+  },
+  names: {
+    title: '새로 만난 분의<br><em>얼굴과 이름</em>을 기억하세요',
+    steps: [
+      ['얼굴과 이름이 함께 보여요', '안경·머리 모양 같은 특징을 이름과 묶어요', 'eye'],
+      ['얼굴만 다시 나와요', '"이 분의 이름은?" 하고 물어봐요', 'q'],
+      ['보기 4개 중에서 고르기', '맞히면 점수 · 틀리면 하트가 줄어요', 'tap'],
+    ],
+    pic: [],
+  },
+  appt: {
+    title: '이번 주 <em>약속</em>을<br>기억하세요',
+    steps: [
+      ['달력에 약속이 보여요', '어디에 무슨 요일에 가는지 외우세요', 'eye'],
+      ['장소만 다시 나와요', '"병원 약속은 언제였나요?" 하고 물어봐요', 'q'],
+      ['보기 4개 중에서 고르기', '마지막 단계는 시간까지 맞혀요', 'tap'],
+    ],
+    pic: [],
+  },
+  change: {
+    title: '거실에서<br><em>무엇이 바뀌었나</em> 찾으세요',
+    steps: [
+      ['거실 물건을 잘 봐 두세요', '어떤 물건이 어디에 있는지 기억해요', 'eye'],
+      ['잠깐 커튼이 쳐졌다 열려요', '그사이 한 곳이 바뀌어요', 'q'],
+      ['바뀐 자리를 누르기', '새로 생기거나, 없어지거나, 다른 물건이 됐어요', 'tap'],
+    ],
+    pic: ['remote', 'teapot'],
+  },
   path: {
     title: '사람이 걸어간 <em>길</em>을<br>따라가세요',
     steps: [
@@ -86,6 +123,10 @@ const PRACTICE: Record<Kind, RoundSpec> = {
   digits: { kind: 'digits', len: 3, showMs: 2500 },
   pairs: { kind: 'pairs', cols: 3, rows: 2, pairs: 3, previewMs: 4000, tries: 9 },
   path: { kind: 'path', size: 4, len: 3, stepMs: 750 },
+  shop: { kind: 'shop', items: 2, goods: 6, cols: 3, showMs: 5000 },
+  names: { kind: 'names', people: 2, showMs: 6000 },
+  appt: { kind: 'appt', items: 2, time: false, showMs: 6000 },
+  change: { kind: 'change', cols: 3, rows: 2, objects: 3, showMs: 4000 },
 }
 const kindsOf = (n: number): Kind[] => [...new Set(stageDef(n).rounds.map((r) => r.kind))]
 const stepIco = (k: string) => (k === 'eye' ? ico('i-eye') : k === 'q' ? '<b>?</b>' : k === 'tap' ? ico('i-target') : ico('i-bolt'))
@@ -98,6 +139,10 @@ function tipFor(n: number): string {
   if (k === 'seq') return '불이 켜질 때 <b>손가락으로 따라 가리키면</b> 순서가 잘 기억돼요.'
   if (k === 'digits') return '번호를 <b>2~3개씩 끊어서</b> 소리 내듯 외워 보세요.'
   if (k === 'pairs') return '미리보기 때 <b>같은 줄에 있는 그림끼리</b> 묶어서 외워 보세요.'
+  if (k === 'shop') return '물건으로 <b>요리를 떠올려</b> 보세요. (우유+달걀+식빵 → 아침 식사)'
+  if (k === 'names') return '이름 첫 글자와 <b>얼굴 특징</b>을 묶어 보세요. (\"안경 쓴 김영희\")'
+  if (k === 'appt') return '<b>\"월요일엔 병원\"</b>처럼 한 문장으로 소리 내듯 외워 보세요.'
+  if (k === 'change') return '<b>빈자리</b>와 <b>모서리 물건</b>을 먼저 봐 두면 바뀐 곳이 잘 보여요.'
   return '길이 꺾이는 곳을 <b>"위로, 오른쪽"</b>처럼 방향으로 외우면 쉬워요.'
 }
 
@@ -164,7 +209,7 @@ function showIntro(n: number, kind: Kind, thenPlay: boolean) {
     saveSettings()
   }
   const h = HOW[kind]
-  const ch = chapterOf(KIND_INFO[kind].chapter)
+  const ch = CHAPTERS[KIND_INFO[kind].chapter - 1]
   const back = openOverlay(`<div class="modal has-ribbon intro" id="intro-modal">
     <button class="x" type="button" data-close aria-label="닫기">${ico('i-x')}</button>
     <div class="ribbon">${ico(ch.icon)}새 게임</div>
@@ -355,6 +400,8 @@ function memo(m: MemMetrics): string {
   if (m.pairsTries) parts.push(`짝 맞히기 <b>${m.pairsMatched}/${m.pairsTries}번</b> 성공`)
   const w = m.kinds.where
   if (w) parts.push(`물건 자리 <b>${w.correct}/${w.units}개</b>`)
+  const lab: [keyof typeof m.kinds, string, string][] = [['shop', '장보기', '개'], ['names', '이름', '명'], ['appt', '약속', '개'], ['change', '바뀐 곳', '번']]
+  for (const [k, l, u] of lab) { const x = m.kinds[k]; if (x) parts.push(`${l} <b>${x.correct}/${x.units}${u}</b>`) }
   return parts.length ? parts.join(' · ') : '이번 판 기록이 없어요'
 }
 

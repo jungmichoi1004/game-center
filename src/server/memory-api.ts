@@ -213,6 +213,7 @@ memoryApi.post('/sessions/:id/submit', async (c) => {
   const upd = await c.env.DB.prepare(
     `UPDATE memory_sessions SET status='verified', submitted_at=?, score=?, stars=?, passed=?, accuracy=?, mem_index=?, span_seq=?, span_digits=?, span_path=?,
        where_units=?, where_correct=?, seq_units=?, seq_correct=?, digits_units=?, digits_correct=?, pairs_units=?, pairs_correct=?, path_units=?, path_correct=?,
+       shop_units=?, shop_correct=?, names_units=?, names_correct=?, appt_units=?, appt_correct=?, change_units=?, change_correct=?,
        max_combo=?, hearts_left=?, xp_awarded=?, day=?, week=?, month=?
      WHERE id=? AND status='open'`
   )
@@ -267,7 +268,9 @@ memoryApi.get('/stats', async (c) => {
     c.env.DB.prepare(
       `SELECT COUNT(*) AS games, AVG(accuracy) AS acc, MAX(span_seq) AS sq, MAX(span_digits) AS sd, MAX(span_path) AS sp,
         SUM(where_units) AS wu, SUM(where_correct) AS wc, SUM(seq_units) AS su, SUM(seq_correct) AS sc, SUM(digits_units) AS du, SUM(digits_correct) AS dc,
-        SUM(pairs_units) AS pu, SUM(pairs_correct) AS pc, SUM(path_units) AS tu, SUM(path_correct) AS tc, COUNT(DISTINCT day) AS days
+        SUM(pairs_units) AS pu, SUM(pairs_correct) AS pc, SUM(path_units) AS tu, SUM(path_correct) AS tc,
+        SUM(shop_units) AS hu, SUM(shop_correct) AS hc, SUM(names_units) AS nu, SUM(names_correct) AS nc,
+        SUM(appt_units) AS au, SUM(appt_correct) AS ac, SUM(change_units) AS cu, SUM(change_correct) AS cc, COUNT(DISTINCT day) AS days
        FROM memory_sessions WHERE user_id=? AND status='verified' ${since ? 'AND submitted_at >= ?' : ''}`
     )
       .bind(...(since ? [u.id, since] : [u.id]))
@@ -278,7 +281,8 @@ memoryApi.get('/stats', async (c) => {
     days: a?.days ?? 0,
     memIndex: a?.acc === null || a?.acc === undefined ? null : Math.round(a.acc * 100),
     span: { seq: a?.sq ?? 0, digits: a?.sd ?? 0, path: a?.sp ?? 0 },
-    kinds: { where: pct(a?.wc, a?.wu), seq: pct(a?.sc, a?.su), digits: pct(a?.dc, a?.du), pairs: pct(a?.pc, a?.pu), path: pct(a?.tc, a?.tu) },
+    kinds: { where: pct(a?.wc, a?.wu), seq: pct(a?.sc, a?.su), digits: pct(a?.dc, a?.du), pairs: pct(a?.pc, a?.pu), path: pct(a?.tc, a?.tu),
+      shop: pct(a?.hc, a?.hu), names: pct(a?.nc, a?.nu), appt: pct(a?.ac, a?.au), change: pct(a?.cc, a?.cu) },
   })
   const all = shape(await sumKinds(null))
   const week = shape(await sumKinds(now - 7 * 86400000))

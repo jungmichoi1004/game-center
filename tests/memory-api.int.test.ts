@@ -5,6 +5,7 @@
  * server refuses a finished game that arrives faster than its memorise phases.
  */
 import { describe, it, expect, beforeAll } from 'vitest'
+import { execSync } from 'node:child_process'
 import { MEMORY_ENGINE_VERSION, MemRun, displayMs, generateRounds, perfectTaps, type Round } from '../src/memory/engine'
 import { memTargets } from '../src/memory/targets'
 
@@ -24,10 +25,13 @@ const guest = async () => (await call('/auth/guest', { body: {} })).data.token a
 function wrongTaps(r: Round): number[] {
   const p = perfectTaps(r)
   if (r.kind === 'digits') return p.map((d) => (d + 1) % 10)
-  if (r.kind === 'pairs') return [] // not used in these tests
-  const n = r.kind === 'path' ? r.size * r.size : r.cols * r.rows
-  if (r.kind === 'where') return p.map((v) => (v + 1) % n)
-  return [(p[0] + 1) % n] // seq/path: first tap wrong ends the round
+  if (r.kind === 'where') return p.map((v) => (v + 1) % (r.cols * r.rows))
+  if (r.kind === 'seq') return [(p[0] + 1) % (r.cols * r.rows)] // first tap wrong ends the round
+  if (r.kind === 'path') return [(p[0] + 1) % (r.size * r.size) === r.path[0] ? (p[0] + 2) % (r.size * r.size) : (p[0] + 1) % (r.size * r.size)]
+  if (r.kind === 'names' || r.kind === 'appt') return p.map((v) => (v + 1) % 4)
+  if (r.kind === 'change') return [(r.target + 1) % (r.cols * r.rows)]
+  if (r.kind === 'shop') return r.goods.map((g, i) => (r.list.includes(g) ? -1 : i)).filter((i) => i >= 0).slice(0, r.list.length)
+  return [] // pairs: not used in these tests
 }
 /** plays a whole game with the shared engine; msPerTap = answer time per tap */
 function play(seed: number, stage: number, quality: 'good' | 'bad', msPerTap = 500) {
@@ -61,14 +65,15 @@ describe('기억의 마을 API', () => {
     expect(p.data.stages.length).toBe(30)
     expect(p.data.stages[0].unlocked).toBe(true)
     expect(p.data.stages.slice(1).every((s: any) => !s.unlocked)).toBe(true)
-    expect(p.data.summary.playable).toBe(18)
+    expect(p.data.summary.playable).toBe(30)
     expect(p.data.summary.recommended).toBe(1)
     const r = await call('/memory/sessions', { token, body: { stage: 2 } })
     expect(r.status).toBe(403)
     expect(r.data.error).toBe('stage_locked')
-    const soon = await call('/memory/sessions', { token, body: { stage: 13 } })
-    expect(soon.status).toBe(403)
-    expect(soon.data.error).toBe('stage_unavailable')
+    const later = await call('/memory/sessions', { token, body: { stage: 13 } })
+    expect(later.status).toBe(403)
+    expect(later.data.error).toBe('stage_locked')
+    expect((await call('/memory/sessions', { token, body: { stage: 31 } })).status).toBe(400)
   })
 
   it('anti-cheat, re-scoring, lock → unlock, idempotent submit', async () => {
@@ -156,6 +161,39 @@ describe('기억의 마을 API', () => {
     expect(rk.status).toBe(200)
     expect(rk.data.me?.score).toBe(g.run.score)
   }, 60000)
+
+  it('2차 games (장보기·얼굴과 이름·약속·거실) are re-scored by the server and unlock in order', async () => {
+    const t2 = await guest()
+    expect((await call('/memory/sessions', { token: t2, body: { stage: 13 } })).data.error).toBe('stage_locked')
+    // give this account cleared stages right before each new chapter (local DB), then play the new games for real
+    const uid = (await call('/me', { token: t2 })).data.user.id
+    const now = Date.now()
+    const vals = [12, 18, 21, 24].map((st) => `(${uid},${st},9999,3,1,${now},${now})`).join(',')
+    execSync(`npx wrangler d1 execute brain-touch-games-db --local --command "INSERT OR REPLACE INTO memory_progress (user_id,stage,best_score,stars,plays,cleared_at,updated_at) VALUES ${vals}"`, { stdio: 'ignore' })
+    const stages = [13, 19, 22, 25]
+    const sess = await Promise.all(stages.map((st) => call('/memory/sessions', { token: t2, body: { stage: st } })))
+    sess.forEach((x) => expect(x.status).toBe(200))
+    // stage 14 is still locked (13 not cleared yet)
+    expect((await call('/memory/sessions', { token: t2, body: { stage: 14 } })).data.error).toBe('stage_locked')
+    const games = sess.map((x, i) => play(x.data.seed, stages[i], i === 2 ? 'bad' : 'good'))
+    const need = Math.max(...games.map((g) => (displayMs(g.rounds) + g.run.responses.reduce((a, r) => a + r[1], 0)) * 0.8))
+    await sleep(need + 1500)
+    for (let i = 0; i < stages.length; i++) {
+      const r = await submit(t2, sess[i].data.sessionId, bodyOf(games[i].run))
+      expect(r.status).toBe(200)
+      expect(r.data.score).toBe(games[i].run.score)
+      expect(r.data.passed).toBe(i !== 2)
+    }
+    const p = await call('/memory/progress', { token: t2 })
+    expect(p.data.stages[13].unlocked).toBe(true) // 14 opens after clearing 13
+    expect(p.data.stages[22].unlocked).toBe(false) // 23 stays locked: 22 was played badly
+    expect(p.data.stages[25].unlocked).toBe(true)
+    const st = await call('/memory/stats', { token: t2 })
+    expect(st.data.all.kinds.shop).toBe(100)
+    expect(st.data.all.kinds.names).toBe(100)
+    expect(st.data.all.kinds.appt).toBe(0)
+    expect(st.data.all.kinds.change).toBe(100)
+  }, 90000)
 
   it('rankings + stats', async () => {
     for (const period of ['day', 'week', 'month', 'all']) {

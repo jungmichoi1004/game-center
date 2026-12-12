@@ -126,7 +126,7 @@ function renderHome() {
       <div class="qs">
         <div class="glass"><small>기억 폭</small><b>${sm?.span || 0}<span>칸</span></b></div>
         <div class="glass"><small>기억 지수</small><b class="g">${sm?.memIndex ?? '-'}</b></div>
-        <div class="glass"><small>클리어</small><b>${sm?.cleared || 0}<span>/${sm?.playable || 18}</span></b></div>
+        <div class="glass"><small>클리어</small><b>${sm?.cleared || 0}<span>/${sm?.playable || 30}</span></b></div>
       </div>
     </div>
     <div class="home-foot"><button class="b3 play" type="button" id="btn-play">${ico('i-play')}${st?.plays ? '이어서 플레이' : `${ch.place} ${def.idx}단계 시작`}</button></div>`
@@ -256,7 +256,7 @@ function selectChapter(n: number) {
 }
 
 /* ================================================================ records (기억력 리포트) */
-const KIND_ICON: Record<Kind, string> = { where: 'p-house', seq: 'p-door', digits: 'p-phone', pairs: 'p-cup', path: 'p-tree' }
+const KIND_ICON: Record<Kind, string> = { where: 'p-house', seq: 'p-door', digits: 'p-phone', pairs: 'p-cup', shop: 'p-cart', path: 'p-tree', names: 'p-people', appt: 'p-cal', change: 'p-sofa' }
 async function renderRecords() {
   const el = $('scr-records')
   el.innerHTML = `<div class="hud"><a class="rb glass" href="/" aria-label="원브레인센터 메인으로">${ico('i-back')}</a><div class="ttl"><b>기억력 리포트</b></div></div><div class="scroll" id="rec-body"><div class="loading"><span class="spinner"></span></div></div>`
@@ -280,7 +280,7 @@ async function renderRecords() {
   const idx = s.all.memIndex ?? 0
   const delta = s.memIndex4wAgo === null ? null : idx - s.memIndex4wAgo
   const C = 2 * Math.PI * 40
-  const kinds = (Object.keys(KIND_INFO) as Kind[]).map((k) => ({ k, v: s.all.kinds[k] as number | null }))
+  const kinds = (Object.keys(KIND_INFO) as Kind[]).sort((a, b) => KIND_INFO[a].chapter - KIND_INFO[b].chapter).map((k) => ({ k, v: s.all.kinds[k] as number | null }))
   const played = kinds.filter((x) => x.v !== null)
   const weakest = played.length >= 2 ? played.reduce((a, b) => ((b.v as number) < (a.v as number) ? b : a)) : null
   body.innerHTML = `
@@ -297,7 +297,7 @@ async function renderRecords() {
       <div class="glass"><small>번호</small><b>${s.all.span.digits || '-'}<span>${s.all.span.digits ? '자리' : ''}</span></b></div>
       <div class="glass"><small>길</small><b>${s.all.span.path || '-'}<span>${s.all.span.path ? '칸' : ''}</span></b></div>
     </div>
-    ${weakest ? `<div class="tip glass2"><span class="ti">${ico(KIND_ICON[weakest.k])}</span><p><b>${KIND_INFO[weakest.k].skill}이(가) 가장 낮아요.</b> ${chapterOf(KIND_INFO[weakest.k].chapter).n}장 ${chapterOf(KIND_INFO[weakest.k].chapter).place} 단계를 하루 한 번 다시 해 보세요.</p></div>` : ''}
+    ${weakest ? `<div class="tip glass2"><span class="ti">${ico(KIND_ICON[weakest.k])}</span><p><b>${KIND_INFO[weakest.k].skill}이(가) 가장 낮아요.</b> ${CHAPTERS[KIND_INFO[weakest.k].chapter - 1].n}장 ${CHAPTERS[KIND_INFO[weakest.k].chapter - 1].place} 단계를 하루 한 번 다시 해 보세요.</p></div>` : ''}
     <h3 class="sec-h">최근 플레이</h3>
     <div class="rows">${(s.recent as any[]).slice(0, 10).map((r) => `<div class="rrow glass"><span class="no ${r.passed ? 'p' : ''}">${r.stage === 0 ? '오늘' : r.stage}</span>
       <div class="mid"><b>${fmt(r.score)}점 ${r.passed || r.stage === 0 ? '' : '<small class="warn">· 목표 미달</small>'}</b><small>${r.stage === 0 ? '오늘의 기억' : `${chapterOf(r.stage).place} ${stageDef(r.stage).idx}단계`} · 정확도 ${pct(r.accuracy)} · ${new Date(r.at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}</small></div>

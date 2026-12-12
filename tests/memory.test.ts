@@ -14,6 +14,7 @@ import {
   prevAvailable,
   replayMemory,
   starsFor,
+  answerOf,
   type Round,
 } from '../src/memory/engine'
 import { MEMORY_TARGETS, memTargets } from '../src/memory/targets'
@@ -36,10 +37,11 @@ function wrongTap(r: Round, pos: number): number {
 }
 
 describe('기억의 마을 engine', () => {
-  it('10 chapters × 3 stages; 1st release = chapters 1,2,3,4,6,10 (18 stages)', () => {
+  it('10 chapters × 3 stages; 2nd release = all 10 chapters (30 stages)', () => {
     expect(CHAPTERS).toHaveLength(10)
+    expect(CHAPTERS.every((c) => c.available)).toBe(true)
     expect(STAGES).toHaveLength(30)
-    expect(AVAILABLE_STAGES).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 17, 18, 28, 29, 30])
+    expect(AVAILABLE_STAGES).toEqual(Array.from({ length: 30 }, (_, i) => i + 1))
     for (const n of AVAILABLE_STAGES) expect(STAGES[n - 1].rounds.length).toBeGreaterThan(0)
     expect(STAGES.filter((s) => s.boss).map((s) => s.n)).toEqual([3, 6, 9, 12, 15, 18, 21, 24, 27, 30])
   })
@@ -52,7 +54,7 @@ describe('기억의 마을 engine', () => {
       expect(t.s2).toBeLessThan(t.s3)
       for (const seed of [1, 99, 123456, 0xdeadbeef]) expect(playPerfect(seed, n).score).toBeGreaterThan(t.s3)
     }
-    expect(memTargets(13).pass).toBeGreaterThan(1e8) // not released → unreachable
+    expect(memTargets(31).pass).toBeGreaterThan(1e8) // unknown stage → unreachable
   })
 
   it('generation is deterministic per (seed, stage) and differs between seeds', () => {
@@ -74,6 +76,31 @@ describe('기억의 마을 engine', () => {
               const d = Math.abs(Math.floor(a / r.size) - Math.floor(b / r.size)) + Math.abs((a % r.size) - (b % r.size))
               expect(d).toBe(1)
             }
+          }
+          if (r.kind === 'shop') {
+            expect(new Set(r.goods).size).toBe(r.goods.length)
+            expect(r.list.every((g) => r.goods.includes(g))).toBe(true)
+            expect(new Set(r.list).size).toBe(r.list.length)
+          }
+          if (r.kind === 'names' || r.kind === 'appt') {
+            const n = r.kind === 'names' ? r.people.length : r.items.length
+            expect(r.order.length).toBe(n)
+            r.options.forEach((o, q) => {
+              expect(o).toHaveLength(4)
+              expect(new Set(o).size).toBe(4)
+              expect(answerOf(r, q)).toBeGreaterThanOrEqual(0)
+            })
+            if (r.kind === 'names') expect(new Set(r.people.map((p) => p.name)).size).toBe(n)
+            if (r.kind === 'appt') expect(new Set(r.items.map((x) => x.day)).size).toBe(n)
+          }
+          if (r.kind === 'change') {
+            const diff = r.before.map((v, i) => (v !== r.after[i] ? i : -1)).filter((i) => i >= 0)
+            expect(diff).toEqual([r.target])
+            if (r.ctype === 'new') expect(r.before[r.target]).toBe(-1)
+            if (r.ctype === 'gone') expect(r.after[r.target]).toBe(-1)
+            if (r.ctype === 'swap') expect(r.after[r.target]).not.toBe(r.before[r.target])
+            // the new object never already stands elsewhere in the room
+            if (r.after[r.target] >= 0) expect(r.before.filter((v) => v === r.after[r.target]).length).toBe(0)
           }
           if (r.kind === 'pairs') {
             const cnt = new Map<number, number>()
@@ -156,11 +183,11 @@ describe('기억의 마을 engine', () => {
     expect(replayMemory(55, 16, short).error).toBe('round_incomplete')
     const bad = JSON.parse(JSON.stringify(good)); bad[0][0][0] = 999
     expect(replayMemory(55, 16, bad).error).toBe('invalid_input')
-    expect(replayMemory(55, 13, good).error).toBe('invalid_stage') // not released
+    expect(replayMemory(55, 31, good).valid).toBe(false) // unknown stage
     expect(replayMemory(55, 16, 'x').valid).toBe(false)
   })
 
-  it('unlock order skips unreleased chapters (12 → 16, 18 → 28) and never re-locks a played stage', () => {
+  it('unlock order runs 1 → 30 in sequence and never re-locks a played stage', () => {
     const pass = (n: number) => memTargets(n).pass
     const m = new Map<number, { best_score: number; cleared_at: number | null }>()
     expect(isStageUnlocked(m, 1, pass)).toBe(true)
@@ -169,14 +196,66 @@ describe('기억의 마을 engine', () => {
     expect(isStageUnlocked(m, 2, pass)).toBe(false) // below target
     m.set(1, { best_score: pass(1), cleared_at: 1 })
     expect(isStageUnlocked(m, 2, pass)).toBe(true)
-    expect(prevAvailable(16)).toBe(12)
-    expect(nextAvailable(12)).toBe(16)
-    expect(nextAvailable(18)).toBe(28)
-    expect(isStageUnlocked(m, 13, pass)).toBe(false) // not released
+    expect(prevAvailable(13)).toBe(12)
+    expect(nextAvailable(12)).toBe(13)
+    expect(nextAvailable(18)).toBe(19)
+    expect(nextAvailable(30)).toBe(null)
+    expect(isStageUnlocked(m, 13, pass)).toBe(false)
     m.set(12, { best_score: pass(12), cleared_at: 1 })
-    expect(isStageUnlocked(m, 16, pass)).toBe(true)
-    const m2 = new Map([[5, { best_score: 10, cleared_at: null }]])
-    expect(isStageUnlocked(m2, 5, pass)).toBe(true) // already played → stays open
+    expect(isStageUnlocked(m, 13, pass)).toBe(true)
+    expect(isStageUnlocked(m, 16, pass)).toBe(false) // 1차 players who cleared 12 must now clear 13–15 first
+    const m2 = new Map([[16, { best_score: 10, cleared_at: null }]])
+    expect(isStageUnlocked(m2, 16, pass)).toBe(true) // already played in 1차 → stays open
+  })
+
+  it('shop: any order, each list item scores; wrong pick costs a heart; picking twice is invalid', () => {
+    const rounds = generateRounds(21, 13)
+    const r = rounds[0] as Extract<Round, { kind: 'shop' }>
+    const run = new MemRun(13, rounds)
+    const right = perfectTaps(r).reverse()
+    const wrong = r.goods.findIndex((g) => !r.list.includes(g))
+    expect(run.input(right[0])!.type).toBe('ok')
+    expect(run.input(right[0])).toBeNull()
+    const ev = run.input(wrong)!
+    expect(ev.type).toBe('bad')
+    expect(ev.heartLost).toBe(true)
+    expect(run.input(right[1])!.done).toBe(true)
+    expect(metricsOf(run).kinds.shop).toEqual({ units: 3, correct: 2 })
+  })
+
+  it('names / appt: one answer per question, wrong answer reveals the right option', () => {
+    for (const stage of [19, 24]) {
+      const rounds = generateRounds(8, stage)
+      const r = rounds[0] as Extract<Round, { kind: 'names' | 'appt' }>
+      const run = new MemRun(stage, rounds)
+      const p = perfectTaps(r)
+      const ev = run.input((p[0] + 1) % 4)!
+      expect(ev.type).toBe('bad')
+      expect(ev.expect).toBe(p[0])
+      expect(run.input(4)).toBeNull() // out of range
+      for (let q = 1; q < p.length; q++) run.input(p[q])
+      expect(run.roundDone).toBe(true)
+    }
+    const a = generateRounds(3, 24)[0] as Extract<Round, { kind: 'appt' }>
+    expect(a.time).toBe(true)
+  })
+
+  it('change: exactly one tap, right cell = +150 × combo, wrong = heart', () => {
+    const rounds = generateRounds(4, 25)
+    const r = rounds[0] as Extract<Round, { kind: 'change' }>
+    const run = new MemRun(25, rounds)
+    const ev = run.input(r.target)!
+    expect(ev.type).toBe('roundOk')
+    expect(ev.points).toBe(150)
+    expect(run.input(r.target)).toBeNull()
+    run.endRound(1500)
+    const r2 = rounds[1] as Extract<Round, { kind: 'change' }>
+    expect(run.input((r2.target + 1) % (r2.cols * r2.rows))!.type).toBe('roundFail')
+    expect(run.hearts).toBe(START_HEARTS - 1)
+  })
+
+  it('boss 30 mixes all nine games', () => {
+    expect(new Set(STAGES[29].rounds.map((r) => r.kind)).size).toBe(9)
   })
 
   it('stars follow the targets', () => {

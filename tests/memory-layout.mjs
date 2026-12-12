@@ -36,6 +36,14 @@ async function playAndMeasure(page, tag, seen) {
   for (let g = 0; g < 900; g++) {
     if (await page.locator('#scr-result.on').count()) return
     const st = await page.evaluate(() => window.__memory.debugState())
+    if (st && st.phase === 'show' && ['shop', 'names', 'appt', 'change'].includes(st.kind) && !seen.has(st.kind + '_show')) {
+      seen.add(st.kind + '_show')
+      await sleep(450)
+      const m = await geo(page)
+      const inside = m.board && m.board.t >= m.card.b - 1 && m.board.b <= m.foot.t + 1 && m.board.l >= -1 && m.board.r <= m.vw + 1
+      check(`[${tag}] ${st.kind} (memorise): content fits`, inside && !m.hscroll, JSON.stringify({ card: Math.round(m.card.b), board: m.board && [Math.round(m.board.t), Math.round(m.board.b), Math.round(m.board.l), Math.round(m.board.r)], foot: Math.round(m.foot.t) }))
+      await page.screenshot({ path: `screenshots/memlay_${tag}_${st.kind}_show.png` })
+    }
     if (!st || !st.accepting) { await sleep(70); continue }
     if (!seen.has(st.kind)) {
       seen.add(st.kind)
@@ -54,11 +62,17 @@ async function playAndMeasure(page, tag, seen) {
       continue
     }
     let t
-    if (st.kind === 'pairs') {
+    if (st.kind === 'shop') {
+      const taken = await page.$$eval('#p-board .good', (els) => els.map((e) => e.classList.contains('sel')))
+      t = p.find((v) => !taken[v])
+      if (t === undefined) { await sleep(100); continue }
+    } else if (st.kind === 'names' || st.kind === 'appt') t = p[st.pos]
+    else if (st.kind === 'change') t = st.round.target
+    else if (st.kind === 'pairs') {
       const cls = await page.$$eval('#p-board .card', (els) => els.map((e) => e.className))
       t = p.find((v) => !/\b(up|gone|pair)\b/.test(cls[v]))
       if (t === undefined) { await sleep(100); continue }
-    } else t = p[st.pos]
+    } else if (!['shop', 'names', 'appt', 'change'].includes(st.kind)) t = p[st.pos]
     const before = JSON.stringify([st.ri, st.pos, st.score])
     await sleep(200)
     await page.locator(`#p-board [data-v="${t}"]`).click()
@@ -110,7 +124,7 @@ for (const [tag, dev] of SIZES) {
     // pairs: largest board (stage 12 = 4×4) → unlock by previous clears in the local DB
     const uid = await page.evaluate(() => window.__memory.S.profile.id)
     const now = Date.now()
-    const vals = Array.from({ length: 11 }, (_, i) => `(${uid},${i + 1},3000,3,1,${now},${now})`).join(',')
+    const vals = Array.from({ length: 29 }, (_, i) => `(${uid},${i + 1},9999,3,1,${now},${now})`).join(',')
     execSync(`npx wrangler d1 execute brain-touch-games-db --local --command "INSERT OR REPLACE INTO memory_progress (user_id,stage,best_score,stars,plays,cleared_at,updated_at) VALUES ${vals}"`, { stdio: 'ignore' })
     await page.evaluate(() => window.__memory.S.refresh())
     await page.evaluate(() => { window.__memory.begin(12) })
@@ -118,6 +132,12 @@ for (const [tag, dev] of SIZES) {
     await playAndMeasure(page, tag, seen)
     await page.waitForSelector('#res-score', { timeout: 20000 })
     // seq 4×3 (stage 6) + path 5×5 are covered by daily/boss variants; also check the biggest seq board
+    for (const n of [15, 21, 24, 27]) {
+      await page.evaluate((k) => { window.__memory.begin(k) }, n)
+      await page.waitForFunction(() => window.__memory.debugState()?.mode === 'ranked' && document.querySelector('#scr-play.on'), null, { timeout: 15000 })
+      await playAndMeasure(page, tag, seen)
+      await page.waitForSelector('#res-score', { timeout: 30000 })
+    }
     seen.delete('seq')
     await page.evaluate(() => { window.__memory.begin(6) })
     await page.waitForFunction(() => window.__memory.debugState()?.mode === 'ranked' && document.querySelector('#scr-play.on'), null, { timeout: 15000 })

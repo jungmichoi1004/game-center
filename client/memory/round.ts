@@ -5,6 +5,7 @@
  */
 import { CARD_FACES, HOME_ITEMS, KIND_INFO, chapterOf, stageDef, usesHearts, type MemRun, type Round } from '../../src/memory/engine'
 import { $, fmt, haptics, ico, item, sfx, sleep } from './state'
+import { appt, change, names, shop } from './round2'
 
 export type Mode = 'ranked' | 'practice' | 'offline'
 export interface Ctx {
@@ -40,7 +41,7 @@ export async function waitP(c: Ctx, ms: number) {
   }
 }
 
-const josa = (w: string, a: string, b: string) => {
+export const josa = (w: string, a: string, b: string) => {
   const code = w.charCodeAt(w.length - 1) - 0xac00
   return code >= 0 && code <= 11171 && code % 28 !== 0 ? a : b
 }
@@ -81,7 +82,7 @@ export function updateHud(c: Ctx, heartLost = false) {
     : ''
 }
 
-function pop(text: string, bad = false) {
+export function pop(text: string, bad = false) {
   const p = $('p-pop')
   p.className = 'pop' + (bad ? ' bad' : '')
   p.innerHTML = `<b>${text}</b>`
@@ -89,17 +90,17 @@ function pop(text: string, bad = false) {
   p.classList.add('go')
 }
 
-function setPhase(kind: 'show' | 'answer' | 'ok' | 'no', text: string) {
+export function setPhase(kind: 'show' | 'answer' | 'ok' | 'no', text: string) {
   $('p-phase').className = 'phase ' + kind
   $('p-phase').innerHTML = `<span class="dot"></span>${text}`
 }
 
-function timerBar(ms: number, label = '기억하는 시간') {
+export function timerBar(ms: number, label = '기억하는 시간') {
   $('p-foot').innerHTML = `<div class="tbar"><div class="t"><i style="animation-duration:${ms}ms"></i></div><span>${label} ${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)}초</span></div>`
 }
 
 /** sizes the board's cells to the free space (called on render + resize) */
-function fit(cols: number, rows: number, o: { gap?: number; max?: number; ratio?: number; padX?: number; padY?: number } = {}) {
+export function fit(cols: number, rows: number, o: { gap?: number; max?: number; ratio?: number; padX?: number; padY?: number } = {}) {
   const wrap = $('p-wrap')
   const gap = o.gap ?? 8
   const ratio = o.ratio ?? 1
@@ -111,26 +112,26 @@ function fit(cols: number, rows: number, o: { gap?: number; max?: number; ratio?
   b.style.setProperty('--gap', gap + 'px')
 }
 
-const cellsHtml = (n: number, cls: string, label: (i: number) => string) =>
+export const cellsHtml = (n: number, cls: string, label: (i: number) => string) =>
   Array.from({ length: n }, (_, i) => `<button type="button" class="${cls}" data-v="${i}" aria-label="${label(i)}"></button>`).join('')
-const cellEl = (v: number) => $('p-board').querySelector<HTMLElement>(`[data-v="${v}"]`)!
+export const cellEl = (v: number) => $('p-board').querySelector<HTMLElement>(`[data-v="${v}"]`)!
 
-function gainFx(c: Ctx, points: number, heartLost?: boolean) {
+export function gainFx(c: Ctx, points: number, heartLost?: boolean) {
   if (points > 0) pop('+' + fmt(points))
   else if (points < 0) pop(fmt(points), true)
   updateHud(c, !!heartLost)
 }
-function good(c: Ctx) {
+export function good(c: Ctx) {
   sfx.correct(c.run.combo)
   haptics.fire('place')
 }
-function bad() {
+export function bad() {
   sfx.wrong()
   haptics.fire('deny')
 }
 
 /** closes the round: measures answer time, shows feedback, advances the engine */
-async function roundDone(c: Ctx, ok: boolean, msg?: string) {
+export async function roundDone(c: Ctx, ok: boolean, msg?: string) {
   c.accepting = false
   c.phase = 'feedback'
   const ms = performance.now() - c.t0
@@ -143,7 +144,7 @@ async function roundDone(c: Ctx, ok: boolean, msg?: string) {
   c.resolve?.()
 }
 
-function startAnswer(c: Ctx) {
+export function startAnswer(c: Ctx) {
   c.phase = 'answer'
   c.t0 = performance.now()
   c.accepting = true
@@ -162,11 +163,18 @@ export async function playRound(c: Ctx) {
   updateHud(c)
   c.phase = 'show'
   const done = new Promise<void>((res) => (c.resolve = res))
+  $('p-board').onclick = null
+  $('p-foot').onclick = null
+  $('p-board').style.removeProperty('--fs')
   if (r.kind === 'where') await where(c, r)
   else if (r.kind === 'seq') await seq(c, r)
   else if (r.kind === 'digits') await digits(c, r)
   else if (r.kind === 'pairs') await pairs(c, r)
-  else await path(c, r)
+  else if (r.kind === 'path') await path(c, r)
+  else if (r.kind === 'shop') await shop(c, r)
+  else if (r.kind === 'names') await names(c, r)
+  else if (r.kind === 'appt') await appt(c, r)
+  else await change(c, r)
   await done
 }
 

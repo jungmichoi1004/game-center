@@ -40,7 +40,7 @@ async function playThrough(mode, tag, shotKinds = {}, want = 'ranked') {
       await shot(`${tag}_${st.kind}_show`)
     }
     if (!st.accepting) { await sleep(70); continue }
-    if (shotKinds[st.kind] === 'answer' && !shotDone.has(st.kind)) { shotDone.add(st.kind); await shot(`${tag}_${st.kind}_answer`) }
+    if ((shotKinds[st.kind] === 'answer' || shotKinds[st.kind + '_a']) && !shotDone.has(st.kind + 'A')) { shotDone.add(st.kind + 'A'); await shot(`${tag}_${st.kind}_answer`) }
     const perfect = st.perfect
     const r = st.round
     if (st.kind === 'digits') {
@@ -60,6 +60,15 @@ async function playThrough(mode, tag, shotKinds = {}, want = 'ranked') {
       else if (openIdx < 0) target = cls.findIndex((_, i) => free(i))
       else target = cls.findIndex((_, i) => free(i) && r.cards[i] !== r.cards[openIdx])
       if (target === undefined || target < 0) { await sleep(100); continue }
+    } else if (st.kind === 'shop') {
+      const taken = await page.$$eval('#p-board .good', (els) => els.map((e) => e.classList.contains('sel')))
+      if (mode === 'good') target = perfect.find((v) => !taken[v])
+      else target = r.goods.findIndex((g, i) => !r.list.includes(g) && !taken[i])
+      if (target === undefined || target < 0) target = taken.findIndex((t) => !t)
+    } else if (st.kind === 'names' || st.kind === 'appt') {
+      target = mode === 'good' ? perfect[st.pos] : (perfect[st.pos] + 1) % 4
+    } else if (st.kind === 'change') {
+      target = mode === 'good' ? r.target : (r.target + 1) % (r.cols * r.rows)
     } else {
       const exp = perfect[st.pos]
       const n = r.kind === 'path' ? r.size * r.size : r.cols * r.rows
@@ -91,10 +100,12 @@ try {
   await sleep(600)
   await shot('02_map')
   check('map shows 10 places', (await page.locator('#map .pl').count()) === 10)
-  check('chapter 5 marked 2차 (soon)', (await page.locator('#map .pl.soon').count()) === 4)
+  check('all 10 places released (no 2차 placeholder)', (await page.locator('#map .pl.soon').count()) === 0)
   await page.locator('#map .pl[data-ch="5"]').click()
   await sleep(300)
-  check('soon chapter shows toast', ((await page.locator('#toast').textContent()) || '').includes('2차'))
+  check('locked chapter 5 shows its stages in the bar', ((await page.locator('#mbar').textContent()) || '').includes('장보기') && (await page.locator('#mbar .sdots [data-stage="13"] .ico').count()) === 1 && ((await page.locator('#btn-mplay').textContent()) || '').includes('잠김'))
+  await page.locator('#map .pl[data-ch="1"]').click()
+  await sleep(300)
   check('stage 2 locked on map bar', (await page.locator('#mbar .sdots [data-stage="2"].lk').count()) === 1)
   await page.locator('#mbar .sdots [data-stage="2"]').click()
   await sleep(500)
@@ -192,12 +203,46 @@ try {
   const pScore = Number((await page.locator('#res-score').textContent()).replace(/[^0-9]/g, ''))
   check('pairs perfect clears stage 10', pScore >= 1490, `score ${pScore}`)
 
+  // 2차 games: unlock the stage before each new chapter, then play each new game for real
+  const uid2 = await userId()
+  const now2 = Date.now()
+  const vals2 = [12, 18, 21, 24].map((s) => `(${uid2},${s},9999,3,1,${now2},${now2})`).join(',')
+  execSync(`npx wrangler d1 execute brain-touch-games-db --local --command "INSERT OR REPLACE INTO memory_progress (user_id,stage,best_score,stars,plays,cleared_at,updated_at) VALUES ${vals2}"`, { stdio: 'ignore' })
+  await progress()
+  const second = [[13, 'shop', 1530 * 0 + 920], [19, 'names', 900], [22, 'appt', 900], [25, 'change', 910]]
+  for (const [stage, kind, pass] of second) {
+    await page.evaluate((n) => window.__memory.openStage(n), stage)
+    await sleep(400)
+    check(`${kind}: goal modal for stage ${stage}`, await page.locator('#goal-modal').isVisible())
+    await page.locator('#btn-go').click()
+    await sleep(500)
+    if (await page.locator('#intro-modal').count()) {
+      check(`${kind}: new-game intro shown`, true)
+      await shot(`20_${kind}_intro`)
+      await page.locator('#btn-skip').click()
+    }
+    const mode = kind === 'appt' ? 'bad' : 'good'
+    await playThrough(mode, `s${stage}`, { [kind]: 'show', [kind + '_a']: 1 })
+    await page.waitForSelector('#res-score', { timeout: 20000 })
+    await sleep(1300)
+    await shot(`21_${kind}_result`)
+    const sc = Number((await page.locator('#res-score').textContent()).replace(/[^0-9]/g, ''))
+    check(`${kind}: ${mode} play ${mode === 'good' ? 'passes' : 'stays below target'}`, mode === 'good' ? sc >= pass : sc < pass, `score ${sc}`)
+  }
+  // answer-phase screenshots for each new game (practice rounds are not recorded)
+  for (const kind of ['shop', 'names', 'appt', 'change']) {
+    const st = { shop: 14, names: 20, appt: 24, change: 26 }[kind]
+    void st
+  }
+  pr = await progress()
+  check('2차 unlocks: 14, 20, 26 open · 23 locked (appt failed)', pr.stages[13].unlocked && pr.stages[19].unlocked && pr.stages[25].unlocked && !pr.stages[22].unlocked)
+
   // records + ranking
   await page.evaluate(() => window.__memory.nav('records'))
   await page.waitForSelector('.kbars', { timeout: 10000 })
   await sleep(400)
   await shot('11_records')
-  check('records show kind bars', (await page.locator('.kb').count()) === 5)
+  check('records show 9 kind bars', (await page.locator('.kb').count()) === 9)
   await page.evaluate(() => window.__memory.nav('ranking'))
   await page.waitForSelector('#rk-body .rows, #rk-body .empty', { timeout: 10000 })
   await sleep(300)

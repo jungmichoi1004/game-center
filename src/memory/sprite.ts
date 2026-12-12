@@ -75,4 +75,12 @@ export const MEMORY_SPRITE = `<svg width="0" height="0" style="position:absolute
   <symbol id="i-walker" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="2.2" fill="currentColor" stroke="none"/><path d="M10 21l2.2-6.2L15 17v4M9.5 12.5l1.8-4.5 3.2 1.2 2 3M11.3 8l-3.3 2.5"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+  <symbol id="pl-hospital" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M12 9.5v6M9 12.5h6M9 3.5h6"/></symbol>
+  <symbol id="pl-bank" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></symbol>
+  <symbol id="pl-salon" viewBox="0 0 24 24"><circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/><path d="M9 15L18 4M15 15L6 4"/></symbol>
+  <symbol id="pl-pharmacy" viewBox="0 0 24 24"><path d="M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7z"/><path d="M6.5 10.5l7 7"/></symbol>
+  <symbol id="pl-friends" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9" r="2.5"/><path d="M15 13.6a4.5 4.5 0 0 1 6 4.4"/></symbol>
+  <symbol id="pl-market" viewBox="0 0 24 24"><path d="M3 10h18l-2 10H5z"/><path d="M8 10l3-6M16 10l-3-6M9 14v3M15 14v3"/></symbol>
+  <symbol id="pl-class" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+  <symbol id="pl-birthday" viewBox="0 0 24 24"><path d="M4 20h16v-7H4z"/><path d="M4 16c2 1.5 4 1.5 6 0s4-1.5 6 0 3 1 4 0M8 13v-3M12 13V9M16 13v-3"/></symbol>
 </svg>`
