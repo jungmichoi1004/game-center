@@ -44,6 +44,7 @@ export function show(id: ScreenId) {
   document.querySelectorAll<HTMLElement>('.scr').forEach((s) => s.classList.toggle('on', s.id === 'scr-' + id))
   $('tabbar').hidden = !['home', 'map', 'records', 'ranking'].includes(id)
   $('hp-app').scrollTop = 0
+  $('toast').classList.remove('show')
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === id))
 }
 

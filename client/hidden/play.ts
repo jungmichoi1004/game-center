@@ -86,7 +86,7 @@ export function openStage(n: number) {
       <div class="rule"><span class="ri" style="background:#FFD84D;padding:2px">${puffer(36, 'wink')}</span><span>그림 속에 <b>까꿍이</b>도 숨어 있어요. 찾으면 보너스 150점!</span></div>
       <div class="rule"><span class="ri" style="background:var(--red)">${I.heart}</span><span>엉뚱한 곳을 누르면 하트가 줄어요 (${HEARTS}개). 시간 제한은 없어요.</span></div>
       ${st?.plays ? `<p class="note">최고 ${fmt(st.best)}점 · ${stars(st.stars, 16)}</p>` : ''}
-      <div class="btns"><button class="fb grn big" type="button" id="btn-start" data-snd="start">${I.play}찾기 시작</button></div>
+      <div class="btns sticky"><button class="fb grn big" type="button" id="btn-start" data-snd="start">${I.play}찾기 시작</button></div>
     </div>`)
   $('btn-start').addEventListener('click', () => begin(n))
 }
@@ -156,7 +156,7 @@ function renderPlay(c: Ctx) {
   $('scr-play').innerHTML = `
     <div class="ptop">
       ${exitButton('btn-pause')}
-      <div class="plabel"><b><span class="md ${c.mode}">${MODE_KO[c.mode]}</span>${esc(c.scene.title)}</b><small>${stageLabel(c.n)} 단계 · <span id="p-score">0</span>점</small></div>
+      <div class="plabel"><b><span class="md ${c.mode}">${MODE_KO[c.mode]}</span>${stageLabel(c.n)} · <span id="p-score">0</span>점</b><small>${esc(c.scene.title)}</small></div>
       <div class="hearts" id="p-hearts" aria-label="하트"></div>
       <span class="ptime" id="p-time">0:00</span>
     </div>

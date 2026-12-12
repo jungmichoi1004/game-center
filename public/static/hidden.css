@@ -90,7 +90,7 @@ img{-webkit-user-drag:none;user-select:none}
 .sbtn.rec{background:var(--yel);animation:pulse 1.6s ease-in-out infinite}
 .sbtn.done{background:#E3F4E5}
 .sbtn.lock{opacity:.45}
-@keyframes pulse{50%{transform:scale(1.05)}}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(255,197,61,.55)}}
 
 /* 단계 안내 · 겹창 */
 .ov{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:calc(var(--sat) + 16px) 14px calc(var(--sab) + 16px);background:rgba(60,40,25,.45);animation:fade .2s ease both}
@@ -107,6 +107,9 @@ img{-webkit-user-drag:none;user-select:none}
 .rule{display:flex;align-items:center;gap:10px;text-align:left;background:var(--cream);border:2px dashed var(--line);border-radius:16px;padding:10px 12px;margin:8px 0;font-size:16px;font-weight:800;line-height:1.4}
 .rule .ri{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--org);color:#fff;border:2px solid var(--ink)}
 .modal .btns{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.modal .btns.sticky{position:sticky;bottom:-18px;margin:12px -18px -18px;padding:10px 18px 18px;background:linear-gradient(180deg,rgba(255,253,246,0),var(--paper) 30%)}
+#stage-modal .m-pic{max-height:24vh;aspect-ratio:auto;height:24vh}
+#stage-modal .rule{padding:8px 10px;margin:6px 0;font-size:15.5px}
 .sheet{max-width:560px;border-radius:26px 26px 22px 22px;text-align:left}
 .sw{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:58px;padding:0 4px;border-bottom:2px dashed var(--line);font-size:17px;font-weight:900}
 .sw input{appearance:none;-webkit-appearance:none;width:56px;height:32px;border-radius:999px;border:2.5px solid var(--ink);background:#E3D6C2;position:relative;flex:none}
@@ -119,7 +122,7 @@ img{-webkit-user-drag:none;user-select:none}
 .ptop{display:flex;align-items:center;gap:8px;flex:none;min-height:54px;--btx-bg:var(--paper);--btx-fg:var(--ink);--btx-bd:2.5px solid var(--ink);--btx-sh:0 3px 0 var(--ink)}
 .ptop .plabel{flex:1;min-width:0;text-align:center;line-height:1.15}
 .ptop .plabel b{display:block;font-size:18px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ptop .plabel small{display:block;font-size:13.5px;font-weight:900;color:var(--ink2)}
+.ptop .plabel small{display:block;font-size:14px;font-weight:900;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ptop .plabel .md{color:#fff;background:var(--org);border-radius:7px;padding:1px 7px;margin-right:4px}
 .ptop .plabel .md.find{background:var(--sky)}
 .hearts{display:flex;gap:1px;flex:none}
