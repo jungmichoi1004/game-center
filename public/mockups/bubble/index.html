@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRAIN TOUCH : BUBBLE 시안 v1</title>
+<style>
+:root{
+  --t1:#2A1E46;--t2:#5B4E7E;--t3:#8E84AE;--stroke:rgba(42,30,70,.10);
+  --pink:#FF5C8A;--pink-d:#C2335F;--gold:#FFB21E;--mint:#2BCB98;--mint-d:#12865F;--sky:#4A92F0;--sky-d:#2558B5;
+  --font:'NanumSquareRound','Noto Sans CJK KR',sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{background:#1B1530;font-family:var(--font);color:var(--t1);-webkit-font-smoothing:antialiased;padding:40px;display:flex;gap:36px;flex-wrap:wrap;justify-content:center;word-break:keep-all}
+.wrap{display:flex;flex-direction:column;align-items:center;gap:16px}
+.cap{width:390px;text-align:center;color:#fff}
+.cap b{display:block;font-size:20px;font-weight:800}
+.cap span{display:block;font-size:14px;color:#C9C0E6;margin-top:6px;line-height:1.5}
+
+.phone{width:390px;height:844px;border-radius:46px;overflow:hidden;position:relative;isolation:isolate;
+  background:radial-gradient(110% 45% at 50% -5%,#FFFFFF 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,#FFE3EF 0%,#F4E6FF 55%,#E6EEFF 100%);
+  box-shadow:0 0 0 10px #000,0 0 0 11px #3A3352,0 30px 70px rgba(0,0,0,.55);display:flex;flex-direction:column;padding:54px 18px 22px}
+.phone:before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(circle at 12% 18%,rgba(255,92,138,.18) 0 26px,transparent 27px),radial-gradient(circle at 88% 10%,rgba(74,146,240,.16) 0 40px,transparent 41px),radial-gradient(circle at 80% 92%,rgba(255,178,30,.16) 0 34px,transparent 35px),radial-gradient(circle at 8% 78%,rgba(43,203,152,.14) 0 22px,transparent 23px)}
+.notch{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:120px;height:32px;border-radius:20px;background:#000;z-index:30}
+.ico{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.card{background:rgba(255,255,255,.82);border:1px solid var(--stroke);border-radius:24px;box-shadow:0 10px 26px rgba(90,60,140,.12)}
+
+.b3{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:800;border-radius:24px;
+  --c:#FF8AAE;--c2:#FF5C8A;--cd:#C2335F;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.18);
+  background:linear-gradient(180deg,var(--c),var(--c2));box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.1),0 6px 0 var(--cd),0 14px 22px rgba(150,40,90,.25)}
+.b3:before{content:'';position:absolute;left:8%;right:8%;top:5px;height:40%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0))}
+.b3.mint{--c:#6FF2C8;--c2:#2BCB98;--cd:#12865F;color:#053B2A;text-shadow:0 1px 0 rgba(255,255,255,.4)}
+.b3.sky{--c:#8DC8FF;--c2:#4A92F0;--cd:#2558B5}
+.ghost{display:flex;align-items:center;justify-content:center;height:62px;border-radius:22px;font-size:18px;font-weight:800;background:rgba(255,255,255,.75);border:1px solid var(--stroke);color:var(--t2)}
+.rb{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;background:rgba(255,255,255,.8);border:1px solid var(--stroke);color:var(--t2)}
+
+/* top bar */
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.title{text-align:center}
+.title small{display:block;font-size:12px;font-weight:800;letter-spacing:.18em;color:var(--pink-d)}
+.title b{font-size:22px;font-weight:900}
+.pill{display:flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:999px;background:rgba(255,255,255,.85);border:1px solid var(--stroke);font-weight:800;font-size:16px}
+.star{color:var(--gold)}
+
+/* map */
+.chap{padding:14px 16px;display:flex;align-items:center;gap:14px;margin-top:10px}
+.chap .no{width:52px;height:52px;border-radius:18px;display:grid;place-items:center;font-size:20px;font-weight:900;color:#fff;flex:none}
+.chap .nm{font-size:18px;font-weight:900}
+.chap .ds{font-size:14px;color:var(--t2);margin-top:3px}
+.chap .st{margin-left:auto;font-size:15px;font-weight:800;color:var(--t2);white-space:nowrap}
+.chap.lock{opacity:.55}
+.chap.cur{flex-direction:column;align-items:stretch;border:2px solid var(--pink)}
+.nodes{display:flex;justify-content:space-around;margin-top:12px}
+.node{display:flex;flex-direction:column;align-items:center;gap:6px}
+.node i{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:22px;font-weight:900;color:#fff;
+  background:radial-gradient(circle at 35% 30%,#fff 0 6%,transparent 7%),linear-gradient(180deg,#FF8AAE,#FF5C8A);box-shadow:0 5px 0 #C2335F,0 10px 18px rgba(194,51,95,.3)}
+.node.now i{outline:4px solid rgba(255,92,138,.35);outline-offset:4px}
+.node.lk i{background:#D9D3EA;box-shadow:0 5px 0 #B3ABCB;color:#8E84AE}
+.node em{font-style:normal;font-size:15px;letter-spacing:2px}
+.node.lk em{color:#C8C1DD}
+
+/* modal */
+.dim{position:absolute;inset:0;background:rgba(42,30,70,.45);z-index:5}
+.sheet{position:absolute;left:14px;right:14px;bottom:22px;z-index:6;background:#fff;border-radius:30px;padding:24px 20px 20px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.sheet h2{font-size:26px;font-weight:900;text-align:center}
+.sheet .sub{text-align:center;color:var(--t2);font-size:16px;margin-top:6px}
+.goal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}
+.goal div{border-radius:18px;background:#FFF4F8;border:1px solid #FFD3E1;padding:12px 4px;text-align:center}
+.goal div b{display:block;font-size:20px;font-weight:900;margin-top:4px}
+.goal div.pass{background:#FF5C8A;border-color:#FF5C8A;color:#fff}
+.rule{display:flex;gap:12px;align-items:center;margin-top:12px;padding:14px;border-radius:18px;background:#F3F0FB}
+.rule .ri{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:#fff;flex:none;font-size:22px}
+.rule b{font-size:17px;font-weight:900;display:block}
+.rule span{font-size:15px;color:var(--t2);line-height:1.45}
+
+/* HUD */
+.hud{display:grid;grid-template-columns:48px 1fr auto;gap:10px;align-items:center}
+.score{text-align:center}
+.score small{display:block;font-size:12px;font-weight:800;letter-spacing:.16em;color:var(--t3)}
+.score b{font-size:34px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
+.left{width:70px;height:58px;border-radius:18px;background:#fff;border:1px solid var(--stroke);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.left small{font-size:12px;font-weight:800;color:var(--t3)}
+.left b{font-size:26px;font-weight:900;margin-top:4px}
+.left.warn b{color:var(--pink-d)}
+.bar{margin-top:12px;height:14px;border-radius:999px;background:rgba(255,255,255,.8);border:1px solid var(--stroke);position:relative;overflow:visible}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#FF8AAE,#FF5C8A)}
+.bar u{position:absolute;top:-6px;width:3px;height:24px;border-radius:2px;background:var(--t1);opacity:.25}
+.barlbl{display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:var(--t2);margin-top:6px}
+.board{margin-top:14px;position:relative;align-self:center;padding:10px;border-radius:26px;background:rgba(255,255,255,.6);border:1px solid var(--stroke);box-shadow:inset 0 2px 10px rgba(90,60,140,.08)}
+.board svg{display:block}
+.toast{position:absolute;left:50%;transform:translateX(-50%);z-index:8;padding:10px 18px;border-radius:999px;background:#2A1E46;color:#fff;font-weight:900;font-size:18px;white-space:nowrap;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.mission{margin-top:12px;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;background:#fff;border:2px solid var(--sky)}
+.mission .sw{width:40px;height:40px;border-radius:50%;flex:none}
+.mission b{font-size:19px;font-weight:900}
+.mission span{font-size:14px;color:var(--t2);display:block;margin-top:2px}
+.next{margin-left:auto;text-align:center;font-size:12px;font-weight:800;color:var(--t3)}
+.next i{display:block;width:26px;height:26px;border-radius:50%;margin:4px auto 0}
+.timer{width:70px;height:58px;border-radius:18px;background:#fff;border:1px solid var(--stroke);display:grid;place-items:center;position:relative}
+.timer b{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.85);border:1px solid var(--stroke);font-size:14px;font-weight:800;color:var(--t2)}
+
+/* coach */
+.coach{position:absolute;left:18px;right:18px;z-index:7;background:#fff;border-radius:24px;padding:16px 18px;box-shadow:0 14px 34px rgba(0,0,0,.25)}
+.coach b{font-size:20px;font-weight:900;display:block}
+.coach span{font-size:16px;color:var(--t2);display:block;margin-top:6px;line-height:1.5}
+.coach.up:after{content:'';position:absolute;top:-10px;left:30%;border:10px solid transparent;border-top:0;border-bottom-color:#fff}
+
+/* result */
+.stars{display:flex;justify-content:center;gap:6px;margin-top:6px}
+.stars svg{width:78px;height:78px}
+.stars svg:nth-child(2){width:96px;height:96px;margin-top:-14px}
+.res-score{text-align:center;margin-top:8px}
+.res-score small{font-size:14px;font-weight:800;color:var(--t3);letter-spacing:.1em}
+.res-score b{display:block;font-size:52px;font-weight:900;line-height:1.1}
+.badge{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:8px 14px;border-radius:999px;background:#E2FBF2;color:var(--mint-d);font-weight:900;font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.stats div{background:#fff;border:1px solid var(--stroke);border-radius:18px;padding:12px 6px;text-align:center}
+.stats small{font-size:13px;font-weight:800;color:var(--t3)}
+.stats b{display:block;font-size:22px;font-weight:900;margin-top:4px}
+.unlock{margin-top:12px;display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;background:linear-gradient(90deg,#FFF0F5,#F3EEFF);border:1px solid #FFD3E1}
+.unlock b{font-size:17px;font-weight:900}
+.unlock span{font-size:14px;color:var(--t2);display:block;margin-top:2px}
+.rank{margin-top:10px;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:20px;background:#fff;border:1px solid var(--stroke)}
+.rank .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(180deg,#8DC8FF,#4A92F0);flex:none}
+.rank b{font-size:16px;font-weight:900}
+.rank span{font-size:14px;color:var(--t2);display:block}
+.rank em{margin-left:auto;font-style:normal;font-weight:900;font-size:20px;color:var(--pink-d)}
+.bottom{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+.mark{position:absolute;top:58px;right:18px;z-index:40;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:#2A1E46;color:#fff;opacity:.6}
+</style></head>
+<body>
+
+<!-- 1. 지도 -->
+<div class="wrap"><div class="phone" id="s1"><div class="notch"></div>
+  <div class="top">
+    <div class="rb"><svg class="ico" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></div>
+    <div class="title"><small>BRAIN TOUCH</small><b>버블 마을</b></div>
+    <div class="pill"><span class="star">★</span> 7 / 90</div>
+  </div>
+  <div class="card chap" style="margin-top:16px">
+    <div class="no" style="background:linear-gradient(180deg,#6FF2C8,#2BCB98)">1</div>
+    <div><div class="nm">첫 버블</div><div class="ds">같은 색 3개 이상 잇기 · 3색</div></div>
+    <div class="st"><span class="star">★</span> 7/9</div>
+  </div>
+  <div class="card chap cur">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div class="no" style="background:linear-gradient(180deg,#FF8AAE,#FF5C8A)">2</div>
+      <div><div class="nm">네 가지 색</div><div class="ds">색이 4가지로 늘어나요</div></div>
+      <div class="st">진행 중</div>
+    </div>
+    <div class="nodes">
+      <div class="node"><i>2-1</i><em class="star">★★☆</em></div>
+      <div class="node now"><i>2-2</i><em style="color:var(--pink-d);font-size:14px;letter-spacing:0;font-weight:900">도전!</em></div>
+      <div class="node lk"><i>🔒</i><em>☆☆☆</em></div>
+    </div>
+  </div>
+  <div class="card chap lock"><div class="no" style="background:#BDB4D6">3</div><div><div class="nm">폭탄 버블</div><div class="ds">5개 이상 이으면 펑!</div></div><div class="st">🔒</div></div>
+  <div class="card chap lock"><div class="no" style="background:#BDB4D6">4</div><div><div class="nm">얼음 버블</div><div class="ds">두 번 터뜨려야 해요</div></div><div class="st">🔒</div></div>
+  <div class="card chap lock"><div class="no" style="background:#BDB4D6">5</div><div><div class="nm">색 미션</div><div class="ds">정해진 색을 모아요</div></div><div class="st">🔒</div></div>
+  <div style="text-align:center;color:var(--t3);font-size:14px;font-weight:800;margin-top:10px">… 10장 마을 축제(보스)까지 30단계</div>
+  <div class="bottom">
+    <div class="b3 sky" style="height:62px;font-size:20px">☀ 오늘의 버블 <span style="font-size:15px;opacity:.85">(매일 같은 문제)</span></div>
+  </div>
+</div><div class="cap"><b>① 버블 마을 지도</b><span>10장 30단계. 목표 점수를 넘어야 다음 단계가 열립니다.<br>장마다 새 규칙이 하나씩 추가됩니다.</span></div></div>
+
+<!-- 2. 시작 팝업 -->
+<div class="wrap"><div class="phone" id="s2"><div class="notch"></div>
+  <div class="top">
+    <div class="rb"><svg class="ico" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></div>
+    <div class="title"><small>BRAIN TOUCH</small><b>버블 마을</b></div>
+    <div class="pill"><span class="star">★</span> 7 / 90</div>
+  </div>
+  <div class="board" style="opacity:.6" data-grid="s2"></div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div style="text-align:center;font-weight:900;color:var(--pink-d);letter-spacing:.12em;font-size:14px">2장 · 네 가지 색</div>
+    <h2>2-2 단계</h2>
+    <div class="sub">목표 점수를 넘으면 2-3 단계가 열려요</div>
+    <div class="goal">
+      <div class="pass"><span>★ 통과</span><b>1,200</b></div>
+      <div><span class="star">★★</span><b>1,800</b></div>
+      <div><span class="star">★★★</span><b>2,500</b></div>
+    </div>
+    <div class="rule"><div class="ri">✋</div><div><b>남은 횟수 20번</b><span>시간 제한 없어요. 천천히 생각하고 이어 주세요.</span></div></div>
+    <div class="rule"><div class="ri" style="font-size:0" data-mini="rbyg"></div><div><b>새 규칙: 색이 4가지</b><span>초록 버블(나뭇잎 모양)이 추가됐어요.</span></div></div>
+    <div class="b3 mint" style="height:70px;font-size:24px;margin-top:18px">시작하기</div>
+    <div style="text-align:center;margin-top:12px;color:var(--t3);font-weight:800">나의 최고 기록: 없음</div>
+  </div>
+</div><div class="cap"><b>② 단계 시작 팝업</b><span>목표 점수 3단계(별 1·2·3개)와 제한 방식을 먼저 보여 줍니다.<br>앞쪽 장은 횟수 제한(시간 압박 없음).</span></div></div>
+
+<!-- 3. 손가락 시연 -->
+<div class="wrap"><div class="phone" id="s3"><div class="notch"></div>
+  <div class="hud">
+    <div class="rb"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div>
+    <div class="score"><small>1-1 단계</small><b>0</b></div>
+    <div class="left"><small>남은 횟수</small><b>15</b></div>
+  </div>
+  <div class="bar"><i style="width:0"></i><u style="left:48%"></u><u style="left:72%"></u></div>
+  <div class="barlbl"><span>목표 600점</span><span class="star">★★ 900 · ★★★ 1,250</span></div>
+  <div class="board" data-grid="s3"></div>
+  <div class="coach up" style="top:600px"><b>같은 색 버블을 손가락으로 이어 보세요</b><span>떼지 말고 3개 이상 이으면 터져요.<br>옆이나 대각선으로 이어도 돼요.</span></div>
+  <div class="bottom"><div class="ghost">시연 건너뛰기</div></div>
+</div><div class="cap"><b>③ 첫 단계 손가락 시연</b><span>손 그림이 직접 버블을 이어 보여 줍니다(BLOCK FLOW와 같은 방식).<br>색마다 모양 표시가 있어 색 구분이 어려워도 할 수 있습니다.</span></div></div>
+
+<!-- 4. 플레이: 앞쪽(횟수 제한) -->
+<div class="wrap"><div class="phone" id="s4"><div class="notch"></div>
+  <div class="hud">
+    <div class="rb"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div>
+    <div class="score"><small>3-1 단계</small><b>1,340</b></div>
+    <div class="left warn"><small>남은 횟수</small><b>6</b></div>
+  </div>
+  <div class="bar"><i style="width:56%"></i><u style="left:48%"></u><u style="left:72%"></u></div>
+  <div class="barlbl"><span style="color:var(--mint-d)">✓ 목표 1,200 통과!</span><span class="star">★★ 1,800 · ★★★ 2,500</span></div>
+  <div class="board" data-grid="s4"></div>
+  <div class="toast" style="top:560px">6개 연결! 폭탄 버블 생성 💥</div>
+  <div class="legend"><span>💣 폭탄: 주변 9칸 함께 터짐</span><span>길게 이을수록 점수 ↑</span></div>
+</div><div class="cap"><b>④ 플레이 — 앞쪽 장 (횟수 제한)</b><span>같은 색을 이어 긋는 동안 선과 개수가 표시됩니다.<br>5개 이상 이으면 폭탄 버블이 생깁니다(3장 규칙).</span></div></div>
+
+<!-- 5. 플레이: 뒤쪽(시간 제한 + 목표 색 전환) -->
+<div class="wrap"><div class="phone" id="s5"><div class="notch"></div>
+  <div class="hud">
+    <div class="rb"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div>
+    <div class="score"><small>7-2 단계</small><b>2,980</b></div>
+    <div class="timer"><svg width="62" height="50" style="position:absolute" viewBox="0 0 62 50"><rect x="3" y="3" width="56" height="44" rx="14" fill="none" stroke="#EEE9F8" stroke-width="5"/><rect x="3" y="3" width="56" height="44" rx="14" fill="none" stroke="#4A92F0" stroke-width="5" stroke-dasharray="180" stroke-dashoffset="70" stroke-linecap="round"/></svg><b>0:42</b></div>
+  </div>
+  <div class="mission"><div class="sw" data-sw="b"></div><div><b>지금은 파랑만 점수!</b><span>다른 색도 터지지만 점수는 없어요</span></div>
+    <div class="next">곧 바뀜<i data-sw="r"></i></div></div>
+  <div class="board" data-grid="s5"></div>
+  <div class="legend"><span>❄ 얼음: 두 번</span><span>💣 폭탄</span><span>⏱ 뒤쪽 장은 시간 제한</span></div>
+</div><div class="cap"><b>⑤ 플레이 — 뒤쪽 장 (시간 제한)</b><span>7장: 도중에 목표 색이 바뀌는 규칙 전환 훈련.<br>얼음(4장)·폭탄(3장) 등 앞에서 배운 요소가 섞입니다.</span></div></div>
+
+<!-- 6. 결과 -->
+<div class="wrap"><div class="phone" id="s6"><div class="notch"></div>
+  <div style="text-align:center;font-weight:900;color:var(--pink-d);letter-spacing:.12em;font-size:14px;margin-top:6px">2-2 단계 통과!</div>
+  <div class="stars" data-stars="2"></div>
+  <div class="res-score"><small>점수</small><b>2,140</b><span class="badge">✓ 목표 1,200 통과 · 별 2개</span></div>
+  <div class="stats">
+    <div><small>최장 연결</small><b>9개</b></div>
+    <div><small>평균 판단</small><b>1.8초</b></div>
+    <div><small>남긴 횟수</small><b>3번</b></div>
+  </div>
+  <div class="unlock"><div style="font-size:30px">🔓</div><div><b>2-3 단계가 열렸어요</b><span>별 3개까지 2,500점 남았어요 (360점 더!)</span></div></div>
+  <div class="rank"><div class="av"></div><div><b>뉴로회원닉네임</b><span>오늘 2-2 단계 랭킹</span></div><em>12위</em></div>
+  <div class="bottom">
+    <div class="b3 mint" style="height:66px;font-size:22px">다음 단계 2-3</div>
+    <div class="ghost">다시 하기 (별 3개 도전)</div>
+  </div>
+</div><div class="cap"><b>⑥ 결과 화면</b><span>별·통과 여부·다음 단계 열림을 크게 보여 줍니다.<br>랭킹은 뉴로메트릭 회원 닉네임으로 표시됩니다.</span></div></div>
+
+<script>
+const COL={r:['#FF8FA6','#FF4D6D','#C2264A'],b:['#8CC6FF','#3D8BF2','#1F5BB8'],y:['#FFE38A','#FFC21E','#C78A00'],g:['#8DF0B6','#2FCB78','#14894C'],p:['#D2B4FF','#9B6BFF','#6538C9']}
+// white shape marks (color-blind helper)
+function mark(k,x,y,s){
+  const w='fill="#fff" fill-opacity=".92"'
+  if(k==='r')return `<path ${w} d="M${x} ${y+s*.32}c-${s*.5}-${s*.32}-${s*.5}-${s*.78}-${s*.22}-${s*.78}c${s*.12} 0 ${s*.2} ${s*.08} ${s*.22} ${s*.18}c${s*.02}-${s*.1} ${s*.1}-${s*.18} ${s*.22}-${s*.18}c${s*.28} 0 ${s*.28} ${s*.46}-${s*.22} ${s*.78}z"/>`
+  if(k==='b')return `<circle ${w} cx="${x}" cy="${y}" r="${s*.24}"/>`
+  if(k==='y'){let p='';for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?s*.13:s*.32;p+=(i?'L':'M')+(x+Math.cos(a)*rr).toFixed(1)+' '+(y+Math.sin(a)*rr).toFixed(1)}return `<path ${w} d="${p}z"/>`}
+  if(k==='g')return `<path ${w} d="M${x-s*.26} ${y+s*.26}C${x-s*.3} ${y-s*.2} ${x} ${y-s*.32} ${x+s*.3} ${y-s*.3}C${x+s*.3} ${y+s*.04} ${x+s*.1} ${y+s*.3} ${x-s*.26} ${y+s*.26}z"/>`
+  if(k==='p')return `<path ${w} d="M${x} ${y-s*.3}L${x+s*.24} ${y}L${x} ${y+s*.3}L${x-s*.24} ${y}z"/>`
+  return ''
+}
+let gid=0
+function bubble(k,x,y,R,o={}){
+  const c=COL[k]||['#E6E1F2','#CFC7E4','#A79DC6'];const id='g'+(gid++)
+  let s=`<defs><radialGradient id="${id}" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="${c[0]}"/><stop offset=".6" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></radialGradient></defs>`
+  const r=o.big?R*1.1:R
+  if(o.sel)s+=`<circle cx="${x}" cy="${y}" r="${r+4}" fill="none" stroke="#fff" stroke-width="4"/>`
+  s+=`<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id})" ${o.dim?'opacity=".35"':''}/>`
+  s+=`<ellipse cx="${x-r*.32}" cy="${y-r*.38}" rx="${r*.3}" ry="${r*.18}" fill="#fff" opacity=".55" transform="rotate(-25 ${x-r*.32} ${y-r*.38})"/>`
+  if(!o.dim)s+=mark(k,x,y+1,r*1.05)
+  if(o.ice)s+=`<circle cx="${x}" cy="${y}" r="${r}" fill="#E8F6FF" fill-opacity=".55" stroke="#BFE6FF" stroke-width="3"/><path d="M${x-r*.5} ${y-r*.2}l${r*.35} ${r*.15}M${x+r*.2} ${y+r*.45}l${r*.25}-${r*.3}" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>`
+  if(o.bomb)s+=`<circle cx="${x}" cy="${y}" r="${r}" fill="#2A1E46"/><circle cx="${x}" cy="${y}" r="${r*.62}" fill="url(#${id})"/><path d="M${x+r*.5} ${y-r*.75}q${r*.3}-${r*.35} ${r*.55}-${r*.1}" stroke="#FFB21E" stroke-width="3" fill="none"/><circle cx="${x+r*1.05}" cy="${y-r*.82}" r="${r*.16}" fill="#FFB21E"/>`
+  return s
+}
+function grid(el,rows,opt={}){
+  const R=opt.R||21,G=opt.G||48,cols=rows[0].length,W=cols*G,H=rows.length*G
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
+  const sel=new Set((opt.chain||[]).map(p=>p.join(',')))
+  const at=(r,c)=>[c*G+G/2,r*G+G/2]
+  rows.forEach((row,r)=>[...row].forEach((ch,c)=>{
+    const [x,y]=at(r,c);const key=r+','+c
+    const k=ch.toLowerCase(),ice=(opt.ice||[]).includes(key),bomb=(opt.bomb||[]).includes(key)
+    const dim=opt.focus?!opt.focus.includes(key)&&!sel.has(key):(opt.dimOther&&k!==opt.dimOther&&!sel.has(key))
+    if(!sel.has(key))s+=bubble(k,x,y,R,{ice,bomb,dim})
+  }))
+  if(opt.chain&&opt.chain.length){
+    const pts=opt.chain.map(p=>at(...p).join(',')).join(' ')
+    s+=`<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`
+    s+=`<polyline points="${pts}" fill="none" stroke="${COL[opt.chainColor][1]}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`
+    opt.chain.forEach(([r,c],i)=>{const [x,y]=at(r,c);s+=bubble(opt.chainColor,x,y,R,{sel:1,big:1})})
+    const [lx,ly]=at(...opt.chain[opt.chain.length-1])
+    const bx=lx+22>W-16?lx-22:lx+22;if(opt.count)s+=`<g><circle cx="${bx}" cy="${ly-24}" r="15" fill="#2A1E46"/><text x="${bx}" y="${ly-19}" text-anchor="middle" font-size="16" font-weight="900" fill="#fff" font-family="sans-serif">${opt.chain.length}</text></g>`
+  }
+  if(opt.hand){const [hx,hy]=at(...opt.hand);s+=`<g transform="translate(${hx-6} ${hy-4})"><path d="M10 0c4 0 6 3 6 6v14l8-3c4-1 7 2 6 6l-6 16c-2 5-6 8-12 8h-6c-5 0-9-3-10-8L0 28c-1-3 1-6 4-6s5 2 6 4V6c0-3 2-6 0-6z" fill="#FFE0C2" stroke="#2A1E46" stroke-width="2.5" stroke-linejoin="round"/></g>`}
+  el.innerHTML=s+'</svg>'
+}
+const $=q=>document.querySelector(q)
+grid($('[data-grid=s2]'),['rbygrby','gyrbgry','byrgybr','rgbyrgb','ybrgbyr','grybrgy','brgyrbg'],{R:20,G:46})
+grid($('[data-grid=s3]'),['rbyrbyr','byrbbry','yrbyrby','rrybyrb','bybrybr','yrbyrbb','rbyrbyr','byrbyry'],{chain:[[0,0],[1,1],[2,1],[3,1]].slice(0,3).concat([]),chainColor:'r',focus:['0,0','1,1','2,1','3,0','3,1'],hand:[2,1]})
+grid($('[data-grid=s4]'),['rbygrby','gbbgbry','byrbbbr','rgbybgb','ybrgbyr','grybrgy','brgyrbg','ygbrgyb'],{chain:[[1,1],[1,2],[2,3],[2,4],[2,5],[3,6]],chainColor:'b',count:1,bomb:['5,3'],ice:[]})
+grid($('[data-grid=s5]'),['rbygpby','gbbgbry','byrbpbr','rgbybgb','ybrgbyr','grybrgy','bpgyrbg','ygbrgyb'],{chain:[[3,2],[3,4],[4,4]].slice(0,0),dimOther:'b',ice:['0,1','3,4','6,0'],bomb:['4,1']})
+// mini swatches
+$('[data-mini]').innerHTML=`<svg width="40" height="40" viewBox="0 0 40 40">${bubble('r',11,11,8)}${bubble('b',29,11,8)}${bubble('y',11,29,8)}${bubble('g',29,29,8)}</svg>`
+document.querySelectorAll('[data-sw]').forEach(e=>{const k=e.dataset.sw,sz=e.offsetWidth||40;e.innerHTML=`<svg width="${sz}" height="${sz}" viewBox="0 0 40 40">${bubble(k,20,20,18)}</svg>`})
+// result stars
+const st=n=>`<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" fill="${n?'#FFB21E':'#E4DEF1'}" stroke="${n?'#D88900':'#CFC7E4'}" stroke-width="1.2" stroke-linejoin="round"/></svg>`
+$('[data-stars]').innerHTML=st(1)+st(1)+st(0)
+</script>
+</body></html>
