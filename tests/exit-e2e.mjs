@@ -33,8 +33,10 @@ async function dialogOk(tag) {
 }
 async function exitBtnOk(tag, sel) {
   await sleep(700)
+  await page.waitForFunction((s) => { const e = document.querySelector(s); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= -1 && r.left >= -1 && (e.textContent || '').includes('나가기') }, sel, { timeout: 6000 }).catch(() => {})
   const t = (await page.textContent(sel)) || ''
-  check(`[${tag}] 플레이 화면 왼쪽 위 「나가기」 글자 버튼`, t.includes('나가기') && (await inView(sel)))
+  const rr = await page.evaluate((s) => { const e = document.querySelector(s); if (!e) return 'none'; const r = e.getBoundingClientRect(); return `${r.left.toFixed(0)},${r.top.toFixed(0)},${r.width.toFixed(0)}x${r.height.toFixed(0)} vw=${innerWidth} vh=${innerHeight}` }, sel)
+  check(`[${tag}] 플레이 화면 왼쪽 위 「나가기」 글자 버튼`, t.includes('나가기') && (await inView(sel)), `text="${t.trim()}" ${rr}`)
   const r = await page.locator(sel).boundingBox()
   check(`[${tag}] 나가기 버튼 크기 ≥ 44px`, r && r.width >= 44 && r.height >= 44, r ? `${r.width.toFixed(0)}×${r.height.toFixed(0)}` : '')
 }

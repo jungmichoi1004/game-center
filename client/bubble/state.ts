@@ -73,7 +73,9 @@ export function show(id: ScreenId) {
   document.querySelectorAll<HTMLElement>('.scr').forEach((s) => s.classList.toggle('on', s.id === 'scr-' + id))
   const tabbed = ['home', 'map', 'records', 'ranking'].includes(id)
   $('tabbar').hidden = !tabbed
-  $('bs-app').classList.toggle('playing', id === 'play')
+  const app = $('bs-app')
+  app.classList.toggle('playing', id === 'play')
+  app.scrollTop = 0 // 바깥 틀이 밀려 올라가 윗줄(나가기)이 잘리는 현상 방지
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === id))
 }
 
