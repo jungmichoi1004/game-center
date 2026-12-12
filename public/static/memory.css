@@ -61,7 +61,7 @@ button.cur{width:44px;height:44px;padding:0;justify-content:center}
 
 /* home */
 .home-scroll{display:flex;flex-direction:column}
-.vill{position:relative;height:clamp(110px,19vh,170px);margin:6px -18px 0;flex:none}
+.vill{position:relative;height:clamp(100px,16vh,160px);margin:6px -18px 0;flex:none}
 .vill svg{position:absolute;inset:0;width:100%;height:100%}
 .title{text-align:center;margin-top:2px;flex:none}
 .title .series{font-size:12.5px;font-weight:800;letter-spacing:.42em;color:var(--sky);padding-left:.42em}
@@ -121,6 +121,10 @@ button.cur{width:44px;height:44px;padding:0;justify-content:center}
 .pl .cr{position:absolute;top:-26px;left:50%;transform:translateX(-50%);width:34px;height:26px;color:var(--gold);filter:drop-shadow(0 2px 0 rgba(0,0,0,.2))}
 .pin{position:absolute;top:-56px;left:50%;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:var(--av,#6A6CFF);border:3px solid #fff;box-shadow:0 4px 8px rgba(29,39,72,.3);display:grid;place-items:center;font-size:15px;font-weight:800;color:#fff}
 .pin:after{content:'';position:absolute;bottom:-10px;left:50%;margin-left:-6px;border:6px solid transparent;border-top:8px solid #fff;border-bottom:0}
+.pin.l,.pin.r{top:50%;transform:translateY(-50%)}
+.pin.l{left:-58px}.pin.r{left:auto;right:-58px}
+.pin.l:after{bottom:auto;top:50%;left:auto;right:-10px;margin:-6px 0 0;border:6px solid transparent;border-left:8px solid #fff;border-right:0}
+.pin.r:after{bottom:auto;top:50%;left:-10px;margin:-6px 0 0;border:6px solid transparent;border-right:8px solid #fff;border-left:0}
 .lab{position:absolute;transform:translateY(-50%);white-space:nowrap;z-index:1;pointer-events:none}
 .lab b{display:block;font-size:17px;font-weight:800;text-shadow:0 1px 0 #fff,0 0 8px rgba(255,255,255,.95)}
 .lab small{display:flex;align-items:center;gap:1px;font-size:12.5px;font-weight:700;color:var(--t2);margin-top:1px;text-shadow:0 0 6px rgba(255,255,255,.95)}
@@ -311,6 +315,7 @@ button.cur{width:44px;height:44px;padding:0;justify-content:center}
 .dshow i.no{background:#FFE9E4;border-color:#F08C78;color:#B4381F}
 .dshow .dash{font-size:24px;font-weight:900;color:var(--t3)}
 #p-board.k-digits{flex-direction:column;gap:12px}
+.board-wrap.w-digits{min-height:0}
 .answer{font-size:17px;font-weight:800;color:var(--t2);text-align:center}
 .answer b{color:var(--mint-d);font-size:24px;letter-spacing:.08em;margin-left:6px}
 .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(6px,1.2vh,10px)}
@@ -458,6 +463,14 @@ button.cur{width:44px;height:44px;padding:0;justify-content:center}
   .p-foot{min-height:48px}
   .found-row span{width:42px;height:42px}
   .vill{height:96px}
+  .park{padding:6px;border-radius:20px}
+  .dshow{padding:10px 10px}
+  .key{height:max(46px,7.4vh)}
+  .keypad{gap:6px}
+  #p-board.k-digits{gap:6px}
+  .answer{font-size:15px}.answer b{font-size:20px}
+  #scr-play:has(.w-digits) .qcard p{display:none}
+  #scr-play:has(.w-digits) .place{display:none}
   .cont{margin-top:16px;padding:12px 14px}.badge{width:52px;height:52px}.badge svg{width:30px;height:30px}
   #goal-modal{padding-top:58px;padding-bottom:14px}
   #goal-modal .ribbon{top:8px;height:36px;font-size:16px}

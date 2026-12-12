@@ -157,6 +157,7 @@ export async function playRound(c: Ctx) {
   $('p-game').textContent = KIND_INFO[r.kind].game
   $('p-board').innerHTML = ''
   $('p-board').className = 'board k-' + r.kind
+  $('p-wrap').className = 'board-wrap w-' + r.kind
   $('p-card').hidden = false
   updateHud(c)
   c.phase = 'show'
@@ -425,7 +426,7 @@ async function path(c: Ctx, r: Extract<Round, { kind: 'path' }>) {
   const steps = r.path.length - 1
   $('p-card').innerHTML = `<div class="qi mint">${ico('p-tree')}</div><div><h3>산책한 <em>길</em>을<br>잘 보세요</h3><p>출발점에서 ${steps}칸을 걸어가요</p></div>`
   $('p-board').innerHTML = `<div class="park"><div class="pgrid" style="grid-template-columns:repeat(${r.size},var(--cell))">${cellsHtml(n, 'pc', (i) => `${i + 1}번 칸`)}</div></div>`
-  c.refit = () => fit(r.size, r.size, { padX: 20, padY: 20, gap: 6, max: 84 })
+  c.refit = () => (innerHeight < 700 ? fit(r.size, r.size, { padX: 12, padY: 20, gap: 4, max: 84 }) : fit(r.size, r.size, { padX: 20, padY: 20, gap: 6, max: 84 }))
   c.refit()
   const walkerAt = (v: number) => {
     $('p-board').querySelector('.walker')?.remove()

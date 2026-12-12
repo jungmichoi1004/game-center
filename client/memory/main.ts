@@ -202,7 +202,7 @@ function renderMap() {
     const sub = !c.available ? '<small><span class="soonb">2차 업데이트</span></small>' : `<small>${starsHtml(Math.min(3, Math.round(chStars(c.n) / 3)), 14)} ${chStars(c.n)}/9</small>`
     html += `<button type="button" class="${cls}" data-ch="${c.n}" style="left:${p.x}px;top:${p.y}px" aria-label="${c.n}장 ${c.place}${c.available ? '' : ' 준비 중'}">
         ${c.kind === 'boss' ? `<svg class="cr"><use href="#i-crown"/></svg>` : ''}${ico(c.icon)}<span class="no">${c.n}</span>
-        ${now ? `<span class="pin" style="--av:${avColor(S.profile?.avatar ?? 0)}">${initial(S.profile?.nickname)}</span>` : ''}</button>
+        ${now ? `<span class="pin ${right ? 'l' : 'r'}" style="--av:${avColor(S.profile?.avatar ?? 0)}">${initial(S.profile?.nickname)}</span>` : ''}</button>
       <div class="lab ${right ? '' : 'r'} ${c.available ? '' : 'lk'}" style="${right ? `left:${p.x + 44}px` : `right:${W - p.x + 44}px`};top:${p.y}px"><b>${c.place}</b><small>${c.game}</small>${sub}</div>`
   }
   const m = $('map')
@@ -215,13 +215,19 @@ function renderMap() {
     sfx.tap()
     const n = Number(b.dataset.ch)
     const c = CHAPTERS[n - 1]
-    if (!c.available) return toast(`${c.place} · ${c.game}은(는) 2차 업데이트에서 열려요`)
+    if (!c.available) return toast(`${c.n}장 ${c.place} · ${c.game} — 2차 업데이트에서 열려요`)
     selectChapter(n)
   })
   selectChapter(recCh)
   // scroll so the current place is visible above the bottom bar
   const cur = pts[recCh - 1]
-  requestAnimationFrame(() => (scrollEl.scrollTop = Math.max(0, cur.y - scrollEl.clientHeight * 0.55)))
+  requestAnimationFrame(() => {
+    // centre the current place in the band between the top bar and the bottom stage bar
+    const box = scrollEl.getBoundingClientRect()
+    const top = $('scr-map').querySelector('.map-hud')!.getBoundingClientRect().bottom - box.top
+    const bottom = $('mbar').getBoundingClientRect().top - box.top
+    scrollEl.scrollTop = Math.max(0, cur.y - (top + (bottom - top) * 0.55))
+  })
 }
 
 let selCh = 1

@@ -57,13 +57,13 @@ async function run(deviceName, viewport) {
   check(`[${tag}] detail sheet closes`, !(await page.isVisible('#game-sheet')))
 
   // detail sheet (coming soon) + notify
-  await page.tap('#all-games .tile[data-game="memory"]')
+  await page.tap('#all-games .tile[data-game="bubble"]')
   await page.waitForTimeout(400)
   const soonTxt = await page.textContent('#sheet-body')
   check(`[${tag}] coming-soon sheet has no play link`, soonTxt.includes('준비 중') && (await page.locator('#sheet-body a.btn-primary').count()) === 0)
   await page.tap('#notify-btn')
   await page.waitForTimeout(200)
-  check(`[${tag}] notify saves interest`, await page.evaluate(() => JSON.parse(localStorage.getItem('bt:notify') || '[]').includes('memory')))
+  check(`[${tag}] notify saves interest`, await page.evaluate(() => JSON.parse(localStorage.getItem('bt:notify') || '[]').includes('bubble')))
   await page.tap('#sheet-backdrop', { position: { x: 20, y: 20 } })
   await page.waitForTimeout(350)
 
