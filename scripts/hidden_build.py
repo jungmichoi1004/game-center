@@ -320,6 +320,8 @@ def build_scene(cfg):
         os.remove(f)
     A.save(f'{od}/a.r{rev}.webp', quality=84, method=6)
     B.save(f'{od}/b.r{rev}.webp', quality=84, method=6)
+    # 지도 화면용 작은 그림 (360x270)
+    T = A.copy(); T.thumbnail((360, 270)); T.save(f'{od}/t.r{rev}.webp', quality=76, method=6)
     for nm in ('a', 'b'):
         kb_ = os.path.getsize(f'{od}/{nm}.r{rev}.webp') // 1024
         if not 40 <= kb_ <= 200:
@@ -338,7 +340,7 @@ def build_scene(cfg):
             Image.open(f'{SRC}/{nm}.png').convert('RGB').save(f'{SRC}/{nm}.master.webp', quality=96, method=6)
 
     scene = dict(id=sid, no=cfg['no'], chapter=cfg['chapter'], chapterName=CHAPTERS.get(cfg['chapter'], ''), title=cfg['title'],
-                 rev=rev, a=f'{sid}/a.r{rev}.webp', b=f'{sid}/b.r{rev}.webp', diffs=diffs,
+                 rev=rev, a=f'{sid}/a.r{rev}.webp', b=f'{sid}/b.r{rev}.webp', thumb=f'{sid}/t.r{rev}.webp', diffs=diffs,
                  spareDiffs=[dict(id=s_['id'], name=s_['name'], kind=s_['kind'], **norm(s_['box'])) for s_ in cfg.get('spare', [])],
                  items=item_out, kk=dict(x=round(kx / W, 4), y=round(ky / H, 4)),
                  brand=bool(cfg.get('signs')))

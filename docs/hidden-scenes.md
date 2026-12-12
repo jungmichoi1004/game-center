@@ -74,7 +74,7 @@
 ## 데이터 (장면별 설정 — 그림 교체 쉬움)
 - 장면 설정: assets-src/hidden/scenes/sNN.json (차이·숨은 물건·까꿍이·간판 글자·rev·enabled)
 - 원본 그림: assets-src/hidden/src/sNN_a.png / sNN_raw.png (PNG는 git 제외, master.webp q96 커밋)
-- 빌드: python3 scripts/hidden_build.py [sNN ...] → public/static/hidden/sNN/a.rN.webp, b.rN.webp, i-물건.rN.webp + scenes.json
+- 빌드: python3 scripts/hidden_build.py [sNN ...] → public/static/hidden/sNN/a.rN.webp, b.rN.webp, t.rN.webp(지도용 작은 그림), i-물건.rN.webp + scenes.json
 - 그림 바꾸기: src PNG 교체 → 설정 상자 좌표 수정 → rev +1 → 빌드 (파일 이름이 바뀌어 캐시 문제 없음)
 - 장면 빼기: 설정에서 enabled=false → 빌드
 - 자동 점검(실패 시 종료 코드 1): 영역 밖 변화 0px, 차이 5곳·물건 8개, 차이 크기, 겹침, 까꿍이 겹침, 간판-차이 겹침, 파일 크기
