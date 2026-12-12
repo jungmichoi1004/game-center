@@ -6,6 +6,7 @@ import { renderPortal } from './portal/page'
 import { renderStroopPage } from './stroop/page'
 import { renderMemoryPage } from './memory/page'
 import { renderBubblePage } from './bubble/page'
+import { renderHiddenPage } from './hidden/page'
 
 const app = new Hono<Env>()
 
@@ -56,6 +57,14 @@ app.get('/games/bubble', (c) => {
 })
 app.get('/games/bubble/', (c) => c.redirect('/games/bubble', 301))
 app.get('/bubble', (c) => c.redirect('/games/bubble', 301))
+
+// BRAIN TOUCH : 숨은그림 (틀린그림 · 숨은그림 100단계)
+app.get('/games/hidden', (c) => {
+  c.header('Cache-Control', 'no-cache')
+  return c.html(renderHiddenPage())
+})
+app.get('/games/hidden/', (c) => c.redirect('/games/hidden', 301))
+app.get('/hidden', (c) => c.redirect('/games/hidden', 301))
 
 app.notFound((c) => (c.req.path.startsWith('/api') ? c.json({ error: 'not_found' }, 404) : c.redirect('/')))
 

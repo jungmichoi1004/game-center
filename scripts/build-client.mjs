@@ -4,11 +4,12 @@
 //   client/stroop/main.ts → stroop.js (BRAIN TOUCH : STROOP)
 //   client/memory/main.ts → memory.js (BRAIN TOUCH : 기억의 마을)
 //   client/bubble/main.ts → bubble.js (BRAIN TOUCH : 버블바다)
+//   client/hidden/main.ts → hidden.js (BRAIN TOUCH : 숨은그림)
 import { build, context } from 'esbuild'
 
 const watch = process.argv.includes('--watch')
 const opts = {
-  entryPoints: { game: 'client/main.ts', portal: 'client/portal.ts', stroop: 'client/stroop/main.ts', memory: 'client/memory/main.ts', bubble: 'client/bubble/main.ts' },
+  entryPoints: { game: 'client/main.ts', portal: 'client/portal.ts', stroop: 'client/stroop/main.ts', memory: 'client/memory/main.ts', bubble: 'client/bubble/main.ts', hidden: 'client/hidden/main.ts' },
   bundle: true,
   format: 'esm',
   target: ['es2020'],

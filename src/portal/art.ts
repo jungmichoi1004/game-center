@@ -66,6 +66,17 @@ export function gameArt(id: string, uid: string): string {
       const front = (x: number, y: number) => `<rect x="${x}" y="${y}" width="30" height="40" rx="7" fill="url(#${u('b')})"/>${star(x + 15, y + 10)}`
       return svg(`<defs>${lg(u('a'), '#8E9BFF', '#4C5BD9')}${lg(u('b'), '#FFFFFF', '#E6ECF7')}</defs>${back(10, 22)}${front(45, 22)}${back(80, 22)}${back(10, 68)}${back(45, 68)}${front(80, 68)}`)
     }
+    case 'hidden': {
+      // 숨은그림: 액자 속 그림 + 돋보기
+      return svg(`<defs>${lg(u('a'), '#FFF4E0', '#FCE0B8')}${lg(u('b'), '#8ED6F5', '#4FA9DA')}</defs>
+        <rect x="12" y="16" width="80" height="62" rx="10" fill="url(#${u('a')})" stroke="#4A3426" stroke-width="3.5"/>
+        <rect x="18" y="22" width="68" height="34" rx="5" fill="url(#${u('b')})"/>
+        <path d="M18 56l18-18 14 12 10-8 26 14z" fill="#5DBB6A"/><circle cx="72" cy="31" r="6" fill="#FFC53D"/>
+        <rect x="24" y="62" width="22" height="9" rx="3" fill="#FF8A3D"/><rect x="52" y="62" width="28" height="9" rx="3" fill="#E8D3B2"/>
+        <path d="M84 86l20 20" stroke="#4A3426" stroke-width="12" stroke-linecap="round"/><path d="M84 86l20 20" stroke="#C9773A" stroke-width="6.5" stroke-linecap="round"/>
+        <circle cx="72" cy="74" r="20" fill="#DFF3FB" fill-opacity=".8" stroke="#4A3426" stroke-width="4"/><circle cx="72" cy="74" r="15" fill="none" stroke="#FFC53D" stroke-width="3"/>
+        <path d="M63 67a10 10 0 0 1 8-6" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>`)
+    }
     case 'rhythm': {
       const bars: [number, number][] = [[22,0.5],[34,0.8],[46,1],[58,0.65],[70,0.9],[82,0.55],[94,0.75]]
       return svg(`<defs>${lg(u('a'), '#6FE3F0', '#1A9BB3')}${lg(u('b'), '#B49BFF', '#6D45D9')}</defs>${[18, 34, 50]

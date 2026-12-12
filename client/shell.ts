@@ -116,6 +116,23 @@ const CSS = `
   box-shadow:0 10px 26px rgba(58,116,230,.35),inset 0 1px 0 rgba(255,255,255,.25),inset 0 -3px 0 rgba(0,0,0,.15)}
 [data-theme=bf] .bt-b.bt-portal{background:transparent;border:1px solid rgba(168,181,200,.3);color:#a8b5c8}
 [data-theme=bf] .bt-b:active{transform:scale(.97);filter:brightness(.95)}
+/* ── 숨은그림: 크림색 그림책 종이 + 갈색 선 + 납작한 단색 버튼 */
+.bt-layer[data-theme=hidden]{background:rgba(60,40,25,.5)}
+[data-theme=hidden] .bt-dlg{position:relative;font-family:inherit;color:#4A3426;border-radius:26px;border:3px solid #4A3426;background:#FFFDF6;padding:64px 18px 20px;
+  box-shadow:0 6px 0 #4A3426;overflow:visible;animation:btpop .22s ease both}
+[data-theme=hidden] .bt-ribbon{display:flex;align-items:center;gap:6px;position:absolute;top:14px;left:50%;transform:translateX(-50%);height:38px;padding:0 20px;white-space:nowrap;
+  font-size:17px;font-weight:900;color:#fff;background:#FF8A3D;border:2.5px solid #4A3426;border-radius:12px;box-shadow:0 3px 0 #4A3426}
+[data-theme=hidden] .bt-dlg h2{font-size:25px}
+[data-theme=hidden] .bt-info{color:#D8661E;font-weight:900}
+[data-theme=hidden] .bt-note{color:#7A5B45;font-weight:700}
+[data-theme=hidden] .bt-warn{background:#FFF1C9;color:#4A3426;border:2px dashed #E0A93A}
+[data-theme=hidden] .bt-btns{gap:12px}
+[data-theme=hidden] .bt-b{border-radius:18px;border:2.5px solid #4A3426;background:#FFF4E0;color:#4A3426;font-weight:900;box-shadow:0 4px 0 #4A3426}
+[data-theme=hidden] .bt-b:active{transform:translateY(3px);box-shadow:0 1px 0 #4A3426;filter:none}
+[data-theme=hidden] .bt-b.bt-main{background:#4FB866;color:#fff}
+[data-theme=hidden] .bt-b.bt-sub{background:#FFC53D}
+[data-theme=hidden] .bt-b.bt-map{background:#5DB7E6;color:#fff}
+[data-theme=hidden] .bt-b.bt-portal{background:#FFFDF6}
 @keyframes btfade{from{opacity:0}to{opacity:1}}
 @keyframes btpop{from{transform:scale(.94);opacity:.4}to{transform:none;opacity:1}}
 @media (max-width:360px){.bt-dlg{padding:18px 14px 14px}.bt-dlg h2{font-size:23px}.bt-b{min-height:54px;font-size:18px}.bt-b.bt-main{min-height:60px;font-size:20px}}
@@ -263,7 +280,7 @@ export interface ShellOpts {
   exclude?: string
   /** 뒤로 가기: true = 게임 안에서 처리함, false = 게임 밖으로 나감 */
   onBack: () => boolean
-  /** 게임별 디자인: 'bubble' | 'stroop' | 'memory' | 'bf' — 나가기 창을 게임 화풍에 맞춤 */
+  /** 게임별 디자인: 'bubble' | 'stroop' | 'memory' | 'bf' | 'hidden' — 나가기 창을 게임 화풍에 맞춤 */
   theme?: string
 }
 
