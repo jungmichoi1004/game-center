@@ -245,3 +245,16 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 테스트: `tests/member-link.int.test.ts`(6), `tests/member-browser.mjs`(직접 열기 + 가짜 앱 iframe, 12)
 - 운영 확인(2026-12-12, 샌드박스에서 brain-touch-games.pages.dev 대상): 잘못된 티켓 401, 정상 티켓 로그인·닉네임 반영, 재사용 401 `ticket_used`, 다른 용도 티켓 401, 만료 티켓 401, 닉네임 변경 403, CSP 헤더 확인. 확인용 계정은 삭제함
 - 앱 개발 쪽 작업지시문: `docs/neurometric-training-instruction.md`
+
+## 버블바다 (BUBBLE SEA) — 출시 (2026-12-12)
+- 경로: `/games/bubble` (포털 타일 live, 포털 랭킹에서 선택 가능). 마스코트: 복어 **까꿍이**, 보스: **문어 왕**
+- 10장 30단계 + 오늘의 바다(매일 같은 문제, 도움 아이템 없음)
+  - 1 얕은 바다(3색) · 2 산호초(4색) · 3 해초숲(5개 이상 → 성게 폭탄) · 4 난파선(얼음 2번) · 5 보물섬(색 미션)
+  - 6 해파리 동굴(비슷한 색) · 7 물고기 학교(깃발 색만 점수, 시간 제한) · 8 깊은 바다(산소 시간) · 9 진주 조개밭(조개 속 색 기억) · 10 문어 왕(먹물 방해, 체력=통과 점수)
+- 조작: 같은 색 3개 이상을 손가락으로 이어 긋기(벌집 6방향). 1~6장 횟수 제한, 7~9장 시간 제한, 10장 횟수 제한
+- 도움 아이템: 무지개 버블(40진주)·섞기(30)·+3번(50). 신규 회원 시작 지급 2/1/1. 진주는 게임 보상이며 크레딧과 무관
+- 검증: 서버 seed + 모든 이동 재생 채점(점수 조작·다른 판·너무 빠른 제출·로봇 속도 거부), 아이템은 세션 시작 시 서버에서 차감
+- 엔진 `b1.0.0` (src/bubble/engine.ts, 브라우저·서버 공용), 목표 점수 `scripts/bubble-calibrate.ts` → `src/bubble/targets.ts` (모의 계산값, 실사용 재보정 권장)
+- API: `GET /api/bubble/progress`, `POST /api/bubble/shop`, `POST /api/bubble/sessions`, `POST /api/bubble/sessions/:id/submit`, `GET /api/bubble/stats`, `GET /api/bubble/rankings?period=daily|day|week|month|all`
+- DB: `bubble_sessions`, `bubble_progress`, `bubble_wallet` (migrations/0006_bubble.sql — 원격 적용 완료)
+- 테스트(샌드박스): 엔진 12, API 7(실서버+D1), 모바일 E2E 49(실제 터치 드래그), 화면 5종 배치 120 — 모두 통과. 실기기 미검증
