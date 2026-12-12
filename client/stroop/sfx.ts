@@ -83,6 +83,11 @@ export class Sfx {
     this.tone(1047 * Math.pow(2, (i * 4) / 12), 0.2, { type: 'sine', vol: 0.18 })
     this.tone(2093 * Math.pow(2, (i * 4) / 12), 0.12, { type: 'sine', vol: 0.06, when: 0.03 })
   }
+  /** soft pentatonic note — 기억의 마을 window lights / path steps */
+  note(i: number) {
+    const scale = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093, 2349, 2637, 3136, 3520, 4186]
+    this.tone(scale[((i % scale.length) + scale.length) % scale.length], 0.3, { type: 'sine', vol: 0.16 })
+  }
   fail() {
     ;[440, 392, 330].forEach((f, i) => this.tone(f, 0.24, { type: 'sine', vol: 0.14, when: i * 0.16 }))
   }

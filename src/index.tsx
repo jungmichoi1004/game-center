@@ -4,6 +4,7 @@ import type { Env } from './server/auth'
 import { renderPage } from './page'
 import { renderPortal } from './portal/page'
 import { renderStroopPage } from './stroop/page'
+import { renderMemoryPage } from './memory/page'
 
 const app = new Hono<Env>()
 
@@ -37,6 +38,14 @@ app.get('/games/stroop', (c) => {
 })
 app.get('/games/stroop/', (c) => c.redirect('/games/stroop', 301))
 app.get('/stroop', (c) => c.redirect('/games/stroop', 301))
+
+// BRAIN TOUCH : 기억의 마을 (MEMORY VILLAGE)
+app.get('/games/memory', (c) => {
+  c.header('Cache-Control', 'no-cache')
+  return c.html(renderMemoryPage())
+})
+app.get('/games/memory/', (c) => c.redirect('/games/memory', 301))
+app.get('/memory', (c) => c.redirect('/games/memory', 301))
 
 app.notFound((c) => (c.req.path.startsWith('/api') ? c.json({ error: 'not_found' }, 404) : c.redirect('/')))
 

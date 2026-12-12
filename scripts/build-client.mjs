@@ -2,11 +2,12 @@
 //   client/main.ts   → game.js    (BRAIN TOUCH : BLOCK FLOW)
 //   client/portal.ts → portal.js  (OneBrain Center main page)
 //   client/stroop/main.ts → stroop.js (BRAIN TOUCH : STROOP)
+//   client/memory/main.ts → memory.js (BRAIN TOUCH : 기억의 마을)
 import { build, context } from 'esbuild'
 
 const watch = process.argv.includes('--watch')
 const opts = {
-  entryPoints: { game: 'client/main.ts', portal: 'client/portal.ts', stroop: 'client/stroop/main.ts' },
+  entryPoints: { game: 'client/main.ts', portal: 'client/portal.ts', stroop: 'client/stroop/main.ts', memory: 'client/memory/main.ts' },
   bundle: true,
   format: 'esm',
   target: ['es2020'],
