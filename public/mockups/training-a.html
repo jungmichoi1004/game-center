@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F6F1E9">
+<title>트레이닝센터 · 시안 A</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:#F6F1E9;color:#1F2633;font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;font-size:19px;line-height:1.5;word-break:keep-all}
+.wrap{max-width:520px;margin:0 auto;padding:0 18px calc(env(safe-area-inset-bottom) + 120px)}
+.ic{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 16px) 0 10px}
+.mark{width:48px;height:48px;border-radius:14px;background:#fff;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.mark svg{width:36px;height:36px}
+.brand b{display:block;font-size:26px;font-weight:800;letter-spacing:-.03em}
+.brand small{display:block;font-size:15px;color:#6B6458;font-weight:600}
+.helpbtn{margin-left:auto;display:flex;align-items:center;gap:6px;height:48px;padding:0 14px;border-radius:24px;background:#fff;border:2px solid #E3D9C9;font-size:17px;font-weight:700;color:#1F2633}
+.hello{margin-top:8px;padding:20px;border-radius:24px;background:#fff;box-shadow:0 2px 10px rgba(80,60,30,.06)}
+.hello p{font-size:18px;color:#6B6458;font-weight:600}
+.hello h1{font-size:29px;line-height:1.3;font-weight:800;letter-spacing:-.03em;margin-top:2px}
+.hello h1 em{font-style:normal;color:#E8742B}
+.today{display:flex;align-items:center;gap:14px;margin-top:16px;padding:14px;border-radius:20px;background:#FFF0E3;border:2px solid #F6C9A3;text-decoration:none;color:inherit}
+.today .th{width:92px;height:70px;border-radius:14px;overflow:hidden;flex:none;background:#fff;display:grid;place-items:center}
+.today .th svg{width:62px;height:62px}
+.today .tx{flex:1;min-width:0}
+.today .tag{display:inline-block;font-size:15px;font-weight:800;color:#fff;background:#E8742B;border-radius:8px;padding:1px 9px}
+.today b{display:block;font-size:22px;margin-top:3px}
+.today small{display:block;font-size:16px;color:#6B6458;font-weight:600}
+.go{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:66px;margin-top:14px;border-radius:20px;background:#E8742B;color:#fff;font-size:23px;font-weight:800;text-decoration:none;box-shadow:0 4px 0 #B85A1E}
+.go .ic{width:28px;height:28px}
+h2{display:flex;align-items:baseline;gap:8px;font-size:24px;font-weight:800;margin:30px 2px 12px;letter-spacing:-.02em}
+h2 small{font-size:16px;color:#6B6458;font-weight:600}
+.game{display:flex;align-items:center;gap:14px;padding:14px;margin-bottom:14px;border-radius:24px;background:#fff;border:2px solid transparent;box-shadow:0 2px 10px rgba(80,60,30,.06);text-decoration:none;color:inherit}
+.game:active{border-color:var(--c)}
+.game .th{width:96px;height:96px;border-radius:20px;background:var(--soft);display:grid;place-items:center;flex:none;overflow:hidden}
+.game .th svg{width:74px;height:74px}
+.game .tx{flex:1;min-width:0}
+.game .chip{display:inline-block;font-size:15px;font-weight:800;color:var(--c);background:var(--soft);border-radius:8px;padding:1px 9px}
+.game b{display:block;font-size:23px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+.game p{font-size:17px;color:#555;line-height:1.4}
+.game .btn{flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--c);color:#fff}
+.game .btn .ic{width:28px;height:28px}
+.guide{margin-top:30px;padding:20px;border-radius:24px;background:#fff;box-shadow:0 2px 10px rgba(80,60,30,.06)}
+.guide h3{display:flex;align-items:center;gap:8px;font-size:23px;font-weight:800}
+.guide h3 .ic{color:#E8742B}
+.guide > p{font-size:18px;color:#444;margin-top:8px;line-height:1.55}
+.steps{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:12px}
+.steps li{display:flex;gap:12px;align-items:flex-start}
+.steps li > b{flex:none;width:40px;height:40px;border-radius:50%;background:#FFF0E3;color:#E8742B;display:grid;place-items:center;font-size:20px;font-weight:800}
+.steps strong{display:block;font-size:19px}
+.steps span{font-size:17px;color:#555}
+.center{margin-top:16px;padding:16px 18px;border-radius:20px;background:#EFE7DA;font-size:16.5px;color:#4E473C;line-height:1.55}
+.center b{font-size:18px;color:#1F2633}
+.note{font-size:14.5px;color:#8A8274;margin:16px 4px 0;line-height:1.5}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:#fff;border-top:1px solid #E7DECF;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px)}
+nav .in{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;max-width:520px}
+nav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:16px;font-size:16px;font-weight:700;color:#7C7468;text-decoration:none}
+nav a.on{background:#FFF0E3;color:#E8742B}
+</style></head><body>
+<div class="wrap">
+  <header>
+    <span class="mark"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="lg-a-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6EA8FF"/><stop offset="1" stop-color="#3566D6"/></linearGradient><linearGradient id="lg-a-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FE3F0"/><stop offset="1" stop-color="#1A9BB3"/></linearGradient><linearGradient id="lg-a-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B49BFF"/><stop offset="1" stop-color="#6D45D9"/></linearGradient><linearGradient id="lg-a-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#D9A21E"/></linearGradient></defs>
+    <path d="M33 37 L60 60 L87 37 M33 83 L60 60 L87 83" stroke="#A8B5C8" stroke-opacity=".45" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <rect x="14" y="18" width="38" height="38" rx="10" fill="url(#lg-a-a)"/><rect x="14" y="64" width="38" height="38" rx="10" fill="url(#lg-a-c)"/>
+    <rect x="68" y="64" width="38" height="38" rx="10" fill="url(#lg-a-b)"/><circle cx="87" cy="37" r="15" fill="url(#lg-a-d)"/>
+    <circle cx="87" cy="37" r="22" fill="none" stroke="#E9B949" stroke-opacity=".5" stroke-width="2.4"/><circle cx="60" cy="60" r="4.2" fill="#F1F5F9"/></svg></span>
+    <span class="brand"><b>트레이닝센터</b><small>하루 10분 두뇌 운동</small></span>
+    <a class="helpbtn" href="#guide"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17.2v.3"/></svg>도움말</a>
+  </header>
+
+  <section class="hello" aria-label="오늘의 운동">
+    <p>안녕하세요, 김영희 님</p>
+    <h1>오늘도 <em>두뇌 운동</em><br>함께 해요</h1>
+    <a class="today" href="/games/memory">
+      <span class="th" style="background:#E6F0FF"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="memory-a-today-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8E9BFF"/><stop offset="1" stop-color="#4C5BD9"/></linearGradient><linearGradient id="memory-a-today-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6ECF7"/></linearGradient></defs><rect x="10" y="22" width="30" height="40" rx="7" fill="url(#memory-a-today-a)"/><circle cx="25" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="22" width="30" height="40" rx="7" fill="url(#memory-a-today-b)"/><path transform="translate(0 0)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/><rect x="80" y="22" width="30" height="40" rx="7" fill="url(#memory-a-today-a)"/><circle cx="95" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="10" y="68" width="30" height="40" rx="7" fill="url(#memory-a-today-a)"/><circle cx="25" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="68" width="30" height="40" rx="7" fill="url(#memory-a-today-a)"/><circle cx="60" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="80" y="68" width="30" height="40" rx="7" fill="url(#memory-a-today-b)"/><path transform="translate(35 46)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/></svg></span>
+      <span class="tx"><span class="tag">오늘의 추천</span><b>기억의 마을</b><small>3단계 이어서 하기 · 약 3분</small></span>
+    </a>
+    <a class="go" href="/games/memory"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>바로 시작하기</a>
+  </section>
+
+  <h2>게임 고르기 <small>5가지</small></h2>
+  <a class="game" href="/games/memory" style="--c:#2F7BE5;--soft:#E6F0FF">
+      <span class="th"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="memory-amemory-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8E9BFF"/><stop offset="1" stop-color="#4C5BD9"/></linearGradient><linearGradient id="memory-amemory-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6ECF7"/></linearGradient></defs><rect x="10" y="22" width="30" height="40" rx="7" fill="url(#memory-amemory-a)"/><circle cx="25" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="22" width="30" height="40" rx="7" fill="url(#memory-amemory-b)"/><path transform="translate(0 0)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/><rect x="80" y="22" width="30" height="40" rx="7" fill="url(#memory-amemory-a)"/><circle cx="95" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="10" y="68" width="30" height="40" rx="7" fill="url(#memory-amemory-a)"/><circle cx="25" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="68" width="30" height="40" rx="7" fill="url(#memory-amemory-a)"/><circle cx="60" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="80" y="68" width="30" height="40" rx="7" fill="url(#memory-amemory-b)"/><path transform="translate(35 46)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/></svg></span>
+      <span class="tx"><span class="chip">기억력</span><b>기억의 마을</b><p>잠깐 본 물건·번호·길을 기억해요</p></span>
+      <span class="btn" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg></span>
+    </a><a class="game" href="/games/hidden" style="--c:#E8742B;--soft:#FFF0E3">
+      <span class="th"><img src="/static/hidden/s01/t.r1.webp" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"></span>
+      <span class="tx"><span class="chip">관찰력</span><b>숨은그림</b><p>두 그림에서 다른 곳, 숨은 물건을 찾아요</p></span>
+      <span class="btn" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg></span>
+    </a><a class="game" href="/games/bubble" style="--c:#1597C9;--soft:#E2F6FD">
+      <span class="th"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="bubble-abubble-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FA6"/><stop offset="1" stop-color="#D9304C"/></linearGradient><linearGradient id="bubble-abubble-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8CC6FF"/><stop offset="1" stop-color="#2F7FE0"/></linearGradient><linearGradient id="bubble-abubble-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE38A"/><stop offset="1" stop-color="#E0A400"/></linearGradient><linearGradient id="bubble-abubble-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8DF0B6"/><stop offset="1" stop-color="#22A85E"/></linearGradient></defs><circle cx="34" cy="40" r="18" fill="url(#bubble-abubble-a)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="27.7" cy="32.44" rx="5.3999999999999995" ry="2.88" fill="#fff" fill-opacity=".6"/><path d="M34 46.76c-9-5.3999999999999995-9-13.32-3.96-13.32c2.16 0 3.6 1.44 3.96 3.2399999999999998c0.36-1.8 1.8-3.2399999999999998 3.96-3.2399999999999998c5.040000000000001 0 5.040000000000001 7.92-3.96 13.32z" fill="#fff"/><circle cx="76" cy="30" r="15" fill="url(#bubble-abubble-b)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="70.75" cy="23.7" rx="4.5" ry="2.4" fill="#fff" fill-opacity=".6"/><ellipse cx="76" cy="31" rx="4.8" ry="2.6999999999999997" fill="#fff"/><circle cx="90" cy="64" r="13" fill="url(#bubble-abubble-c)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="85.45" cy="58.54" rx="3.9" ry="2.08" fill="#fff" fill-opacity=".6"/><circle cx="90" cy="65" r="2.86" fill="#fff"/><circle cx="30" cy="84" r="12" fill="url(#bubble-abubble-d)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="25.8" cy="78.96" rx="3.5999999999999996" ry="1.92" fill="#fff" fill-opacity=".6"/><path d="M26.88 88.12C26.4 82.6 30 81.16 33.6 81.4C33.6 85.48 31.2 88.6 26.88 88.12z" fill="#fff"/><path d="M94.7 88.6L101.0 92.0L94.7 95.4z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M94.1 97.4L97.9 103.5L90.7 103.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M89.3 104.7L89.5 111.9L83.4 108.1z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M81.4 108.7L78.0 115.0L74.6 108.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M72.6 108.1L66.5 111.9L66.7 104.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M65.3 103.3L58.1 103.5L61.9 97.4z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M61.3 95.4L55.0 92.0L61.3 88.6z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M61.9 86.6L58.1 80.5L65.3 80.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M66.7 79.3L66.5 72.1L72.6 75.9z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M74.6 75.3L78.0 69.0L81.4 75.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M83.4 75.9L89.5 72.1L89.3 79.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M90.7 80.7L97.9 80.5L94.1 86.6z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><circle cx="78" cy="92" r="18" fill="#FFD84D" stroke="#0B2E4F" stroke-width="2.2"/><circle cx="72" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="84" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="73" cy="90" r="2.2" fill="#0B2E4F"/><circle cx="85" cy="90" r="2.2" fill="#0B2E4F"/><path d="M74 97q4 4 8 0" fill="none" stroke="#0B2E4F" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+      <span class="tx"><span class="chip">순발력</span><b>버블바다</b><p>같은 색 방울을 손가락으로 이어요</p></span>
+      <span class="btn" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg></span>
+    </a><a class="game" href="/games/stroop" style="--c:#7650D8;--soft:#F0EAFF">
+      <span class="th"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="stroop-astroop-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E1FF"/></linearGradient><linearGradient id="stroop-astroop-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A96"/><stop offset="1" stop-color="#E23B4E"/></linearGradient><linearGradient id="stroop-astroop-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#64A8FF"/><stop offset="1" stop-color="#2A63D6"/></linearGradient><linearGradient id="stroop-astroop-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4BE596"/><stop offset="1" stop-color="#16A35A"/></linearGradient></defs>
+        <g transform="rotate(-9 32 36)"><rect x="10" y="18" width="44" height="36" rx="9" fill="url(#stroop-astroop-a)"/><rect x="15" y="21" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="32" y="43" font-size="15" font-weight="900" text-anchor="middle" fill="#2DBE6E" font-family="sans-serif">파랑</text></g><g transform="rotate(8 86 30)"><rect x="64" y="12" width="44" height="36" rx="9" fill="url(#stroop-astroop-a)"/><rect x="69" y="15" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="86" y="37" font-size="15" font-weight="900" text-anchor="middle" fill="#E23B4E" font-family="sans-serif">노랑</text></g>
+        <rect x="18" y="66" width="38" height="38" rx="11" fill="url(#stroop-astroop-b)"/><rect x="64" y="66" width="38" height="38" rx="11" fill="url(#stroop-astroop-c)"/>
+        <circle cx="37" cy="85" r="7" fill="#fff" fill-opacity=".9"/><rect x="76" y="78" width="14" height="14" rx="2.5" fill="#fff" fill-opacity=".9"/></svg></span>
+      <span class="tx"><span class="chip">집중력</span><b>색깔 맞히기</b><p>글자에 속지 말고 색깔을 골라요</p></span>
+      <span class="btn" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg></span>
+    </a><a class="game" href="/games/block-flow" style="--c:#3B63C9;--soft:#E7EDFB">
+      <span class="th"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="blockflow-ablockflow-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6EA8FF"/><stop offset="1" stop-color="#3566D6"/></linearGradient><linearGradient id="blockflow-ablockflow-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FE3F0"/><stop offset="1" stop-color="#1A9BB3"/></linearGradient><linearGradient id="blockflow-ablockflow-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B49BFF"/><stop offset="1" stop-color="#6D45D9"/></linearGradient><linearGradient id="blockflow-ablockflow-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD27A"/><stop offset="1" stop-color="#E09A2A"/></linearGradient><linearGradient id="blockflow-ablockflow-e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF9DC2"/><stop offset="1" stop-color="#D9558D"/></linearGradient></defs><rect x="14" y="14" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-a)"/><rect x="17" y="16.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="37.5" y="14" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-a)"/><rect x="40.5" y="16.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="84.5" y="14" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-d)"/><rect x="87.5" y="16.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="14" y="37.5" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-a)"/><rect x="17" y="40" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="61" y="37.5" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-b)"/><rect x="64" y="40" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="84.5" y="37.5" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-d)"/><rect x="87.5" y="40" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="14" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-c)"/><rect x="17" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="37.5" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-c)"/><rect x="40.5" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="61" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-b)"/><rect x="64" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="84.5" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-b)"/><rect x="87.5" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="37.5" y="84.5" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-e)"/><rect x="40.5" y="87" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="61" y="84.5" width="21" height="21" rx="4.62" fill="url(#blockflow-ablockflow-e)"/><rect x="64" y="87" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/></svg></span>
+      <span class="tx"><span class="chip">사고력</span><b>블록 맞추기</b><p>블록을 놓아 한 줄을 채워요</p></span>
+      <span class="btn" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg></span>
+    </a>
+
+  <section class="guide" id="guide">
+    <h3><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17.2v.3"/></svg>트레이닝센터는 어떤 앱인가요?</h3>
+    <p>손가락으로 톡톡 누르기만 하면 되는 <b>두뇌 운동 게임 모음</b>이에요. 기억력·집중력·관찰력을 골고루 쓰도록 만들었어요. 하루 한두 판, 10분이면 충분해요.</p>
+    
+  <ol class="steps">
+    <li><b>1</b><span><strong>게임을 고르세요</strong>아래 큰 카드를 한 번 누르면 시작해요</span></li>
+    <li><b>2</b><span><strong>손가락으로 톡톡</strong>시간 제한 없는 게임이 많아요. 천천히 하셔도 돼요</span></li>
+    <li><b>3</b><span><strong>기록이 남아요</strong>별과 점수로 매일 조금씩 나아지는 걸 볼 수 있어요</span></li>
+  </ol>
+    <div class="center"><b>원브레인센터가 만들었어요</b><br>센터 프로그램과 함께 쓰면 더 좋아요. 궁금한 점은 센터 선생님께 물어보세요.</div>
+  </section>
+  <p class="note">트레이닝센터 게임은 생활 속 두뇌 운동을 위한 콘텐츠이며, 의학적 진단이나 치료를 대신하지 않습니다.</p>
+</div>
+<nav><div class="in">
+  <a class="on" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg>전체 게임</a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>내 기록</a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>순위</a>
+</div></nav>
+</body></html>
