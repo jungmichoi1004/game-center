@@ -218,3 +218,12 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 4. 관리자 대시보드, 이상 기록 탐지 (점수/시간 분포)
 5. 테마별 BGM, 다이내믹 오디오 레이어
 6. STROOP: 실사용 점수 분포로 `targets.ts` 재보정, 뉴로메트릭 회원 연동(지표 전달), 끝없는 모드·오늘의 도전(연령대별 순위)
+
+## 기억의 마을 (MEMORY VILLAGE) — 1차 (2026-12-12)
+- 경로: `/games/memory` (포털 타일 live, 포털 랭킹에서 선택 가능)
+- 1차 공개: 1장 집(물건 둔 곳), 2장 현관(불빛 순서), 3장 휴대폰(번호 기억), 4장 카페(카드 짝), 6장 공원(길 기억), 10장 마을 축제(보스 축소판) — 18단계 + 오늘의 기억(매일 같은 문제)
+- 2차 예정: 5장 마트, 7장 모임, 8장 달력, 9장 거실 (지도에 "2차 업데이트" 표시)
+- 규칙: 목표 점수를 넘어야 다음 단계 열림, 별 3단계, 하트 3개 이후 감점, 무제한 재도전, 서버에서 탭 기록 재채점(점수 조작·너무 빠른 제출·로봇 속도 거부)
+- API: `GET /api/memory/progress`, `POST /api/memory/sessions`, `POST /api/memory/sessions/:id/submit`, `GET /api/memory/stats`, `GET /api/memory/rankings?period=daily|day|week|month|all`
+- DB: D1 `memory_sessions`, `memory_progress` (migrations/0003_memory.sql, 원격 적용 완료)
+- 테스트: `tests/memory.test.ts`(엔진), `tests/memory-api.int.test.ts`(API), `tests/memory-e2e.mjs`(실제 탭 플레이), `tests/memory-layout.mjs`(5개 화면 크기)
