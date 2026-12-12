@@ -106,7 +106,7 @@ function renderHome() {
   $('scr-home').innerHTML = `
     <div class="bg-floor">${seaFloor()}</div>
     <div class="topbar">
-      <a class="icb" href="/" aria-label="원브레인센터 메인으로">${BACK_ICON}</a>
+      <a class="icb" href="/" aria-label="트레이닝센터 메인으로">${BACK_ICON}</a>
       <div class="who"><span class="av" style="--av:${avColor(p?.avatar ?? 0)}">${esc((p?.nickname || '나').charAt(0))}</span><span class="nm">${p ? esc(p.nickname) : '게스트'}<small>Lv.${p?.level ?? 1}</small></span></div>
       <div class="chips">${chips()}</div>
     </div>
@@ -143,7 +143,7 @@ function renderMap() {
   const rec = sm?.recommended || 1
   $('scr-map').innerHTML = `
     <div class="topbar map-top">
-      <a class="icb" href="/" aria-label="원브레인센터 메인으로">${BACK_ICON}</a>
+      <a class="icb" href="/" aria-label="트레이닝센터 메인으로">${BACK_ICON}</a>
       <div class="ttl ol thin">바다 지도<small>10장 · 30단계</small></div>
       <div class="chips">${chips()}</div>
     </div>
@@ -211,7 +211,7 @@ function renderMap() {
 /* ================================================================ records */
 async function renderRecords() {
   const el = $('scr-records')
-  el.innerHTML = `<div class="topbar"><a class="icb" href="/" aria-label="원브레인센터 메인으로">${BACK_ICON}</a><div class="ttl ol thin">내 기록</div></div><div class="scroll" id="rec-body"><div class="loading"><span class="spinner"></span></div></div>`
+  el.innerHTML = `<div class="topbar"><a class="icb" href="/" aria-label="트레이닝센터 메인으로">${BACK_ICON}</a><div class="ttl ol thin">내 기록</div></div><div class="scroll" id="rec-body"><div class="loading"><span class="spinner"></span></div></div>`
   const body = $('rec-body')
   if (!S.token || !navigator.onLine) {
     body.innerHTML = '<p class="empty">인터넷에 연결되면 기록을 볼 수 있어요.</p>'
@@ -255,7 +255,7 @@ async function renderRecords() {
 let rankPeriod = 'week'
 async function renderRanking() {
   const el = $('scr-ranking')
-  el.innerHTML = `<div class="topbar"><a class="icb" href="/" aria-label="원브레인센터 메인으로">${BACK_ICON}</a><div class="ttl ol thin">랭킹</div></div>
+  el.innerHTML = `<div class="topbar"><a class="icb" href="/" aria-label="트레이닝센터 메인으로">${BACK_ICON}</a><div class="ttl ol thin">랭킹</div></div>
     <div class="segc" id="rk-seg">${[['daily', '오늘의 바다'], ['week', '주간'], ['month', '월간'], ['all', '전체']].map(([k, l]) => `<button type="button" data-p="${k}" class="${k === rankPeriod ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="scroll" id="rk-body"><div class="loading"><span class="spinner"></span></div></div>`
   $('rk-seg').addEventListener('click', (e) => {
@@ -294,7 +294,7 @@ function openSettings() {
     <label class="sw">진동<input type="checkbox" id="set-haptic" ${S.settings.haptic ? 'checked' : ''}></label>
     <label class="sw">큰 글씨<input type="checkbox" id="set-big" ${S.settings.big ? 'checked' : ''}></label>
     <button class="sw" type="button" id="set-demo">손가락 시연 다시 보기 <span class="t3">1-1 단계에서</span></button>
-    <p class="note">${S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 원브레인센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}<br>진주는 게임 안 보상이에요. 크레딧과는 관계없어요.</p>
+    <p class="note">${S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 트레이닝센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}<br>진주는 게임 안 보상이에요. 크레딧과는 관계없어요.</p>
   </div>`, { bottom: true })
   back.querySelector<HTMLInputElement>('#set-sound')!.addEventListener('change', (e) => {
     S.settings.sound = (e.target as HTMLInputElement).checked

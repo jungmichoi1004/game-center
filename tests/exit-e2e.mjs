@@ -27,9 +27,9 @@ const inView = (s) => page.evaluate((sel) => { const e = document.querySelector(
 async function dialogOk(tag) {
   await page.waitForSelector('#pause-modal', { timeout: 5000 })
   const txt = await page.textContent('#pause-modal')
-  check(`[${tag}] 나가기 창: 계속하기 / 지도·처음 화면 / 원브레인센터 메인`, (await visible('#btn-resume')) && (await visible('#btn-quit')) && (await visible('#btn-portal-exit')) && txt.includes('원브레인센터 메인으로'))
+  check(`[${tag}] 나가기 창: 계속하기 / 지도·처음 화면 / 트레이닝센터 메인`, (await visible('#btn-resume')) && (await visible('#btn-quit')) && (await visible('#btn-portal-exit')) && txt.includes('트레이닝센터 메인으로'))
   check(`[${tag}] 나가기 창 버튼이 화면 안에 다 보임`, (await inView('#btn-resume')) && (await inView('#btn-quit')) && (await inView('#btn-portal-exit')))
-  check(`[${tag}] 원브레인센터 메인 링크 = /`, (await page.getAttribute('#btn-portal-exit', 'href')) === '/')
+  check(`[${tag}] 트레이닝센터 메인 링크 = /`, (await page.getAttribute('#btn-portal-exit', 'href')) === '/')
 }
 async function exitBtnOk(tag, sel) {
   await sleep(700)
@@ -189,11 +189,11 @@ async function exitBtnOk(tag, sel) {
   await page.evaluate(() => { let n = 0; while (!window.__bt.game.over && n++ < 3000) { let done = false; for (let s = 0; s < 3 && !done; s++) for (let r = 0; r < 8 && !done; r++) for (let c = 0; c < 8 && !done; c++) if (window.__bt.canPlace(s, r, c)) { window.__bt.place(s, r, c); done = true } if (!done) break } })
   await page.waitForSelector('#result.show', { timeout: 8000 }).catch(() => {})
   await sleep(900)
-  check(`[${tag}] 결과 화면: 원브레인센터 메인 버튼`, (await visible('#btn-portal-res')) && (await page.getAttribute('#btn-portal-res', 'href')) === '/')
+  check(`[${tag}] 결과 화면: 트레이닝센터 메인 버튼`, (await visible('#btn-portal-res')) && (await page.getAttribute('#btn-portal-res', 'href')) === '/')
   // 메인으로 실제 이동
   await Promise.all([page.waitForURL((u) => new URL(u).pathname === '/', { timeout: 10000 }).catch(() => {}), page.tap('#btn-portal-res')])
   await page.waitForLoadState('networkidle')
-  check(`[${tag}] 원브레인센터 메인으로 이동`, new URL(page.url()).pathname === '/')
+  check(`[${tag}] 트레이닝센터 메인으로 이동`, new URL(page.url()).pathname === '/')
 }
 
 /* ============================================================ 결과 화면 나가기 줄 (버블바다 1단계 끝까지) */
@@ -219,7 +219,7 @@ async function exitBtnOk(tag, sel) {
     await sleep(700)
   }
   await page.waitForSelector('#scr-result.on #bt-exitrow', { timeout: 20000 }).catch(() => {})
-  check(`[${tag}] 결과 화면 아래 나가기 줄 (지도/처음 화면 + 원브레인센터 메인)`, (await visible('#bt-exitrow')) && (await visible('#btn-portal-res')))
+  check(`[${tag}] 결과 화면 아래 나가기 줄 (지도/처음 화면 + 트레이닝센터 메인)`, (await visible('#bt-exitrow')) && (await visible('#btn-portal-res')))
   check(`[${tag}] 나가기 줄이 화면 안에 보임`, await inView('#bt-exitrow'))
   await page.screenshot({ path: 'screenshots/exit_bubble_result.png' })
 }

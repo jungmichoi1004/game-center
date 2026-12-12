@@ -1,7 +1,7 @@
 /**
  * BRAIN TOUCH 공통 셸 — 모든 게임이 같은 방식으로 쓰는 부품
  *  ① 글자가 있는 「나가기」 버튼 (플레이 화면 왼쪽 위, 같은 자리 · 같은 모양)
- *  ② 큰 글씨 나가기 창: 계속하기 / 처음부터 다시 / 지도로 / 원브레인센터 메인으로
+ *  ② 큰 글씨 나가기 창: 계속하기 / 처음부터 다시 / 지도로 / 트레이닝센터 메인으로
  *  ③ 결과 화면 아래 나가기 줄
  *  ④ 휴대폰 「뒤로 가기」 처리 (바로 튕겨 나가지 않고 ②를 띄움)
  *  ⑤ 모든 버튼 누름 소리 (화면 전체에서 자동)
@@ -168,7 +168,7 @@ export interface ExitOpts {
   restart?: { label?: string; run: () => void }
   /** 단계 지도 / 게임 처음 화면 — id="btn-quit" */
   map?: { label: string; run: () => void; icon?: 'map' | 'home' }
-  /** 원브레인센터 메인으로 나가기 직전에 할 일 (저장 등) */
+  /** 트레이닝센터 메인으로 나가기 직전에 할 일 (저장 등) */
   beforePortal?: () => void
 }
 
@@ -193,7 +193,7 @@ export function openExitDialog(o: ExitOpts) {
       <button class="bt-b bt-main" type="button" id="btn-resume" data-snd="start">${PLAY_SVG}계속하기</button>
       ${o.restart ? `<button class="bt-b bt-sub" type="button" id="btn-restart">${REDO_SVG}${o.restart.label || '처음부터 다시'}</button>` : ''}
       ${o.map ? `<button class="bt-b bt-map" type="button" id="btn-quit" data-snd="back">${o.map.icon === 'home' ? HOME_SVG : MAP_SVG}${o.map.label}</button>` : ''}
-      <a class="bt-b bt-portal" href="/" id="btn-portal-exit" data-snd="back">${BRAIN_SVG}원브레인센터 메인으로</a>
+      <a class="bt-b bt-portal" href="/" id="btn-portal-exit" data-snd="back">${BRAIN_SVG}트레이닝센터 메인으로</a>
     </div>
   </div>`
   document.body.appendChild(el)
@@ -227,11 +227,11 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg) res
 
 /* ------------------------------------------------------------ ③ 결과 화면 나가기 줄 */
 export interface RowItem { id: string; label: string; icon?: 'map' | 'home' }
-/** 결과 화면 맨 아래: [지도 / 게임 처음 화면] [원브레인센터 메인] */
+/** 결과 화면 맨 아래: [지도 / 게임 처음 화면] [트레이닝센터 메인] */
 export function exitRow(items: RowItem[] = []): string {
   ensureCss()
   const btns = items.map((it) => `<button class="bt-r" type="button" id="${it.id}" data-snd="back">${it.icon === 'home' ? HOME_SVG : MAP_SVG}${it.label}</button>`)
-  btns.push(`<a class="bt-r" href="/" id="btn-portal-res" data-snd="back">${BRAIN_SVG}원브레인센터 메인</a>`)
+  btns.push(`<a class="bt-r" href="/" id="btn-portal-res" data-snd="back">${BRAIN_SVG}트레이닝센터 메인</a>`)
   return `<div class="bt-exitrow ${btns.length === 1 ? 'one' : ''}" id="bt-exitrow">${btns.join('')}</div>`
 }
 
@@ -265,7 +265,7 @@ window.addEventListener('popstate', () => {
     arm()
     return
   }
-  // 게임 처음 화면에서 뒤로 → 원래 오던 곳(원브레인센터 메인 / 앱)으로 한 번에 나감
+  // 게임 처음 화면에서 뒤로 → 원래 오던 곳(트레이닝센터 메인 / 앱)으로 한 번에 나감
   if (!leaving) history.back()
 })
 

@@ -82,7 +82,7 @@ function hudHtml() {
   const p = S.profile
   const pctXp = p ? Math.round((p.levelXp / p.levelNeed) * 100) : 0
   return `<div class="hud">
-    <a class="rb glass" href="/" aria-label="원브레인센터 메인으로" id="btn-portal">${ico('i-back')}</a>
+    <a class="rb glass" href="/" aria-label="트레이닝센터 메인으로" id="btn-portal">${ico('i-back')}</a>
     <div class="ava" style="--av:${avColor(p?.avatar ?? 0)}">${initial(p?.nickname)}<span class="lv">Lv.${p?.level ?? 1}</span></div>
     <div class="xp"><small>${p ? `${esc(p.nickname)} · 다음 레벨까지 ${fmt(p.levelNeed - p.levelXp)} XP` : '게스트'}</small><div class="bar"><i style="width:${pctXp}%"></i></div></div>
     <button class="cur" type="button" id="btn-settings" aria-label="설정">${ico('i-gear')}</button>
@@ -144,7 +144,7 @@ function renderWorld() {
     return ss.every((x) => x?.cleared) ? 'done' : ''
   }
   $('scr-world').innerHTML = `
-    <div class="hud"><a class="rb glass" href="/" aria-label="원브레인센터 메인으로">${ico('i-back')}</a><div class="ttl">월드</div>
+    <div class="hud"><a class="rb glass" href="/" aria-label="트레이닝센터 메인으로">${ico('i-back')}</a><div class="ttl">월드</div>
       <div class="cur"><span class="ic"><svg><use href="#star"/></svg></span>${sm?.stars || 0}<span style="color:var(--t3);font-size:13px">/${sm?.maxStars || 45}</span></div></div>
     <div class="chips" id="w-chips">${CHAPTERS.map((c) => `<button type="button" data-ch="${c.n}" class="${c.n === worldChapter ? 'on' : chipState(c.n)}" style="--cc1:${c.color[0]};--cc2:${c.color[1]}"><b>${c.n}</b>${c.name}</button>`).join('')}</div>
     <div class="scroll" id="world-scroll"><div class="world" id="world"></div>
@@ -212,7 +212,7 @@ function renderWorld() {
 /* ================================================================ records */
 async function renderRecords() {
   const el = $('scr-records')
-  el.innerHTML = `<div class="hud"><a class="rb glass" href="/" aria-label="원브레인센터 메인으로">${ico('i-back')}</a><div class="ttl">내 기록</div></div><div class="scroll" id="rec-body"><div class="loading"><span class="spinner"></span></div></div>`
+  el.innerHTML = `<div class="hud"><a class="rb glass" href="/" aria-label="트레이닝센터 메인으로">${ico('i-back')}</a><div class="ttl">내 기록</div></div><div class="scroll" id="rec-body"><div class="loading"><span class="spinner"></span></div></div>`
   const body = $('rec-body')
   if (!S.token || !navigator.onLine) {
     body.innerHTML = '<p class="empty">인터넷에 연결되면 기록을 볼 수 있어요.</p>'
@@ -261,7 +261,7 @@ async function renderRecords() {
 let rankPeriod = 'week'
 async function renderRanking() {
   const el = $('scr-ranking')
-  el.innerHTML = `<div class="hud"><a class="rb glass" href="/" aria-label="원브레인센터 메인으로">${ico('i-back')}</a><div class="ttl">랭킹</div></div>
+  el.innerHTML = `<div class="hud"><a class="rb glass" href="/" aria-label="트레이닝센터 메인으로">${ico('i-back')}</a><div class="ttl">랭킹</div></div>
     <div class="segc" id="rk-seg">${[['day', '일간'], ['week', '주간'], ['month', '월간'], ['all', '전체']].map(([k, l]) => `<button type="button" data-p="${k}" class="${k === rankPeriod ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="scroll" id="rk-body" style="margin-top:12px"><div class="loading"><span class="spinner"></span></div></div>`
   $('rk-seg').addEventListener('click', (e) => {
@@ -298,7 +298,7 @@ function openSettings() {
     <label class="sw">효과음<input type="checkbox" id="set-sound" ${S.settings.sound ? 'checked' : ''}></label>
     <label class="sw">진동<input type="checkbox" id="set-haptic" ${S.settings.haptic ? 'checked' : ''}></label>
     <button class="sw" type="button" id="set-rules" style="width:100%">규칙 안내 다시 보기 <span style="color:var(--t3);font-size:14px">초기화</span></button>
-    <p class="note">${S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 원브레인센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}</p>
+    <p class="note">${S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 트레이닝센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}</p>
   </div>`, { bottom: true })
   back.querySelector<HTMLInputElement>('#set-sound')!.addEventListener('change', (e) => {
     S.settings.sound = (e.target as HTMLInputElement).checked

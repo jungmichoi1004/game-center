@@ -5,7 +5,7 @@
  */
 import { kvGet, kvSet, kvDel } from './storage'
 import { api, ApiError, setToken } from './net'
-import { consumeMemberTicket, isFramed, notifyApp } from './member'
+import { consumeMemberTicket, hostKind, notifyApp } from './member'
 import { avatarHtml, esc } from './avatar'
 import { levelFromXp, tierFor } from '../src/engine/progression'
 import { gameArt } from '../src/portal/art'
@@ -359,8 +359,10 @@ function bind() {
 
 async function boot() {
   bind()
-  if (isFramed) {
+  const host = hostKind()
+  if (host) {
     const b = $('btn-app-close')
+    if (host === 'world') { b.textContent = '허브로'; b.setAttribute('aria-label', '원브레인월드 허브로 돌아가기') }
     b.hidden = false
     b.addEventListener('click', () => notifyApp('training-close'))
   }

@@ -159,7 +159,7 @@ try {
   await sleep(600)
   const resTxt = await page.locator('#scr-result').innerText()
   check('결과: 통과 · 다음 단계 열림 안내', resTxt.includes('참 잘했어요') && resTxt.includes('1-2 단계가 열렸어요'), resTxt.replace(/\s+/g, ' ').slice(0, 120))
-  check('결과: 나가기 줄(그림 지도 · 원브레인센터 메인)', (await visible('#btn-res-map')) && (await visible('#btn-portal-res')))
+  check('결과: 나가기 줄(그림 지도 · 트레이닝센터 메인)', (await visible('#btn-res-map')) && (await visible('#btn-portal-res')))
   check('결과: 아래 버튼 화면 안', await inViewport('.res-foot .fb'))
   await shot('07_result')
   // ---------------------------------------------------------------- 숨은그림 stage 2

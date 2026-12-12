@@ -284,3 +284,11 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 게임 화면 안의 「원브레인센터 메인으로」 버튼 글자는 아직 그대로(다음 작업 후보)
 - 원브레인월드 회원·크레딧 연동 요청서: `docs/world-training-request.md` (원브레인월드 쪽 작업 후 트레이닝센터 쪽 `w` 입장권·탈퇴 알림 구현 예정)
 - 테스트(샌드박스 모의 기기): portal-e2e 61/61. 실기기 미검증
+
+## 원브레인월드 허브 안에서 열기 (2026-12-12)
+- CSP `frame-ancestors` 끝에 `https://world.ilovebrain.kr` 추가 (기존 주소 유지) — `src/index.tsx`
+- 허브 iframe 안에서 열리면 상단 「허브로」 버튼 → `postMessage({type:'obw:home'}, 'https://world.ilovebrain.kr')` (허브 주소에만) — `client/member.ts` `hostKind()`/`notifyApp()`
+- 뉴로메트릭 앱 안 동작(「앱으로」, `training-ready`/`training-close`)은 그대로. 카메라·마이크 `Permissions-Policy` 는 그대로(사용 안 함)
+- 게임 안 「원브레인센터 메인으로」 → 「트레이닝센터 메인으로」 (나가기 창·결과 화면·뒤로 버튼·안내 문구)
+- 원브레인월드 통합 회신·요청서: `docs/world-training-request.md` (1부 허브 열기 적용 회신, 2부 회원·크레딧 연동 요청)
+- 테스트(샌드박스): member-browser 16/16(허브 iframe 4개 추가), exit-e2e 48/48, portal-e2e 61/61. 실기기·실제 허브 미검증

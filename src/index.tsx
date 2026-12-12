@@ -15,7 +15,7 @@ app.use('*', async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin')
   c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-  c.header('Content-Security-Policy', "frame-ancestors 'self' https://neuro.ilovebrain.kr https://ilovebrain.kr https://www.ilovebrain.kr https://neurometric-member.pages.dev https://*.neurometric-member.pages.dev")
+  c.header('Content-Security-Policy', "frame-ancestors 'self' https://neuro.ilovebrain.kr https://ilovebrain.kr https://www.ilovebrain.kr https://neurometric-member.pages.dev https://*.neurometric-member.pages.dev https://world.ilovebrain.kr")
 })
 
 app.route('/api', api)

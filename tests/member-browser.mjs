@@ -58,6 +58,30 @@ if (f) {
   check('iframe → app messages: training-ready + training-close (to the app origin only)', msgs.some((m) => m.t === 'training-ready') && msgs.some((m) => m.t === 'training-close'), JSON.stringify(msgs))
 }
 await ctx.close()
+// 3) inside the 원브레인월드 hub (world.ilovebrain.kr iframe)
+ctx = await b.newContext({ ...devices['iPhone 13'] })
+p = await ctx.newPage()
+p.on('pageerror', (e) => errors.push(String(e)))
+await p.route('https://training.ilovebrain.kr/**', async (r) => {
+  const u = new URL(r.request().url())
+  const res = await r.fetch({ url: BASE + u.pathname + u.search })
+  await r.fulfill({ response: res })
+})
+await p.route('https://world.ilovebrain.kr/hub-stub', (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html><body style="margin:0"><iframe id="f" style="width:100vw;height:100vh;border:0" src="https://training.ilovebrain.kr/"></iframe><script>window.msgs=[];addEventListener('message',e=>msgs.push({o:e.origin,t:e.data&&e.data.type}))</script></body>` }))
+await p.goto('https://world.ilovebrain.kr/hub-stub')
+await p.waitForTimeout(3500)
+const wf = p.frames().find((x) => x.url().startsWith('https://training.ilovebrain.kr'))
+check('hub iframe: page loads inside the 원브레인월드 hub', !!wf)
+if (wf) {
+  const csp = (await (await ctx.request.get(BASE + '/')).headers())['content-security-policy'] || ''
+  check('CSP frame-ancestors includes https://world.ilovebrain.kr (기존 주소 유지)', csp.includes('https://world.ilovebrain.kr') && csp.includes('https://neuro.ilovebrain.kr') && csp.includes("'self'"), csp)
+  check('hub iframe: 허브로 button visible', (await wf.locator('#btn-app-close').isVisible()) && (await wf.textContent('#btn-app-close')) === '허브로')
+  await wf.locator('#btn-app-close').click()
+  await p.waitForTimeout(300)
+  const msgs = await p.evaluate(() => window.msgs)
+  check('hub iframe → obw:home sent to world.ilovebrain.kr only', msgs.some((m) => m.t === 'obw:home') && !msgs.some((m) => m.t === 'training-close'), JSON.stringify(msgs))
+}
+await ctx.close()
 check('no JS errors', errors.length === 0, errors.slice(0, 2).join(' | '))
 await b.close()
 console.log(`\n${results.filter(Boolean).length}/${results.length} passed`)

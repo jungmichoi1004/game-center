@@ -67,7 +67,7 @@ ${INAPP_SCRIPT}
   <!-- ============ HOME ============ -->
   <section id="screen-home" class="screen is-active" aria-label="메인 화면">
     <header id="home-top" class="home-top">
-      <a id="btn-portal" class="portal-back" href="/" aria-label="원브레인센터 메인으로">${svg('back')}</a>
+      <a id="btn-portal" class="portal-back" href="/" aria-label="트레이닝센터 메인으로">${svg('back')}</a>
       <button id="btn-profile" class="profile-chip" type="button" aria-label="프로필">
         <span id="profile-avatar" class="avatar"></span>
         <span class="profile-meta">

@@ -14,11 +14,13 @@ export const isFramed = (() => {
 })()
 /** 뉴로메트릭 app origins allowed to host the training center (production + Pages preview) */
 const APP_ORIGIN_RE = /^https:\/\/((www\.)?ilovebrain\.kr|neuro\.ilovebrain\.kr|([a-z0-9-]+\.)?neurometric-member\.pages\.dev)$/
+/** 원브레인월드 허브 (허브 안 iframe 으로 열 때) */
+export const WORLD_ORIGIN = 'https://world.ilovebrain.kr'
 function parentOrigin(): string | null {
   try {
     const ao = (location as any).ancestorOrigins as DOMStringList | undefined
     const o = ao && ao.length ? ao[0] : document.referrer ? new URL(document.referrer).origin : ''
-    return APP_ORIGIN_RE.test(o) ? o : null
+    return APP_ORIGIN_RE.test(o) || o === WORLD_ORIGIN ? o : null
   } catch {
     return null
   }
@@ -63,10 +65,26 @@ export function consumeMemberTicket(): Promise<any | null> {
   return pending
 }
 
-/** Tells the 뉴로메트릭 app (when it shows us in an iframe) that the page is ready. */
+/** Which known host shows us in an iframe: 뉴로메트릭 app, 원브레인월드 hub, or none. */
+export function hostKind(): 'neuro' | 'world' | null {
+  if (!isFramed) return null
+  const o = parentOrigin()
+  return o === WORLD_ORIGIN ? 'world' : o ? 'neuro' : null
+}
+
+/**
+ * Tells the host (when it shows us in an iframe) about the page.
+ *  - 뉴로메트릭 app: training-ready / training-close
+ *  - 원브레인월드 hub: training-close → { type: 'obw:home' } (허브 홈으로), others are not sent
+ */
 export function notifyApp(type: string) {
   if (!isFramed) return
   const o = parentOrigin()
   if (!o) return // never post to an unknown parent ('*' is not used)
+  if (o === WORLD_ORIGIN) {
+    if (type !== 'training-close') return
+    try { window.parent.postMessage({ type: 'obw:home' }, o) } catch { /* ignore */ }
+    return
+  }
   try { window.parent.postMessage({ type }, o) } catch { /* ignore */ }
 }
