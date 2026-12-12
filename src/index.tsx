@@ -5,6 +5,7 @@ import { renderPage } from './page'
 import { renderPortal } from './portal/page'
 import { renderStroopPage } from './stroop/page'
 import { renderMemoryPage } from './memory/page'
+import { renderBubblePage } from './bubble/page'
 
 const app = new Hono<Env>()
 
@@ -47,6 +48,14 @@ app.get('/games/memory', (c) => {
 })
 app.get('/games/memory/', (c) => c.redirect('/games/memory', 301))
 app.get('/memory', (c) => c.redirect('/games/memory', 301))
+
+// BRAIN TOUCH : 버블바다 (BUBBLE SEA)
+app.get('/games/bubble', (c) => {
+  c.header('Cache-Control', 'no-cache')
+  return c.html(renderBubblePage())
+})
+app.get('/games/bubble/', (c) => c.redirect('/games/bubble', 301))
+app.get('/bubble', (c) => c.redirect('/games/bubble', 301))
 
 app.notFound((c) => (c.req.path.startsWith('/api') ? c.json({ error: 'not_found' }, 404) : c.redirect('/')))
 

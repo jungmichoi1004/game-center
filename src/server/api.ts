@@ -7,6 +7,7 @@ import { resolveUser, type Env, type AuthUser } from './auth'
 import { loadSettings, validateSettingsPatch, type ServerSettings } from './config'
 import { stroopApi } from './stroop-api'
 import { memoryApi } from './memory-api'
+import { bubbleApi } from './bubble-api'
 import { linkMember, verifyTicket } from './member-link'
 import { cleanNickname, randomToken, randomU32, rateLimit, safeEqual, sha256Hex } from './util'
 import { ENGINE_VERSION, replay, type Move } from '../engine/game'
@@ -108,6 +109,7 @@ function publicUser(u: AuthUser, credits: number) {
 
 api.route('/stroop', stroopApi)
 api.route('/memory', memoryApi)
+api.route('/bubble', bubbleApi)
 
 /* ------------------------------------------------------------------ health */
 api.get('/health', (c) => c.json({ ok: true, engineVersion: ENGINE_VERSION, supported: SUPPORTED_ENGINE_VERSIONS, time: Date.now() }))
