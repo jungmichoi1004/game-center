@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BRAIN TOUCH : 기억의 마을 시안 v1</title>
+<title>BRAIN TOUCH : 기억의 마을 시안 v2 (낮)</title>
 <style>
 :root{
   --t1:#fff;--t2:#D5DAF7;--t3:#9AA2D6;--stroke:rgba(255,255,255,.14);
@@ -319,13 +319,89 @@ body{background:#080A1E;font-family:var(--body);color:var(--t1);-webkit-font-smo
 .tip .ti svg{width:26px;height:26px}
 .tip p{font-size:13.5px;color:var(--t2);line-height:1.5}
 .tip b{color:#fff}
+
+/* ===================== DAY VILLAGE (v2) ===================== */
+:root{--t1:#1D2748;--t2:#46557E;--t3:#6E7BA0;--stroke:rgba(29,39,72,.10);--lamp:#E58A00;--gold:#F5A400}
+.phone{color:var(--t1);background:linear-gradient(180deg,#7CC8FF 0%,#AEE0FF 34%,#DDF3FF 58%,#E9F7DC 78%,#CDEBAF 100%)}
+.phone:before{background-image:none}
+.glass{background:rgba(255,255,255,.86);border:1px solid rgba(255,255,255,.9);box-shadow:0 2px 0 rgba(29,39,72,.06),0 10px 24px rgba(40,90,140,.14)}
+.hud .xp small{color:var(--t2)}
+.xp .bar{background:rgba(29,39,72,.12);box-shadow:none}
+.cur{background:rgba(255,255,255,.9);border-color:rgba(29,39,72,.08);color:var(--t1);box-shadow:0 2px 6px rgba(40,90,140,.15)}
+.rb{color:var(--t1)}
+.ph .rb,.rh .rb{background:rgba(255,255,255,.9);border-color:rgba(29,39,72,.08)}
+.title .series{color:#2F6FD1}
+.title h1{background:linear-gradient(180deg,#FF9B3D 0%,#E5591F 100%);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 3px 0 #fff) drop-shadow(0 6px 10px rgba(229,89,31,.25))}
+.title .en{color:#2F6FD1}
+.cont p,.daily small,.qs small{color:var(--t3)}
+.cont h3,.daily b,.qs b{color:var(--t1)}
+.daily .mi span{background:#EEF4FF}
+.daily .go{color:#12865F}
+.tabbar{background:rgba(255,255,255,.92)}
+.tabbar div{color:var(--t3)}
+.tabbar div.on{color:#2F6FD1;background:#E8F1FF}
+.seg small{color:var(--t2)}.seg small b{color:var(--t1)}
+.seg .s i{background:rgba(29,39,72,.12)}
+.seg .s i.now{background:#2F6FD1;box-shadow:0 0 8px rgba(47,111,209,.6)}
+.score small{color:var(--t3)}
+.place{color:var(--t2)}.place .pi{background:#fff;color:#2F6FD1;box-shadow:0 2px 6px rgba(40,90,140,.15)}
+.place .lvl{color:#D86A00}
+.phase{background:#fff;border-color:rgba(29,39,72,.08);color:var(--t1);box-shadow:0 2px 8px rgba(40,90,140,.15)}
+.qcard h3 em{color:#E5591F}
+.qcard p,.hint{color:var(--t2)}
+.tbar .t{background:rgba(29,39,72,.12);box-shadow:none}.tbar span{color:var(--t2)}
+.found-row span{background:#fff;border-color:rgba(29,39,72,.1)}
+.found-row span.ok{background:#DDF8EE;border-color:#3EC797}
+.seq i{background:rgba(29,39,72,.12)}.seq i.on{background:#2F6FD1;box-shadow:0 0 10px rgba(47,111,209,.6)}
+.span{color:var(--t2)}.span b{color:#D86A00}
+.flips .fl{background:#fff;border-color:rgba(29,39,72,.08)}.flips .fl b,.flips .fl svg{color:#D86A00}
+.flips .pr{color:var(--t2)}.flips .pr b{color:#12865F}
+.card.gone{background:rgba(255,255,255,.35);border-color:rgba(29,39,72,.15)}
+.pairpop{color:#12865F;text-shadow:none}.pairpop small{color:var(--t2)}
+.pick{color:var(--t2)}.pick b{color:#D86A00}
+.fq small{color:var(--t3)}
+.rays{background:repeating-conic-gradient(rgba(255,255,255,.55) 0 8deg,rgba(255,255,255,0) 8deg 20deg)}
+.rs .n{color:var(--t1);text-shadow:0 4px 0 #fff}
+.rs .cmp{color:#12865F}.rs .gap{color:var(--t2)}.rs .gap b{color:#D86A00}
+.stat div{color:var(--t3)}.stat div+div{border-color:rgba(29,39,72,.1)}.stat b{color:var(--t1)}
+.mem p{color:var(--t2)}.mem .dots i.x{background:rgba(29,39,72,.12)}
+.period{background:rgba(255,255,255,.75)}.period span{color:var(--t3)}.period span.on{background:#2F6FD1;color:#fff}
+.idx p{color:var(--t2)}.idx .up{color:#12865F}
+.ring b{color:var(--t1)}
+.legend{color:var(--t2)}
+.tip p{color:var(--t2)}.tip b{color:var(--t1)}.tip .ti{background:#FFF1DC;color:#D86A00}
+/* map */
+.m-title small{color:var(--t2)}
+.lab b{text-shadow:0 1px 0 #fff,0 0 8px rgba(255,255,255,.9)}
+.lab small{color:var(--t2)}
+.lab.lk b{color:#7F8BAE}
+.pl.lock{--c:#C9D3E6;--cd:#9AA8C4;color:#6E7BA0}
+.pl .no{color:#1D2748}
+.mbar{background:rgba(255,255,255,.95);border-color:rgba(255,255,255,.9);box-shadow:0 -6px 24px rgba(40,90,140,.2)}
+.mbar small{color:#D86A00}.mbar b{color:var(--t1)}
+.sdots i{background:#EEF2F8;border-color:rgba(29,39,72,.1);color:var(--t3)}
+.sdots i.on{background:#2F6FD1;color:#fff;box-shadow:0 0 10px rgba(47,111,209,.5)}
+/* modal */
+.dim{background:rgba(40,80,130,.35)}
+.modal{background:#fff;border-color:#fff;box-shadow:0 24px 60px rgba(30,60,110,.35)}
+.modal h2{color:var(--t1)}.modal h2 em{color:#E5591F}
+.modal .lead{color:var(--t2)}
+.how div{background:#F3F7FF;border-color:rgba(29,39,72,.06)}
+.how b{color:var(--t1)}.how small{color:var(--t2)}
+.how .pic{background:#fff}
+.specs span{background:#F3F7FF;color:var(--t2)}.specs b{color:var(--t1)}.specs .ico{color:#12865F}
+.skip{color:var(--t3)}
+.ghost i{background:#fff}
+.bld .sign{color:#fff}
+.mem p b{color:var(--t1)!important}
+.qs b[style*="7EF0B8"]{color:#12865F!important}
 </style>
 </head><body>
 
 <svg width="0" height="0" style="position:absolute">
   <defs>
     <linearGradient id="gStar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1A8"/><stop offset=".5" stop-color="#FFD15C"/><stop offset="1" stop-color="#F59E0B"/></linearGradient>
-    <linearGradient id="gWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3C4"/><stop offset="1" stop-color="#FFB23C"/></linearGradient>
+    <linearGradient id="gWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6F6FF"/><stop offset="1" stop-color="#8FCBF5"/></linearGradient>
   </defs>
   <symbol id="star" viewBox="0 0 24 24"><path d="M12 2.2l2.95 6.1 6.7.9-4.9 4.6 1.2 6.6L12 17.2l-5.95 3.2 1.2-6.6-4.9-4.6 6.7-.9z" fill="url(#gStar)" stroke="#B86E00" stroke-width="1.1" stroke-linejoin="round"/></symbol>
   <symbol id="star0" viewBox="0 0 24 24"><path d="M12 2.2l2.95 6.1 6.7.9-4.9 4.6 1.2 6.6L12 17.2l-5.95 3.2 1.2-6.6-4.9-4.6 6.7-.9z" fill="rgba(0,0,0,.35)" stroke="rgba(255,255,255,.28)" stroke-width="1.1" stroke-linejoin="round"/></symbol>
@@ -390,8 +466,8 @@ body{background:#080A1E;font-family:var(--body);color:var(--t1);-webkit-font-smo
   <symbol id="it-list" viewBox="0 0 48 48"><path d="M10 5h22l7 7v31H10z" fill="#FFFDF5" stroke="#9AA2D6" stroke-width="2" stroke-linejoin="round"/><path d="M32 5v7h7" stroke="#9AA2D6" stroke-width="2" fill="none"/><path d="M15 19h18M15 25h18M15 31h12M15 37h15" stroke="#5E6DA8" stroke-width="2.4" stroke-linecap="round"/></symbol>
   <!-- map decorations -->
   <symbol id="d-tree" viewBox="0 0 40 48"><rect x="17" y="30" width="6" height="14" rx="2" fill="#6A4A30"/><circle cx="20" cy="22" r="14" fill="#2BAA7E"/><circle cx="14" cy="17" r="6" fill="#45C996"/></symbol>
-  <symbol id="d-lamp" viewBox="0 0 40 60"><circle cx="20" cy="12" r="16" fill="#FFC56B" opacity=".18"/><rect x="18" y="16" width="4" height="40" rx="2" fill="#5A64A8"/><rect x="13" y="6" width="14" height="12" rx="4" fill="#FFE29A"/><rect x="12" y="54" width="16" height="4" rx="2" fill="#5A64A8"/></symbol>
-  <symbol id="d-hut" viewBox="0 0 48 44"><path d="M4 20 24 4l20 16" fill="#FF8A6B"/><rect x="9" y="19" width="30" height="22" fill="#4A56B8"/><rect x="15" y="25" width="9" height="8" fill="url(#gWin)"/><rect x="28" y="27" width="7" height="14" fill="#6A3F25"/></symbol>
+  <symbol id="d-lamp" viewBox="0 0 40 60"><circle cx="20" cy="12" r="16" fill="#FFC56B" opacity="0"/><rect x="18" y="16" width="4" height="40" rx="2" fill="#5A64A8"/><rect x="13" y="6" width="14" height="12" rx="4" fill="#FFE29A"/><rect x="12" y="54" width="16" height="4" rx="2" fill="#5A64A8"/></symbol>
+  <symbol id="d-hut" viewBox="0 0 48 44"><path d="M4 20 24 4l20 16" fill="#FF8A6B"/><rect x="9" y="19" width="30" height="22" fill="#FFF0D6"/><rect x="15" y="25" width="9" height="8" fill="url(#gWin)"/><rect x="28" y="27" width="7" height="14" fill="#6A3F25"/></symbol>
 </svg>
 
 <!-- =============== 1 HOME =============== -->
@@ -403,21 +479,21 @@ body{background:#080A1E;font-family:var(--body);color:var(--t1);-webkit-font-smo
   </div>
   <div class="vill" style="height:150px">
     <svg viewBox="0 0 390 150" preserveAspectRatio="xMidYMax meet">
-      <circle cx="322" cy="30" r="30" fill="#FFF1C4" opacity=".12"/><circle cx="322" cy="30" r="15" fill="#FFF1C4"/><circle cx="328" cy="25" r="13" fill="#3B45A0" opacity=".55"/>
-      <path d="M0 104 Q 80 66 170 94 T 390 86 V150 H0z" fill="#2A3380"/>
-      <path d="M0 126 Q 120 98 230 120 T 390 114 V150 H0z" fill="#1E2566"/>
-      <path d="M150 150 Q 196 134 170 120" stroke="rgba(255,197,107,.32)" stroke-width="12" fill="none" stroke-linecap="round"/>
+      <circle cx="330" cy="34" r="34" fill="#FFE9A0" opacity=".45"/><circle cx="330" cy="34" r="20" fill="#FFD25C"/><g fill="#fff" opacity=".95"><ellipse cx="70" cy="34" rx="30" ry="11"/><ellipse cx="92" cy="27" rx="20" ry="12"/><ellipse cx="220" cy="22" rx="24" ry="9"/><ellipse cx="238" cy="17" rx="15" ry="9"/></g>
+      <path d="M0 104 Q 80 66 170 94 T 390 86 V150 H0z" fill="#8ED07A"/>
+      <path d="M0 126 Q 120 98 230 120 T 390 114 V150 H0z" fill="#6FBF5E"/>
+      <path d="M150 150 Q 196 134 170 120" stroke="#F3E2B6" stroke-width="12" fill="none" stroke-linecap="round"/>
       <!-- house 1 -->
-      <rect x="40" y="90" width="54" height="36" fill="#3E4AA8"/><polygon points="34,92 67,66 100,92" fill="#FF8A6B"/><rect x="50" y="100" width="14" height="13" rx="2" fill="url(#gWin)"/><rect x="72" y="108" width="13" height="18" rx="2" fill="#6A3F25"/>
+      <rect x="40" y="90" width="54" height="36" fill="#FFF4E0"/><polygon points="34,92 67,66 100,92" fill="#FF8A6B"/><rect x="50" y="100" width="14" height="13" rx="2" fill="url(#gWin)"/><rect x="72" y="108" width="13" height="18" rx="2" fill="#6A3F25"/>
       <use href="#d-tree" x="94" y="92" width="26" height="32"/>
       <!-- house 2 -->
-      <rect x="120" y="74" width="62" height="46" fill="#4A56B8"/><polygon points="112,77 151,46 190,77" fill="#5FD6B0"/><rect x="129" y="86" width="14" height="13" rx="2" fill="url(#gWin)"/><rect x="159" y="86" width="14" height="13" rx="2" fill="#1C2252"/><rect x="144" y="102" width="14" height="18" rx="2" fill="#6A3F25"/>
+      <rect x="120" y="74" width="62" height="46" fill="#FFE7C2"/><polygon points="112,77 151,46 190,77" fill="#5FD6B0"/><rect x="129" y="86" width="14" height="13" rx="2" fill="url(#gWin)"/><rect x="159" y="86" width="14" height="13" rx="2" fill="#9CC8F0"/><rect x="144" y="102" width="14" height="18" rx="2" fill="#6A3F25"/>
       <!-- cafe -->
-      <rect x="206" y="86" width="58" height="38" fill="#5462C4"/><rect x="202" y="80" width="66" height="10" rx="3" fill="#FFC56B"/><path d="M206 90h58" stroke="#C9861E" stroke-width="2" stroke-dasharray="7 7"/><rect x="213" y="97" width="44" height="15" rx="3" fill="url(#gWin)"/>
+      <rect x="206" y="86" width="58" height="38" fill="#FFF0D6"/><rect x="202" y="80" width="66" height="10" rx="3" fill="#FFC56B"/><path d="M206 90h58" stroke="#C9861E" stroke-width="2" stroke-dasharray="7 7"/><rect x="213" y="97" width="44" height="15" rx="3" fill="url(#gWin)"/>
       <!-- house 4 -->
-      <rect x="282" y="74" width="50" height="46" fill="#3C47A0"/><polygon points="276,77 307,50 338,77" fill="#9C8BFF"/><rect x="290" y="84" width="12" height="11" rx="2" fill="url(#gWin)"/><rect x="312" y="84" width="12" height="11" rx="2" fill="url(#gWin)"/><rect x="290" y="101" width="12" height="11" rx="2" fill="#1C2252"/><rect x="312" y="101" width="12" height="11" rx="2" fill="url(#gWin)"/>
+      <rect x="282" y="74" width="50" height="46" fill="#E8F0FF"/><polygon points="276,77 307,50 338,77" fill="#9C8BFF"/><rect x="290" y="84" width="12" height="11" rx="2" fill="url(#gWin)"/><rect x="312" y="84" width="12" height="11" rx="2" fill="url(#gWin)"/><rect x="290" y="101" width="12" height="11" rx="2" fill="#9CC8F0"/><rect x="312" y="101" width="12" height="11" rx="2" fill="url(#gWin)"/>
       <use href="#d-tree" x="262" y="94" width="24" height="30"/>
-      <rect x="346" y="98" width="40" height="28" fill="#46529F"/><polygon points="341,100 366,82 391,100" fill="#FF8A6B"/><rect x="354" y="106" width="10" height="10" rx="2" fill="url(#gWin)"/>
+      <rect x="346" y="98" width="40" height="28" fill="#FFF4E0"/><polygon points="341,100 366,82 391,100" fill="#FF8A6B"/><rect x="354" y="106" width="10" height="10" rx="2" fill="url(#gWin)"/>
       <use href="#d-lamp" x="188" y="92" width="20" height="30"/>
     </svg>
   </div>
@@ -435,7 +511,7 @@ body{background:#080A1E;font-family:var(--body);color:var(--t1);-webkit-font-smo
   </div>
   <div class="qs">
     <div class="glass"><small>기억 폭</small><b>6<span>칸</span></b></div>
-    <div class="glass"><small>기억 지수</small><b style="color:#7EF0B8">72</b></div>
+    <div class="glass"><small>기억 지수</small><b style="color:#12865F">72</b></div>
     <div class="glass"><small>클리어</small><b>10<span>/30</span></b></div>
   </div>
   <div style="margin-top:auto"></div>
@@ -446,22 +522,22 @@ body{background:#080A1E;font-family:var(--body);color:var(--t1);-webkit-font-smo
     <div><svg class="ico"><use href="#i-chart"/></svg>내 기록</div>
     <div><svg class="ico"><use href="#i-trophy"/></svg>랭킹</div>
   </div>
-</div><div class="cap"><b>① 홈 — 밤의 마을</b><span>불 켜진 창문이 있는 마을 그림 · 이어서 하기 카드<br>오늘의 기억(매일 같은 문제) · 기억 폭/기억 지수</span></div></div>
+</div><div class="cap"><b>① 홈 — 낮의 마을</b><span>파란 하늘·풀밭의 마을 그림 · 이어서 하기 카드<br>오늘의 기억(매일 같은 문제) · 기억 폭/기억 지수</span></div></div>
 
 <!-- =============== 2 VILLAGE MAP =============== -->
 <div class="wrap"><div class="phone m" id="s2"><div class="notch"></div>
-  <div style="position:absolute;left:0;right:0;top:0;height:118px;z-index:5;background:linear-gradient(180deg,#2E3784 70%,rgba(46,55,132,0));pointer-events:none"></div>
+  <div style="position:absolute;left:0;right:0;top:0;height:118px;z-index:5;background:linear-gradient(180deg,#8ACFFF 70%,rgba(138,207,255,0));pointer-events:none"></div>
   <div class="m-top">
     <div class="rb glass"><svg class="ico"><use href="#i-back"/></svg></div>
     <div class="m-title"><b>기억의 마을</b><small>10장 · 30단계</small></div>
     <div class="cur"><span class="ic"><svg><use href="#star"/></svg></span>26<span style="color:var(--t3);font-size:13px">/90</span></div>
   </div>
   <div class="map">
-    <svg class="road" viewBox="0 0 390 844">
-      <path id="road" d="M 148 660 C 148 632 242 632 242 605 C 242 577 148 577 148 549 C 148 522 242 522 242 494 C 242 466 148 466 148 439 C 148 411 242 411 242 383 C 242 356 148 356 148 328 C 148 300 242 300 242 272 C 242 245 148 245 148 217 C 148 189 195 184 195 156" fill="none" stroke="#161B4E" stroke-width="24" stroke-linecap="round"/>
-      <use href="#road" stroke="#3A45A2" stroke-width="16"/>
-      <path d="M 148 660 C 148 632 242 632 242 605 C 242 577 148 577 148 549 C 148 522 242 522 242 494" fill="none" stroke="#2FB487" stroke-width="16" stroke-linecap="round"/>
-      <use href="#road" stroke="rgba(255,255,255,.28)" stroke-width="2" stroke-dasharray="6 9"/>
+    <svg class="road" viewBox="0 0 390 844"><rect x="0" y="120" width="390" height="724" fill="#BFE6A0"/><g fill="#A9DB8A"><ellipse cx="60" cy="300" rx="70" ry="30"/><ellipse cx="330" cy="460" rx="80" ry="34"/><ellipse cx="80" cy="640" rx="90" ry="34"/><ellipse cx="320" cy="760" rx="90" ry="40"/></g>
+      <path id="road" d="M 148 660 C 148 632 242 632 242 605 C 242 577 148 577 148 549 C 148 522 242 522 242 494 C 242 466 148 466 148 439 C 148 411 242 411 242 383 C 242 356 148 356 148 328 C 148 300 242 300 242 272 C 242 245 148 245 148 217 C 148 189 195 184 195 156" fill="none" stroke="#D9C48F" stroke-width="26" stroke-linecap="round"/>
+      <use href="#road" stroke="#F6E7BF" stroke-width="18"/>
+      <path d="M 148 660 C 148 632 242 632 242 605 C 242 577 148 577 148 549 C 148 522 242 522 242 494" fill="none" stroke="#7FD9B0" stroke-width="18" stroke-linecap="round"/>
+      <use href="#road" stroke="rgba(160,120,40,.35)" stroke-width="2" stroke-dasharray="6 9"/>
       <use href="#d-tree" x="44" y="578" width="32" height="40"/><use href="#d-lamp" x="84" y="574" width="22" height="34"/>
       <use href="#d-hut" x="300" y="637" width="40" height="36"/><use href="#d-tree" x="344" y="635" width="26" height="34"/>
       <use href="#d-tree" x="318" y="524" width="30" height="38"/>
@@ -682,7 +758,7 @@ body{background:#080A1E;font-family:var(--body);color:var(--t1);-webkit-font-smo
   </div>
   <div class="mem glass">
     <div class="mi"><svg class="ico"><use href="#i-brain"/></svg></div>
-    <div style="flex:1"><h4>오늘의 기억 메모</h4><p>미리보기 뒤 첫 6장 중 <b style="color:#fff">5장</b>을 바로 맞혔어요</p>
+    <div style="flex:1"><h4>오늘의 기억 메모</h4><p>미리보기 뒤 첫 6장 중 <b>5장</b>을 바로 맞혔어요</p>
       <div class="dots"><i></i><i></i><i></i><i></i><i></i><i class="x"></i></div></div>
   </div>
   <div class="rf">
@@ -704,18 +780,18 @@ body{background:#080A1E;font-family:var(--body);color:var(--t1);-webkit-font-smo
   </div>
   <div class="radar glass">
     <svg viewBox="0 0 350 250">
-      <g transform="translate(176 132) scale(.92)" font-family="NanumSquareRound,sans-serif" font-weight="800" font-size="13" fill="#D5DAF7" text-anchor="middle">
+      <g transform="translate(176 132) scale(.92)" font-family="NanumSquareRound,sans-serif" font-weight="800" font-size="13" fill="#46557E" text-anchor="middle">
         <polygon points="0,-96 91,-30 56,78 -56,78 -91,-30" fill="none" stroke="rgba(255,255,255,.12)"/>
         <polygon points="0,-64 61,-20 38,52 -38,52 -61,-20" fill="none" stroke="rgba(255,255,255,.12)"/>
         <polygon points="0,-32 30,-10 19,26 -19,26 -30,-10" fill="none" stroke="rgba(255,255,255,.12)"/>
         <polygon points="0,-62 64,-21 33,46 -44,61 -70,-23" fill="rgba(154,162,214,.18)" stroke="#9AA2D6" stroke-width="2" stroke-dasharray="4 4"/>
         <polygon points="0,-80 78,-25 40,55 -48,66 -80,-26" fill="rgba(62,224,176,.25)" stroke="#3EE0B0" stroke-width="2.6"/>
         <g fill="#3EE0B0"><circle cx="0" cy="-80" r="4"/><circle cx="78" cy="-25" r="4"/><circle cx="40" cy="55" r="4"/><circle cx="-48" cy="66" r="4"/><circle cx="-80" cy="-26" r="4"/></g>
-        <text x="0" y="-104">공간 기억 <tspan fill="#fff">83</tspan></text>
-        <text x="100" y="-36" text-anchor="start">순서 <tspan fill="#fff">81</tspan></text>
-        <text x="62" y="98">숫자 <tspan fill="#fff">58</tspan></text>
-        <text x="-62" y="98">이름 <tspan fill="#fff">69</tspan></text>
-        <text x="-100" y="-36" text-anchor="end">지연 회상 <tspan fill="#fff">66</tspan></text>
+        <text x="0" y="-104">공간 기억 <tspan fill="#1D2748">83</tspan></text>
+        <text x="100" y="-36" text-anchor="start">순서 <tspan fill="#1D2748">81</tspan></text>
+        <text x="62" y="98">숫자 <tspan fill="#1D2748">58</tspan></text>
+        <text x="-62" y="98">이름 <tspan fill="#1D2748">69</tspan></text>
+        <text x="-100" y="-36" text-anchor="end">지연 회상 <tspan fill="#1D2748">66</tspan></text>
       </g>
     </svg>
     <div class="legend"><span><i style="background:#3EE0B0"></i>이번 주</span><span><i style="background:#9AA2D6"></i>4주 전</span></div>
