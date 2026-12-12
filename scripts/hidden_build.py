@@ -1,182 +1,382 @@
 #!/usr/bin/env python3
-"""숨은그림/틀린그림 장면 빌드 스크립트.
-원본(sNN_a.png)과 AI가 고친 그림(sNN_raw.png)에서 '고른 차이'만 원본 위에 붙여
-최종 아래 그림(sNN_b)을 만들고, 차이 좌표/숨은 물건 좌표를 JSON으로 저장한다.
+"""숨은그림/틀린그림 장면 빌드 (장면별 설정 파일 방식).
+
+구조 — 그림 교체가 쉽도록 장면마다 따로 관리
+  assets-src/hidden/scenes/sNN.json   장면 설정 (차이·숨은 물건·까꿍이·간판 글자·rev)
+  assets-src/hidden/src/sNN_a.png     원본 그림        (없으면 sNN_a.master.webp 사용)
+  assets-src/hidden/src/sNN_raw.png   AI가 고친 그림   (raws 목록으로 여러 장 가능)
+  public/static/hidden/sNN/a.rN.webp  게임용 위 그림 (간판 글자 합성됨)
+  public/static/hidden/sNN/b.rN.webp  게임용 아래 그림 (고른 차이만 붙임)
+  public/static/hidden/sNN/i-<id>.rN.webp  숨은 물건 미리보기 (160px)
+  public/static/hidden/scenes.json    전체 목록 (게임이 읽음)
+
+그림을 바꿀 때: src/ 의 PNG 교체 → 설정의 상자 좌표 수정 → rev 1 올림 → 이 스크립트 실행.
+장면을 잠시 빼려면 설정의 enabled 를 false 로.
+
+사용법: python3 scripts/hidden_build.py [s11 s12 ...]   (인자 없으면 전체)
+점검에 실패하면 종료 코드 1.
 """
-import json, sys, os
+import json, os, sys, glob
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy import ndimage
 
 W, H = 1168, 880
-SRC = 'assets-src/hidden/batch1'
-OUT = 'assets-src/hidden/batch1/out'
-FONT = '/usr/share/fonts/truetype/nanum/NanumSquareRoundB.ttf'
+ROOT = 'assets-src/hidden'
+SRC = f'{ROOT}/src'
+CFG = f'{ROOT}/scenes'
+OUT = 'public/static/hidden'
+REVIEW = '/tmp/hidden_review'
+FONT_DIR = '/usr/share/fonts/truetype/nanum'
+CHAPTERS = {1: '우리 집', 2: '우리 동네', 3: '장보기와 외식', 4: '계절과 명절', 5: '나들이와 건강', 6: '국내 여행'}
 
-# kind: remove(없어짐) / color(색 바뀜) / change(모양 바뀜)
-SCENES = [
- dict(id='s01', chapter=1, title='저녁 준비하는 부엌',
-  diffs=[('cat','의자 위 고양이','remove',(980,455,1160,735)),
-         ('clock','벽시계','remove',(805,5,935,135)),
-         ('apples','사과 바구니','remove',(0,630,190,800)),
-         ('kettle','주전자 색','color',(188,676,324,828)),
-         ('pot','냄비 색','color',(75,285,210,395))],
-  spare=[('sweater','아저씨 스웨터 색','color',(705,170,990,530)),
-         ('apron','앞치마 색','color',(228,215,388,558))],
-  items=[('ladle','국자',(12,55,72,228)),('mitt','오븐 장갑',(92,128,150,226)),('onion','양파',(20,400,80,462)),
-         ('ricecooker','밥솥',(0,498,124,640)),('kimchi','김치통',(120,535,240,632)),('plant','창가 화분',(665,158,740,248)),
-         ('bowl','밥그릇',(706,524,780,580)),('rack','식기 건조대',(366,243,518,333))],
-  kk=(600,300)),
- dict(id='s02', chapter=1, title='거실 TV 앞 저녁',
-  diffs=[('dog','잠자는 강아지','remove',(765,680,1012,815)),
-         ('tangerine','귤 바구니','remove',(330,545,470,645)),
-         ('tv','TV 화면','change',(855,205,1125,400)),
-         ('fan','선풍기','remove',(1070,395,1168,700)),
-         ('cushion','쿠션 색','color',(0,370,140,560))],
-  spare=[('lamp','스탠드','remove',(285,55,420,250)),('sweater','아주머니 옷 색','color',(225,250,415,445))],
-  items=[('remote','리모컨',(116,514,204,545)),('glasses','안경',(458,588,534,634)),('cup','찻잔',(426,488,480,550)),
-         ('newspaper','신문',(520,588,680,680)),('yarn','뜨개 바구니',(918,542,1064,665)),('calendar','달력',(895,20,1003,165)),
-         ('photo','가족사진',(50,42,211,188)),('slippers','슬리퍼',(96,741,265,826))],
-  kk=(700,250)),
- dict(id='s03', chapter=1, title='베란다 화분 가꾸기',
-  diffs=[('cat','창가 고양이','remove',(78,182,180,365)),
-         ('bird','참새','remove',(1052,212,1142,300)),
-         ('bucket','양동이','remove',(30,668,232,876)),
-         ('stool','의자 색','color',(972,650,1168,880)),
-         ('can','물뿌리개 색','color',(296,340,468,480))],
-  spare=[('hat','모자 색','color',(296,62,536,212)),('sunflower','해바라기','remove',(575,150,738,340))],
-  items=[('trowel','모종삽',(450,772,557,849)),('gloves','장갑',(818,772,941,857)),('soil','흙 포대',(750,526,926,772)),
-         ('can','물뿌리개',(312,350,456,464)),('sunflower','해바라기',(542,174,725,310)),('bird','참새',(1056,219,1141,296)),
-         ('stool','파란 의자',(988,657,1168,865)),('bucket','양동이',(42,680,211,865))],
-  kk=(930,420)),
- dict(id='s04', chapter=1, title='손주가 놀러 온 날',
-  diffs=[('teddy','곰 인형','remove',(18,455,172,648)),
-         ('ball','줄무늬 공','remove',(172,540,280,646)),
-         ('train','장난감 기차','remove',(380,695,662,808)),
-         ('horse','흔들말','remove',(1040,240,1168,450)),
-         ('backpack','가방 색','color',(980,360,1168,602))],
-  spare=[('balloon','풍선 색','color',(925,18,1130,172)),('grandma','할머니 옷 색','color',(510,285,746,488))],
-  items=[('book','그림책',(196,618,457,742)),('bottle','젖병',(454,572,511,680)),('car','장난감 자동차',(280,503,373,550)),
-         ('slide','미끄럼틀',(810,188,995,350)),('fruit','과일 접시',(849,634,1041,703)),('frame','액자',(65,0,158,96)),
-         ('horse','흔들말',(1041,250,1168,450)),('ball','공',(177,542,273,637))],
-  kk=(650,140)),
- dict(id='s05', chapter=1, title='주말 대청소',
-  diffs=[('clock','벽시계','remove',(180,20,295,135)),
-         ('ladder','사다리','remove',(768,320,928,560)),
-         ('plant','화분','remove',(888,355,1008,528)),
-         ('shirt','아들 옷 색','color',(962,220,1142,478)),
-         ('sock','양말','remove',(285,765,392,846))],
-  spare=[('trash','쓰레기봉투 색','color',(760,605,925,795)),('bucket','양동이 색','color',(440,482,560,607))],
-  items=[('vacuum','청소기',(0,557,150,665)),('spray','분무기',(565,503,611,603)),('duster','먼지떨이',(480,580,672,649)),
-         ('gloves','고무장갑',(403,718,534,803)),('basket','빨래 바구니',(541,672,703,811)),('broom','빗자루',(987,442,1149,811)),
-         ('books','책 상자',(0,672,234,880)),('mop','대걸레',(664,503,757,572))],
-  kk=(40,95)),
- dict(id='s06', chapter=1, title='안방에서 빨래 개기',
-  diffs=[('cat','바구니 속 고양이','remove',(895,453,1056,548)),
-         ('alarm','자명종','remove',(184,255,259,335)),
-         ('glass','물컵','remove',(893,660,967,760)),
-         ('fan','부채','remove',(943,742,1134,862)),
-         ('mirror','거울 → 액자','change',(630,38,772,226))],
-  spare=[('sweater','스웨터 색','color',(580,597,818,746)),('pillow','베개 색','color',(968,582,1168,750))],
-  items=[('calendar','달력',(434,27,573,150)),('radio','라디오',(480,234,573,296)),('magnifier','돋보기',(741,326,803,380)),
-         ('sock','양말',(157,657,296,742)),('hanger','옷걸이',(265,688,611,803)),('phone','휴대폰',(757,726,865,795)),
-         ('towel','수건 더미',(0,496,204,680)),('plant','화분',(572,203,649,296))],
-  kk=(1080,330)),
- dict(id='s07', chapter=1, title='아침 출근길 현관',
-  diffs=[('dog','강아지','remove',(811,450,930,611)),
-         ('hat','벽에 걸린 모자','remove',(1064,74,1155,207)),
-         ('plant','신발장 위 화분','remove',(268,90,403,210)),
-         ('envelope','바닥 편지','remove',(565,756,731,838)),
-         ('lunch','도시락 가방 색','color',(536,253,635,378))],
-  spare=[('top','딸 옷 색','color',(915,183,1070,390))],
-  items=[('keys','열쇠',(104,81,142,142)),('shoehorn','구두주걱',(111,180,142,304)),('umbrella','우산꽂이',(11,296,104,649)),
-         ('intercom','인터폰',(480,96,573,173)),('sneakers','운동화',(234,565,365,657)),('heels','구두',(372,603,488,688)),
-         ('carkey','자동차 키',(795,772,865,819)),('slippers','슬리퍼',(111,695,265,788))],
-  kk=(700,120)),
- dict(id='s08', chapter=1, title='생일상 차리기',
-  diffs=[('cat','식탁 밑 고양이','remove',(534,730,720,853)),
-         ('flowers','꽃병','remove',(0,312,194,596)),
-         ('frame','벽 액자','remove',(19,34,222,214)),
-         ('juice','주스병','remove',(787,443,874,611)),
-         ('balloon','풍선 색','color',(862,0,1117,308))],
-  spare=[('shirt','아버지 옷 색','color',(412,278,694,480)),('gift','선물상자','remove',(238,497,381,604))],
-  items=[('cake','케이크',(457,388,642,534)),('japchae','잡채',(365,526,596,619)),('soup','미역국',(296,603,450,688)),
-         ('fruit','과일 접시',(611,565,849,680)),('hat','고깔모자',(203,572,288,680)),('phone','휴대폰',(941,465,1072,550)),
-         ('juiceglass','주스잔',(150,549,211,619)),('gift','선물상자',(242,503,373,596))],
-  kk=(330,760)),
- dict(id='s09', chapter=2, title='아파트 놀이터',
-  diffs=[('kite','하늘의 연','remove',(905,10,1045,130)),
-         ('slide','미끄럼틀 색','color',(644,283,843,432)),
-         ('bike','자전거','remove',(954,368,1122,494)),
-         ('hat','벤치 위 모자','remove',(341,651,440,711)),
-         ('dog','강아지','remove',(470,650,625,800)),
-         ('pigeon','비둘기들','remove',(715,570,955,735))],
-  spare=[('grandma','할머니 옷 색','color',(193,518,341,617))],
-  items=[('kite','연',(918,19,1034,127)),('ball','공',(568,399,611,442)),('scooter','킥보드',(880,426,1003,573)),
-         ('stroller','유모차',(1033,442,1168,619)),('bottle','물병',(411,618,450,688)),('trash','쓰레기통',(1041,641,1168,857)),
-         ('bike','자전거',(956,372,1118,488)),('pail','모래 양동이',(549,496,626,542))],
-  kk=(90,200)),
- dict(id='s10', chapter=2, title='동네 병원 대기실',
-  diffs=[('clock','벽시계','remove',(835,10,962,140)),
-         ('tv','TV 그림','change',(416,40,569,154)),
-         ('coat','외투','remove',(141,128,286,362)),
-         ('plant','작은 화분','remove',(21,685,133,847)),
-         ('chairs','의자 색','color',(651,557,1066,750)),
-         ('dino','공룡 인형 색','color',(993,536,1063,618))],
-  spare=[('tissue','휴지 상자','remove',(146,718,271,820))],
-  items=[('water','정수기',(626,157,719,434)),('ticket','번호표 기계',(764,150,872,288)),('magazine','잡지꽂이',(319,196,457,411)),
-         ('cane','지팡이',(288,503,319,696)),('sanitizer','손소독제',(1026,280,1064,334)),('umbrella','우산',(1049,634,1118,849)),
-         ('handbag','핸드백',(42,518,119,580)),('monitor','모니터',(880,226,988,311))],
-  kk=(1110,420)),
-]
+
+def font(name, size):
+    return ImageFont.truetype(f'{FONT_DIR}/{name}.ttf', size)
+
+
+def load(name):
+    p = f'{SRC}/{name}.png'
+    if not os.path.exists(p):
+        p = f'{SRC}/{name}.master.webp'
+    return Image.open(p).convert('RGB')
+
 
 def norm(b):
-    x0,y0,x1,y1=b; return dict(box=list(b), cx=round((x0+x1)/2/W,4), cy=round((y0+y1)/2/H,4),
-                                 rx=round((x1-x0)/2/W,4), ry=round((y1-y0)/2/H,4))
+    x0, y0, x1, y1 = b
+    return dict(box=[int(v) for v in b], cx=round((x0 + x1) / 2 / W, 4), cy=round((y0 + y1) / 2 / H, 4),
+                rx=round((x1 - x0) / 2 / W, 4), ry=round((y1 - y0) / 2 / H, 4))
+
 
 def diff_mask(d, box):
-    x0,y0,x1,y1=box; sub=np.zeros(d.shape,bool); sub[y0:y1,x0:x1]=d[y0:y1,x0:x1]>40
-    sub=ndimage.binary_closing(sub,iterations=4); sub=ndimage.binary_fill_holes(sub)
-    sub=ndimage.binary_dilation(sub,iterations=5)
-    lim=np.zeros(d.shape,bool); lim[max(0,y0-6):y1+6,max(0,x0-6):x1+6]=True
-    return sub&lim
+    x0, y0, x1, y1 = box
+    sub = np.zeros(d.shape, bool)
+    sub[y0:y1, x0:x1] = d[y0:y1, x0:x1] > 40
+    sub = ndimage.binary_closing(sub, iterations=4)
+    sub = ndimage.binary_fill_holes(sub)
+    sub = ndimage.binary_dilation(sub, iterations=5)
+    lim = np.zeros(d.shape, bool)
+    lim[max(0, y0 - 6):y1 + 6, max(0, x0 - 6):x1 + 6] = True
+    return sub & lim
 
-def build():
-    os.makedirs(OUT,exist_ok=True)
-    data=dict(version=1, imageW=W, imageH=H, scenes=[])
-    report=[]
-    for s in SCENES:
-        A=Image.open(f"{SRC}/{s['id']}_a.png").convert('RGB'); R=Image.open(f"{SRC}/{s['id']}_raw.png").convert('RGB')
-        An=np.asarray(A).astype(int); Rn=np.asarray(R).astype(int); d=np.abs(An-Rn).sum(2)
-        total=np.zeros(d.shape,bool); diffs=[]
-        for (did,name,kind,box) in s['diffs']:
-            m=diff_mask(d,box)
-            ys,xs=np.where(m)
-            if len(xs)<200: report.append(f"{s['id']}/{did}: 변화 거의 없음({len(xs)}px)")
-            tb=(int(xs.min()),int(ys.min()),int(xs.max())+1,int(ys.max())+1) if len(xs) else box
-            total|=m; diffs.append(dict(id=did,name=name,kind=kind,**norm(tb)))
-        mk=Image.fromarray((total*255).astype('uint8')).filter(ImageFilter.GaussianBlur(1.5))
-        B=Image.composite(R,A,mk); Bn=np.asarray(B).astype(int)
-        # 검증: 원본과 다른 픽셀은 모두 고른 차이 영역 안에 있어야 함
-        changed=np.abs(An-Bn).sum(2)>24
-        allowed=np.zeros(d.shape,bool)
-        for df in diffs:
-            x0,y0,x1,y1=df['box']; allowed[max(0,y0-10):y1+10,max(0,x0-10):x1+10]=True
-        stray=int((changed&~allowed).sum())
-        # 차이마다 실제로 눈에 보이는지(변화 픽셀 수)
-        for df in diffs:
-            x0,y0,x1,y1=df['box']; df['px']=int((np.abs(An-Bn).sum(2)[y0:y1,x0:x1]>60).sum())
-        A.save(f"{OUT}/{s['id']}_a.webp",quality=84,method=6); B.save(f"{OUT}/{s['id']}_b.webp",quality=84,method=6)
-        A.save(f"{SRC}/{s['id']}_a.master.webp",quality=96,method=6); R.save(f"{SRC}/{s['id']}_raw.master.webp",quality=96,method=6)
-        B.save(f"/tmp/{s['id']}_b.png")
-        data['scenes'].append(dict(id=s['id'],no=int(s['id'][1:]),chapter=s['chapter'],title=s['title'],
-            a=f"{s['id']}_a.webp", b=f"{s['id']}_b.webp", diffs=diffs,
-            spareDiffs=[dict(id=i,name=n,kind=k,**norm(b)) for (i,n,k,b) in s['spare']],
-            items=[dict(id=i,name=n,**norm(b)) for (i,n,b) in s['items']],
-            kk=dict(x=round(s['kk'][0]/W,4), y=round(s['kk'][1]/H,4))))
-        report.append(f"{s['id']} {s['title']}: 차이 {len(diffs)}곳, 영역 밖 변화 {stray}px, 최소 변화 {min(df['px'] for df in diffs)}px")
-    json.dump(data,open('assets-src/hidden/scenes.batch1.json','w'),ensure_ascii=False,indent=1)
-    print('\n'.join(report))
 
-if __name__=='__main__':
-    build()
+def inter(a, b):
+    w = min(a[2], b[2]) - max(a[0], b[0]); h = min(a[3], b[3]) - max(a[1], b[1])
+    return max(0, w) * max(0, h)
+
+
+def area(b):
+    return (b[2] - b[0]) * (b[3] - b[1])
+
+
+# ------------------------------------------------------------------ 간판·광고 글자 합성
+def fit(draw, text, fname, maxw, maxh, start):
+    s = start
+    while s > 8:
+        f = font(fname, s)
+        l, t, r, b = draw.textbbox((0, 0), text, font=f)
+        if r - l <= maxw and b - t <= maxh:
+            return f, (r - l, b - t, l, t)
+        s -= 1
+    f = font(fname, 8)
+    l, t, r, b = draw.textbbox((0, 0), text, font=f)
+    return f, (r - l, b - t, l, t)
+
+
+def draw_lines(d, box, lines, pad=6, gap=4):
+    """lines: [(text, font, size, color)] 위→아래, 상자 안 가운데 정렬"""
+    x0, y0, x1, y1 = box
+    iw = x1 - x0 - pad * 2; ih = y1 - y0 - pad * 2
+    rendered = []
+    for (txt, fname, size, col) in lines:
+        f, (tw, th, ox, oy) = fit(d, txt, fname, iw, ih, size)
+        rendered.append((txt, f, tw, th, ox, oy, col))
+    total = sum(r[3] for r in rendered) + gap * (len(rendered) - 1)
+    y = y0 + pad + (ih - total) / 2
+    for (txt, f, tw, th, ox, oy, col) in rendered:
+        d.text((x0 + pad + (iw - tw) / 2 - ox, y - oy), txt, font=f, fill=col)
+        y += th + gap
+
+
+def sign_onebrain_board(im, s):
+    """가로 간판: 원브레인센터 (+작은 부제)"""
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = s['box']
+    fg = tuple(s.get('fg', (255, 255, 255)))
+    h = y1 - y0
+    main, (tw, th, ox, oy) = fit(d, '원브레인센터', 'NanumSquareRoundEB', (x1 - x0) * 0.62, h * 0.62, int(h * 0.7))
+    sub = s.get('sub')
+    # 왼쪽 작은 뇌 무늬 동그라미
+    r = int(h * 0.28); cx = x0 + int(h * 0.55); cy = (y0 + y1) // 2
+    total = r * 2 + 12 + tw
+    if sub:
+        sf, (sw, sh, sox, soy) = fit(d, sub, 'NanumSquareRoundB', (x1 - x0) * 0.3, h * 0.36, int(h * 0.34))
+        total += 18 + sw
+    sx = x0 + ((x1 - x0) - total) / 2
+    cx = int(sx + r)
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=fg, width=max(2, r // 5))
+    d.line((cx, cy - r + 3, cx, cy + r - 3), fill=fg, width=max(2, r // 6))
+    d.arc((cx - r // 2 - 2, cy - r // 2, cx + 2, cy + r // 2), 90, 270, fill=fg, width=max(2, r // 7))
+    d.arc((cx - 2, cy - r // 2, cx + r // 2 + 2, cy + r // 2), 270, 90, fill=fg, width=max(2, r // 7))
+    tx = sx + r * 2 + 12
+    d.text((tx - ox, cy - th / 2 - oy), '원브레인센터', font=main, fill=fg)
+    if sub:
+        lx = tx + tw + 9
+        d.line((lx, cy - h * 0.22, lx, cy + h * 0.22), fill=fg, width=2)
+        d.text((lx + 9 - sox, cy - sh / 2 - soy), sub, font=sf, fill=fg)
+
+
+def sign_onebrain_poster(im, s):
+    """세로 광고판: 원브레인센터 두뇌 건강·명상"""
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = s['box']; p = s.get('inset', 6)
+    bx = (x0 + p, y0 + p, x1 - p, y1 - p)
+    d.rectangle(bx, fill=(228, 244, 240))
+    w = bx[2] - bx[0]; h = bx[3] - bx[1]
+    # 위쪽 그림: 명상하는 사람 (머리 + 앉은 몸)
+    cx = (bx[0] + bx[2]) // 2; top = bx[1] + int(h * 0.08)
+    hr = int(w * 0.11)
+    d.ellipse((cx - int(w * 0.3), top, cx + int(w * 0.3), top + int(w * 0.6)), fill=(196, 230, 222))
+    d.ellipse((cx - hr, top + int(w * 0.1), cx + hr, top + int(w * 0.1) + hr * 2), fill=(51, 126, 139))
+    by = top + int(w * 0.1) + hr * 2 + 3
+    d.polygon([(cx, by), (cx - int(w * 0.24), by + int(w * 0.3)), (cx + int(w * 0.24), by + int(w * 0.3))], fill=(51, 126, 139))
+    d.rounded_rectangle((cx - int(w * 0.3), by + int(w * 0.24), cx + int(w * 0.3), by + int(w * 0.34)), radius=4, fill=(51, 126, 139))
+    ty = by + int(w * 0.42)
+    draw_lines(d, (bx[0], ty, bx[2], bx[3] - int(h * 0.04)),
+               [('원브레인', 'NanumSquareRoundEB', 30, (34, 98, 110)), ('센터', 'NanumSquareRoundEB', 30, (34, 98, 110)),
+                ('두뇌 건강 · 명상', 'NanumSquareRoundB', 14, (70, 80, 90))], pad=4, gap=5)
+
+
+def sign_youtube_poster(im, s):
+    """세로 광고판: 최정미의 뇌과학 유튜브 채널"""
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = s['box']; p = s.get('inset', 6)
+    bx = (x0 + p, y0 + p, x1 - p, y1 - p)
+    d.rectangle(bx, fill=(255, 250, 240))
+    w = bx[2] - bx[0]; h = bx[3] - bx[1]
+    cx = (bx[0] + bx[2]) // 2; top = bx[1] + int(h * 0.09)
+    bw = int(w * 0.62); bh = int(bw * 0.7)
+    d.rounded_rectangle((cx - bw // 2, top, cx + bw // 2, top + bh), radius=bh // 4, fill=(230, 50, 45))
+    tr = bh // 4
+    d.polygon([(cx - tr + 3, top + bh // 2 - tr), (cx - tr + 3, top + bh // 2 + tr), (cx + tr + 3, top + bh // 2)], fill=(255, 255, 255))
+    ty = top + bh + int(h * 0.06)
+    draw_lines(d, (bx[0], ty, bx[2], bx[3] - int(h * 0.2)),
+               [('최정미의', 'NanumSquareRoundEB', 26, (40, 40, 48)), ('뇌과학', 'NanumSquareRoundEB', 30, (40, 40, 48)),
+                ('유튜브 채널', 'NanumSquareRoundB', 14, (90, 90, 96))], pad=3, gap=6)
+    # 아래 '구독' 단추
+    sb = (cx - int(w * 0.32), bx[3] - int(h * 0.15), cx + int(w * 0.32), bx[3] - int(h * 0.05))
+    d.rounded_rectangle(sb, radius=(sb[3] - sb[1]) // 2, fill=(230, 50, 45))
+    draw_lines(d, sb, [('구독하기', 'NanumSquareRoundB', 14, (255, 255, 255))], pad=2)
+
+
+def sign_text(im, s):
+    """일반 글자 간판: lines 그대로"""
+    d = ImageDraw.Draw(im)
+    if s.get('bg'):
+        d.rectangle(s['box'], fill=tuple(s['bg']))
+    draw_lines(d, s['box'], [(t, s.get('font', 'NanumSquareRoundEB'), s.get('size', 40), tuple(s.get('fg', (255, 255, 255))))
+                             for t in s['lines']], pad=s.get('pad', 6))
+
+
+SIGNS = dict(onebrain_board=sign_onebrain_board, onebrain_poster=sign_onebrain_poster,
+             youtube_poster=sign_youtube_poster, text=sign_text)
+
+
+def apply_signs(im, signs):
+    im = im.copy()
+    for s in signs:
+        SIGNS[s['type']](im, s)
+    return im
+
+
+# ------------------------------------------------------------------ 빌드 + 점검
+def build_scene(cfg):
+    sid = cfg['id']; rev = cfg.get('rev', 1)
+    errs, warns = [], []
+    A0 = load(f'{sid}_a')
+    if A0.size != (W, H):
+        errs.append(f'원본 크기 {A0.size} ≠ {W}x{H}')
+        return None, errs, warns
+    raws = []
+    for k, rn in enumerate(cfg.get('raws', [f'{sid}_raw'])):
+        R = load(rn)
+        sh = cfg.get('shifts', [cfg.get('shift', [0, 0])] * 9)[k]
+        Rn = np.asarray(R)
+        if sh != [0, 0]:
+            Rn = np.roll(Rn, (sh[1], sh[0]), axis=(0, 1))
+        raws.append(Rn.astype(int))
+    An0 = np.asarray(A0).astype(int)
+    A = apply_signs(A0, cfg.get('signs', []))
+    An = np.asarray(A).astype(int)
+    Bn = An.copy().astype(float)
+    diffs = []
+    for df in cfg['diffs']:
+        R = raws[df.get('raw', 0)]
+        d = np.abs(An0 - R).sum(2)
+        box = df['box']
+        m = diff_mask(d, box)
+        ys, xs = np.where(m)
+        if len(xs) < 200:
+            errs.append(f"차이 '{df['name']}' 변화 거의 없음 ({len(xs)}px)")
+            tb = box
+        else:
+            tb = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+        mk = np.asarray(Image.fromarray((m * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(1.5))).astype(float)[..., None] / 255
+        Bn = Bn * (1 - mk) + R * mk
+        diffs.append(dict(id=df['id'], name=df['name'], kind=df['kind'], **norm(tb)))
+    Bn = np.clip(Bn.round(), 0, 255).astype(int)
+    B = Image.fromarray(Bn.astype('uint8'))
+
+    # ① 고른 차이 영역 밖 변화 = 0px
+    changed = np.abs(An - Bn).sum(2) > 24
+    allowed = np.zeros(changed.shape, bool)
+    for df in diffs:
+        x0, y0, x1, y1 = df['box']; allowed[max(0, y0 - 10):y1 + 10, max(0, x0 - 10):x1 + 10] = True
+    stray = int((changed & ~allowed).sum())
+    if stray:
+        errs.append(f'영역 밖 변화 {stray}px')
+    # ② 차이가 눈에 보이는지
+    for df in diffs:
+        x0, y0, x1, y1 = df['box']
+        df['px'] = int((np.abs(An - Bn).sum(2)[y0:y1, x0:x1] > 60).sum())
+        if df['px'] < 600:
+            warns.append(f"차이 '{df['name']}' 작음 ({df['px']}px)")
+        if min(x1 - x0, y1 - y0) < 28:
+            warns.append(f"차이 '{df['name']}' 한 변이 {min(x1 - x0, y1 - y0)}px (게임에서 누름 범위 넓힘)")
+    if len(diffs) < 5:
+        errs.append(f'차이 {len(diffs)}곳 (5곳 필요)')
+    # ③ 차이끼리 겹침
+    for i in range(len(diffs)):
+        for j in range(i + 1, len(diffs)):
+            a, b = diffs[i]['box'], diffs[j]['box']
+            if inter(a, b) > 0.2 * min(area(a), area(b)):
+                warns.append(f"차이 겹침: {diffs[i]['name']} / {diffs[j]['name']}")
+    # ④ 숨은 물건
+    items = cfg['items']
+    if len(items) < 8:
+        errs.append(f'숨은 물건 {len(items)}개 (8개 필요)')
+    for it in items:
+        x0, y0, x1, y1 = it['box']
+        if x0 < 0 or y0 < 0 or x1 > W or y1 > H or x1 <= x0 or y1 <= y0:
+            errs.append(f"물건 '{it['name']}' 상자 오류 {it['box']}")
+        elif min(x1 - x0, y1 - y0) < 22:
+            warns.append(f"물건 '{it['name']}' 작음 {x1 - x0}x{y1 - y0}")
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            a, b = items[i]['box'], items[j]['box']
+            if inter(a, b) > 0.3 * min(area(a), area(b)):
+                warns.append(f"물건 겹침: {items[i]['name']} / {items[j]['name']}")
+    # ⑤ 까꿍이 자리: 화면 안, 차이·물건·간판과 안 겹침 (반지름 34px)
+    kx, ky = cfg['kk']; kr = 34
+    kb = (kx - kr, ky - kr, kx + kr, ky + kr)
+    if not (kr <= kx <= W - kr and kr <= ky <= H - kr):
+        errs.append(f'까꿍이 화면 밖 {cfg["kk"]}')
+    for df in diffs:
+        if inter(kb, df['box']):
+            errs.append(f"까꿍이가 차이 '{df['name']}'와 겹침")
+    for it in items:
+        if inter(kb, it['box']):
+            errs.append(f"까꿍이가 물건 '{it['name']}'와 겹침")
+    # ⑥ 간판이 차이와 겹치면 안 됨
+    for s in cfg.get('signs', []):
+        for df in diffs:
+            if inter(s['box'], df['box']):
+                errs.append(f"간판과 차이 '{df['name']}' 겹침")
+        if inter(kb, s['box']):
+            errs.append('까꿍이가 간판과 겹침')
+
+    # 저장
+    od = f'{OUT}/{sid}'
+    os.makedirs(od, exist_ok=True)
+    for f in glob.glob(f'{od}/*.webp'):
+        os.remove(f)
+    A.save(f'{od}/a.r{rev}.webp', quality=84, method=6)
+    B.save(f'{od}/b.r{rev}.webp', quality=84, method=6)
+    for nm in ('a', 'b'):
+        kb_ = os.path.getsize(f'{od}/{nm}.r{rev}.webp') // 1024
+        if not 40 <= kb_ <= 200:
+            warns.append(f'{nm} 파일 크기 {kb_}KB')
+    item_out = []
+    for it in items:
+        x0, y0, x1, y1 = it['box']; p = 8
+        c = A.crop((max(0, x0 - p), max(0, y0 - p), min(W, x1 + p), min(H, y1 + p)))
+        c.thumbnail((150, 150))
+        t = Image.new('RGB', (160, 160), (255, 255, 255)); t.paste(c, ((160 - c.width) // 2, (160 - c.height) // 2))
+        t.save(f"{od}/i-{it['id']}.r{rev}.webp", quality=82)
+        item_out.append(dict(id=it['id'], name=it['name'], thumb=f"{sid}/i-{it['id']}.r{rev}.webp", **norm(it['box'])))
+    # 원본 보관용 master (PNG가 있을 때만 새로 씀)
+    for nm in [f'{sid}_a'] + cfg.get('raws', [f'{sid}_raw']):
+        if os.path.exists(f'{SRC}/{nm}.png'):
+            Image.open(f'{SRC}/{nm}.png').convert('RGB').save(f'{SRC}/{nm}.master.webp', quality=96, method=6)
+
+    scene = dict(id=sid, no=cfg['no'], chapter=cfg['chapter'], chapterName=CHAPTERS.get(cfg['chapter'], ''), title=cfg['title'],
+                 rev=rev, a=f'{sid}/a.r{rev}.webp', b=f'{sid}/b.r{rev}.webp', diffs=diffs,
+                 spareDiffs=[dict(id=s_['id'], name=s_['name'], kind=s_['kind'], **norm(s_['box'])) for s_ in cfg.get('spare', [])],
+                 items=item_out, kk=dict(x=round(kx / W, 4), y=round(ky / H, 4)),
+                 brand=bool(cfg.get('signs')))
+    review(cfg, A, B, diffs, items, scene)
+    return scene, errs, warns
+
+
+def review(cfg, A, B, diffs, items, scene):
+    os.makedirs(REVIEW, exist_ok=True)
+    f = font('NanumSquareRoundB', 18)
+    a = A.copy(); b = B.copy(); da = ImageDraw.Draw(a); db = ImageDraw.Draw(b)
+    for k, it in enumerate(items):
+        da.rectangle(it['box'], outline=(0, 120, 255), width=3)
+        da.rectangle((it['box'][0], it['box'][1] - 22, it['box'][0] + 14 + 13 * len(it['name']), it['box'][1]), fill=(0, 120, 255))
+        da.text((it['box'][0] + 4, it['box'][1] - 21), it['name'], font=f, fill='white')
+    for k, df in enumerate(diffs):
+        x0, y0, x1, y1 = df['box']
+        db.ellipse((x0 - 8, y0 - 8, x1 + 8, y1 + 8), outline=(255, 30, 30), width=4)
+        db.text((x0, max(0, y0 - 26)), f"{k + 1}.{df['name']}", font=f, fill=(255, 30, 30), stroke_width=3, stroke_fill='white')
+    kx, ky = cfg['kk']
+    for im in (a, b):
+        d = ImageDraw.Draw(im)
+        d.ellipse((kx - 34, ky - 34, kx + 34, ky + 34), outline=(255, 160, 0), width=4)
+        d.text((kx - 22, ky - 10), '까꿍', font=f, fill=(255, 140, 0))
+    sheet = Image.new('RGB', (W * 2 + 30, H + 60), (235, 238, 244))
+    sheet.paste(a, (10, 50)); sheet.paste(b, (W + 20, 50))
+    ImageDraw.Draw(sheet).text((12, 12), f"{cfg['id']} {cfg['title']}  — 왼쪽: 숨은 물건(파랑)·까꿍이(주황) / 오른쪽: 틀린 곳(빨강)",
+                               font=font('NanumSquareRoundB', 26), fill=(30, 30, 40))
+    sheet.save(f"{REVIEW}/{cfg['id']}.jpg", quality=80)
+
+
+def main():
+    want = set(sys.argv[1:])
+    cfgs = [json.load(open(p)) for p in sorted(glob.glob(f'{CFG}/s*.json'))]
+    built = {}
+    man_path = f'{OUT}/scenes.json'
+    if os.path.exists(man_path):
+        for s in json.load(open(man_path)).get('scenes', []):
+            built[s['id']] = s
+    fail = False
+    for cfg in cfgs:
+        if want and cfg['id'] not in want:
+            continue
+        if not cfg.get('enabled', True):
+            built.pop(cfg['id'], None)
+            print(f"{cfg['id']} 꺼짐 (enabled=false)")
+            continue
+        scene, errs, warns = build_scene(cfg)
+        status = 'OK ' if not errs else 'ERR'
+        if errs:
+            fail = True
+        if scene:
+            built[cfg['id']] = scene
+        mn = min((d['px'] for d in scene['diffs']), default=0) if scene else 0
+        print(f"{status} {cfg['id']} {cfg['title']}: 차이 {len(cfg['diffs'])}곳, 물건 {len(cfg['items'])}개, 최소 변화 {mn}px")
+        for e in errs:
+            print('   ✗', e)
+        for w in warns:
+            print('   △', w)
+    enabled = {c['id'] for c in cfgs if c.get('enabled', True)}
+    scenes = sorted([s for k, s in built.items() if k in enabled], key=lambda s: s['no'])
+    json.dump(dict(version=2, imageW=W, imageH=H, base='/static/hidden/', scenes=scenes),
+              open(man_path, 'w'), ensure_ascii=False, separators=(',', ':'))
+    print(f'scenes.json: {len(scenes)}장면')
+    sys.exit(1 if fail else 0)
+
+
+if __name__ == '__main__':
+    main()
