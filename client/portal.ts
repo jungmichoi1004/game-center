@@ -5,6 +5,7 @@
  */
 import { kvGet, kvSet, kvDel } from './storage'
 import { api, ApiError, setToken } from './net'
+import { consumeMemberTicket, isFramed, notifyApp } from './member'
 import { avatarHtml, esc } from './avatar'
 import { levelFromXp, tierFor } from '../src/engine/progression'
 import { gameArt } from '../src/portal/art'
@@ -31,6 +32,8 @@ function toast(msg: string) {
 
 /* ------------------------------------------------------------------- auth */
 async function ensureAuth(): Promise<void> {
+  const member = await consumeMemberTicket()
+  if (member) profile = member
   token = await kvGet<string>('token')
   if (token) setToken(token)
   if (!navigator.onLine) return
@@ -266,9 +269,9 @@ async function loadMe() {
     <div class="me-links">
       <a href="/games/block-flow#missions">데일리 미션<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
       <a href="/games/block-flow#records">상세 기록 · 그래프<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
-      <a href="/games/block-flow#settings">닉네임 · 아바타 · 소리 설정<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
+      <a href="/games/block-flow#settings">${profile.provider === 'neuro' ? '아바타 · 소리 설정' : '닉네임 · 아바타 · 소리 설정'}<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
     </div>
-    <p class="note">현재 게스트 계정입니다 (이 기기에만 저장). 원브레인센터 회원 연동은 준비 중입니다.<br>게임 기록은 오락 목적의 통계이며 의학적 지표가 아닙니다.</p>`
+    <p class="note">${profile.provider === 'neuro' ? '뉴로메트릭 회원으로 연결되어 있어요. 닉네임은 뉴로메트릭 앱의 대화명으로 표시됩니다.' : '현재 게스트 계정입니다 (이 기기에만 저장). 뉴로메트릭 앱 &gt; 더보기 &gt; 트레이닝센터로 들어오면 회원 닉네임으로 랭킹에 참여해요.'}<br>게임 기록은 오락 목적의 통계이며 의학적 지표가 아닙니다.</p>`
 }
 
 /* ----------------------------------------------------------------- wiring */
@@ -317,6 +320,11 @@ function bind() {
 
 async function boot() {
   bind()
+  if (isFramed) {
+    const b = $('btn-app-close')
+    b.hidden = false
+    b.addEventListener('click', () => notifyApp('training-close'))
+  }
   initCarousel()
   const hash = location.hash.slice(1) as Tab
   if (['games', 'ranking', 'me'].includes(hash)) showTab(hash, false)

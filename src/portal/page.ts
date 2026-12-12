@@ -87,7 +87,7 @@ ${INAPP_SCRIPT}
 
   <header id="portal-top" class="top">
     <a class="brand" href="/" aria-label="원브레인센터 홈"><span class="brand-mark">${logoArt('top')}</span><span class="brand-name">원브레인센터</span></a>
-    <button id="btn-search" class="icon-btn" type="button" aria-label="게임 검색">${ic('search')}</button>
+    <span class="top-r"><button id="btn-app-close" class="app-close" type="button" hidden aria-label="뉴로메트릭 앱으로 돌아가기">앱으로</button><button id="btn-search" class="icon-btn" type="button" aria-label="게임 검색">${ic('search')}</button></span>
   </header>
 
   <!-- ================= HOME ================= -->

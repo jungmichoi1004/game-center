@@ -132,6 +132,8 @@ docs/                API.md, LICENSES.md
 - `rate_limits` — 분 단위 고정 윈도 요청 제한
 - `stroop_sessions` — STROOP 세션 (seed, stage, 검증 점수·별·통과 여부, 정확도·평균 반응·간섭·전환·참기·기억·집중 지수) — `migrations/0002_stroop.sql`
 - `stroop_progress` — 사용자×단계 최고 점수·별·플레이 수·첫 클리어 시각 (잠금 판정 기준)
+- `user_tokens` — 뉴로메트릭 회원의 기기별 토큰 해시 (회원당 최대 10개) — `migrations/0005_member_link.sql`
+- `used_tickets` — 한 번 쓴 입장 티켓 해시 (재사용 차단, 만료 후 자동 삭제)
 
 클라이언트 저장: IndexedDB(`save`, `token`, `submitQueue`). 실패 시 localStorage로 대체합니다. 오프라인에서 끝난 랭킹 게임은 큐에 넣었다가 온라인이 되면 제출합니다(서버 멱등 처리).
 
@@ -169,7 +171,7 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
   - ⚠️ ilovebrain.kr 영역 전체에 Cloudflare 보안 확인(challenge)이 걸려 있어 해외(샌드박스, 미국)에서는 API 요청이 403으로 막힘. 기존 bc.·touch. 하위 도메인도 동일. 한국 실기기 확인 필요. 현재 API 토큰에는 방화벽 규칙 읽기/수정 권한이 없음.
   - 메인(원브레인센터): `/` · BLOCK FLOW: `/games/block-flow` · STROOP: `/games/stroop` · 상태 확인: `/api/health`
 - Pages 프로젝트: `brain-touch-games` (production branch `main`)
-- D1 DB: `brain-touch-games-db` (id `5b35a19f-de74-4620-b744-bae6b4be8c5a`), 마이그레이션 0001·0002 적용 완료
+- D1 DB: `brain-touch-games-db` (id `5b35a19f-de74-4620-b744-bae6b4be8c5a`), 마이그레이션 0001~0005 적용 완료
 - 같은 계정의 기존 `webapp` 프로젝트(hasri.co.kr 연결)와 `webapp-production` DB는 다른 서비스용이라 **건드리지 않았습니다**.
 - 관리자 API(`/api/admin/*`): `ADMIN_KEY` 비밀값을 넣지 않아 **꺼진 상태**입니다(항상 403). 필요할 때 `echo "<16자 이상>" | npx wrangler pages secret put ADMIN_KEY --project-name brain-touch-games` 후 재배포.
 - 접속 제한: 같은 IP(같은 와이파이) 기준 1분에 100회 (`src/server/config.ts` `rateLimitPerMin`, 관리자 API로 변경 가능)
@@ -201,9 +203,9 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 ## 9. 미완성 / 알려진 제한
 
 - 실기기 검증 전체 (위 표의 ⚠️ 항목)
-- 원브레인월드 회원 인증·크레딧 API는 미연동입니다. 게스트 토큰과 테스트 크레딧으로 동작하며, 연동 지점은 `src/server/auth.ts` 주석에 정리했습니다.
+- 뉴로메트릭 회원 연동은 트레이닝센터 쪽만 완료했습니다. 앱 쪽(티켓 발급 API·iframe 화면)은 작업지시문(`docs/neurometric-training-instruction.md`)대로 앱 개발 쪽에서 해야 작동합니다. 크레딧 API는 미연동(테스트 크레딧)입니다.
 - 관리자 화면(UI) 없음. 설정은 API로만 변경합니다.
-- 기기를 바꾸면 게스트 계정이 이어지지 않습니다(회원 연동 시 해결).
+- 기기를 바꾸면 게스트 계정은 이어지지 않습니다. 뉴로메트릭 앱으로 들어온 회원은 어느 기기에서나 같은 계정입니다.
 - 서버 검증은 "합법적인 플레이인지"를 보장하지만 봇 플레이까지 막지는 못합니다(최소 소요시간 검사만 있음). 정교한 이상치 탐지는 향후 과제입니다.
 - 주간 랭킹 보상은 사용자가 직접 수령하는 방식이며, 자동 정산(cron)은 없습니다.
 - 특수 블록, 친구·소셜, 음성 대화는 범위 밖입니다(구조상 확장 가능).
@@ -230,3 +232,16 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - DB: D1 `memory_sessions`, `memory_progress` (migrations/0003_memory.sql, 0004_memory_v2.sql — 원격 적용 완료)
 - 목표 점수: scripts/memory-calibrate.ts 모의 계산 → src/memory/targets.ts (실사용 기록으로 재조정 권장)
 - 테스트: `tests/memory.test.ts`(엔진 15), `tests/memory-api.int.test.ts`(API 6), `tests/memory-e2e.mjs`(실제 탭 플레이 42), `tests/memory-layout.mjs`(5개 화면 크기 141)
+
+## 뉴로메트릭 멤버십 앱 회원 연동 (2026-12-12, 트레이닝센터 쪽 완료)
+- 흐름: 앱 더보기 → 트레이닝 센터 → 앱 서버가 10분짜리 입장 티켓 발급 → `https://training.ilovebrain.kr/#t=<티켓>&app=1` 을 앱 안 iframe으로 열기 → 트레이닝센터가 `POST /api/auth/neuro`로 티켓을 교환해 자체 로그인 토큰 받음
+- 티켓: `base64url(JSON) + "." + base64url(HMAC-SHA256(TRAINING_TOKEN_SECRET, 앞부분))`, 내용 `{sub:"n"+32자리 16진수, nick, role:"member", aud:"training", exp(ms)}`. 한 번만 사용 가능, 만료 24시간 이내
+- 회원 처리: 처음 들어오면 그 기기의 게스트 기록을 회원 계정으로 옮김. 닉네임은 앱 닉네임을 그대로 쓰고 들어올 때마다 갱신, 트레이닝센터에서는 바꿀 수 없음(403 `nickname_managed`). 프로필 그림은 바꿀 수 있음
+- 랭킹: 모든 게임 랭킹이 회원 닉네임으로 표시됨
+- 앱 안(iframe)에서: 상단 "앱으로" 버튼 → 앱에 `training-close` 메시지, 로딩이 끝나면 `training-ready` 메시지, 카카오톡 외부 브라우저 전환은 하지 않음
+- 앱 안에 띄울 수 있는 곳(CSP frame-ancestors): neuro.ilovebrain.kr, ilovebrain.kr, www.ilovebrain.kr, neurometric-member.pages.dev(+미리보기 주소)
+- 비밀값: `TRAINING_TOKEN_SECRET` — brain-touch-games·neurometric-member 두 프로젝트 production에 같은 값으로 등록 완료(값은 어디에도 저장하지 않음)
+- 코드: `src/server/member-link.ts`, `src/server/api.ts`(`/auth/neuro`), `client/member.ts`
+- 테스트: `tests/member-link.int.test.ts`(6), `tests/member-browser.mjs`(직접 열기 + 가짜 앱 iframe, 12)
+- 운영 확인(2026-12-12, 샌드박스에서 brain-touch-games.pages.dev 대상): 잘못된 티켓 401, 정상 티켓 로그인·닉네임 반영, 재사용 401 `ticket_used`, 다른 용도 티켓 401, 만료 티켓 401, 닉네임 변경 403, CSP 헤더 확인. 확인용 계정은 삭제함
+- 앱 개발 쪽 작업지시문: `docs/neurometric-training-instruction.md`

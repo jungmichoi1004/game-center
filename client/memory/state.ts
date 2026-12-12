@@ -27,6 +27,7 @@ export interface Progress {
 export interface Profile {
   id: number
   nickname: string
+  provider?: string
   avatar: number
   xp: number
   level: number

@@ -7,6 +7,7 @@ import { resolveUser, type Env, type AuthUser } from './auth'
 import { loadSettings, validateSettingsPatch, type ServerSettings } from './config'
 import { stroopApi } from './stroop-api'
 import { memoryApi } from './memory-api'
+import { linkMember, verifyTicket } from './member-link'
 import { cleanNickname, randomToken, randomU32, rateLimit, safeEqual, sha256Hex } from './util'
 import { ENGINE_VERSION, replay, type Move } from '../engine/game'
 import {
@@ -127,6 +128,26 @@ api.post('/auth/guest', async (c) => {
   return c.json({ token, user: publicUser(r!, 0) })
 })
 
+/* --------------------------------------------- 뉴로메트릭 멤버십 앱 회원 연결 */
+// The app signs a short-lived ticket (see src/server/member-link.ts). The browser
+// sends it here once with its current guest token (if any) and gets a member token.
+api.post('/auth/neuro', async (c) => {
+  if (await limited(c, null)) return err(c, 429, 'rate_limited')
+  const secret = c.env.TRAINING_TOKEN_SECRET
+  if (!secret || secret.length < 32) return err(c, 503, 'not_configured')
+  const body = await c.req.json().catch(() => null)
+  const v = await verifyTicket(body?.ticket, secret)
+  if (!v.ok) return err(c, 401, v.error)
+  // each ticket works once (the browser strips it from the address right away)
+  const now = Date.now()
+  await c.env.DB.prepare('DELETE FROM used_tickets WHERE exp < ?').bind(now).run()
+  const used = await c.env.DB.prepare('INSERT OR IGNORE INTO used_tickets (hash, exp) VALUES (?, ?)').bind(await sha256Hex(body.ticket), v.payload.exp).run()
+  if ((used.meta?.changes ?? 0) === 0) return err(c, 401, 'ticket_used')
+  const r = await linkMember(c, requireUser(c), v.payload)
+  const u = await c.env.DB.prepare('SELECT id, nickname, avatar, xp, best_score, provider FROM users WHERE id = ?').bind(r.userId).first<AuthUser>()
+  return c.json({ token: r.token, user: publicUser(u!, await creditBalance(c.env.DB, r.userId)), created: r.created, upgraded: r.upgraded })
+})
+
 /* ---------------------------------------------------------------------- me */
 api.get('/me', async (c) => {
   const u = requireUser(c)
@@ -140,6 +161,8 @@ api.patch('/me', async (c) => {
   if (!u) return err(c, 401, 'unauthorized')
   if (await limited(c, u)) return err(c, 429, 'rate_limited')
   const body = await c.req.json().catch(() => null)
+  // members use the 대화명 from the 뉴로메트릭 app (refreshed on every entry) — not editable here
+  if (u.provider === 'neuro' && body?.nickname !== undefined && body.nickname !== u.nickname) return err(c, 403, 'nickname_managed')
   const nickname = body?.nickname !== undefined ? cleanNickname(body.nickname) : u.nickname
   if (!nickname) return err(c, 400, 'invalid_nickname')
   const avatar = body?.avatar !== undefined ? body.avatar : u.avatar

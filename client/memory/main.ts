@@ -3,6 +3,7 @@
  * Shares the guest account (token in IndexedDB) with the portal, BLOCK FLOW and STROOP.
  */
 import { api, ApiError, setToken } from '../net'
+import { consumeMemberTicket } from '../member'
 import { kvDel, kvGet, kvSet } from '../storage'
 import { AVATAR_COLORS, AVATAR_GLYPHS } from '../avatar'
 import { CHAPTERS, KIND_INFO, STAGES, chapterOf, stageDef, type Kind } from '../../src/memory/engine'
@@ -15,6 +16,8 @@ const avColor = (i: number) => AVATAR_COLORS[((i % 12) + 12) % 12]
 
 /* ================================================================ auth */
 async function ensureAuth() {
+  const member = await consumeMemberTicket()
+  if (member) S.profile = member
   S.token = await kvGet<string>('token')
   if (S.token) setToken(S.token)
   if (!navigator.onLine) return
@@ -347,7 +350,7 @@ function openSettings() {
     <label class="sw">효과음<input type="checkbox" id="set-sound" ${S.settings.sound ? 'checked' : ''}></label>
     <label class="sw">진동<input type="checkbox" id="set-haptic" ${S.settings.haptic ? 'checked' : ''}></label>
     <button class="sw" type="button" id="set-intro">게임 설명 다시 보기 <span class="t3">초기화</span></button>
-    <p class="note">닉네임 · 아바타는 원브레인센터 메인 &gt; 내 정보에서 바꿀 수 있어요.</p>
+    <p class="note">${S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 원브레인센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}</p>
   </div>`, { bottom: true })
   back.querySelector<HTMLInputElement>('#set-sound')!.addEventListener('change', (e) => {
     S.settings.sound = (e.target as HTMLInputElement).checked

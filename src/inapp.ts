@@ -9,6 +9,8 @@
  */
 export const INAPP_SCRIPT = `<script>(function(){try{
 var ua=navigator.userAgent||'',href=location.href;
+var framed=false;try{framed=window.self!==window.top}catch(e){framed=true}
+if(framed)return;
 if(/KAKAOTALK/i.test(ua)){
   var go=function(){var u='kakaotalk://web/openExternal?url='+encodeURIComponent(href);if(window.__inappNav)window.__inappNav(u);else location.href=u};
   go();

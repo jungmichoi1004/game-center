@@ -9,6 +9,7 @@ import { AudioEngine, type AudioSettings } from './audio'
 import { Haptics } from './haptics'
 import { kvDel, kvGet, kvSet, lsGet, lsSet } from './storage'
 import { api, ApiError, flushQueue, queueSubmit, setToken } from './net'
+import { consumeMemberTicket } from './member'
 import { GameView, type FxLevel, type Quality } from './view'
 import { THEMES, themeById } from './theme'
 import { AVATAR_COLORS, avatarHtml, esc } from './avatar'
@@ -39,6 +40,7 @@ interface Settings extends AudioSettings {
 interface Profile {
   id: number
   nickname: string
+  provider?: string
   avatar: number
   xp: number
   level: number
@@ -223,6 +225,8 @@ function persistSettings() {
 
 /* ---------------------------------------------------------------- auth */
 async function ensureAuth(): Promise<void> {
+  const member = await consumeMemberTicket()
+  if (member) setProfile(member)
   token = await kvGet<string>('token')
   if (token) setToken(token)
   if (!online) return
@@ -978,7 +982,9 @@ function renderSettings(body: HTMLElement) {
     <h3 class="sheet-h">프로필</h3>
     <div class="set-row col">
       <span>닉네임</span>
-      <div class="nick-row"><input id="nick-input" maxlength="12" value="${esc(profile?.nickname || '')}" placeholder="2~12자"><button class="btn-secondary small" id="nick-save">저장</button></div>
+      ${profile?.provider === 'neuro'
+        ? `<div class="nick-row"><input id="nick-input" value="${esc(profile.nickname)}" disabled><button class="btn-secondary small" id="nick-save" disabled>앱 대화명</button></div><p class="set-hint">뉴로메트릭 앱의 대화명을 사용해요. 바꾸려면 앱 &gt; 마이페이지에서 바꿔 주세요.</p>`
+        : `<div class="nick-row"><input id="nick-input" maxlength="12" value="${esc(profile?.nickname || '')}" placeholder="2~12자"><button class="btn-secondary small" id="nick-save">저장</button></div>`}
     </div>
     <div class="set-row col"><span>아바타</span>
       <div class="avatar-grid">${AVATAR_COLORS.map((_, i) => `<button class="avatar-pick ${profile?.avatar === i ? 'is-active' : ''}" data-avatar="${i}">${avatarHtml(i, 'avatar sm')}</button>`).join('')}</div>
@@ -987,7 +993,7 @@ function renderSettings(body: HTMLElement) {
     <div class="about">
       <p>BRAIN TOUCH : BLOCK FLOW · 엔진 v${ENGINE_VERSION}</p>
       <p>모든 효과음과 배경음악은 Web Audio API로 실시간 합성한 자체 제작 사운드입니다.</p>
-      <p>회원: ${profile ? `게스트 #${profile.id}` : '오프라인'} · 크레딧: 테스트용</p>
+      <p>회원: ${profile ? (profile.provider === 'neuro' ? `뉴로메트릭 회원 #${profile.id}` : `게스트 #${profile.id}`) : '오프라인'} · 크레딧: 테스트용</p>
     </div>`
   body.querySelectorAll<HTMLInputElement>('[data-set]').forEach((el) =>
     el.addEventListener('change', () => {
@@ -1032,7 +1038,7 @@ function renderSettings(body: HTMLElement) {
       setProfile(r.user)
       toast('닉네임이 변경되었습니다')
     } catch (e) {
-      toast(e instanceof ApiError && e.code === 'invalid_nickname' ? '닉네임은 2~12자의 한글/영문/숫자로 입력해 주세요' : '온라인에서 변경할 수 있습니다')
+      toast(e instanceof ApiError && e.code === 'nickname_managed' ? '닉네임은 뉴로메트릭 앱의 대화명을 사용해요' : e instanceof ApiError && e.code === 'invalid_nickname' ? '닉네임은 2~12자의 한글/영문/숫자로 입력해 주세요' : '온라인에서 변경할 수 있습니다')
     }
   })
   body.querySelectorAll<HTMLButtonElement>('[data-avatar]').forEach((b) =>
