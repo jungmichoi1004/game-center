@@ -36,3 +36,6 @@ public/static/portal.js
 test-results/
 screenshots/
 public/static/memory.js
+
+# 숨은그림 원본 PNG (용량 큼: master.webp만 커밋, PNG는 AI Drive 백업)
+assets-src/hidden/**/*.png
