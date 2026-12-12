@@ -1,5 +1,5 @@
 /**
- * OneBrain Center portal (main page) — client behaviour.
+ * 트레이닝센터 메인 (앱스토어형 시안 A) — client behaviour.
  * Shares the guest account and saved game with BLOCK FLOW (same origin,
  * same IndexedDB store), so "continue" and rankings work across pages.
  */
@@ -9,11 +9,15 @@ import { consumeMemberTicket, isFramed, notifyApp } from './member'
 import { avatarHtml, esc } from './avatar'
 import { levelFromXp, tierFor } from '../src/engine/progression'
 import { gameArt } from '../src/portal/art'
-import { abilityLabel, type GameInfo } from '../src/portal/games'
+import { type GameInfo } from '../src/portal/games'
+import { shotUrl, type StoreInfo } from '../src/portal/store'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const fmt = (n: number) => (n || 0).toLocaleString('ko-KR')
 const GAMES: GameInfo[] = JSON.parse($('games-data').textContent || '[]')
+const STORE: Record<string, StoreInfo> = JSON.parse($('store-data')?.textContent || '{}')
+const nameOf = (id: string) => STORE[id]?.name || GAMES.find((g) => g.id === id)?.ko || id
+const iconHtml = (g: GameInfo, uid: string) => `<span class="appicon" style="background:linear-gradient(145deg,${g.bg[0]},${g.bg[1]})">${gameArt(g.id, uid)}</span>`
 
 type Tab = 'home' | 'games' | 'ranking' | 'me'
 let token: string | null = null
@@ -119,28 +123,27 @@ function openSheet(id: string) {
   const g = GAMES.find((x) => x.id === id)
   if (!g) return
   const live = g.status === 'live'
+  const st = STORE[id]
   const best = id === 'blockflow' ? Math.max(profile?.bestScore || 0, localBest()) : 0
+  const play = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>'
   $('sheet-body').innerHTML = `
-    <div class="d-hero" style="--s1:${g.bg[0]};--s2:${g.bg[1]}">
-      <div class="d-art">${gameArt(g.id, 'dt')}</div>
-    </div>
-    <p class="d-series">BRAIN TOUCH</p>
-    <h2 id="sheet-title" class="d-title">${esc(g.name)} <small>${esc(g.ko)}</small></h2>
-    <div class="d-chips"><span>${esc(g.tagline)}</span><span>${esc(abilityLabel(g.abilities))}</span><span>${esc(g.time)}</span></div>
+    <div class="d-hd">${iconHtml(g, 'dt')}<div><h2 id="sheet-title" class="d-title">${esc(nameOf(id))}</h2><p class="d-sub">${esc(st?.sub || g.tagline)}</p></div></div>
+    <div class="c-stat"><div><small>훈련</small><b>${esc(st?.good || '-')}</b></div><div><small>한 판</small><b>${esc(g.time)}</b></div><div><small>단계</small><b>${esc(st?.stage || '-')}</b></div></div>
+    ${st?.shots.length ? `<div class="strip">${st.shots.map((t, n) => `<figure class="pv"><div class="im"><img src="${shotUrl(id, n + 1)}" alt="${esc(t)}" loading="lazy"></div><figcaption>${esc(t)}</figcaption></figure>`).join('')}</div>` : ''}
     <p class="d-desc">${esc(g.desc)}</p>
-    ${g.howTo.length ? `<h3 class="d-h">플레이 방법</h3><ol class="d-steps">${g.howTo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
-    ${g.features.length ? `<h3 class="d-h">주요 기능</h3><ul class="d-feats">${g.features.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+    ${g.howTo.length ? `<h3 class="d-h">하는 방법</h3><ol class="how">${g.howTo.map((s, n) => `<li><i>${n + 1}</i>${esc(s)}</li>`).join('')}</ol>` : ''}
+    ${g.features.length ? `<h3 class="d-h">이런 게 있어요</h3><ul class="d-feats">${g.features.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
     ${best > 0 ? `<p class="d-best">내 최고 기록 <b>${fmt(best)}</b></p>` : ''}
     <div class="d-actions">
       ${live
-        ? `${hasSave(id) ? `<a class="btn-primary" href="${g.path}?resume=1">이어서 하기</a><a class="btn-secondary" href="${g.path}">게임 홈으로</a>` : `<a class="btn-primary" href="${g.path}">게임 시작</a>`}`
-        : `<button class="btn-secondary" type="button" id="notify-btn">출시되면 알려 주세요</button><p class="d-soon">준비 중인 게임입니다.</p>`}
+        ? `${hasSave(id) ? `<a class="btn-primary" href="${g.path}?resume=1">${play}이어서 하기</a><a class="btn-secondary" href="${g.path}">게임 처음 화면으로</a>` : `<a class="btn-primary" href="${g.path}">${play}게임 시작</a>`}`
+        : `<button class="btn-secondary" type="button" id="notify-btn">나오면 알려 주세요</button><p class="d-soon">준비 중인 게임이에요.</p>`}
     </div>`
   $('notify-btn')?.addEventListener('click', () => {
     const list = new Set<string>(JSON.parse(localStorage.getItem('bt:notify') || '[]'))
     list.add(id)
     localStorage.setItem('bt:notify', JSON.stringify([...list]))
-    toast('관심 게임으로 저장했어요. 출시되면 메인에서 알려 드릴게요.')
+    toast('관심 게임으로 저장했어요. 나오면 메인에서 알려 드릴게요.')
   })
   $('sheet-backdrop').hidden = false
   $('game-sheet').hidden = false
@@ -183,26 +186,28 @@ async function renderContinue() {
     return
   }
   const mode = save.mode === 'daily' ? '데일리 챌린지' : save.mode === 'practice' ? '연습' : 'FLOW'
+  const bf = GAMES.find((g) => g.id === 'blockflow')!
   card.innerHTML = `
-    <a class="continue-link" href="/games/block-flow?resume=1">
-      <span class="c-art">${gameArt('blockflow', 'ct')}</span>
-      <span class="c-body"><small>이어서 하기</small><b>BLOCK FLOW · ${mode}</b><span>${fmt(save.state.score)}점에서 계속</span></span>
-      <span class="c-go"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></span>
+    <div class="sh"><div><h2>이어서 하기</h2><p>하던 게임을 이어서 해요</p></div></div>
+    <a class="cont continue-link" href="/games/block-flow?resume=1">
+      ${iconHtml(bf, 'ct')}
+      <span class="cont-t"><small>${mode}</small><b>${esc(nameOf('blockflow'))}</b><span>${fmt(save.state.score)}점에서 계속</span></span>
+      <span class="get">계속</span>
     </a>`
   card.hidden = false
   document.querySelectorAll<HTMLElement>('[data-resume="blockflow"]').forEach((e) => {
-    e.textContent = '이어하기'
+    e.textContent = '하던 중'
     e.hidden = false
   })
 }
 
 /* ---------------------------------------------------------------- ranking */
 let rankPeriod = 'day'
-let rankGame = 'blockflow'
+let rankGame = document.querySelector<HTMLElement>('[data-rank-game].on')?.dataset.rankGame || 'blockflow'
 async function loadRanking() {
   const body = $('rank-body')
   if (!token) {
-    body.innerHTML = '<p class="empty">온라인 상태에서 랭킹을 볼 수 있습니다.</p>'
+    body.innerHTML = '<p class="empty">인터넷에 연결되면 순위를 볼 수 있어요.</p>'
     return
   }
   body.innerHTML = '<div class="loading"><span class="spinner"></span></div>'
@@ -225,33 +230,58 @@ async function loadRanking() {
     const order = [top3[1], top3[0], top3[2]]
     const row = (r: any) => `<li class="rank-row ${profile && r.userId === profile.id ? 'me' : ''}"><span class="rk-no">${r.rank}</span>${avatarHtml(r.avatar, 'avatar sm')}<span class="rk-name">${esc(r.nickname)}<small>Lv.${r.level}</small></span><b>${fmt(r.score)}</b></li>`
     body.innerHTML = `
-      <p class="rank-note">${rankPeriod === 'challenge' ? `${esc(d.key)} ${memory ? '오늘의 기억' : bubble ? '오늘의 바다' : '데일리 챌린지'} · ` : ''}${fmt(d.participants)}명 참여 · ${(stroop || daily || hidden) && rankPeriod !== 'challenge' ? '단계별 최고 점수의 합' : '한 게임 최고 점수'} · KST</p>
-      ${d.top.length === 0 ? '<p class="empty">아직 기록이 없습니다. 첫 기록의 주인공이 되어 보세요!</p>' : `
+      <p class="rank-note">${rankPeriod === 'challenge' ? `${esc(d.key)} ${memory ? '오늘의 기억' : bubble ? '오늘의 바다' : '데일리 챌린지'} · ` : ''}${fmt(d.participants)}명 참여 · ${(stroop || daily || hidden) && rankPeriod !== 'challenge' ? '단계별 최고 점수의 합' : '한 게임 최고 점수'}</p>
+      ${d.top.length === 0 ? '<p class="empty">아직 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p>' : `
       <div class="podium">${order.map((r: any, i: number) => r ? `<div class="pd p${[2, 1, 3][i]}">${avatarHtml(r.avatar, 'avatar lg')}<span class="pd-name">${esc(r.nickname)}</span><b>${fmt(r.score)}</b><div class="pd-base">${[2, 1, 3][i]}</div></div>` : '<div class="pd"></div>').join('')}</div>
       <ol class="rank-list">${d.top.slice(3).map(row).join('')}</ol>`}
-      <div class="my-rank">${d.me ? `<span>나의 순위</span><b>${d.me.rank}위</b><span>${fmt(d.me.score)}점</span>` : `<span>이 기간 내 기록이 없습니다</span><a href="${stroop ? '/games/stroop' : hidden ? '/games/hidden' : memory ? '/games/memory' : bubble ? '/games/bubble' : '/games/block-flow'}">플레이하기</a>`}</div>`
+      <div class="my-rank">${d.me ? `<span>내 순위</span><b>${d.me.rank}위</b><span>${fmt(d.me.score)}점</span>` : `<span>이 기간 내 기록이 없어요</span><a href="${stroop ? '/games/stroop' : hidden ? '/games/hidden' : memory ? '/games/memory' : bubble ? '/games/bubble' : '/games/block-flow'}">시작하기</a>`}</div>`
   } catch {
-    body.innerHTML = '<p class="empty">랭킹을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>'
+    body.innerHTML = '<p class="empty">순위를 불러오지 못했어요. 잠시 후 다시 해 주세요.</p>'
   }
 }
 
 /* --------------------------------------------------------------------- me */
+/** 게임별 진행 요약 (내 기록 탭) */
+async function gameSummaries(): Promise<Record<string, { line: string; pct: number } | null>> {
+  const out: Record<string, { line: string; pct: number } | null> = {}
+  const prog = async (id: string, path: string) => {
+    try {
+      const d = await api<any>(path)
+      const s = d.summary || {}
+      const total = s.playable || s.total || 0
+      out[id] = { line: `${fmt(s.cleared || 0)} / ${fmt(total)}단계 · 별 ${fmt(s.stars || 0)}개`, pct: total ? Math.round(((s.cleared || 0) / total) * 100) : 0 }
+    } catch {
+      out[id] = null
+    }
+  }
+  await Promise.all([prog('memory', '/memory/progress'), prog('hidden', '/hidden/progress'), prog('bubble', '/bubble/progress'), prog('stroop', '/stroop/progress')])
+  return out
+}
+
 async function loadMe() {
   const body = $('me-body')
   let stats: any = null
+  let sums: Record<string, { line: string; pct: number } | null> = {}
   if (token) {
     try {
       profile = (await api<any>('/me')).user
-      stats = await api<any>('/stats')
+      ;[stats, sums] = await Promise.all([api<any>('/stats').catch(() => null), gameSummaries()])
     } catch { /* offline */ }
   }
   if (currentTab !== 'me') return
+  setInitial()
   if (!profile) {
-    body.innerHTML = '<p class="empty">온라인 상태에서 내 정보를 볼 수 있습니다.</p>'
+    body.innerHTML = '<p class="empty">인터넷에 연결되면 내 기록을 볼 수 있어요.</p>'
     return
   }
   const lv = levelFromXp(profile.xp)
-  const card = (l: string, v: string) => `<div class="stat"><dt>${l}</dt><dd>${v}</dd></div>`
+  if (stats) sums.blockflow = { line: `최고 ${fmt(stats.best)}점 · ${fmt(stats.games)}판`, pct: 0 }
+  const order = ['memory', 'hidden', 'bubble', 'stroop', 'blockflow']
+  const games = order.map((id) => GAMES.find((g) => g.id === id && g.status === 'live')).filter(Boolean) as GameInfo[]
+  const recs = games.map((g, k) => {
+    const s = sums[g.id]
+    return `<div class="rec">${iconHtml(g, 'me' + k)}<span class="rec-t"><b>${esc(nameOf(g.id))}</b><span>${s ? esc(s.line) : '아직 기록이 없어요'}</span>${s && s.pct ? `<span class="rec-bar"><i style="width:${s.pct}%"></i></span>` : ''}</span><a class="get" href="${g.path}#records">기록</a></div>`
+  }).join('')
   body.innerHTML = `
     <div class="me-card">
       ${avatarHtml(profile.avatar, 'avatar xl')}
@@ -262,19 +292,20 @@ async function loadMe() {
         <p class="me-xp">${fmt(lv.into)} / ${fmt(lv.need)} XP</p>
       </div>
     </div>
-    <div class="credit-row"><span class="coin"></span><b>${fmt(profile.credits)}</b><small>TEST 크레딧</small><a href="/games/block-flow#rewards">보상 보기</a></div>
-    <h3 class="sub-h">BLOCK FLOW 기록</h3>
-    ${stats ? `<dl class="stats">
-      ${card('최고 점수', fmt(stats.best))}${card('오늘 최고', fmt(stats.todayBest))}
-      ${card('게임 횟수', fmt(stats.games))}${card('평균 점수', fmt(stats.average))}
-      ${card('최대 콤보', fmt(stats.maxCombo))}${card('제거한 줄', fmt(stats.linesCleared))}
-    </dl>` : '<p class="empty small">기록을 불러오지 못했습니다.</p>'}
+    <p class="member-row">${profile.provider === 'neuro' ? '<b>뉴로메트릭 회원</b>으로 연결되어 있어요. 어느 기기에서나 같은 기록이 이어져요.' : '지금은 <b>손님 계정</b>이에요. 기록이 이 기기에만 저장돼요.'}</p>
+    <div class="credit-row"><span class="coin"></span><b>${fmt(profile.credits)}</b><small>시험용 크레딧</small><a href="/games/block-flow#rewards">보상 보기</a></div>
+    <h3 class="sub-h">게임별 내 기록</h3>
+    <div class="rec-list">${recs}</div>
     <div class="me-links">
       <a href="/games/block-flow#missions">데일리 미션<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
-      <a href="/games/block-flow#records">상세 기록 · 그래프<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
-      <a href="/games/block-flow#settings">${profile.provider === 'neuro' ? '아바타 · 소리 설정' : '닉네임 · 아바타 · 소리 설정'}<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
+      <a href="/games/block-flow#settings">${profile.provider === 'neuro' ? '프로필 그림 · 소리 설정' : '닉네임 · 프로필 그림 · 소리 설정'}<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
     </div>
-    <p class="note">${profile.provider === 'neuro' ? '뉴로메트릭 회원으로 연결되어 있어요. 닉네임은 뉴로메트릭 앱의 대화명으로 표시됩니다.' : '현재 게스트 계정입니다 (이 기기에만 저장). 뉴로메트릭 앱 &gt; 더보기 &gt; 트레이닝센터로 들어오면 회원 닉네임으로 랭킹에 참여해요.'}<br>게임 기록은 오락 목적의 통계이며 의학적 지표가 아닙니다.</p>`
+    <p class="note">${profile.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '뉴로메트릭 앱 &gt; 더보기 &gt; 트레이닝센터로 들어오면 회원 닉네임으로 순위에 참여해요.'}<br>크레딧은 아직 시험용이에요. 게임 기록은 생활 속 두뇌 운동 기록이며 의학적 지표가 아니에요.</p>`
+}
+
+function setInitial() {
+  const n = (profile?.nickname || '').trim()
+  if (n) $('me-initial').textContent = [...n][0]
 }
 
 /* ----------------------------------------------------------------- wiring */
@@ -283,6 +314,11 @@ function bind() {
   document.querySelectorAll<HTMLElement>('[data-ability]').forEach((b) => b.addEventListener('click', () => filterBy(b.dataset.ability!)))
   document.querySelectorAll<HTMLElement>('[data-filter]').forEach((b) => b.addEventListener('click', () => { filterAbility = b.dataset.filter!; applyFilter() }))
   $('game-search').addEventListener('input', applyFilter)
+  $('btn-me').addEventListener('click', () => showTab('me'))
+  $('btn-help').addEventListener('click', () => {
+    if (currentTab !== 'home') showTab('home')
+    setTimeout(() => $('about').scrollIntoView({ behavior: 'smooth', block: 'start' }), 30)
+  })
   $('btn-search').addEventListener('click', () => {
     showTab('games')
     setTimeout(() => $('game-search').focus(), 50)
@@ -333,6 +369,7 @@ async function boot() {
   if (['games', 'ranking', 'me'].includes(hash)) showTab(hash, false)
   await renderContinue()
   await ensureAuth()
+  setInitial()
   if (currentTab === 'ranking') loadRanking()
   if (currentTab === 'me') loadMe()
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {})
