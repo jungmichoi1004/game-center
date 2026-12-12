@@ -119,7 +119,7 @@ ${INAPP_SCRIPT}
   <!-- ============ GAME ============ -->
   <section id="screen-game" class="screen" aria-label="게임 화면">
     <header id="hud" class="hud">
-      <button id="btn-home" class="hud-btn" type="button" aria-label="홈으로">${svg('home')}</button>
+      <button id="btn-home" class="bt-exit" type="button" aria-label="나가기 · 잠시 멈춤" data-snd="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></svg><span>나가기</span></button>
       <div class="hud-best" aria-label="최고 점수">${svg('crown', 'crown')}<span id="hud-best">0</span></div>
       <button id="btn-undo" class="hud-btn hud-undo" type="button" aria-label="마지막 블록 되돌리기 (1회)" hidden disabled>${svg('undo')}<i id="undo-count" class="undo-count">1</i></button>
       <div class="hud-score"><span id="hud-mode" class="hud-mode">FLOW</span><b id="hud-score">0</b></div>

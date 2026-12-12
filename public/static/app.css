@@ -386,3 +386,17 @@ html.big-text .result-compare-sub { font-size: 15px; }
   html.big-text .home-nav button { font-size: 13.5px; }
   html.big-text .mode-tab { font-size: 14.5px; padding: 0 8px; }
 }
+
+/* 공통 나가기 버튼 (client/shell.ts) */
+.hud { grid-template-columns: 58px 1fr auto 1fr 48px; }
+#app.practice .hud { grid-template-columns: 56px 44px minmax(0,1fr) auto minmax(0,1fr) 44px; }
+.hud .bt-exit { --btx-w: 58px; --btx-h: 48px; --btx-fg: var(--text); --btx-bg: rgba(23,36,58,.75); --btx-bd: 1px solid var(--line); }
+#app.practice .hud .bt-exit { --btx-w: 56px; --btx-h: 44px; }
+.result-card .bt-exitrow { margin-top: 10px; }
+@media (max-width: 380px) { .hud { grid-template-columns: 54px 1fr auto 1fr 44px; } .hud .bt-exit { --btx-w: 54px; --btx-h: 44px; font-size: 12px; } }
+@media (max-width: 350px) {
+  .hud { grid-template-columns: 52px 1fr auto 1fr 44px; gap: 4px; }
+  .hud .bt-exit { --btx-w: 52px; }
+  #app.practice .hud { grid-template-columns: 50px 44px minmax(0,1fr) auto 44px; }
+  #app.practice .hud .bt-exit { --btx-w: 50px; font-size: 11.5px; }
+}

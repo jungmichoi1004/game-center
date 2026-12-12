@@ -8,7 +8,8 @@ import { kvDel, kvGet, kvSet } from '../storage'
 import { AVATAR_COLORS, AVATAR_GLYPHS } from '../avatar'
 import { CHAPTERS, STAGES, STAGE_COUNT, chapterOf, stageDef, targetsFor } from '../../src/stroop/engine'
 import { $, S, esc, fmt, ico, initial, openOverlay, pct, saveSettings, sec, sfx, show, stageOf, starsHtml, toast, type Progress } from './state'
-import { debugState, flushStroopQueue, openStage } from './play'
+import { debugState, flushStroopQueue, openStage, handleBack } from './play'
+import { installShell } from '../shell'
 
 type Tab = 'home' | 'world' | 'records' | 'ranking'
 let tab: Tab = 'home'
@@ -317,6 +318,18 @@ function openSettings() {
 
 /* ================================================================ boot */
 async function boot() {
+  installShell({
+    sfx,
+    exclude: '#p-grid *',
+    onBack: () => {
+      if (handleBack()) return true
+      if (tab !== 'home') {
+        nav('home')
+        return true
+      }
+      return false
+    },
+  })
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); nav(b.dataset.tab as Tab) }))
   S.progress = (await kvGet<Progress>('stroopProgress')) || null
   const h = location.hash.slice(1)

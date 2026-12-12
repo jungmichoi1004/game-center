@@ -26,7 +26,8 @@ import { api, ApiError } from '../net'
 import { kvGet, kvSet } from '../storage'
 import { COLOR_KO, boosterIcon, chest, fishFlag, octopus, pearlIcon, puffer, starIcon, starsRow, swatch, tank, type Mood } from './art'
 import { Board } from './board'
-import { $, LOCK_ICON, PAUSE_ICON, PLAY_ICON, REPLAY_ICON, S, X_ICON, closeOverlay, esc, fmt, haptics, openOverlay, saveSettings, sfx, show, sleep, stageOf, toast, type Wallet } from './state'
+import { exitButton, exitRow, openExitDialog, closeExitDialog, exitOpen } from '../shell'
+import { $, LOCK_ICON, PLAY_ICON, REPLAY_ICON, S, X_ICON, closeOverlay, esc, fmt, haptics, openOverlay, saveSettings, sfx, show, sleep, stageOf, toast, type Wallet } from './state'
 
 type Mode = 'ranked' | 'offline'
 interface Ctx {
@@ -243,7 +244,7 @@ function renderShell(c: Ctx) {
   else if (spec.mission) extra = `<div class="mission" id="p-mission"></div>`
   $('scr-play').innerHTML = `
     <div class="hud">
-      <button class="icb" type="button" id="btn-pause" aria-label="일시정지">${PAUSE_ICON}</button>
+      ${exitButton('btn-pause')}
       <div class="scorebox ${def.boss ? 'boss' : ''}"><small>${c.n === 0 ? '오늘의 바다' : `${ch!.n}-${def.idx} 단계${def.boss ? ' · 보스' : ''}`}</small><b id="p-score">0</b></div>
       <div class="moves" id="p-left">${hudLeft(c)}</div>
     </div>
@@ -369,14 +370,19 @@ async function runGame(c: Ctx) {
   c.timer = window.setInterval(() => tick(c), 250)
 }
 
+async function untilResumed(c: Ctx) {
+  while (c.paused && !c.ended) await sleep(120)
+}
 async function countdown(c: Ctx) {
   for (const k of ['3', '2', '1']) {
+    await untilResumed(c)
     if (c.ended) return
     $('scr-play').insertAdjacentHTML('beforeend', `<div class="cd" id="cd"><span class="ol">${k}</span></div>`)
     sfx.count(Number(k))
     await sleep(600)
     $('cd')?.remove()
   }
+  await untilResumed(c)
 }
 
 function tick(c: Ctx) {
@@ -496,36 +502,50 @@ function feedback(c: Ctx, e: MoveEvent, cells: number[], tgtBefore: number | nul
   if (!c.run.timed && c.run.movesLeft === 3 && !c.run.finished) say('3번 남았어요! 길게 이어 보세요', 'wow')
 }
 
-/* ================================================================ pause */
+/* ================================================================ pause / exit */
 function pause() {
   const c = ctx
-  if (!c || c.ended || c.paused) return
+  if (!c || c.ended || c.paused || exitOpen()) return
   c.paused = true
   c.pauseAt = performance.now()
   c.board?.cancel()
-  const back = openOverlay(`<div class="panel modal" id="pause-modal">
-    <div class="ribbon"><span class="ol thin">잠시 멈춤</span></div>
-    <p class="m-sub">${fmt(c.run.score)}점 · ${c.run.timed ? `산소 ${Math.ceil(Math.max(0, c.run.limitMs - elapsed(c)) / 1000)}초` : `남은 횟수 ${c.run.movesLeft}번`}</p>
-    <div class="pmasc">${puffer(90, 'wink')}</div>
-    <button class="cb green go" type="button" id="btn-resume"><span class="ol thin">계속하기</span></button>
-    <button class="cb blue go" type="button" id="btn-quit"><span class="ol thin">그만하기${c.mode === 'ranked' ? ' (기록 안 됨)' : ''}</span></button>
-  </div>`, { closable: false })
-  back.querySelector('#btn-resume')!.addEventListener('click', () => {
-    closeOverlay()
+  const resume = () => {
+    if (c.ended || !c.paused) return
     c.pausedMs += performance.now() - c.pauseAt
     c.paused = false
     c.board?.invalidate()
+  }
+  openExitDialog({
+    info: `${c.n === 0 ? '오늘의 바다' : `${chapterOf(c.n).n}-${c.run.def.idx} 단계`} · ${fmt(c.run.score)}점 · ${c.run.timed ? `산소 ${Math.ceil(Math.max(0, c.run.limitMs - elapsed(c)) / 1000)}초` : `남은 횟수 ${c.run.movesLeft}번`}`,
+    note: '시간이 멈춰 있어요. 천천히 고르세요.',
+    warn: c.mode === 'ranked' && c.run.responses.length ? '지금 나가면 이번 판은 기록되지 않아요' : undefined,
+    onResume: resume,
+    restart: { run: () => { stopGame(c); openStage(c.n) } },
+    map: { label: c.n === 0 ? '버블바다 처음 화면' : '바다 지도로', icon: c.n === 0 ? 'home' : 'map', run: () => { stopGame(c); S.nav(c.n === 0 ? 'home' : 'map') } },
+    beforePortal: () => stopGame(c),
   })
-  back.querySelector('#btn-quit')!.addEventListener('click', () => {
+}
+/** 휴대폰 뒤로 가기 (true = 처리함) */
+export function handleBack(): boolean {
+  if ($('overlay').innerHTML.trim()) {
     closeOverlay()
-    stopGame(c)
-    S.nav(c.n === 0 ? 'home' : 'map')
-  })
+    return true
+  }
+  if ($('scr-play').classList.contains('on') && ctx && !ctx.ended) {
+    pause()
+    return true
+  }
+  if ($('scr-result').classList.contains('on')) {
+    S.nav('map')
+    return true
+  }
+  return false
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && ctx && ctx.started && !ctx.ended && !ctx.paused && $('scr-play').classList.contains('on')) pause()
 })
 function stopGame(c: Ctx) {
+  closeExitDialog()
   c.ended = true
   clearInterval(c.timer)
   clearTimeout(c.speechT)
@@ -635,7 +655,8 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
     <div class="res-foot">
       <button class="cb blue" type="button" id="btn-again">${REPLAY_ICON}<span class="ol thin">다시 하기</span></button>
       ${passed && next && nextOpen ? `<button class="cb green" type="button" id="btn-next"><span class="ol thin">다음 단계</span>${PLAY_ICON}</button>` : `<button class="cb ${passed ? 'green' : ''}" type="button" id="btn-map"><span class="${passed ? 'ol thin' : ''}">${daily ? '홈으로' : '바다 지도'}</span></button>`}
-    </div>`
+    </div>
+    ${exitRow(daily ? [] : passed && next && nextOpen ? [{ id: 'btn-res-map', label: '바다 지도' }] : [{ id: 'btn-res-home', label: '처음 화면', icon: 'home' }])}`
   show('result')
   if (passed || daily) {
     sfx.clear()
@@ -645,6 +666,8 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
   $('btn-again').addEventListener('click', () => openStage(n))
   $('btn-next')?.addEventListener('click', () => openStage(next!))
   $('btn-map')?.addEventListener('click', () => S.nav(daily ? 'home' : 'map'))
+  $('btn-res-map')?.addEventListener('click', () => S.nav('map'))
+  $('btn-res-home')?.addEventListener('click', () => S.nav('home'))
 }
 
 /* ================================================================ test hooks (?e2e=1) */

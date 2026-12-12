@@ -14,6 +14,7 @@ import { GameView, type FxLevel, type Quality } from './view'
 import { THEMES, themeById } from './theme'
 import { AVATAR_COLORS, avatarHtml, esc } from './avatar'
 import { stageDef, stageForLines, linesForStage } from './music'
+import { closeExitDialog, exitOpen, exitRow, installShell, openExitDialog } from './shell'
 
 /* ------------------------------------------------------------------ types */
 type Mode = 'flow' | 'daily' | 'practice'
@@ -306,21 +307,21 @@ function renderContinue() {
 
 /* ------------------------------------------------------------ game flow */
 let starting = false
-async function startNewGame(mode: Mode) {
+async function startNewGame(mode: Mode, skipConfirm = false) {
   if (starting) return // double tap → one game / one server session
   starting = true
   const btns = [$('btn-start'), $('btn-new')]
   try {
-    await startNewGameInner(mode, () => btns.forEach((b) => b.setAttribute('aria-busy', 'true')))
+    await startNewGameInner(mode, () => btns.forEach((b) => b.setAttribute('aria-busy', 'true')), skipConfirm)
   } finally {
     starting = false
     btns.forEach((b) => b.removeAttribute('aria-busy'))
   }
 }
 
-async function startNewGameInner(mode: Mode, busy: () => void) {
+async function startNewGameInner(mode: Mode, busy: () => void, skipConfirm = false) {
   audio.unlock()
-  if (save && !save.state.over) {
+  if (save && !save.state.over && !skipConfirm) {
     const label = save.mode === 'flow' ? 'FLOW' : save.mode === 'daily' ? '데일리 챌린지' : '연습'
     const ok = await confirmModal(`진행 중인 ${label} 게임(${fmt(save.state.score)}점)이 사라집니다.\n새 게임을 시작할까요?`, '새 게임')
     if (!ok) return
@@ -617,8 +618,9 @@ function showResult(st: GameState, mode: Mode, isBest: boolean, ranked: boolean,
       <div class="result-actions">
         ${undoFromResult ? `<button class="btn-secondary undo-result" id="result-undo" type="button">${UNDO_ICON}<span>마지막 블록 되돌리기 (1회)</span></button>` : ''}
         <button class="btn-primary" id="result-retry" type="button">다시 하기</button>
-        <button class="btn-secondary" id="result-home" type="button">홈으로</button>
+        <button class="btn-secondary" id="result-home" type="button">게임 처음 화면</button>
       </div>
+      ${exitRow([])}
     </div>`
   el.hidden = false
   requestAnimationFrame(() => el.classList.add('show'))
@@ -669,7 +671,46 @@ function onSubmitResult(sid: string, data: any) {
   }
 }
 
+/** 플레이 중 「나가기」 → 큰 글씨 나가기 창 (게임은 자동 저장되어 있음) */
+function openGameExit() {
+  if (!game || exitOpen()) return
+  view.setInputEnabled(false)
+  if (game && !game.over) persistNow()
+  const label = currentMode === 'flow' ? 'FLOW' : currentMode === 'daily' ? '데일리 챌린지' : '연습'
+  openExitDialog({
+    info: `${label} · ${fmt(game.score)}점`,
+    note: game.over ? undefined : '지금까지 놓은 블록은 저장돼요. 나중에 「이어서 하기」로 계속할 수 있어요.',
+    onResume: () => view.setInputEnabled(true),
+    restart: { run: () => { view.setInputEnabled(true); startNewGame(currentMode, true) } },
+    map: { label: 'BLOCK FLOW 처음 화면', icon: 'home', run: () => { view.setInputEnabled(true); goHome() } },
+    beforePortal: () => { if (game && !game.over) persistNow() },
+  })
+}
+
+/** 휴대폰 뒤로 가기 (true = 처리함) */
+function handleBack(): boolean {
+  if (!$('modal').hidden) {
+    $('modal-cancel').click()
+    return true
+  }
+  if (sheetOpen) {
+    closeSheet()
+    return true
+  }
+  if (!$('result').hidden) {
+    hideResult()
+    goHome()
+    return true
+  }
+  if (document.getElementById('app')!.classList.contains('in-game')) {
+    openGameExit()
+    return true
+  }
+  return false
+}
+
 function goHome() {
+  closeExitDialog()
   view.stopDemo()
   tutorialActive = false
   audio.gameStop()
@@ -1069,7 +1110,7 @@ function bindUi() {
   $('btn-start').addEventListener('click', () => { audio.tap(); startNewGame(selectedMode) })
   $('btn-continue').addEventListener('click', () => { audio.tap(); continueGame() })
   $('btn-new').addEventListener('click', () => { audio.tap(); startNewGame(selectedMode) })
-  $('btn-home').addEventListener('click', () => { audio.unlock(); audio.tap(); goHome() })
+  $('btn-home').addEventListener('click', () => { audio.unlock(); openGameExit() })
   $('btn-undo').addEventListener('click', () => { audio.unlock(); undoLast(false) })
   $('btn-sound').addEventListener('click', () => {
     audio.unlock()
@@ -1131,6 +1172,7 @@ function handleDeepLink() {
 }
 
 async function boot() {
+  installShell({ sfx: { unlock: () => audio.unlock(), tap: () => audio.tap() }, onBack: handleBack })
   bindUi()
   persistSettings()
   renderProfile()

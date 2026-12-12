@@ -1,0 +1,42 @@
+import { chromium } from 'playwright'
+const BASE = 'http://localhost:3000'
+const b = await chromium.launch()
+const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+const page = await ctx.newPage()
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+// bubble play + dialog
+await page.goto(BASE + '/games/bubble?e2e=1', { waitUntil: 'networkidle' })
+await page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.__bubble?.S.progress)
+await page.evaluate(() => { window.__bubble.S.settings.seenDemo = true; window.__bubble.openStage(1) })
+await page.waitForSelector('#goal-modal'); await page.locator('#btn-go').click()
+await page.waitForFunction(() => window.__bubble.debugState()?.started, null, { timeout: 15000 }); await sleep(600)
+await page.screenshot({ path: 'screenshots/exit_bubble_play.png' })
+await page.locator('#btn-pause').click(); await sleep(400)
+await page.screenshot({ path: 'screenshots/exit_bubble_dialog.png' })
+// stroop
+await page.goto(BASE + '/games/stroop?e2e=1', { waitUntil: 'networkidle' })
+await page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.__stroop?.S.progress)
+await page.locator('#btn-play').click(); await page.waitForSelector('#goal-modal'); await page.locator('#btn-go').click()
+await page.waitForSelector('#tutorial-modal'); await page.locator('#btn-skip').click()
+await page.waitForFunction(() => window.__stroop.debugState()?.accepting, null, { timeout: 10000 })
+await page.screenshot({ path: 'screenshots/exit_stroop_play.png' })
+await page.locator('#p-pause').click(); await sleep(400)
+await page.screenshot({ path: 'screenshots/exit_stroop_dialog.png' })
+// memory
+await page.goto(BASE + '/games/memory?e2e=1', { waitUntil: 'networkidle' })
+await page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.__memory?.S.progress)
+await page.locator('#btn-play').click(); await page.waitForSelector('#goal-modal'); await page.locator('#btn-go').click()
+const sk = page.locator('#btn-skip'); if (await sk.isVisible().catch(() => false)) await sk.click()
+await page.waitForSelector('#scr-play.on #btn-pause'); await sleep(1200)
+await page.screenshot({ path: 'screenshots/exit_memory_play.png' })
+await page.locator('#btn-pause').click(); await sleep(400)
+await page.screenshot({ path: 'screenshots/exit_memory_dialog.png' })
+// block flow
+await page.goto(BASE + '/games/block-flow', { waitUntil: 'networkidle' }); await sleep(500)
+await page.evaluate(() => localStorage.setItem('bt:tutorial', JSON.stringify({ done: true })))
+await page.tap('.mode-tab[data-mode="flow"]'); await page.tap('#btn-start'); await sleep(900)
+const cm = page.locator('#modal-ok'); if (await cm.isVisible().catch(() => false)) { await cm.tap(); await sleep(800) }
+await page.screenshot({ path: 'screenshots/exit_bf_play.png' })
+await page.tap('#btn-home'); await sleep(400)
+await page.screenshot({ path: 'screenshots/exit_bf_dialog.png' })
+await b.close(); console.log('ok')

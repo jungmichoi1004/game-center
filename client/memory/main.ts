@@ -9,7 +9,8 @@ import { AVATAR_COLORS, AVATAR_GLYPHS } from '../avatar'
 import { CHAPTERS, KIND_INFO, STAGES, chapterOf, stageDef, type Kind } from '../../src/memory/engine'
 import { memTargets } from '../../src/memory/targets'
 import { $, S, closeOverlay, esc, fmt, ico, initial, openOverlay, pct, saveSettings, sfx, show, stageOf, starsHtml, toast, type Progress, type Tab } from './state'
-import { begin, debugState, flushMemoryQueue, openStage } from './play'
+import { begin, debugState, flushMemoryQueue, openStage, handleBack } from './play'
+import { installShell } from '../shell'
 
 let tab: Tab = 'home'
 const avColor = (i: number) => AVATAR_COLORS[((i % 12) + 12) % 12]
@@ -370,6 +371,18 @@ function openSettings() {
 
 /* ================================================================ boot */
 async function boot() {
+  installShell({
+    sfx,
+    exclude: '#p-board *',
+    onBack: () => {
+      if (handleBack()) return true
+      if (tab !== 'home') {
+        nav('home')
+        return true
+      }
+      return false
+    },
+  })
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); nav(b.dataset.tab as Tab) }))
   S.progress = (await kvGet<Progress>('memoryProgress')) || null
   const h = location.hash.slice(1)

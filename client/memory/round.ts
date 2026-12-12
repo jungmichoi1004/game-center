@@ -3,6 +3,7 @@
  * Every tap goes through the shared engine (MemRun.input); the server later
  * replays the same taps, so what the player sees here is exactly what counts.
  */
+import { exitButton } from '../shell'
 import { CARD_FACES, HOME_ITEMS, KIND_INFO, chapterOf, stageDef, usesHearts, type MemRun, type Round } from '../../src/memory/engine'
 import { $, fmt, haptics, ico, item, sfx, sleep } from './state'
 import { appt, change, names, shop } from './round2'
@@ -52,7 +53,7 @@ export function renderShell(c: Ctx) {
   const ch = c.n === 0 ? null : chapterOf(c.n)
   $('scr-play').innerHTML = `
     <div class="ph">
-      <button class="rb" type="button" id="btn-pause" aria-label="일시정지">${ico('i-pause')}</button>
+      ${exitButton('btn-pause')}
       <div class="seg"><small><span id="p-round"></span><span class="hearts" id="p-hearts"></span></small><div class="segs" id="p-segs"></div></div>
       <div class="score"><small>점수</small><b id="p-score">0</b></div>
     </div>

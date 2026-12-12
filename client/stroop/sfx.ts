@@ -46,8 +46,29 @@ export class Sfx {
     osc.stop(t + dur + 0.02)
   }
 
+  private lastTap = 0
+  /** true when another button sound just played (global click sound + a handler's own tap → one sound) */
+  private recent() {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (now - this.lastTap < 70) return true
+    this.lastTap = now
+    return false
+  }
+  /** 일반 버튼: 짧은 '톡' */
   tap() {
-    this.tone(880, 0.05, { type: 'triangle', vol: 0.08 })
+    if (this.recent()) return
+    this.tone(880, 0.06, { type: 'triangle', vol: 0.12 })
+  }
+  /** 시작 · 출발 버튼: 밝은 '띠링' */
+  start() {
+    if (this.recent()) return
+    this.tone(784, 0.09, { type: 'triangle', vol: 0.15 })
+    this.tone(1175, 0.16, { type: 'sine', vol: 0.13, when: 0.07 })
+  }
+  /** 닫기 · 나가기 버튼: 낮은 '톡' */
+  back() {
+    if (this.recent()) return
+    this.tone(523, 0.08, { type: 'triangle', vol: 0.12, slide: -80 })
   }
   correct(combo: number) {
     const f = 660 * Math.pow(2, Math.min(combo, 12) / 24)

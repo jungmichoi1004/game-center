@@ -9,7 +9,8 @@ import { AVATAR_COLORS, AVATAR_GLYPHS } from '../avatar'
 import { CHAPTERS, STAGES, chapterOf, stageDef } from '../../src/bubble/engine'
 import { bubbleTargets } from '../../src/bubble/targets'
 import { INK, bubbleSvg, pearlIcon, puffer, seaFloor, starIcon, starsRow } from './art'
-import { begin, debugState, flushBubbleQueue, openShop, openStage } from './play'
+import { begin, debugState, flushBubbleQueue, handleBack, openShop, openStage } from './play'
+import { installShell } from '../shell'
 import { $, BACK_ICON, GEAR_ICON, S, X_ICON, closeOverlay, esc, fmt, openOverlay, saveSettings, sfx, show, stageOf, toast, type Progress, type Tab } from './state'
 
 let tab: Tab = 'home'
@@ -317,6 +318,17 @@ function openSettings() {
 
 /* ================================================================ boot */
 async function boot() {
+  installShell({
+    sfx,
+    onBack: () => {
+      if (handleBack()) return true
+      if (tab !== 'home') {
+        nav('home')
+        return true
+      }
+      return false
+    },
+  })
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); nav(b.dataset.tab as Tab) }))
   S.progress = (await kvGet<Progress>('bubbleProgress')) || null
   const h = location.hash.slice(1)

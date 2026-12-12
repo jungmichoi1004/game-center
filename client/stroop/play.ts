@@ -24,6 +24,7 @@ import {
 } from '../../src/stroop/engine'
 import { api, ApiError } from '../net'
 import { kvGet, kvSet } from '../storage'
+import { exitButton, exitRow, openExitDialog, closeExitDialog, exitOpen } from '../shell'
 import { $, S, closeOverlay, color, colorStyle, fmt, haptics, ico, openOverlay, pct, saveSettings, sec, sfx, show, stageOf, starsHtml, toast } from './state'
 
 /* ================================================================ helpers */
@@ -285,7 +286,7 @@ function renderPlay() {
   const prac = c.mode === 'practice'
   $('scr-play').innerHTML = `
     <div class="ph">
-      <button class="rb" type="button" id="p-pause" aria-label="일시정지">${ico('i-pause')}</button>
+      ${exitButton('p-pause')}
       <div class="seg"><small><span>${prac ? '연습' : `STAGE ${c.n}`}</span><b id="p-count">1 / ${c.run.trials.length}</b></small><div class="segs" id="p-segs">${'<i></i>'.repeat(c.run.trials.length)}</div></div>
       <div class="hearts" id="p-hearts" aria-label="하트">${prac ? '' : '<svg><use href="#heart"/></svg>'.repeat(3)}</div>
     </div>
@@ -492,39 +493,48 @@ function feedback(t: Trial, ev: TrialEvent, el: HTMLElement | null, scoreBefore:
   }
 }
 
-/* ---------------------------------------------------------------- pause */
+/* ---------------------------------------------------------------- pause / exit */
 function pause() {
   const c = ctx
-  if (!c || c.paused || c.ended) return
+  if (!c || c.paused || c.ended || exitOpen()) return
   c.paused = true
   c.accepting = false
   clearTimers()
   document.getElementById('countdown')?.remove()
-  const back = openOverlay(`<div class="modal has-ribbon" id="pause-modal">
-      <div class="ribbon">일시정지</div>
-      <p class="lead">${c.mode === 'practice' ? '연습 중이에요' : `${c.n}단계 · ${c.run.i} / ${c.run.trials.length}문제 · ${fmt(c.run.score)}점`}</p>
-      <p class="lead" style="font-size:13.5px">계속하면 지금 문제를 처음부터 다시 보여드려요.</p>
-      <button class="b3 play" type="button" id="btn-resume">${ico('i-play')}계속하기</button>
-      <button class="ghost" type="button" id="btn-restart" style="width:100%;margin-top:12px;height:60px">처음부터 다시</button>
-      <button class="link" type="button" id="btn-quit">그만두기</button>
-    </div>`, { closable: false })
-  back.querySelector('#btn-resume')!.addEventListener('click', () => {
-    closeOverlay()
-    c.paused = false
-    countdown(1, () => (c.run.finished ? finish() : present()))
-  })
-  back.querySelector('#btn-restart')!.addEventListener('click', () => {
-    closeOverlay()
+  const quit = () => {
     c.ended = true
-    if (c.mode === 'practice') startPractice(c.n)
-    else begin(c.n)
+    clearTimers()
+    if (ctx === c) ctx = null
+  }
+  openExitDialog({
+    info: c.mode === 'practice' ? '연습 중이에요' : `${c.n}단계 · ${c.run.i} / ${c.run.trials.length}문제 · ${fmt(c.run.score)}점`,
+    note: '계속하면 지금 문제를 처음부터 다시 보여 드려요.',
+    warn: c.mode === 'ranked' && c.run.i > 0 ? '지금 나가면 이번 판은 기록되지 않아요' : undefined,
+    onResume: () => {
+      if (c.ended) return
+      c.paused = false
+      countdown(1, () => (c.run.finished ? finish() : present()))
+    },
+    restart: { run: () => { quit(); if (c.mode === 'practice') startPractice(c.n); else begin(c.n) } },
+    map: { label: '단계 지도로', run: () => { quit(); S.nav('world') } },
+    beforePortal: quit,
   })
-  back.querySelector('#btn-quit')!.addEventListener('click', () => {
+}
+/** 휴대폰 뒤로 가기 (true = 처리함) */
+export function handleBack(): boolean {
+  if ($('overlay').innerHTML.trim()) {
     closeOverlay()
-    c.ended = true
-    ctx = null
+    return true
+  }
+  if ($('scr-play').classList.contains('on') && ctx && !ctx.ended) {
+    pause()
+    return true
+  }
+  if ($('scr-result').classList.contains('on')) {
     S.nav('world')
-  })
+    return true
+  }
+  return false
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -669,6 +679,7 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
         ${next && nextOpen ? `<button class="b3 play" type="button" id="btn-next">${next}단계로 ${ico('i-play')}</button>` : `<button class="b3 play" type="button" id="btn-world">월드로</button>`}</div>`
     : `<div class="res-foot"><button class="ghost" type="button" id="btn-world">단계 지도</button><button class="b3 play violet" type="button" id="btn-again">${ico('i-replay')}재도전</button></div>`
 
+  closeExitDialog()
   $('scr-result').innerHTML = `
     ${passed && !practice ? '<div class="rays"></div>' : ''}
     <div class="scroll">
@@ -682,7 +693,8 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
       ${m.heartBonus ? `<p class="note" style="margin-top:10px">남은 하트 ${m.heartsLeft}개 보너스 +${m.heartBonus}점 포함</p>` : ''}
       ${note ? `<p class="offline">${note}</p>` : ''}
     </div>
-    ${foot}`
+    ${foot}
+    ${exitRow(passed && !practice ? [{ id: 'btn-res-map', label: '단계 지도' }] : [{ id: 'btn-res-home', label: '처음 화면', icon: 'home' }])}`
   show('result')
   if (passed && !practice) {
     sfx.clear()
@@ -692,6 +704,8 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
   $('btn-again')?.addEventListener('click', () => begin(n))
   $('btn-next')?.addEventListener('click', () => openStage(n + 1))
   $('btn-world')?.addEventListener('click', () => S.nav('world'))
+  $('btn-res-map')?.addEventListener('click', () => S.nav('world'))
+  $('btn-res-home')?.addEventListener('click', () => S.nav('home'))
 }
 
 /** test hook (only with ?e2e=1) */

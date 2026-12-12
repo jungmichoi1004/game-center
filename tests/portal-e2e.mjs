@@ -114,6 +114,8 @@ async function run(deviceName, viewport) {
   await page.waitForTimeout(300)
   const score = await page.evaluate(() => window.__bt.game.score)
   await page.tap('#btn-home')
+  await page.waitForSelector('#btn-quit')
+  await page.tap('#btn-quit')
   await page.waitForTimeout(300)
   await page.tap('#btn-portal')
   await page.waitForLoadState('networkidle')

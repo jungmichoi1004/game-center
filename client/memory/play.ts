@@ -29,6 +29,7 @@ import { memTargets } from '../../src/memory/targets'
 import { api, ApiError } from '../net'
 import { kvGet, kvSet } from '../storage'
 import { Abort, playRound, renderShell, updateHud, waitP, type Ctx, type Mode } from './round'
+import { exitRow, openExitDialog, closeExitDialog, exitOpen } from '../shell'
 import { $, S, closeOverlay, fmt, haptics, ico, item, openOverlay, pct, saveSettings, sfx, show, stageOf, starsHtml, toast } from './state'
 
 let ctx: Ctx | null = null
@@ -304,28 +305,44 @@ async function countdown(c: Ctx) {
 
 function pause() {
   const c = ctx
-  if (!c || c.ended || c.paused) return
+  if (!c || c.ended || c.paused || exitOpen()) return
   c.paused = true
   $('mv-app').classList.add('paused')
-  const back = openOverlay(`<div class="modal" id="pause-modal">
-    <h2 class="m-title">잠시 멈춤</h2>
-    <p class="lead">${c.mode === 'practice' ? '연습 중이에요' : `라운드 ${c.run.ri + 1}/${c.rounds.length} · ${fmt(c.run.score)}점`}</p>
-    <button class="b3 play" type="button" id="btn-resume">${ico('i-play')}계속하기</button>
-    <button class="ghost wide" type="button" id="btn-quit">그만하기${c.mode === 'ranked' ? ' (기록 안 됨)' : ''}</button>
-  </div>`, { closable: false })
-  back.querySelector('#btn-resume')!.addEventListener('click', () => {
-    closeOverlay()
-    c.paused = false
-    $('mv-app').classList.remove('paused')
-  })
-  back.querySelector('#btn-quit')!.addEventListener('click', () => {
-    closeOverlay()
+  const quit = () => {
     c.ended = true
     c.paused = false
     $('mv-app').classList.remove('paused')
-    ctx = null
-    S.nav(c.n === 0 ? 'home' : 'map')
+    if (ctx === c) ctx = null
+  }
+  openExitDialog({
+    info: c.mode === 'practice' ? '연습 중이에요' : `${c.n === 0 ? '오늘의 기억' : `${chapterOf(c.n).place} ${stageDef(c.n).idx}단계`} · 라운드 ${c.run.ri + 1}/${c.rounds.length} · ${fmt(c.run.score)}점`,
+    note: '시간이 멈춰 있어요. 천천히 고르세요.',
+    warn: c.mode === 'ranked' ? '지금 나가면 이번 판은 기록되지 않아요' : undefined,
+    onResume: () => {
+      if (c.ended) return
+      c.paused = false
+      $('mv-app').classList.remove('paused')
+    },
+    restart: c.mode === 'practice' ? undefined : { run: () => { quit(); begin(c.n) } },
+    map: { label: c.n === 0 ? '기억의 마을 처음 화면' : '마을 지도로', icon: c.n === 0 ? 'home' : 'map', run: () => { quit(); S.nav(c.n === 0 ? 'home' : 'map') } },
+    beforePortal: quit,
   })
+}
+/** 휴대폰 뒤로 가기 (true = 처리함) */
+export function handleBack(): boolean {
+  if ($('overlay').innerHTML.trim()) {
+    closeOverlay()
+    return true
+  }
+  if ($('scr-play').classList.contains('on') && ctx && !ctx.ended) {
+    pause()
+    return true
+  }
+  if ($('scr-result').classList.contains('on')) {
+    S.nav('map')
+    return true
+  }
+  return false
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && ctx && !ctx.ended && !ctx.paused && $('scr-play').classList.contains('on')) pause()
@@ -440,7 +457,9 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
       ${note ? `<p class="offline">${note}</p>` : ''}
     </div>
     <div class="res-foot"><button class="b3 rb sky" type="button" id="btn-again" aria-label="다시 하기">${ico('i-replay')}</button>
-      ${passed && next && nextOpen ? `<button class="b3 play mint" type="button" id="btn-next">다음 단계 ${ico('i-play')}</button>` : `<button class="b3 play ${passed ? 'mint' : ''}" type="button" id="btn-map">${daily ? '홈으로' : '마을 지도'}</button>`}</div>`
+      ${passed && next && nextOpen ? `<button class="b3 play mint" type="button" id="btn-next">다음 단계 ${ico('i-play')}</button>` : `<button class="b3 play ${passed ? 'mint' : ''}" type="button" id="btn-map">${daily ? '홈으로' : '마을 지도'}</button>`}</div>
+    ${exitRow(daily ? [] : passed && next && nextOpen ? [{ id: 'btn-res-map', label: '마을 지도' }] : [{ id: 'btn-res-home', label: '처음 화면', icon: 'home' }])}`
+  closeExitDialog()
   show('result')
   if (passed) {
     sfx.clear()
@@ -450,6 +469,8 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
   $('btn-again').addEventListener('click', () => begin(n))
   $('btn-next')?.addEventListener('click', () => openStage(next!))
   $('btn-map')?.addEventListener('click', () => S.nav(daily ? 'home' : 'map'))
+  $('btn-res-map')?.addEventListener('click', () => S.nav('map'))
+  $('btn-res-home')?.addEventListener('click', () => S.nav('home'))
 }
 
 /* ================================================================ test hooks (?e2e=1) */
