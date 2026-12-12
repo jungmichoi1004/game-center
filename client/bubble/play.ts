@@ -93,7 +93,6 @@ export function openStage(n: number) {
     <div class="ribbon"><span class="ol thin">${n === 0 ? '오늘의 바다' : `${ch!.n}-${def.idx} 단계`}</span></div>
     <button class="x" type="button" data-close aria-label="닫기">${X_ICON}</button>
     <p class="m-sub">${n === 0 ? `${S.progress?.daily.date || ''} · 모두 같은 문제` : `${ch!.n}장 ${ch!.name} · ${esc(def.title)}`}</p>
-    <div class="gstars">${starIcon(true, 44)}${starIcon(true, 56)}${starIcon(true, 44)}</div>
     ${goal}
     <div class="rule"><span class="ri">${spec.timeSec ? tank(1, spec.timeSec + '초') : '<b class="hand">✋</b>'}</span><div>${limit}</div></div>
     ${mission}

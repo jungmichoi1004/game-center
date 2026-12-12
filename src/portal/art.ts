@@ -38,10 +38,21 @@ export function gameArt(id: string, uid: string): string {
         <circle cx="37" cy="85" r="7" fill="#fff" fill-opacity=".9"/><rect x="76" y="78" width="14" height="14" rx="2.5" fill="#fff" fill-opacity=".9"/>`)
     }
     case 'bubble': {
-      const b: [number, number, number, string][] = [[38,40,20,'a'],[78,36,16,'b'],[60,72,22,'c'],[28,82,13,'d'],[92,74,12,'a'],[84,98,9,'b']]
-      return svg(`<defs>${lg(u('a'), '#7FD8FF', '#2A8FE0')}${lg(u('b'), '#FFB5D2', '#E2558E')}${lg(u('c'), '#C6B2FF', '#7653E0')}${lg(u('d'), '#9BF0C4', '#2BB57A')}</defs>${b
-        .map(([x, y, r, f]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${u(f)})"/><ellipse cx="${x - r * 0.35}" cy="${y - r * 0.4}" rx="${r * 0.32}" ry="${r * 0.18}" fill="#fff" fill-opacity=".55"/>`)
-        .join('')}`)
+      // 버블바다: sea bubbles with white symbols + a small puffer (까꿍이)
+      const b: [number, number, number, string, string][] = [[34,40,18,'a','h'],[76,30,15,'b','f'],[90,64,13,'c','s'],[30,84,12,'d','l']]
+      const sym = (k: string, x: number, y: number, r: number) =>
+        k === 'h' ? `<path d="M${x} ${y + r * 0.32}c-${r * 0.5}-${r * 0.3}-${r * 0.5}-${r * 0.74}-${r * 0.22}-${r * 0.74}c${r * 0.12} 0 ${r * 0.2} ${r * 0.08} ${r * 0.22} ${r * 0.18}c${r * 0.02}-${r * 0.1} ${r * 0.1}-${r * 0.18} ${r * 0.22}-${r * 0.18}c${r * 0.28} 0 ${r * 0.28} ${r * 0.44}-${r * 0.22} ${r * 0.74}z" fill="#fff"/>`
+        : k === 'f' ? `<ellipse cx="${x}" cy="${y}" rx="${r * 0.32}" ry="${r * 0.18}" fill="#fff"/>`
+        : k === 's' ? `<circle cx="${x}" cy="${y}" r="${r * 0.22}" fill="#fff"/>`
+        : `<path d="M${x - r * 0.26} ${y + r * 0.26}C${x - r * 0.3} ${y - r * 0.2} ${x} ${y - r * 0.32} ${x + r * 0.3} ${y - r * 0.3}C${x + r * 0.3} ${y + r * 0.04} ${x + r * 0.1} ${y + r * 0.3} ${x - r * 0.26} ${y + r * 0.26}z" fill="#fff"/>`
+      let spikes = ''
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI * 2) / 12
+        spikes += `<path d="M${(78 + Math.cos(a - 0.2) * 17).toFixed(1)} ${(92 + Math.sin(a - 0.2) * 17).toFixed(1)}L${(78 + Math.cos(a) * 23).toFixed(1)} ${(92 + Math.sin(a) * 23).toFixed(1)}L${(78 + Math.cos(a + 0.2) * 17).toFixed(1)} ${(92 + Math.sin(a + 0.2) * 17).toFixed(1)}z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/>`
+      }
+      return svg(`<defs>${lg(u('a'), '#FF8FA6', '#D9304C')}${lg(u('b'), '#8CC6FF', '#2F7FE0')}${lg(u('c'), '#FFE38A', '#E0A400')}${lg(u('d'), '#8DF0B6', '#22A85E')}</defs>${b
+        .map(([x, y, r, f, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${u(f)})" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="${x - r * 0.35}" cy="${y - r * 0.42}" rx="${r * 0.3}" ry="${r * 0.16}" fill="#fff" fill-opacity=".6"/>${sym(k, x, y + 1, r)}`)
+        .join('')}${spikes}<circle cx="78" cy="92" r="18" fill="#FFD84D" stroke="#0B2E4F" stroke-width="2.2"/><circle cx="72" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="84" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="73" cy="90" r="2.2" fill="#0B2E4F"/><circle cx="85" cy="90" r="2.2" fill="#0B2E4F"/><path d="M74 97q4 4 8 0" fill="none" stroke="#0B2E4F" stroke-width="1.8" stroke-linecap="round"/>`)
     }
     case 'merge':
       return svg(`<defs>${lg(u('a'), '#FFD27A', '#E09A2A')}${lg(u('b'), '#FF9F6E', '#E0603A')}</defs>

@@ -123,9 +123,9 @@ function renderHome() {
       <div class="two">
         <button class="cb blue" type="button" id="daily-card"><span class="ol thin">오늘의 바다</span><small>${daily?.best ? `최고 ${fmt(daily.best)}` : '매일 같은 문제'}</small></button>
         <button class="cb" type="button" id="btn-rank">랭킹</button>
+        <button class="icb gear" type="button" id="btn-settings" aria-label="설정">${GEAR_ICON}</button>
       </div>
-    </div>
-    <button class="icb gear" type="button" id="btn-settings" aria-label="설정">${GEAR_ICON}</button>`
+    </div>`
   const go = () => { sfx.unlock(); openStage(rec) }
   $('btn-play').addEventListener('click', go)
   $('cont-card').addEventListener('click', go)
@@ -150,41 +150,35 @@ function renderMap() {
   bindChips()
   const sc = $('map-scroll')
   const W = Math.min(sc.clientWidth, 484)
-  const STEP = 92
-  const top = 90
-  const H = top + STEP * 29 + 160
-  // stage 1 at the bottom (shallow) → stage 30 at the top? No: the sea gets deeper going DOWN.
-  // stage 1 at the top (shallow), stage 30 at the bottom (deep, octopus king)
-  const xs = [0.24, 0.5, 0.76, 0.62, 0.38]
-  const pts = STAGES.map((s, i) => ({ s, x: W * xs[i % 5], y: top + i * STEP }))
+  const STEP = 88
+  const BANNER = 84
+  const top = 24
+  // stage 1 at the top (shallow sea) → stage 30 at the bottom (deep sea, octopus king)
+  const xs = [0.3, 0.7, 0.5]
+  const yOf = (i: number) => top + BANNER * (Math.floor(i / 3) + 1) + i * STEP + 30
+  const pts = STAGES.map((s, i) => ({ s, x: W * xs[i % 3], y: yOf(i) }))
+  const H = yOf(29) + 140
   let d = `M${pts[0].x} ${pts[0].y}`
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i]
-    d += ` C${a.x} ${a.y + STEP * 0.5} ${b.x} ${b.y - STEP * 0.5} ${b.x} ${b.y}`
+    const my = (a.y + b.y) / 2
+    d += ` C${a.x} ${my} ${b.x} ${my} ${b.x} ${b.y}`
   }
   let html = `<svg class="road" viewBox="0 0 ${W} ${H}" style="height:${H}px" aria-hidden="true">
     <defs><linearGradient id="seaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3FD8F2"/><stop offset=".35" stop-color="#0E8CC8"/><stop offset=".75" stop-color="#08457F"/><stop offset="1" stop-color="#05254A"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="url(#seaG)"/>`
-  // chapter bands & labels
-  for (let c = 0; c < 10; c++) {
-    const y0 = top + c * 3 * STEP - STEP * 0.55
-    html += `<rect x="0" y="${y0}" width="${W}" height="${STEP * 3}" fill="${c % 2 ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.04)'}"/>`
-  }
-  html += `<path d="${d}" fill="none" stroke="${INK}" stroke-width="30" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#FFE9B8" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#E7C27C" stroke-width="4" stroke-dasharray="4 14" stroke-linecap="round"/>`
-  // rising bubbles deco
   for (let k = 0; k < 40; k++) {
-    const x = ((k * 97) % 100) / 100 * W
-    const y = ((k * 211) % H)
+    const x = (((k * 97) % 100) / 100) * W
+    const y = (k * 211) % H
     const r = 3 + (k % 4) * 2
     html += `<circle cx="${x.toFixed(0)}" cy="${y}" r="${r}" fill="rgba(255,255,255,.15)" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/>`
   }
-  html += '</svg>'
+  html += `<path d="${d}" fill="none" stroke="${INK}" stroke-width="30" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#FFE9B8" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#E7C27C" stroke-width="4" stroke-dasharray="4 14" stroke-linecap="round"/></svg>`
   for (let c = 0; c < 10; c++) {
     const ch = CHAPTERS[c]
-    const y0 = top + c * 3 * STEP - STEP * 0.55
+    const yb = yOf(c * 3) - BANNER + 2
     const stars = STAGES.filter((s) => s.chapter === c + 1).reduce((a, s) => a + (stageOf(s.n)?.stars || 0), 0)
-    const left = c % 2 === 0
-    html += `<div class="chlab ${left ? 'l' : 'r'}" style="top:${y0 + 6}px"><b style="--cc:${CH_COLORS[c]}">${ch.n}장</b><span>${ch.name}${ch.n === 10 ? ' 🐙' : ''}</span><small>${ch.rule} · ★${stars}/9</small></div>`
+    html += `<div class="chlab" style="top:${yb}px"><b style="--cc:${CH_COLORS[c]}">${ch.n}장</b><span>${ch.name}${ch.n === 10 ? ' 보스' : ''}</span><em>★${stars}/9</em><small>${ch.rule}</small></div>`
   }
   for (const p of pts) {
     const s = p.s
