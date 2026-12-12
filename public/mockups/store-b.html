@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F2F3F7">
+<title>트레이닝센터 — 시안 B (투데이 스토어 · 밝은)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{background:#F2F3F7}
+body{background:#F2F3F7;color:#16181D;font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;font-size:18px;line-height:1.5;word-break:keep-all}
+.wrap{max-width:520px;margin:0 auto;padding-bottom:calc(env(safe-area-inset-bottom) + 112px)}
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top{display:flex;align-items:flex-end;gap:12px;padding:calc(env(safe-area-inset-top) + 18px) 20px 6px}
+.top .d{font-size:16px;font-weight:800;color:#7A808C;letter-spacing:.01em}
+.top h1{font-size:36px;font-weight:900;letter-spacing:-.045em;line-height:1.1;display:flex;align-items:center;gap:10px}
+.top h1 .mark{width:42px;height:42px;border-radius:12px;background:#fff;display:grid;place-items:center;box-shadow:0 2px 8px rgba(20,30,60,.1)}
+.top h1 .mark svg{width:32px;height:32px}
+.me{margin-left:auto;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#4F8DF7,#2B5FD9);color:#fff;font-weight:900;font-size:19px;box-shadow:0 4px 10px -4px rgba(43,95,217,.6)}
+.hello{margin:4px 20px 0;font-size:18px;color:#4A505C;font-weight:600}
+.hello b{color:#16181D}
+/* 투데이 큰 카드 */
+.story{position:relative;display:block;margin:18px 20px 0;height:470px;border-radius:30px;overflow:hidden;color:#fff;text-decoration:none;box-shadow:0 22px 40px -22px rgba(20,30,60,.55)}
+.story .bg{position:absolute;inset:0}
+.story .ph{position:absolute;left:50%;top:118px;width:190px;height:380px;margin-left:-95px;border-radius:32px;overflow:hidden;border:6px solid #fff;box-shadow:0 24px 50px -12px rgba(0,0,0,.45)}
+.story .ph2{left:auto;right:-36px;margin:0;top:150px;width:150px;height:300px;transform:rotate(8deg);opacity:.95}
+.story .ph3{left:-36px;margin:0;top:150px;width:150px;height:300px;transform:rotate(-8deg);opacity:.95}
+.story .ph img{width:100%;height:100%;object-fit:cover;object-position:top}
+.story .tx{position:absolute;left:22px;right:22px;top:22px}
+.story .k{font-size:16px;font-weight:800;opacity:.9;letter-spacing:.02em}
+.story h2{font-size:32px;line-height:1.2;font-weight:900;letter-spacing:-.04em;margin-top:4px;text-shadow:0 2px 12px rgba(0,0,0,.18)}
+.story .ft{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:16px 18px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#16181D}
+.story .ft .appicon{width:58px;height:58px;border-radius:15px}
+.story .ft b{display:block;font-size:20px;line-height:1.2}
+.story .ft small{display:block;font-size:15px;color:#6A707C;font-weight:600}
+.appicon{display:grid;place-items:center;flex:none;width:76px;height:76px;border-radius:21px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06),0 6px 14px -8px rgba(20,30,60,.5)}
+.appicon svg{width:80%;height:80%}
+.get{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:88px;height:48px;padding:0 18px;border-radius:24px;background:#EAF1FF;color:#1F5AD8;font-size:19px;font-weight:900;text-decoration:none}
+.get.solid{background:#1F5AD8;color:#fff}
+.get .ic{width:18px;height:18px}
+/* 섹션 */
+.sec{margin-top:34px}
+.sh{display:flex;align-items:flex-end;justify-content:space-between;padding:0 20px 12px;border-top:1px solid #DFE2EA;padding-top:18px;margin:0 0 2px}
+.sh h3{font-size:25px;font-weight:900;letter-spacing:-.035em;line-height:1.2}
+.sh p{font-size:16px;color:#7A808C;font-weight:600;margin-top:2px}
+.sh a{flex:none;font-size:17px;font-weight:800;color:#1F5AD8;text-decoration:none}
+/* 칩 */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:0 20px 14px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;height:46px;padding:0 18px;border-radius:23px;border:1.5px solid #DADDE6;background:#fff;font:inherit;font-size:17px;font-weight:800;color:#3A404C}
+.chips button.on{background:#16181D;border-color:#16181D;color:#fff}
+/* 게임 리스트 (가로 페이징 3줄 묶음 대신 세로 큰 행) */
+.list{margin:0 20px;border-radius:26px;background:#fff;padding:2px 16px;box-shadow:0 2px 12px rgba(20,30,60,.05)}
+.row{display:flex;align-items:center;gap:14px;padding:15px 0;border-bottom:1px solid #EEF0F4}
+.row:last-child{border-bottom:0}
+.row .t{flex:1;min-width:0}
+.row b{display:flex;align-items:center;gap:6px;font-size:21px;letter-spacing:-.02em;line-height:1.25}
+.row .bd{font-size:12px;font-weight:900;padding:2px 7px;border-radius:7px;background:#FF6B2C;color:#fff}
+.row .bd.pop{background:#1F5AD8}
+.row .l{display:block;font-size:16px;color:#5E6470;font-weight:600;line-height:1.4;margin-top:1px}
+.row .m{display:block;font-size:14px;color:#8A909C;font-weight:700;margin-top:4px}
+/* 미니 투데이 카드 (가로) */
+.car{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 20px 8px;scrollbar-width:none}
+.car::-webkit-scrollbar{display:none}
+.mini{flex:0 0 82%;scroll-snap-align:center;border-radius:26px;overflow:hidden;background:#fff;text-decoration:none;color:inherit;box-shadow:0 10px 24px -16px rgba(20,30,60,.5)}
+.mini .im{position:relative;height:200px;overflow:hidden}
+.mini .im img{position:absolute;left:50%;top:22px;width:150px;margin-left:-75px;border-radius:20px;border:4px solid #fff;box-shadow:0 14px 30px -10px rgba(0,0,0,.4)}
+.mini .im .lab{position:absolute;left:16px;top:14px;font-size:15px;font-weight:900;color:#fff;background:rgba(0,0,0,.22);padding:3px 10px;border-radius:9px}
+.mini .bt{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.mini .bt .appicon{width:52px;height:52px;border-radius:14px}
+.mini .bt b{display:block;font-size:19px;line-height:1.2}
+.mini .bt small{display:block;font-size:15px;color:#6A707C;font-weight:600}
+.dots{display:flex;justify-content:center;gap:7px;padding:6px 0 0}
+.dots i{width:8px;height:8px;border-radius:4px;background:#CDD2DC;transition:.2s}
+.dots i.on{width:24px;background:#1F5AD8}
+/* 상세 (앱 페이지 미리보기) */
+.app{margin:0 20px;border-radius:30px;background:#fff;overflow:hidden;box-shadow:0 2px 14px rgba(20,30,60,.06)}
+.app .hd{display:flex;gap:16px;padding:20px}
+.app .hd .appicon{width:96px;height:96px;border-radius:26px}
+.app .hd .t{flex:1;min-width:0;display:flex;flex-direction:column}
+.app .hd b{font-size:26px;font-weight:900;letter-spacing:-.035em;line-height:1.15}
+.app .hd small{font-size:16px;color:#6A707C;font-weight:600}
+.app .hd .get{margin-top:auto;align-self:flex-start}
+.app .info{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid #EEF0F4;border-bottom:1px solid #EEF0F4;margin:0 20px}
+.app .info div{flex:1 0 25%;text-align:center;padding:12px 4px;border-right:1px solid #EEF0F4}
+.app .info div:last-child{border-right:0}
+.app .info small{display:block;font-size:13px;font-weight:800;color:#8A909C}
+.app .info b{display:block;font-size:20px;font-weight:900;margin:2px 0 0}
+.app .info span{display:block;font-size:13px;color:#8A909C;font-weight:600}
+.app .shots{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:18px 20px 6px;scrollbar-width:none}
+.app .shots::-webkit-scrollbar{display:none}
+.app .shots figure{flex:none;scroll-snap-align:start;width:150px}
+.app .shots img{display:block;width:150px;height:290px;object-fit:cover;object-position:top;border-radius:22px;border:1px solid #E3E6ED}
+.app .shots figcaption{font-size:15px;font-weight:700;color:#4A505C;text-align:center;margin-top:7px}
+.app .ds{padding:12px 20px 22px}
+.app .ds p{font-size:18px;color:#2C313B;line-height:1.65}
+.app .ds h4{font-size:19px;font-weight:900;margin:16px 0 8px}
+.app .ds ol{list-style:none;display:grid;gap:8px}
+.app .ds li{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;padding:12px 14px;border-radius:16px;background:#F4F6FA}
+.app .ds li i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:15px;font-weight:900;color:#fff;background:#1F5AD8}
+/* 능력 타일 */
+.abil{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:0 20px}
+.ab{position:relative;height:118px;border-radius:24px;padding:16px;color:#fff;text-decoration:none;overflow:hidden}
+.ab b{font-size:22px;font-weight:900;display:block}
+.ab small{font-size:15px;font-weight:700;opacity:.92}
+.ab svg{position:absolute;right:-12px;bottom:-14px;width:84px;height:84px;opacity:.95}
+/* 소개 */
+.about{margin:0 20px;padding:24px 20px;border-radius:30px;background:#fff;box-shadow:0 2px 14px rgba(20,30,60,.06)}
+.about .lg{display:flex;align-items:center;gap:14px}
+.about .lg .mk{width:68px;height:68px;border-radius:20px;background:linear-gradient(145deg,#1C2E5C,#0F1D40);display:grid;place-items:center}
+.about .lg .mk svg{width:52px;height:52px}
+.about .lg b{display:block;font-size:24px;font-weight:900;letter-spacing:-.03em}
+.about .lg small{display:block;font-size:16px;color:#6A707C;font-weight:600}
+.about>p{font-size:18px;color:#2C313B;line-height:1.65;margin-top:14px}
+.feat{display:grid;gap:2px;margin-top:14px;border-radius:20px;overflow:hidden}
+.feat div{display:flex;align-items:center;gap:14px;padding:14px 16px;background:#F4F6FA}
+.feat .ic{width:30px;height:30px;color:#1F5AD8}
+.feat b{display:block;font-size:18px;font-weight:900}
+.feat small{display:block;font-size:15px;color:#5E6470;font-weight:600}
+.steps{list-style:none;display:flex;gap:10px;margin-top:16px}
+.steps li{flex:1;text-align:center;padding:14px 8px;border-radius:18px;background:#EAF1FF}
+.steps li>b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;margin:0 auto 6px;background:#1F5AD8;color:#fff;font-size:17px;font-weight:900}
+.steps strong{display:block;font-size:17px;line-height:1.3}
+.steps span{display:block;font-size:14px;color:#4A505C;font-weight:600;margin-top:2px}
+.call{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;min-height:62px;border-radius:20px;background:#1F5AD8;color:#fff;font-size:21px;font-weight:900;text-decoration:none;box-shadow:0 8px 18px -8px rgba(31,90,216,.7)}
+.note{margin:20px 24px 0;font-size:14px;color:#8A909C;line-height:1.6;text-align:center}
+/* 탭바 */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);background:rgba(250,250,252,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid #E1E4EB}
+.tabs nav{display:flex;width:100%;max-width:520px}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;color:#8A909C;text-decoration:none;font-size:15px;font-weight:800}
+.tabs a .ic{width:28px;height:28px}
+.tabs a.on{color:#1F5AD8}
+</style></head><body>
+<div class="wrap">
+  <header class="top">
+    <div><div class="d">12월 12일 토요일</div><h1><span class="mark"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="lg-b-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6EA8FF"/><stop offset="1" stop-color="#3566D6"/></linearGradient><linearGradient id="lg-b-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FE3F0"/><stop offset="1" stop-color="#1A9BB3"/></linearGradient><linearGradient id="lg-b-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B49BFF"/><stop offset="1" stop-color="#6D45D9"/></linearGradient><linearGradient id="lg-b-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#D9A21E"/></linearGradient></defs>
+    <path d="M33 37 L60 60 L87 37 M33 83 L60 60 L87 83" stroke="#A8B5C8" stroke-opacity=".45" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <rect x="14" y="18" width="38" height="38" rx="10" fill="url(#lg-b-a)"/><rect x="14" y="64" width="38" height="38" rx="10" fill="url(#lg-b-c)"/>
+    <rect x="68" y="64" width="38" height="38" rx="10" fill="url(#lg-b-b)"/><circle cx="87" cy="37" r="15" fill="url(#lg-b-d)"/>
+    <circle cx="87" cy="37" r="22" fill="none" stroke="#E9B949" stroke-opacity=".5" stroke-width="2.4"/><circle cx="60" cy="60" r="4.2" fill="#F1F5F9"/></svg></span>트레이닝센터</h1></div>
+    <span class="me" aria-label="내 정보">김</span>
+  </header>
+  <p class="hello"><b>김영희 님</b>, 오늘도 두뇌 운동 10분 해 볼까요?</p>
+
+  <a class="story" href="/games/hidden">
+    <span class="bg" style="background:linear-gradient(160deg,#FFB271 0%,#F07F35 55%,#C35A1C 100%)"></span>
+    <span class="ph ph3"><img src="/mockups/store/hidden3.webp" alt=""></span>
+    <span class="ph ph2"><img src="/mockups/store/hidden2.webp" alt=""></span>
+    <span class="ph"><img src="/mockups/store/hidden1.webp" alt="숨은그림 게임 화면"></span>
+    <span class="tx"><span class="k">오늘의 게임 · 새로 나왔어요</span><h2>그림 속 다른 곳,<br>몇 곳이나 찾을까요?</h2></span>
+    <span class="ft"><span class="appicon" style="background:linear-gradient(145deg,#FF9A4D,#B85A1E)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="hidden-st-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF4E0"/><stop offset="1" stop-color="#FCE0B8"/></linearGradient><linearGradient id="hidden-st-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ED6F5"/><stop offset="1" stop-color="#4FA9DA"/></linearGradient></defs>
+        <rect x="12" y="16" width="80" height="62" rx="10" fill="url(#hidden-st-a)" stroke="#4A3426" stroke-width="3.5"/>
+        <rect x="18" y="22" width="68" height="34" rx="5" fill="url(#hidden-st-b)"/>
+        <path d="M18 56l18-18 14 12 10-8 26 14z" fill="#5DBB6A"/><circle cx="72" cy="31" r="6" fill="#FFC53D"/>
+        <rect x="24" y="62" width="22" height="9" rx="3" fill="#FF8A3D"/><rect x="52" y="62" width="28" height="9" rx="3" fill="#E8D3B2"/>
+        <path d="M84 86l20 20" stroke="#4A3426" stroke-width="12" stroke-linecap="round"/><path d="M84 86l20 20" stroke="#C9773A" stroke-width="6.5" stroke-linecap="round"/>
+        <circle cx="72" cy="74" r="20" fill="#DFF3FB" fill-opacity=".8" stroke="#4A3426" stroke-width="4"/><circle cx="72" cy="74" r="15" fill="none" stroke="#FFC53D" stroke-width="3"/>
+        <path d="M63 67a10 10 0 0 1 8-6" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg></span><span style="flex:1;min-width:0"><b>숨은그림</b><small>관찰력 · 2~4분 · 100단계</small></span><span class="get solid"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>시작</span></span>
+  </a>
+
+  <section class="sec">
+    <div class="sh"><div><h3>모든 게임</h3><p>누르면 바로 시작해요 · 모두 무료</p></div></div>
+    <div class="chips"><button class="on">전체</button><button>기억력</button><button>관찰력</button><button>집중력</button><button>순발력</button><button>사고력</button></div>
+    <div class="list">
+      <div class="row"><span class="appicon" style="background:linear-gradient(145deg,#4A92F0,#2558B5)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="memory-r0-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8E9BFF"/><stop offset="1" stop-color="#4C5BD9"/></linearGradient><linearGradient id="memory-r0-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6ECF7"/></linearGradient></defs><rect x="10" y="22" width="30" height="40" rx="7" fill="url(#memory-r0-a)"/><circle cx="25" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="22" width="30" height="40" rx="7" fill="url(#memory-r0-b)"/><path transform="translate(0 0)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/><rect x="80" y="22" width="30" height="40" rx="7" fill="url(#memory-r0-a)"/><circle cx="95" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="10" y="68" width="30" height="40" rx="7" fill="url(#memory-r0-a)"/><circle cx="25" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="68" width="30" height="40" rx="7" fill="url(#memory-r0-a)"/><circle cx="60" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="80" y="68" width="30" height="40" rx="7" fill="url(#memory-r0-b)"/><path transform="translate(35 46)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/></svg></span>
+        <span class="t"><b>기억의 마을<span class="bd pop">인기</span></b>
+        <span class="l">잠깐 본 물건·번호·길을 기억해서 눌러요</span><span class="m">기억력 · 3~5분 · 30단계</span></span>
+        <a class="get" href="/games/memory">시작</a>
+      </div>
+      <div class="row"><span class="appicon" style="background:linear-gradient(145deg,#FF9A4D,#B85A1E)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="hidden-r1-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF4E0"/><stop offset="1" stop-color="#FCE0B8"/></linearGradient><linearGradient id="hidden-r1-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ED6F5"/><stop offset="1" stop-color="#4FA9DA"/></linearGradient></defs>
+        <rect x="12" y="16" width="80" height="62" rx="10" fill="url(#hidden-r1-a)" stroke="#4A3426" stroke-width="3.5"/>
+        <rect x="18" y="22" width="68" height="34" rx="5" fill="url(#hidden-r1-b)"/>
+        <path d="M18 56l18-18 14 12 10-8 26 14z" fill="#5DBB6A"/><circle cx="72" cy="31" r="6" fill="#FFC53D"/>
+        <rect x="24" y="62" width="22" height="9" rx="3" fill="#FF8A3D"/><rect x="52" y="62" width="28" height="9" rx="3" fill="#E8D3B2"/>
+        <path d="M84 86l20 20" stroke="#4A3426" stroke-width="12" stroke-linecap="round"/><path d="M84 86l20 20" stroke="#C9773A" stroke-width="6.5" stroke-linecap="round"/>
+        <circle cx="72" cy="74" r="20" fill="#DFF3FB" fill-opacity=".8" stroke="#4A3426" stroke-width="4"/><circle cx="72" cy="74" r="15" fill="none" stroke="#FFC53D" stroke-width="3"/>
+        <path d="M63 67a10 10 0 0 1 8-6" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg></span>
+        <span class="t"><b>숨은그림<span class="bd">NEW</span></b>
+        <span class="l">정겨운 그림 속 다른 곳과 숨은 물건을 찾아요</span><span class="m">관찰력 · 2~4분 · 100단계</span></span>
+        <a class="get" href="/games/hidden">시작</a>
+      </div>
+      <div class="row"><span class="appicon" style="background:linear-gradient(145deg,#1FA9D6,#0B4A86)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="bubble-r2-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FA6"/><stop offset="1" stop-color="#D9304C"/></linearGradient><linearGradient id="bubble-r2-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8CC6FF"/><stop offset="1" stop-color="#2F7FE0"/></linearGradient><linearGradient id="bubble-r2-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE38A"/><stop offset="1" stop-color="#E0A400"/></linearGradient><linearGradient id="bubble-r2-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8DF0B6"/><stop offset="1" stop-color="#22A85E"/></linearGradient></defs><circle cx="34" cy="40" r="18" fill="url(#bubble-r2-a)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="27.7" cy="32.44" rx="5.3999999999999995" ry="2.88" fill="#fff" fill-opacity=".6"/><path d="M34 46.76c-9-5.3999999999999995-9-13.32-3.96-13.32c2.16 0 3.6 1.44 3.96 3.2399999999999998c0.36-1.8 1.8-3.2399999999999998 3.96-3.2399999999999998c5.040000000000001 0 5.040000000000001 7.92-3.96 13.32z" fill="#fff"/><circle cx="76" cy="30" r="15" fill="url(#bubble-r2-b)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="70.75" cy="23.7" rx="4.5" ry="2.4" fill="#fff" fill-opacity=".6"/><ellipse cx="76" cy="31" rx="4.8" ry="2.6999999999999997" fill="#fff"/><circle cx="90" cy="64" r="13" fill="url(#bubble-r2-c)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="85.45" cy="58.54" rx="3.9" ry="2.08" fill="#fff" fill-opacity=".6"/><circle cx="90" cy="65" r="2.86" fill="#fff"/><circle cx="30" cy="84" r="12" fill="url(#bubble-r2-d)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="25.8" cy="78.96" rx="3.5999999999999996" ry="1.92" fill="#fff" fill-opacity=".6"/><path d="M26.88 88.12C26.4 82.6 30 81.16 33.6 81.4C33.6 85.48 31.2 88.6 26.88 88.12z" fill="#fff"/><path d="M94.7 88.6L101.0 92.0L94.7 95.4z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M94.1 97.4L97.9 103.5L90.7 103.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M89.3 104.7L89.5 111.9L83.4 108.1z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M81.4 108.7L78.0 115.0L74.6 108.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M72.6 108.1L66.5 111.9L66.7 104.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M65.3 103.3L58.1 103.5L61.9 97.4z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M61.3 95.4L55.0 92.0L61.3 88.6z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M61.9 86.6L58.1 80.5L65.3 80.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M66.7 79.3L66.5 72.1L72.6 75.9z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M74.6 75.3L78.0 69.0L81.4 75.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M83.4 75.9L89.5 72.1L89.3 79.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M90.7 80.7L97.9 80.5L94.1 86.6z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><circle cx="78" cy="92" r="18" fill="#FFD84D" stroke="#0B2E4F" stroke-width="2.2"/><circle cx="72" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="84" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="73" cy="90" r="2.2" fill="#0B2E4F"/><circle cx="85" cy="90" r="2.2" fill="#0B2E4F"/><path d="M74 97q4 4 8 0" fill="none" stroke="#0B2E4F" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <span class="t"><b>버블바다</b>
+        <span class="l">같은 색 방울을 손가락으로 쭉 이어요</span><span class="m">순발력 · 2~4분 · 30단계</span></span>
+        <a class="get" href="/games/bubble">시작</a>
+      </div>
+      <div class="row"><span class="appicon" style="background:linear-gradient(145deg,#5B3BC4,#24175E)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="stroop-r3-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E1FF"/></linearGradient><linearGradient id="stroop-r3-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A96"/><stop offset="1" stop-color="#E23B4E"/></linearGradient><linearGradient id="stroop-r3-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#64A8FF"/><stop offset="1" stop-color="#2A63D6"/></linearGradient><linearGradient id="stroop-r3-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4BE596"/><stop offset="1" stop-color="#16A35A"/></linearGradient></defs>
+        <g transform="rotate(-9 32 36)"><rect x="10" y="18" width="44" height="36" rx="9" fill="url(#stroop-r3-a)"/><rect x="15" y="21" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="32" y="43" font-size="15" font-weight="900" text-anchor="middle" fill="#2DBE6E" font-family="sans-serif">파랑</text></g><g transform="rotate(8 86 30)"><rect x="64" y="12" width="44" height="36" rx="9" fill="url(#stroop-r3-a)"/><rect x="69" y="15" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="86" y="37" font-size="15" font-weight="900" text-anchor="middle" fill="#E23B4E" font-family="sans-serif">노랑</text></g>
+        <rect x="18" y="66" width="38" height="38" rx="11" fill="url(#stroop-r3-b)"/><rect x="64" y="66" width="38" height="38" rx="11" fill="url(#stroop-r3-c)"/>
+        <circle cx="37" cy="85" r="7" fill="#fff" fill-opacity=".9"/><rect x="76" y="78" width="14" height="14" rx="2.5" fill="#fff" fill-opacity=".9"/></svg></span>
+        <span class="t"><b>색깔 맞히기</b>
+        <span class="l">글자에 속지 말고 글자 색깔을 골라요</span><span class="m">집중력 · 2~3분 · 15단계</span></span>
+        <a class="get" href="/games/stroop">시작</a>
+      </div>
+      <div class="row"><span class="appicon" style="background:linear-gradient(145deg,#3566D6,#22396A)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="blockflow-r4-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6EA8FF"/><stop offset="1" stop-color="#3566D6"/></linearGradient><linearGradient id="blockflow-r4-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FE3F0"/><stop offset="1" stop-color="#1A9BB3"/></linearGradient><linearGradient id="blockflow-r4-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B49BFF"/><stop offset="1" stop-color="#6D45D9"/></linearGradient><linearGradient id="blockflow-r4-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD27A"/><stop offset="1" stop-color="#E09A2A"/></linearGradient><linearGradient id="blockflow-r4-e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF9DC2"/><stop offset="1" stop-color="#D9558D"/></linearGradient></defs><rect x="14" y="14" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-a)"/><rect x="17" y="16.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="37.5" y="14" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-a)"/><rect x="40.5" y="16.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="84.5" y="14" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-d)"/><rect x="87.5" y="16.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="14" y="37.5" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-a)"/><rect x="17" y="40" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="61" y="37.5" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-b)"/><rect x="64" y="40" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="84.5" y="37.5" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-d)"/><rect x="87.5" y="40" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="14" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-c)"/><rect x="17" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="37.5" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-c)"/><rect x="40.5" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="61" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-b)"/><rect x="64" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="84.5" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-b)"/><rect x="87.5" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="37.5" y="84.5" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-e)"/><rect x="40.5" y="87" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="61" y="84.5" width="21" height="21" rx="4.62" fill="url(#blockflow-r4-e)"/><rect x="64" y="87" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/></svg></span>
+        <span class="t"><b>블록 맞추기</b>
+        <span class="l">블록을 판에 놓아 한 줄을 채워요</span><span class="m">사고력 · 5~10분 · 무한 모드</span></span>
+        <a class="get" href="/games/block-flow">시작</a>
+      </div></div>
+  </section>
+
+  <section class="sec">
+    <div class="sh"><div><h3>이런 게임은 어떠세요?</h3><p>옆으로 넘겨 보세요</p></div></div>
+    <div class="car" data-car="mini">
+      <a class="mini" href="/games/memory">
+        <div class="im" style="background:linear-gradient(150deg,#4A92F0,#2558B5)"><span class="lab">기억력 훈련</span><img src="/mockups/store/memory1.webp" alt="기억의 마을 화면" loading="lazy"></div>
+        <div class="bt"><span class="appicon" style="background:linear-gradient(145deg,#4A92F0,#2558B5)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="memory-m0-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8E9BFF"/><stop offset="1" stop-color="#4C5BD9"/></linearGradient><linearGradient id="memory-m0-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6ECF7"/></linearGradient></defs><rect x="10" y="22" width="30" height="40" rx="7" fill="url(#memory-m0-a)"/><circle cx="25" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="22" width="30" height="40" rx="7" fill="url(#memory-m0-b)"/><path transform="translate(0 0)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/><rect x="80" y="22" width="30" height="40" rx="7" fill="url(#memory-m0-a)"/><circle cx="95" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="10" y="68" width="30" height="40" rx="7" fill="url(#memory-m0-a)"/><circle cx="25" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="68" width="30" height="40" rx="7" fill="url(#memory-m0-a)"/><circle cx="60" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="80" y="68" width="30" height="40" rx="7" fill="url(#memory-m0-b)"/><path transform="translate(35 46)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/></svg></span><span style="flex:1;min-width:0"><b>기억의 마을</b><small>일상 기억 훈련</small></span><span class="get">시작</span></div>
+      </a>
+      <a class="mini" href="/games/bubble">
+        <div class="im" style="background:linear-gradient(150deg,#1FA9D6,#0B4A86)"><span class="lab">순발력 훈련</span><img src="/mockups/store/bubble1.webp" alt="버블바다 화면" loading="lazy"></div>
+        <div class="bt"><span class="appicon" style="background:linear-gradient(145deg,#1FA9D6,#0B4A86)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="bubble-m1-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FA6"/><stop offset="1" stop-color="#D9304C"/></linearGradient><linearGradient id="bubble-m1-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8CC6FF"/><stop offset="1" stop-color="#2F7FE0"/></linearGradient><linearGradient id="bubble-m1-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE38A"/><stop offset="1" stop-color="#E0A400"/></linearGradient><linearGradient id="bubble-m1-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8DF0B6"/><stop offset="1" stop-color="#22A85E"/></linearGradient></defs><circle cx="34" cy="40" r="18" fill="url(#bubble-m1-a)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="27.7" cy="32.44" rx="5.3999999999999995" ry="2.88" fill="#fff" fill-opacity=".6"/><path d="M34 46.76c-9-5.3999999999999995-9-13.32-3.96-13.32c2.16 0 3.6 1.44 3.96 3.2399999999999998c0.36-1.8 1.8-3.2399999999999998 3.96-3.2399999999999998c5.040000000000001 0 5.040000000000001 7.92-3.96 13.32z" fill="#fff"/><circle cx="76" cy="30" r="15" fill="url(#bubble-m1-b)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="70.75" cy="23.7" rx="4.5" ry="2.4" fill="#fff" fill-opacity=".6"/><ellipse cx="76" cy="31" rx="4.8" ry="2.6999999999999997" fill="#fff"/><circle cx="90" cy="64" r="13" fill="url(#bubble-m1-c)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="85.45" cy="58.54" rx="3.9" ry="2.08" fill="#fff" fill-opacity=".6"/><circle cx="90" cy="65" r="2.86" fill="#fff"/><circle cx="30" cy="84" r="12" fill="url(#bubble-m1-d)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="25.8" cy="78.96" rx="3.5999999999999996" ry="1.92" fill="#fff" fill-opacity=".6"/><path d="M26.88 88.12C26.4 82.6 30 81.16 33.6 81.4C33.6 85.48 31.2 88.6 26.88 88.12z" fill="#fff"/><path d="M94.7 88.6L101.0 92.0L94.7 95.4z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M94.1 97.4L97.9 103.5L90.7 103.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M89.3 104.7L89.5 111.9L83.4 108.1z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M81.4 108.7L78.0 115.0L74.6 108.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M72.6 108.1L66.5 111.9L66.7 104.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M65.3 103.3L58.1 103.5L61.9 97.4z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M61.3 95.4L55.0 92.0L61.3 88.6z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M61.9 86.6L58.1 80.5L65.3 80.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M66.7 79.3L66.5 72.1L72.6 75.9z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M74.6 75.3L78.0 69.0L81.4 75.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M83.4 75.9L89.5 72.1L89.3 79.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M90.7 80.7L97.9 80.5L94.1 86.6z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><circle cx="78" cy="92" r="18" fill="#FFD84D" stroke="#0B2E4F" stroke-width="2.2"/><circle cx="72" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="84" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="73" cy="90" r="2.2" fill="#0B2E4F"/><circle cx="85" cy="90" r="2.2" fill="#0B2E4F"/><path d="M74 97q4 4 8 0" fill="none" stroke="#0B2E4F" stroke-width="1.8" stroke-linecap="round"/></svg></span><span style="flex:1;min-width:0"><b>버블바다</b><small>이어서 터뜨리는 퍼즐</small></span><span class="get">시작</span></div>
+      </a>
+      <a class="mini" href="/games/stroop">
+        <div class="im" style="background:linear-gradient(150deg,#5B3BC4,#24175E)"><span class="lab">집중력 훈련</span><img src="/mockups/store/stroop1.webp" alt="색깔 맞히기 화면" loading="lazy"></div>
+        <div class="bt"><span class="appicon" style="background:linear-gradient(145deg,#5B3BC4,#24175E)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="stroop-m2-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E1FF"/></linearGradient><linearGradient id="stroop-m2-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A96"/><stop offset="1" stop-color="#E23B4E"/></linearGradient><linearGradient id="stroop-m2-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#64A8FF"/><stop offset="1" stop-color="#2A63D6"/></linearGradient><linearGradient id="stroop-m2-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4BE596"/><stop offset="1" stop-color="#16A35A"/></linearGradient></defs>
+        <g transform="rotate(-9 32 36)"><rect x="10" y="18" width="44" height="36" rx="9" fill="url(#stroop-m2-a)"/><rect x="15" y="21" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="32" y="43" font-size="15" font-weight="900" text-anchor="middle" fill="#2DBE6E" font-family="sans-serif">파랑</text></g><g transform="rotate(8 86 30)"><rect x="64" y="12" width="44" height="36" rx="9" fill="url(#stroop-m2-a)"/><rect x="69" y="15" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="86" y="37" font-size="15" font-weight="900" text-anchor="middle" fill="#E23B4E" font-family="sans-serif">노랑</text></g>
+        <rect x="18" y="66" width="38" height="38" rx="11" fill="url(#stroop-m2-b)"/><rect x="64" y="66" width="38" height="38" rx="11" fill="url(#stroop-m2-c)"/>
+        <circle cx="37" cy="85" r="7" fill="#fff" fill-opacity=".9"/><rect x="76" y="78" width="14" height="14" rx="2.5" fill="#fff" fill-opacity=".9"/></svg></span><span style="flex:1;min-width:0"><b>색깔 맞히기</b><small>스트룹 · 집중 훈련</small></span><span class="get">시작</span></div>
+      </a>
+      <a class="mini" href="/games/block-flow">
+        <div class="im" style="background:linear-gradient(150deg,#3566D6,#22396A)"><span class="lab">사고력 훈련</span><img src="/mockups/store/blockflow1.webp" alt="블록 맞추기 화면" loading="lazy"></div>
+        <div class="bt"><span class="appicon" style="background:linear-gradient(145deg,#3566D6,#22396A)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="blockflow-m3-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6EA8FF"/><stop offset="1" stop-color="#3566D6"/></linearGradient><linearGradient id="blockflow-m3-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FE3F0"/><stop offset="1" stop-color="#1A9BB3"/></linearGradient><linearGradient id="blockflow-m3-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B49BFF"/><stop offset="1" stop-color="#6D45D9"/></linearGradient><linearGradient id="blockflow-m3-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD27A"/><stop offset="1" stop-color="#E09A2A"/></linearGradient><linearGradient id="blockflow-m3-e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF9DC2"/><stop offset="1" stop-color="#D9558D"/></linearGradient></defs><rect x="14" y="14" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-a)"/><rect x="17" y="16.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="37.5" y="14" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-a)"/><rect x="40.5" y="16.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="84.5" y="14" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-d)"/><rect x="87.5" y="16.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="14" y="37.5" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-a)"/><rect x="17" y="40" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="61" y="37.5" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-b)"/><rect x="64" y="40" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="84.5" y="37.5" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-d)"/><rect x="87.5" y="40" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="14" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-c)"/><rect x="17" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="37.5" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-c)"/><rect x="40.5" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="61" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-b)"/><rect x="64" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="84.5" y="61" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-b)"/><rect x="87.5" y="63.5" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="37.5" y="84.5" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-e)"/><rect x="40.5" y="87" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/><rect x="61" y="84.5" width="21" height="21" rx="4.62" fill="url(#blockflow-m3-e)"/><rect x="64" y="87" width="10.5" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/></svg></span><span style="flex:1;min-width:0"><b>블록 맞추기</b><small>BLOCK FLOW 퍼즐</small></span><span class="get">시작</span></div>
+      </a></div>
+    <div class="dots" data-dots="mini"><i class="on"></i><i></i><i></i><i></i></div>
+  </section>
+
+  <section class="sec">
+    <div class="sh"><div><h3>이번 주 인기 게임</h3><p>게임 화면을 미리 볼 수 있어요</p></div></div>
+    <article class="app">
+      <div class="hd"><span class="appicon" style="background:linear-gradient(145deg,#4A92F0,#2558B5)"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="memory-ap-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8E9BFF"/><stop offset="1" stop-color="#4C5BD9"/></linearGradient><linearGradient id="memory-ap-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6ECF7"/></linearGradient></defs><rect x="10" y="22" width="30" height="40" rx="7" fill="url(#memory-ap-a)"/><circle cx="25" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="22" width="30" height="40" rx="7" fill="url(#memory-ap-b)"/><path transform="translate(0 0)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/><rect x="80" y="22" width="30" height="40" rx="7" fill="url(#memory-ap-a)"/><circle cx="95" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="10" y="68" width="30" height="40" rx="7" fill="url(#memory-ap-a)"/><circle cx="25" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="68" width="30" height="40" rx="7" fill="url(#memory-ap-a)"/><circle cx="60" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="80" y="68" width="30" height="40" rx="7" fill="url(#memory-ap-b)"/><path transform="translate(35 46)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/></svg></span><span class="t"><b>기억의 마을</b><small>일상 기억 훈련</small><a class="get solid" href="/games/memory"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>시작하기</a></span></div>
+      <div class="info">
+        <div><small>훈련</small><b>기억력</b><span>보고 기억하기</span></div>
+        <div><small>한 판</small><b>3~5분</b><span>천천히 가능</span></div>
+        <div><small>단계</small><b>30</b><span>10장 마을</span></div>
+        <div><small>가격</small><b>무료</b><span>설치 없음</span></div>
+      </div>
+      <div class="shots"><figure><img src="/mockups/store/memory1.webp" alt="물건 위치 기억" loading="lazy"><figcaption>물건 위치 기억</figcaption></figure><figure><img src="/mockups/store/memory2.webp" alt="같은 그림 짝 찾기" loading="lazy"><figcaption>같은 그림 짝 찾기</figcaption></figure><figure><img src="/mockups/store/memory3.webp" alt="마을 지도 30단계" loading="lazy"><figcaption>마을 지도 30단계</figcaption></figure><figure><img src="/mockups/store/memory4.webp" alt="점수와 별 확인" loading="lazy"><figcaption>점수와 별 확인</figcaption></figure></div>
+      <div class="ds">
+        <p>집, 카페, 마트, 공원… 마을 곳곳을 돌며 <b>일상 속 기억</b>을 연습해요. 잠깐 보여 준 물건과 길을 기억했다가 눌러서 답하면 돼요.</p>
+        <h4>이렇게 해요</h4>
+        <ol><li><i>1</i>잠깐 보여 주는 물건과 길을 봐요</li><li><i>2</i>사라지면 기억나는 대로 눌러요</li><li><i>3</i>시간 제한이 없어요</li></ol>
+      </div>
+    </article>
+  </section>
+
+  <section class="sec">
+    <div class="sh"><div><h3>능력별로 고르기</h3><p>키우고 싶은 능력을 눌러 보세요</p></div></div>
+    <div class="abil"><a class="ab" href="/games/memory" style="background:linear-gradient(145deg,#3A7BEA,#2453B8)"><b>기억력</b><small>기억의 마을</small><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="memory-ab0-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8E9BFF"/><stop offset="1" stop-color="#4C5BD9"/></linearGradient><linearGradient id="memory-ab0-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6ECF7"/></linearGradient></defs><rect x="10" y="22" width="30" height="40" rx="7" fill="url(#memory-ab0-a)"/><circle cx="25" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="22" width="30" height="40" rx="7" fill="url(#memory-ab0-b)"/><path transform="translate(0 0)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/><rect x="80" y="22" width="30" height="40" rx="7" fill="url(#memory-ab0-a)"/><circle cx="95" cy="42" r="5" fill="#fff" fill-opacity=".35"/><rect x="10" y="68" width="30" height="40" rx="7" fill="url(#memory-ab0-a)"/><circle cx="25" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="45" y="68" width="30" height="40" rx="7" fill="url(#memory-ab0-a)"/><circle cx="60" cy="88" r="5" fill="#fff" fill-opacity=".35"/><rect x="80" y="68" width="30" height="40" rx="7" fill="url(#memory-ab0-b)"/><path transform="translate(35 46)" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/></svg></a><a class="ab" href="/games/hidden" style="background:linear-gradient(145deg,#FF9A4D,#D9661E)"><b>관찰력</b><small>숨은그림</small><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="hidden-ab1-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF4E0"/><stop offset="1" stop-color="#FCE0B8"/></linearGradient><linearGradient id="hidden-ab1-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ED6F5"/><stop offset="1" stop-color="#4FA9DA"/></linearGradient></defs>
+        <rect x="12" y="16" width="80" height="62" rx="10" fill="url(#hidden-ab1-a)" stroke="#4A3426" stroke-width="3.5"/>
+        <rect x="18" y="22" width="68" height="34" rx="5" fill="url(#hidden-ab1-b)"/>
+        <path d="M18 56l18-18 14 12 10-8 26 14z" fill="#5DBB6A"/><circle cx="72" cy="31" r="6" fill="#FFC53D"/>
+        <rect x="24" y="62" width="22" height="9" rx="3" fill="#FF8A3D"/><rect x="52" y="62" width="28" height="9" rx="3" fill="#E8D3B2"/>
+        <path d="M84 86l20 20" stroke="#4A3426" stroke-width="12" stroke-linecap="round"/><path d="M84 86l20 20" stroke="#C9773A" stroke-width="6.5" stroke-linecap="round"/>
+        <circle cx="72" cy="74" r="20" fill="#DFF3FB" fill-opacity=".8" stroke="#4A3426" stroke-width="4"/><circle cx="72" cy="74" r="15" fill="none" stroke="#FFC53D" stroke-width="3"/>
+        <path d="M63 67a10 10 0 0 1 8-6" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg></a><a class="ab" href="/games/bubble" style="background:linear-gradient(145deg,#22B3E0,#0B6FA8)"><b>순발력</b><small>버블바다</small><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="bubble-ab2-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FA6"/><stop offset="1" stop-color="#D9304C"/></linearGradient><linearGradient id="bubble-ab2-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8CC6FF"/><stop offset="1" stop-color="#2F7FE0"/></linearGradient><linearGradient id="bubble-ab2-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE38A"/><stop offset="1" stop-color="#E0A400"/></linearGradient><linearGradient id="bubble-ab2-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8DF0B6"/><stop offset="1" stop-color="#22A85E"/></linearGradient></defs><circle cx="34" cy="40" r="18" fill="url(#bubble-ab2-a)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="27.7" cy="32.44" rx="5.3999999999999995" ry="2.88" fill="#fff" fill-opacity=".6"/><path d="M34 46.76c-9-5.3999999999999995-9-13.32-3.96-13.32c2.16 0 3.6 1.44 3.96 3.2399999999999998c0.36-1.8 1.8-3.2399999999999998 3.96-3.2399999999999998c5.040000000000001 0 5.040000000000001 7.92-3.96 13.32z" fill="#fff"/><circle cx="76" cy="30" r="15" fill="url(#bubble-ab2-b)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="70.75" cy="23.7" rx="4.5" ry="2.4" fill="#fff" fill-opacity=".6"/><ellipse cx="76" cy="31" rx="4.8" ry="2.6999999999999997" fill="#fff"/><circle cx="90" cy="64" r="13" fill="url(#bubble-ab2-c)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="85.45" cy="58.54" rx="3.9" ry="2.08" fill="#fff" fill-opacity=".6"/><circle cx="90" cy="65" r="2.86" fill="#fff"/><circle cx="30" cy="84" r="12" fill="url(#bubble-ab2-d)" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="25.8" cy="78.96" rx="3.5999999999999996" ry="1.92" fill="#fff" fill-opacity=".6"/><path d="M26.88 88.12C26.4 82.6 30 81.16 33.6 81.4C33.6 85.48 31.2 88.6 26.88 88.12z" fill="#fff"/><path d="M94.7 88.6L101.0 92.0L94.7 95.4z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M94.1 97.4L97.9 103.5L90.7 103.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M89.3 104.7L89.5 111.9L83.4 108.1z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M81.4 108.7L78.0 115.0L74.6 108.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M72.6 108.1L66.5 111.9L66.7 104.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M65.3 103.3L58.1 103.5L61.9 97.4z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M61.3 95.4L55.0 92.0L61.3 88.6z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M61.9 86.6L58.1 80.5L65.3 80.7z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M66.7 79.3L66.5 72.1L72.6 75.9z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M74.6 75.3L78.0 69.0L81.4 75.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M83.4 75.9L89.5 72.1L89.3 79.3z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><path d="M90.7 80.7L97.9 80.5L94.1 86.6z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/><circle cx="78" cy="92" r="18" fill="#FFD84D" stroke="#0B2E4F" stroke-width="2.2"/><circle cx="72" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="84" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="73" cy="90" r="2.2" fill="#0B2E4F"/><circle cx="85" cy="90" r="2.2" fill="#0B2E4F"/><path d="M74 97q4 4 8 0" fill="none" stroke="#0B2E4F" stroke-width="1.8" stroke-linecap="round"/></svg></a><a class="ab" href="/games/stroop" style="background:linear-gradient(145deg,#8B66EA,#5B3BC4)"><b>집중력</b><small>색깔 맞히기</small><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="stroop-ab3-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E1FF"/></linearGradient><linearGradient id="stroop-ab3-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A96"/><stop offset="1" stop-color="#E23B4E"/></linearGradient><linearGradient id="stroop-ab3-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#64A8FF"/><stop offset="1" stop-color="#2A63D6"/></linearGradient><linearGradient id="stroop-ab3-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4BE596"/><stop offset="1" stop-color="#16A35A"/></linearGradient></defs>
+        <g transform="rotate(-9 32 36)"><rect x="10" y="18" width="44" height="36" rx="9" fill="url(#stroop-ab3-a)"/><rect x="15" y="21" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="32" y="43" font-size="15" font-weight="900" text-anchor="middle" fill="#2DBE6E" font-family="sans-serif">파랑</text></g><g transform="rotate(8 86 30)"><rect x="64" y="12" width="44" height="36" rx="9" fill="url(#stroop-ab3-a)"/><rect x="69" y="15" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="86" y="37" font-size="15" font-weight="900" text-anchor="middle" fill="#E23B4E" font-family="sans-serif">노랑</text></g>
+        <rect x="18" y="66" width="38" height="38" rx="11" fill="url(#stroop-ab3-b)"/><rect x="64" y="66" width="38" height="38" rx="11" fill="url(#stroop-ab3-c)"/>
+        <circle cx="37" cy="85" r="7" fill="#fff" fill-opacity=".9"/><rect x="76" y="78" width="14" height="14" rx="2.5" fill="#fff" fill-opacity=".9"/></svg></a></div>
+  </section>
+
+  <section class="sec">
+    <div class="sh"><div><h3>앱 소개</h3></div></div>
+    <div class="about">
+      <div class="lg"><span class="mk"><svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="lg-b2-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6EA8FF"/><stop offset="1" stop-color="#3566D6"/></linearGradient><linearGradient id="lg-b2-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6FE3F0"/><stop offset="1" stop-color="#1A9BB3"/></linearGradient><linearGradient id="lg-b2-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B49BFF"/><stop offset="1" stop-color="#6D45D9"/></linearGradient><linearGradient id="lg-b2-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#D9A21E"/></linearGradient></defs>
+    <path d="M33 37 L60 60 L87 37 M33 83 L60 60 L87 83" stroke="#A8B5C8" stroke-opacity=".45" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <rect x="14" y="18" width="38" height="38" rx="10" fill="url(#lg-b2-a)"/><rect x="14" y="64" width="38" height="38" rx="10" fill="url(#lg-b2-c)"/>
+    <rect x="68" y="64" width="38" height="38" rx="10" fill="url(#lg-b2-b)"/><circle cx="87" cy="37" r="15" fill="url(#lg-b2-d)"/>
+    <circle cx="87" cy="37" r="22" fill="none" stroke="#E9B949" stroke-opacity=".5" stroke-width="2.4"/><circle cx="60" cy="60" r="4.2" fill="#F1F5F9"/></svg></span><span><b>트레이닝센터</b><small>두뇌 게임 모음 · 5가지 게임</small></span></div>
+      <p>트레이닝센터는 <b>기억력·관찰력·집중력·순발력·사고력</b>을 게임으로 즐겁게 연습하는 곳이에요. 앱을 설치하지 않아도 되고, 누르기만 하면 바로 시작해요.</p>
+      <div class="feat">
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg><span><b>무료 · 설치 없음</b><small>휴대폰에서 바로 열려요</small></span></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg><span><b>큰 글씨 · 큰 버튼</b><small>눈이 편하고 누르기 쉬워요</small></span></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>내 속도대로</b><small>시간 제한 없는 게임이 많아요</small></span></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span><b>매일 기록</b><small>별과 점수로 변화를 확인해요</small></span></div>
+      </div>
+      <ol class="steps">
+        <li><b>1</b><strong>고르기</strong><span>게임을 눌러요</span></li>
+        <li><b>2</b><strong>톡톡</strong><span>설명대로 눌러요</span></li>
+        <li><b>3</b><strong>별 모으기</strong><span>다음 단계가 열려요</span></li>
+      </ol>
+      <a class="call" href="/games/hidden"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>오늘의 게임 시작하기</a>
+    </div>
+    <p class="note">트레이닝센터의 게임은 생활 속 두뇌 운동을 위한 콘텐츠이며, 의학적 진단이나 치료를 대신하지 않습니다.</p>
+  </section>
+</div>
+<div class="tabs"><nav>
+  <a class="on" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M3.5 9.5h17M8 2.5v4M16 2.5v4"/></svg>투데이</a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 8h11a4 4 0 0 1 3.9 4.8l-1 4.6a2.3 2.3 0 0 1-4 1L14.6 16H9.4l-1.8 2.4a2.3 2.3 0 0 1-4-1l-1-4.6A4 4 0 0 1 6.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="11.5" r=".6" fill="currentColor"/><circle cx="17.5" cy="13.5" r=".6" fill="currentColor"/></svg>게임</a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>내 기록</a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>순위</a>
+</nav></div><script>
+document.querySelectorAll('[data-car]').forEach(function(car){
+  var dots=document.querySelectorAll('[data-dots="'+car.dataset.car+'"] i');
+  car.addEventListener('scroll',function(){
+    var w=car.firstElementChild.getBoundingClientRect().width+14;
+    var k=Math.round(car.scrollLeft/w);
+    dots.forEach(function(d,j){d.classList.toggle('on',j===k)});
+  },{passive:true});
+});
+document.querySelectorAll('.seg button,.chips button').forEach(function(b){
+  b.addEventListener('click',function(){b.parentNode.querySelectorAll('button').forEach(function(x){x.classList.remove('on')});b.classList.add('on')});
+});
+</script></body></html>
