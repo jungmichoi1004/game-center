@@ -157,10 +157,12 @@ body{background:radial-gradient(120% 60% at 50% -10%,#1F3A78 0%,#0F1D40 45%,#0B1
 .row:last-child{border-bottom:0}
 .row .n{width:22px;font-size:20px;font-weight:900;color:#7F92B8;text-align:center;flex:none}
 .row .t{flex:1;min-width:0}
-.row b{display:flex;align-items:center;gap:6px;font-size:21px;line-height:1.25;letter-spacing:-.02em}
+.row b{display:flex;align-items:center;gap:6px;font-size:21px;line-height:1.25;letter-spacing:-.02em;white-space:nowrap}
 .row .bd{font-size:12px;font-weight:900;padding:2px 7px;border-radius:7px;background:#FF5A5F;color:#fff;letter-spacing:.02em}
 .row .bd.pop{background:#3A7BEA}
-.row .l{font-size:16px;color:#B8C5DE;font-weight:600;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .l{display:block;font-size:16px;color:#B8C5DE;font-weight:600;margin-top:1px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row .appicon{width:64px;height:64px;border-radius:17px}
+.row .get{min-width:76px;padding:0 14px}
 .row .meta{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 .chip{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:9px;font-size:14px;font-weight:800;background:rgba(255,255,255,.08);color:#DDE5F5}
 .chip .ic{width:15px;height:15px}
@@ -334,9 +336,9 @@ body{background:#F2F3F7;color:#16181D;font-family:'Pretendard',-apple-system,'Ap
 /* 투데이 큰 카드 */
 .story{position:relative;display:block;margin:18px 20px 0;height:470px;border-radius:30px;overflow:hidden;color:#fff;text-decoration:none;box-shadow:0 22px 40px -22px rgba(20,30,60,.55)}
 .story .bg{position:absolute;inset:0}
-.story .ph{position:absolute;left:50%;top:118px;width:190px;height:380px;margin-left:-95px;border-radius:32px;overflow:hidden;border:6px solid #fff;box-shadow:0 24px 50px -12px rgba(0,0,0,.45)}
-.story .ph2{left:auto;right:-36px;margin:0;top:150px;width:150px;height:300px;transform:rotate(8deg);opacity:.95}
-.story .ph3{left:-36px;margin:0;top:150px;width:150px;height:300px;transform:rotate(-8deg);opacity:.95}
+.story .ph{position:absolute;left:50%;top:150px;width:190px;height:380px;margin-left:-95px;border-radius:32px;overflow:hidden;border:6px solid #fff;box-shadow:0 24px 50px -12px rgba(0,0,0,.45)}
+.story .ph2{left:auto;right:-36px;margin:0;top:175px;width:150px;height:300px;transform:rotate(8deg);opacity:.95}
+.story .ph3{left:-36px;margin:0;top:175px;width:150px;height:300px;transform:rotate(-8deg);opacity:.95}
 .story .ph img{width:100%;height:100%;object-fit:cover;object-position:top}
 .story .tx{position:absolute;left:22px;right:22px;top:22px}
 .story .k{font-size:16px;font-weight:800;opacity:.9;letter-spacing:.02em}
@@ -371,6 +373,9 @@ body{background:#F2F3F7;color:#16181D;font-family:'Pretendard',-apple-system,'Ap
 .row .bd.pop{background:#1F5AD8}
 .row .l{display:block;font-size:16px;color:#5E6470;font-weight:600;line-height:1.4;margin-top:1px}
 .row .m{display:block;font-size:14px;color:#8A909C;font-weight:700;margin-top:4px}
+.row .appicon{width:64px;height:64px;border-radius:17px}
+.row .get{min-width:76px;padding:0 14px}
+.row b{white-space:nowrap}
 /* 미니 투데이 카드 (가로) */
 .car{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 20px 8px;scrollbar-width:none}
 .car::-webkit-scrollbar{display:none}
