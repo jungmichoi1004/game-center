@@ -91,7 +91,7 @@ export class GameView {
 
   constructor(private canvas: HTMLCanvasElement, private stage: HTMLElement, theme: Theme, private hooks: ViewHooks) {
     this.theme = theme
-    this.ctx = canvas.getContext('2d', { alpha: true, desynchronized: true } as any) as CanvasRenderingContext2D
+    this.ctx = canvas.getContext('2d', { alpha: true }) as CanvasRenderingContext2D
     for (let i = 0; i < 140; i++) this.particles.push({ alive: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, size: 1, color: '#fff', rot: 0, vr: 0 })
     new ResizeObserver(() => this.resize()).observe(stage)
     window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250))
