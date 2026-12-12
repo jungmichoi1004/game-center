@@ -1,3 +1,4 @@
+import { INAPP_SCRIPT } from '../inapp'
 /** BRAIN TOUCH : STROOP — HTML shell. All UI is rendered by /static/stroop.js (client/stroop/). */
 declare const __BUILD_ID__: string
 const BUILD_ID = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'
@@ -45,6 +46,7 @@ export function renderStroopPage(): string {
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+${INAPP_SCRIPT}
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#24175E">
 <meta name="color-scheme" content="dark">

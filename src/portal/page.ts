@@ -3,6 +3,7 @@
  * Server-rendered from the game registry so new games appear automatically;
  * /static/portal.js adds tabs, filtering, detail sheets, rankings and profile.
  */
+import { INAPP_SCRIPT } from '../inapp'
 import { ABILITIES, GAMES, abilityLabel, searchText, type GameInfo } from './games'
 import { gameArt, logoArt } from './art'
 
@@ -66,6 +67,7 @@ export function renderPortal(): string {
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+${INAPP_SCRIPT}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101830">
 <meta name="color-scheme" content="dark">

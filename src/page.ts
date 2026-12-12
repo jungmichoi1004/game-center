@@ -1,3 +1,4 @@
+import { INAPP_SCRIPT } from './inapp'
 /** Single-page HTML shell. All UI logic lives in /static/game.js (client/). */
 const I = {
   home: '<path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-5.5h-5V21H5a1 1 0 0 1-1-1z"/>',
@@ -44,6 +45,7 @@ export function renderPage(): string {
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+${INAPP_SCRIPT}
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0D1528">
 <meta name="color-scheme" content="dark">

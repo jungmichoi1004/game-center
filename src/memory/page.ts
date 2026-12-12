@@ -1,4 +1,5 @@
 /** BRAIN TOUCH : 기억의 마을 — HTML shell. UI is rendered by /static/memory.js (client/memory/). */
+import { INAPP_SCRIPT } from '../inapp'
 import { MEMORY_SPRITE } from './sprite'
 declare const __BUILD_ID__: string
 const BUILD_ID = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'
@@ -8,6 +9,7 @@ export function renderMemoryPage(): string {
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+${INAPP_SCRIPT}
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#7CC8FF">
 <meta name="color-scheme" content="light">

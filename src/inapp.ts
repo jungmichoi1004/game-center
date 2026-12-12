@@ -1,0 +1,28 @@
+/**
+ * In-app browser escape (KakaoTalk, LINE).
+ * Inserted at the very top of <head> on every page so the redirect happens before anything renders.
+ *  - KakaoTalk (iOS + Android): kakaotalk://web/openExternal?url=… opens the phone's default browser
+ *    (Safari / Chrome / Samsung Internet).
+ *  - LINE: ?openExternalBrowser=1 does the same.
+ * If the hand-off doesn't happen (old app version, blocked scheme), a small banner offers a
+ * manual "기본 브라우저로 열기" button and the page still works inside the in-app browser.
+ */
+export const INAPP_SCRIPT = `<script>(function(){try{
+var ua=navigator.userAgent||'',href=location.href;
+if(/KAKAOTALK/i.test(ua)){
+  var go=function(){var u='kakaotalk://web/openExternal?url='+encodeURIComponent(href);if(window.__inappNav)window.__inappNav(u);else location.href=u};
+  go();
+  window.__inappOpen=go;
+  document.addEventListener('DOMContentLoaded',function(){setTimeout(function(){banner('카카오톡 안에서 열려 있어요')},1200)});
+}else if(/ Line\\//i.test(ua)&&!/openExternalBrowser=1/.test(href)){
+  var lu=href+(href.indexOf('?')<0?'?':'&')+'openExternalBrowser=1';if(window.__inappNav)window.__inappNav(lu);else location.replace(lu);
+}
+function banner(msg){
+  if(document.getElementById('inapp-bar'))return;
+  var b=document.createElement('div');b.id='inapp-bar';
+  b.setAttribute('style','position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 90px);z-index:99999;display:flex;align-items:center;gap:10px;padding:12px 12px 12px 16px;border-radius:16px;background:rgba(20,26,48,.96);color:#fff;font:600 14px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35)');
+  b.innerHTML='<span style="flex:1">'+msg+'<br><small style="opacity:.75;font-weight:500">기본 브라우저에서 더 잘 동작해요</small></span><button type="button" style="flex:none;border:0;border-radius:12px;padding:10px 12px;background:#FEE500;color:#191919;font:800 14px sans-serif">기본 브라우저로 열기</button><button type="button" aria-label="닫기" style="flex:none;border:0;background:none;color:#fff;font:700 20px sans-serif;padding:4px 6px">×</button>';
+  var bt=b.querySelectorAll('button');bt[0].onclick=function(){window.__inappOpen&&window.__inappOpen()};bt[1].onclick=function(){b.remove()};
+  document.body.appendChild(b);
+}
+}catch(e){}})();</script>`

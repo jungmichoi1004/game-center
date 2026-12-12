@@ -39,7 +39,7 @@ input { font: inherit; }
 /* continue card */
 .continue { padding: 18px 20px 0; }
 .continue-link { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 12px; border-radius: 20px; background: linear-gradient(135deg, rgba(76,141,255,.18), rgba(76,141,255,.06)); border: 1px solid rgba(124,166,255,.3); }
-.c-art { width: 52px; height: 52px; flex: none; border-radius: 14px; background: #0e1730; padding: 5px; }
+.c-art { width: 52px; height: 52px; flex: none; overflow: hidden; border-radius: 14px; background: #0e1730; padding: 5px; }
 .c-art svg { width: 100%; height: 100%; display: block; }
 .c-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .c-body small { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #9cc2ff; }
@@ -55,7 +55,7 @@ input { font: inherit; }
   background: linear-gradient(160deg, var(--s1), var(--s2)); }
 .slide::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 60% at 80% 0%, rgba(255,255,255,.12), transparent 60%); pointer-events: none; }
 .s-tag { font-size: 11px; font-weight: 800; letter-spacing: .16em; opacity: .85; }
-.s-art { width: 150px; height: 150px; align-self: center; margin: 6px 0 12px; filter: drop-shadow(0 16px 24px rgba(0,0,0,.35)); }
+.s-art { width: 150px; height: 150px; overflow: hidden; flex: none; align-self: center; margin: 6px 0 12px; filter: drop-shadow(0 16px 24px rgba(0,0,0,.35)); }
 .s-art svg { width: 100%; height: 100%; display: block; }
 .slide h3 { font-size: 24px; font-weight: 900; letter-spacing: .02em; margin-top: auto; }
 .slide p { font-size: 13px; opacity: .85; margin-top: 4px; padding-right: 64px; }
@@ -77,17 +77,18 @@ input { font: inherit; }
 .sec-head span { font-size: 12.5px; color: var(--t3); }
 .page-title { font-size: 26px; font-weight: 900; letter-spacing: -.02em; margin-bottom: 14px; }
 
-.abilities { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.abilities { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .ab { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 14px 4px; min-height: 88px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); font-size: 12.5px; font-weight: 700; color: var(--t2); }
 .ab:active { background: var(--card2); color: var(--t1); }
 .ab i { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; }
 .ab .ico { stroke: #fff; stroke-width: 1.9; }
 
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.tile { position: relative; border-radius: 22px; background: var(--card); border: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; cursor: pointer; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tile { position: relative; min-width: 0; overflow: hidden; border-radius: 22px; background: var(--card); border: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; cursor: pointer; }
 .tile:active { background: var(--card2); }
-.t-art { aspect-ratio: 1; border-radius: 16px; background: #0e1730; padding: 12px; }
-.t-art svg { width: 100%; height: 100%; display: block; }
+/* square art box: padding-top trick works on every iOS / in-app WebView (aspect-ratio + padding breaks on older WebKit) */
+.t-art { position: relative; width: 100%; height: 0; padding-top: 100%; border-radius: 16px; background: #0e1730; overflow: hidden; }
+.t-art svg { position: absolute; left: 10%; top: 10%; width: 80%; height: 80%; display: block; }
 .tile.soon .t-art svg { opacity: .5; }
 .tile h3 { font-size: 15px; font-weight: 800; margin-top: 10px; letter-spacing: .02em; }
 .tile p { font-size: 12px; color: var(--t3); margin-top: 2px; }
@@ -114,7 +115,7 @@ input { font: inherit; }
 .chip.on { background: #253655; color: var(--t1); border-color: rgba(124,166,255,.35); }
 .rows { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); cursor: pointer; }
-.r-art { width: 64px; height: 64px; flex: none; border-radius: 16px; background: #0e1730; padding: 6px; }
+.r-art { width: 64px; height: 64px; flex: none; overflow: hidden; border-radius: 16px; background: #0e1730; padding: 6px; }
 .r-art svg { width: 100%; height: 100%; display: block; }
 .row.soon .r-art svg { opacity: .5; }
 .r-body { flex: 1; min-width: 0; }
@@ -131,7 +132,7 @@ input { font: inherit; }
 .game-pick { display: flex; gap: 8px; margin-bottom: 12px; }
 .pick { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px 0 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 14px; font-weight: 800; color: var(--t2); }
 .pick.on { color: var(--t1); border-color: rgba(124,166,255,.4); background: #1f2d50; }
-.pick-art { width: 36px; height: 36px; border-radius: 10px; background: #0e1730; padding: 3px; }
+.pick-art { width: 36px; height: 36px; flex: none; overflow: hidden; border-radius: 10px; background: #0e1730; padding: 3px; }
 .pick-art svg { width: 100%; height: 100%; display: block; }
 .seg { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: rgba(13,21,40,.6); border: 1px solid var(--line); }
 .seg button { flex: 1; min-height: 40px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: var(--t2); white-space: nowrap; }
@@ -173,7 +174,7 @@ input { font: inherit; }
 .credit-row a { margin-left: auto; font-size: 13px; color: #9cc2ff; font-weight: 700; }
 .coin { width: 20px; height: 20px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 30%, #ffe9a8, #f0be4a 55%, #b9861c); }
 .sub-h { font-size: 15px; font-weight: 800; color: var(--t2); margin: 24px 2px 10px; }
-.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .stat { padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
 .stat dt { font-size: 12px; color: var(--t3); margin-bottom: 4px; }
 .stat dd { margin: 0; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }

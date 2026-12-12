@@ -7,7 +7,7 @@
 const lg = (id: string, a: string, b: string) =>
   `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`
 
-const svg = (inner: string) => `<svg viewBox="0 0 120 120" aria-hidden="true">${inner}</svg>`
+const svg = (inner: string) => `<svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${inner}</svg>`
 
 export function logoArt(uid: string): string {
   const u = (k: string) => `lg-${uid}-${k}`
