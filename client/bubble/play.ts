@@ -150,7 +150,7 @@ export function openShop(after?: () => void) {
     <button class="x" type="button" data-close aria-label="닫기">${X_ICON}</button>
     <p class="m-sub">진주는 게임을 하면 모여요 · 크레딧과는 관계없어요</p>
     <div class="pearlbig">${pearlIcon(34)}<b id="shop-pearls">${fmt(w.pearls)}</b></div>
-    <div class="shop">${BOOSTERS.map((b) => `<div class="shopi"><span class="si">${boosterIcon(b.id, 48)}</span><div class="st"><b>${b.ko} <small>보유 <span data-own="${b.id}">${w[b.id] || 0}</span></small></b><span>${b.desc}</span></div>
+    <div class="shop">${BOOSTERS.map((b) => `<div class="shopi"><span class="si">${boosterIcon(b.id, 48)}</span><div class="st"><b>${b.ko}</b><small class="own">보유 <span data-own="${b.id}">${w[b.id] || 0}</span>개</small><span>${b.desc}</span></div>
       <button class="cb buy" type="button" data-buy="${b.id}" ${w.pearls < b.price ? 'disabled' : ''}>${pearlIcon(18)}${b.price}</button></div>`).join('')}</div>
     <button class="cb blue go" type="button" data-close><span class="ol thin">닫기</span></button>
   </div>`, { onClose: after })

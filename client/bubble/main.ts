@@ -79,11 +79,11 @@ S.nav = nav
 const chips = () => {
   const w = S.progress?.wallet
   const sm = S.progress?.summary
-  return `<button class="chip" type="button" id="chip-pearl" aria-label="진주 ${w?.pearls || 0}개 · 보물 상점">${pearlIcon(26)}<b>${fmt(w?.pearls || 0)}</b></button>
+  return `<button class="chip pearl-chip" type="button" data-shop aria-label="진주 ${w?.pearls || 0}개 · 보물 상점">${pearlIcon(26)}<b>${fmt(w?.pearls || 0)}</b></button>
     <span class="chip">${starIcon(true, 24)}<b>${sm?.stars || 0}</b></span>`
 }
-function bindChips() {
-  $('chip-pearl')?.addEventListener('click', () => { sfx.unlock(); openShop() })
+function bindChips(root: HTMLElement) {
+  root.querySelector<HTMLElement>('[data-shop]')?.addEventListener('click', () => { sfx.unlock(); openShop() })
 }
 
 /* ================================================================ home (title) */
@@ -132,7 +132,7 @@ function renderHome() {
   $('daily-card').addEventListener('click', () => { sfx.unlock(); openStage(0) })
   $('btn-rank').addEventListener('click', () => nav('ranking'))
   $('btn-settings').addEventListener('click', openSettings)
-  bindChips()
+  bindChips($('scr-home'))
 }
 
 /* ================================================================ sea map */
@@ -147,7 +147,7 @@ function renderMap() {
       <div class="chips">${chips()}</div>
     </div>
     <div class="scroll map-scroll" id="map-scroll"><div class="map" id="map"></div></div>`
-  bindChips()
+  bindChips($('scr-map'))
   const sc = $('map-scroll')
   const W = Math.min(sc.clientWidth, 484)
   const STEP = 88
