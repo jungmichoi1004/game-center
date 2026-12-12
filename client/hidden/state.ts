@@ -50,6 +50,7 @@ export function show(id: ScreenId) {
 
 export function openOverlay(html: string, opts: { bottom?: boolean; onClose?: () => void; closable?: boolean } = {}) {
   const ov = $('overlay')
+  $('toast').classList.remove('show')
   ov.innerHTML = `<div class="ov ${opts.bottom ? 'bottom' : ''}" id="ov-back">${html}</div>`
   const back = $('ov-back')
   const close = () => {
