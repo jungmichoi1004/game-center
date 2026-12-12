@@ -320,6 +320,7 @@ function openSettings() {
 async function boot() {
   installShell({
     sfx,
+    theme: 'stroop',
     exclude: '#p-grid *',
     onBack: () => {
       if (handleBack()) return true

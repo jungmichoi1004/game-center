@@ -1172,7 +1172,7 @@ function handleDeepLink() {
 }
 
 async function boot() {
-  installShell({ sfx: { unlock: () => audio.unlock(), tap: () => audio.tap() }, onBack: handleBack })
+  installShell({ sfx: { unlock: () => audio.unlock(), tap: () => audio.tap() }, onBack: handleBack, theme: 'bf' })
   bindUi()
   persistSettings()
   renderProfile()

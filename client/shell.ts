@@ -17,6 +17,7 @@ export interface SoundLike {
 const EXIT_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></svg>'
 const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>'
+const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>'
 const REDO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg>'
 const MAP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>'
 const HOME_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11L12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/></svg>'
@@ -41,8 +42,8 @@ const CSS = `
 .bt-b{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;border-radius:18px;border:0;cursor:pointer;text-decoration:none;
   font:800 19px/1.2 inherit;font-family:inherit;letter-spacing:-.02em;color:#1B2547;background:#EEF2F9;box-shadow:inset 0 -3px 0 rgba(27,37,71,.10);-webkit-tap-highlight-color:transparent}
 .bt-b svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
-.bt-b.main{min-height:66px;font-size:22px;color:#fff;background:#1FAE5B;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
-.bt-b.portal{background:#fff;border:2px solid #CBD4E8}
+.bt-b.bt-main{min-height:66px;font-size:22px;color:#fff;background:#1FAE5B;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
+.bt-b.bt-portal{background:#fff;border:2px solid #CBD4E8}
 .bt-b:active{transform:translateY(1px);filter:brightness(.95)}
 .bt-exitrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none;margin-top:10px}
 .bt-exitrow.one{grid-template-columns:1fr}
@@ -50,10 +51,75 @@ const CSS = `
   font:800 16px/1.15 system-ui,-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;letter-spacing:-.02em;
   color:var(--btr-fg,#fff);background:var(--btr-bg,rgba(255,255,255,.14));border:var(--btr-bd,1px solid rgba(255,255,255,.3));-webkit-tap-highlight-color:transparent}
 .bt-exitrow .bt-r svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.bt-ribbon{display:none}
+/* ── 버블바다: 만화 바다 패널 (굵은 남색 테두리 + 하늘색 판 + 광택 버튼) */
+.bt-layer[data-theme=bubble]{background:rgba(2,15,34,.6)}
+[data-theme=bubble] .bt-dlg{font-family:inherit;color:#0B2E4F;border-radius:26px;border:4px solid #0B2E4F;background:linear-gradient(180deg,#E9FBFF 0%,#C6F0FF 100%);
+  box-shadow:0 6px 0 #0B2E4F,inset 0 0 0 4px rgba(255,255,255,.7);padding:20px 16px 20px;animation:btpopB .28s ease both}
+[data-theme=bubble] .bt-dlg h2{font-size:26px}
+[data-theme=bubble] .bt-info{color:#1C4E78;font-weight:900}
+[data-theme=bubble] .bt-note{color:#1C4E78;font-weight:700}
+[data-theme=bubble] .bt-warn{border:3px solid #0B2E4F;background:#FFF8DC;color:#0B2E4F}
+[data-theme=bubble] .bt-btns{gap:12px}
+[data-theme=bubble] .bt-b{position:relative;border-radius:22px;border:3px solid #0B2E4F;font-weight:900;color:#0B2E4F;
+  --c1:#9FE6FF;--c2:#3FB4F2;--cs:#1677B8;background:linear-gradient(180deg,var(--c1) 0 48%,var(--c2) 52%);box-shadow:inset 0 -6px 0 var(--cs),0 5px 0 #0B2E4F}
+[data-theme=bubble] .bt-b:before{content:'';position:absolute;left:10px;top:6px;width:26%;height:8px;border-radius:9px;background:rgba(255,255,255,.75);pointer-events:none}
+[data-theme=bubble] .bt-b:active{transform:translateY(4px);box-shadow:inset 0 -4px 0 var(--cs),0 1px 0 #0B2E4F;filter:none}
+[data-theme=bubble] .bt-b.bt-main{--c1:#8BF5A0;--c2:#2FD37A;--cs:#139A55;color:#0B2E4F;font-size:23px}
+[data-theme=bubble] .bt-b.bt-sub{--c1:#FFE27A;--c2:#FFB71E;--cs:#C77700}
+[data-theme=bubble] .bt-b.bt-portal{--c1:#fff;--c2:#E6F4FB;--cs:#B7D9EA}
+[data-theme=bubble] .bt-b svg{stroke-width:2.8}
+@keyframes btpopB{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}
+/* ── STROOP: 보라 밤하늘 카드 + 금색 리본 + 입체 버튼 */
+.bt-layer[data-theme=stroop]{background:rgba(8,5,26,.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+[data-theme=stroop] .bt-dlg{position:relative;font-family:inherit;color:#fff;border-radius:32px;padding:68px 20px 22px;background:linear-gradient(180deg,#3A2890,#21175A);
+  border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 24px 60px rgba(0,0,0,.55);animation:btpopS .3s cubic-bezier(.2,1.4,.4,1) both;overflow:visible}
+[data-theme=stroop] .bt-ribbon,[data-theme=memory] .bt-ribbon{display:flex;align-items:center;gap:6px;position:absolute;top:14px;left:50%;transform:translateX(-50%);height:40px;padding:0 24px;
+  font-size:18px;font-weight:900;color:#4A2C00;text-shadow:0 1px 0 rgba(255,255,255,.5);white-space:nowrap;background:linear-gradient(180deg,#FFE48A,#FFB52E);border-radius:10px;box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 5px 0 #B37A00}
+.bt-ribbon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round}
+[data-theme=stroop] .bt-dlg h2{font-size:26px}
+[data-theme=stroop] .bt-info{color:#fff}
+[data-theme=stroop] .bt-note{color:#D4CEF0}
+[data-theme=stroop] .bt-warn{background:rgba(255,209,92,.16);color:#FFD15C;border:1px solid rgba(255,209,92,.4)}
+[data-theme=stroop] .bt-btns{gap:13px;margin-top:18px}
+[data-theme=stroop] .bt-b,[data-theme=memory] .bt-b{position:relative;border-radius:20px;font-weight:900;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.2);background:linear-gradient(180deg,var(--c),var(--c2));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.14),0 5px 0 var(--cd),0 12px 20px rgba(0,0,0,.3)}
+[data-theme=stroop] .bt-b:before,[data-theme=memory] .bt-b:before{content:'';position:absolute;left:8%;right:8%;top:5px;height:38%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0));pointer-events:none}
+[data-theme=stroop] .bt-b:active,[data-theme=memory] .bt-b:active{transform:translateY(4px);box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.14),0 1px 0 var(--cd);filter:none}
+[data-theme=stroop] .bt-b{--c:#C49BFF;--c2:#8A55EE;--cd:#5A2DB0}
+[data-theme=stroop] .bt-b.bt-main{--c:#3EE58A;--c2:#1FBF62;--cd:#14954F}
+[data-theme=stroop] .bt-b.bt-portal{--c:rgba(255,255,255,.16);--c2:rgba(255,255,255,.08);--cd:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.3)}
+@keyframes btpopS{from{transform:scale(.88);opacity:0}}
+/* ── 기억의 마을: 낮 하늘 흰 카드 + 금색 리본 + 민트·주황·하늘 버튼 */
+.bt-layer[data-theme=memory]{background:rgba(40,80,130,.38);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+[data-theme=memory] .bt-dlg{position:relative;font-family:inherit;color:#1D2748;border-radius:32px;padding:68px 20px 22px;background:#fff;box-shadow:0 24px 60px rgba(30,60,110,.35);
+  animation:btpopS .25s cubic-bezier(.2,1.4,.4,1) both;overflow:visible}
+[data-theme=memory] .bt-ribbon{box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 4px 0 #B37A00}
+[data-theme=memory] .bt-dlg h2{font-size:25px}
+[data-theme=memory] .bt-info{color:#D86A00}
+[data-theme=memory] .bt-note{color:#46557E}
+[data-theme=memory] .bt-warn{background:#FFF1E0;color:#B24A12;border:1.5px solid #FFC58F}
+[data-theme=memory] .bt-btns{gap:13px;margin-top:18px}
+[data-theme=memory] .bt-b{--c:#FFD27F;--c2:#FFAF3C;--cd:#B9730C;color:#4A2C00;text-shadow:0 1px 0 rgba(255,255,255,.45);box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 0 -4px 0 rgba(0,0,0,.1),0 5px 0 var(--cd),0 10px 18px rgba(40,90,140,.2)}
+[data-theme=memory] .bt-b.bt-main{--c:#6FF2C8;--c2:#2BCB98;--cd:#12865F;color:#053B2A;text-shadow:0 1px 0 rgba(255,255,255,.4)}
+[data-theme=memory] .bt-b.bt-map{--c:#8DC8FF;--c2:#4A92F0;--cd:#2558B5;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.2)}
+[data-theme=memory] .bt-b.bt-portal{--c:#F6F9FD;--c2:#E6EEF8;--cd:#B9C8DE;color:#1D2748;text-shadow:none}
+/* ── BLOCK FLOW: 짙은 남색 유리판 + 파란 기본 버튼 (게임 안 확인창과 같은 결) */
+.bt-layer[data-theme=bf]{background:rgba(5,9,19,.66)}
+[data-theme=bf] .bt-dlg{font-family:inherit;color:#f1f5f9;border-radius:22px;background:#1a2741;border:1px solid rgba(168,181,200,.16);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+[data-theme=bf] .bt-dlg h2{font-weight:800;letter-spacing:-.01em}
+[data-theme=bf] .bt-info{color:#a8b5c8}
+[data-theme=bf] .bt-note{color:#74839a}
+[data-theme=bf] .bt-warn{background:rgba(240,190,74,.12);color:#f0be4a;border:1px solid rgba(240,190,74,.3)}
+[data-theme=bf] .bt-b{border-radius:16px;font-weight:700;color:#f1f5f9;background:rgba(37,54,85,.8);border:1px solid rgba(168,181,200,.12);box-shadow:none}
+[data-theme=bf] .bt-b.bt-main{border-radius:20px;border:0;font-weight:800;color:#fff;background:linear-gradient(180deg,#5b9bff 0%,#3a74e6 100%);
+  box-shadow:0 10px 26px rgba(58,116,230,.35),inset 0 1px 0 rgba(255,255,255,.25),inset 0 -3px 0 rgba(0,0,0,.15)}
+[data-theme=bf] .bt-b.bt-portal{background:transparent;border:1px solid rgba(168,181,200,.3);color:#a8b5c8}
+[data-theme=bf] .bt-b:active{transform:scale(.97);filter:brightness(.95)}
 @keyframes btfade{from{opacity:0}to{opacity:1}}
 @keyframes btpop{from{transform:scale(.94);opacity:.4}to{transform:none;opacity:1}}
-@media (max-width:360px){.bt-dlg{padding:18px 14px 14px}.bt-dlg h2{font-size:23px}.bt-b{min-height:54px;font-size:18px}.bt-b.main{min-height:60px;font-size:20px}}
-@media (max-height:620px){.bt-dlg .bt-btns{gap:8px;margin-top:12px}.bt-b{min-height:50px}.bt-b.main{min-height:56px}}
+@media (max-width:360px){.bt-dlg{padding:18px 14px 14px}.bt-dlg h2{font-size:23px}.bt-b{min-height:54px;font-size:18px}.bt-b.bt-main{min-height:60px;font-size:20px}}
+@media (max-height:620px){.bt-dlg .bt-btns{gap:8px;margin-top:12px}.bt-b{min-height:50px}.bt-b.bt-main{min-height:56px}}
 `
 
 let cssDone = false
@@ -89,6 +155,7 @@ export interface ExitOpts {
   beforePortal?: () => void
 }
 
+let theme = ''
 let dlg: { opts: ExitOpts; el: HTMLElement } | null = null
 export const exitOpen = () => !!dlg
 
@@ -98,16 +165,18 @@ export function openExitDialog(o: ExitOpts) {
   const el = document.createElement('div')
   el.className = 'bt-layer'
   el.id = 'bt-exit-layer'
+  if (theme) el.dataset.theme = theme
   el.innerHTML = `<div class="bt-dlg" id="pause-modal" role="dialog" aria-modal="true" aria-labelledby="bt-dlg-t">
+    <div class="bt-ribbon" aria-hidden="true">${PAUSE_SVG}잠깐 멈춤</div>
     <h2 id="bt-dlg-t">${o.title || '그만하고 나갈까요?'}</h2>
     ${o.info ? `<p class="bt-info">${o.info}</p>` : ''}
     ${o.note ? `<p class="bt-note">${o.note}</p>` : ''}
     ${o.warn ? `<p class="bt-warn">${o.warn}</p>` : ''}
     <div class="bt-btns">
-      <button class="bt-b main" type="button" id="btn-resume" data-snd="start">${PLAY_SVG}계속하기</button>
-      ${o.restart ? `<button class="bt-b" type="button" id="btn-restart">${REDO_SVG}${o.restart.label || '처음부터 다시'}</button>` : ''}
-      ${o.map ? `<button class="bt-b" type="button" id="btn-quit" data-snd="back">${o.map.icon === 'home' ? HOME_SVG : MAP_SVG}${o.map.label}</button>` : ''}
-      <a class="bt-b portal" href="/" id="btn-portal-exit" data-snd="back">${BRAIN_SVG}원브레인센터 메인으로</a>
+      <button class="bt-b bt-main" type="button" id="btn-resume" data-snd="start">${PLAY_SVG}계속하기</button>
+      ${o.restart ? `<button class="bt-b bt-sub" type="button" id="btn-restart">${REDO_SVG}${o.restart.label || '처음부터 다시'}</button>` : ''}
+      ${o.map ? `<button class="bt-b bt-map" type="button" id="btn-quit" data-snd="back">${o.map.icon === 'home' ? HOME_SVG : MAP_SVG}${o.map.label}</button>` : ''}
+      <a class="bt-b bt-portal" href="/" id="btn-portal-exit" data-snd="back">${BRAIN_SVG}원브레인센터 메인으로</a>
     </div>
   </div>`
   document.body.appendChild(el)
@@ -194,11 +263,14 @@ export interface ShellOpts {
   exclude?: string
   /** 뒤로 가기: true = 게임 안에서 처리함, false = 게임 밖으로 나감 */
   onBack: () => boolean
+  /** 게임별 디자인: 'bubble' | 'stroop' | 'memory' | 'bf' — 나가기 창을 게임 화풍에 맞춤 */
+  theme?: string
 }
 
 let lastSnd = 0
 export function installShell(o: ShellOpts) {
   ensureCss()
+  theme = o.theme || ''
   onBack = o.onBack
   const sound = (el: Element) => {
     const now = performance.now()

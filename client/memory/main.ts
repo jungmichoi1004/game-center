@@ -373,6 +373,7 @@ function openSettings() {
 async function boot() {
   installShell({
     sfx,
+    theme: 'memory',
     exclude: '#p-board *',
     onBack: () => {
       if (handleBack()) return true

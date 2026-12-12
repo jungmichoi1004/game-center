@@ -320,6 +320,7 @@ function openSettings() {
 async function boot() {
   installShell({
     sfx,
+    theme: 'bubble',
     onBack: () => {
       if (handleBack()) return true
       if (tab !== 'home') {
