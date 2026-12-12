@@ -258,3 +258,19 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - API: `GET /api/bubble/progress`, `POST /api/bubble/shop`, `POST /api/bubble/sessions`, `POST /api/bubble/sessions/:id/submit`, `GET /api/bubble/stats`, `GET /api/bubble/rankings?period=daily|day|week|month|all`
 - DB: `bubble_sessions`, `bubble_progress`, `bubble_wallet` (migrations/0006_bubble.sql — 원격 적용 완료)
 - 테스트(샌드박스): 엔진 12, API 7(실서버+D1), 모바일 E2E 49(실제 터치 드래그), 화면 5종 배치 120 — 모두 통과. 실기기 미검증
+
+## 숨은그림 (HIDDEN PICTURE) — 출시 (2026-12-12)
+- 경로: `/games/hidden` (포털 타일 live, 포털 랭킹에서 선택 가능). 마스코트 **까꿍이**가 모든 판에 1마리 숨어 있음 (찾으면 +150점)
+- 그림 50장면 × 2 = **100단계**: 단계 2n−1 = 틀린그림(두 그림에서 다른 곳 5곳), 단계 2n = 숨은그림(물건 8개 목록)
+  - 6장: 1 우리 집 · 2 우리 동네 · 3 장보기와 외식 · 4 계절과 명절 · 5 나들이와 건강 · 6 국내 여행
+  - 원브레인센터 간판·광고(13·14·35·42), 「최정미의 뇌과학」 유튜브 광고(14·21), 산사·스님(27·41·45·49) — 한글은 PIL + 나눔 글꼴 합성
+- 규칙: 시간 제한 없음, 하트 5개(엉뚱한 곳 누르면 −1), 힌트 3번(−50점), 찾음 +100점, 시간 보너스, 별 3개 = 힌트 0 · 틀림 1 이하 · 기준 시간 안
+- 조작: 그림을 손가락으로 누르기, 두 손가락 벌리기 / 돋보기 + − 버튼으로 최대 3배 확대 · 끌어서 이동
+- 잠금: 앞 단계를 끝내야(모두 찾기) 다음 단계가 열림. 다시 하기 무제한
+- 검증: 서버가 장면 데이터(번들 포함)로 모든 터치를 다시 채점 — 점수 조작·미완료·너무 빠른 제출·장면 바뀜 거부
+- 엔진 `h1.0.0` (src/hidden/engine.ts, 브라우저·서버 공용), 장면 데이터 public/static/hidden/scenes.json (src/hidden/scenes.ts가 서버에 포함)
+- 그림 제작·교체: docs/hidden-scenes.md (장면별 설정 assets-src/hidden/scenes/sNN.json → `python3 scripts/hidden_build.py`)
+- API: `GET /api/hidden/progress`, `POST /api/hidden/sessions`, `POST /api/hidden/sessions/:id/submit`, `GET /api/hidden/stats`, `GET /api/hidden/rankings?period=day|week|month|all`
+- DB: `hidden_sessions`, `hidden_progress` (migrations/0007_hidden.sql)
+- 나가기 창: 크림색 그림책 테마(`theme: 'hidden'`), 서비스워커 캐시 `bt-portal-v12`
+- 테스트(샌드박스): 엔진 10, API 4(실서버+D1), 모바일 E2E 40(iPhone 13 · Pixel 7 에뮬레이션, 실제 터치) — 모두 통과. 실기기 미검증

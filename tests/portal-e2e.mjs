@@ -27,7 +27,7 @@ async function run(deviceName, viewport) {
   const noHScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   check(`[${tag}] no horizontal page scroll`, noHScroll)
   const tiles = await page.locator('#all-games .tile').count()
-  check(`[${tag}] all games listed from registry`, tiles === 6, `${tiles} tiles`)
+  check(`[${tag}] all games listed from registry`, tiles === 7, `${tiles} tiles`)
   const gradientsOk = await page.evaluate(() => {
     const ids = [...document.querySelectorAll('linearGradient')].map((g) => g.id)
     return ids.length > 0 && new Set(ids).size === ids.length
@@ -72,7 +72,7 @@ async function run(deviceName, viewport) {
   await page.waitForTimeout(300)
   const visibleRows = await page.locator('#game-list .row:visible').count()
   const gamesActive = await page.isVisible('#tab-games')
-  check(`[${tag}] ability shortcut filters games tab`, gamesActive && visibleRows === 1, `${visibleRows} rows`)
+  check(`[${tag}] ability shortcut filters games tab`, gamesActive && visibleRows === 2, `${visibleRows} rows`)
   await page.tap('[data-filter="all"]')
   await page.fill('#game-search', '블록')
   await page.waitForTimeout(150)
