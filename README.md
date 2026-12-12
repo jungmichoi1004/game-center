@@ -274,3 +274,4 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - DB: `hidden_sessions`, `hidden_progress` (migrations/0007_hidden.sql)
 - 나가기 창: 크림색 그림책 테마(`theme: 'hidden'`), 서비스워커 캐시 `bt-portal-v12`
 - 테스트(샌드박스): 엔진 10, API 4(실서버+D1), 모바일 E2E 40(iPhone 13 · Pixel 7 에뮬레이션, 실제 터치) — 모두 통과. 실기기 미검증
+- 배포: 2026-12-12 BYOK https://c842faa2.brain-touch-games.pages.dev (D1 0007 원격 적용). prod E2E 40/40 (iPhone 13·Pixel 7 에뮬레이션), 나가기 셸 prod 48/48
