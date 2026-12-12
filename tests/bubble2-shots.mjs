@@ -1,0 +1,10 @@
+import { chromium } from 'playwright'
+const b = await chromium.launch()
+const p = await b.newPage({ viewport: { width: 2300, height: 1100 }, deviceScaleFactor: 2 })
+const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('console',m=>{if(m.type()==='error')errs.push(m.text())})
+await p.goto('http://localhost:3000/mockups/bubble/v2', { waitUntil: 'networkidle' })
+await p.waitForTimeout(500)
+for (let i = 1; i <= 7; i++) await (await p.$(`#s${i}`)).evaluateHandle(el=>el.parentElement).then(h=>h.asElement().screenshot({ path: `screenshots/bubble2_${i}.png` }))
+await p.screenshot({ path: 'screenshots/bubble2_all.png', fullPage: true })
+console.log('errors', JSON.stringify(errs))
+await b.close()

@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRAIN TOUCH : BUBBLE 시안 v2 (바닷속 버블)</title>
+<style>
+:root{--ink:#0B2E4F;--ink2:#1C4E78;--sea1:#3FD8F2;--sea2:#0E8CC8;--sea3:#08457F;--sea4:#05254A;--gold:#FFC93C;--gold-d:#E08A00;--coral:#FF6F7D;--pearl:#FFF6E6;
+  --font:'NanumSquareRound','Noto Sans CJK KR',sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:#020F22;font-family:var(--font);color:#fff;-webkit-font-smoothing:antialiased;padding:40px;display:flex;gap:36px;flex-wrap:wrap;justify-content:center;word-break:keep-all}
+.wrap{display:flex;flex-direction:column;align-items:center;gap:16px}
+.cap{width:390px;text-align:center}
+.cap b{display:block;font-size:20px;font-weight:800}
+.cap span{display:block;font-size:14px;color:#9FC3E0;margin-top:6px;line-height:1.5}
+
+.phone{width:390px;height:844px;border-radius:46px;overflow:hidden;position:relative;isolation:isolate;
+  background:linear-gradient(180deg,var(--sea1) 0%,var(--sea2) 34%,var(--sea3) 70%,var(--sea4) 100%);
+  box-shadow:0 0 0 10px #000,0 0 0 11px #24405E,0 30px 70px rgba(0,0,0,.6);display:flex;flex-direction:column;padding:54px 16px 22px}
+/* light rays + rising bubbles */
+.phone:before{content:'';position:absolute;inset:-40px;z-index:-1;pointer-events:none;
+  background:repeating-linear-gradient(105deg,rgba(255,255,255,0) 0 38px,rgba(255,255,255,.07) 38px 70px,rgba(255,255,255,0) 70px 120px);
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,transparent 60%);mask-image:linear-gradient(180deg,#000 0%,transparent 60%)}
+.phone:after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(circle at 8% 70%,rgba(255,255,255,.35) 0 3px,transparent 4px),radial-gradient(circle at 11% 64%,rgba(255,255,255,.25) 0 5px,transparent 6px),radial-gradient(circle at 93% 40%,rgba(255,255,255,.3) 0 4px,transparent 5px),radial-gradient(circle at 90% 33%,rgba(255,255,255,.22) 0 7px,transparent 8px),radial-gradient(circle at 85% 88%,rgba(255,255,255,.25) 0 3px,transparent 4px)}
+.notch{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:120px;height:32px;border-radius:20px;background:#000;z-index:30}
+.bg{position:absolute;inset:0;z-index:-1;pointer-events:none}
+
+/* cartoon outlined text */
+.ol{color:#fff;text-shadow:3px 0 0 var(--ink),-3px 0 0 var(--ink),0 3px 0 var(--ink),0 -3px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink),2px -2px 0 var(--ink),-2px -2px 0 var(--ink),0 6px 0 var(--ink)}
+.ol.gold{color:var(--gold)}
+.ol.thin{text-shadow:2px 0 0 var(--ink),-2px 0 0 var(--ink),0 2px 0 var(--ink),0 -2px 0 var(--ink),1.5px 1.5px 0 var(--ink),-1.5px 1.5px 0 var(--ink),1.5px -1.5px 0 var(--ink),-1.5px -1.5px 0 var(--ink),0 4px 0 var(--ink)}
+
+/* chunky cartoon buttons */
+.cb{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:900;border-radius:22px;border:3px solid var(--ink);
+  --c1:#FFE27A;--c2:#FFB71E;--cs:#C77700;background:linear-gradient(180deg,var(--c1) 0 48%,var(--c2) 52%);box-shadow:inset 0 -6px 0 var(--cs),0 6px 0 var(--ink);color:var(--ink)}
+.cb:before{content:'';position:absolute;left:10px;top:6px;width:26%;height:9px;border-radius:9px;background:rgba(255,255,255,.75)}
+.cb.green{--c1:#8BF5A0;--c2:#2FD37A;--cs:#139A55}
+.cb.blue{--c1:#9FE6FF;--c2:#3FB4F2;--cs:#1677B8}
+.cb.red{--c1:#FF9EA6;--c2:#FF5A6B;--cs:#C42C40;color:#fff}
+.icb{width:50px;height:50px;border-radius:16px;display:grid;place-items:center;font-size:22px;font-weight:900;border:3px solid var(--ink);background:linear-gradient(180deg,#E8FBFF 0 48%,#BDEFFF 52%);box-shadow:inset 0 -5px 0 #7CCDEB,0 4px 0 var(--ink);color:var(--ink)}
+
+/* panels: porthole-like */
+.panel{position:relative;border-radius:30px;border:4px solid var(--ink);background:linear-gradient(180deg,#E9FBFF 0%,#BFEFFF 100%);color:var(--ink);box-shadow:0 8px 0 var(--ink),inset 0 0 0 5px rgba(255,255,255,.7)}
+.ribbon{position:absolute;left:50%;top:-26px;transform:translateX(-50%);padding:8px 26px;border-radius:16px;border:3px solid var(--ink);background:linear-gradient(180deg,#FF8E9A 0 50%,#FF5A6B 50%);box-shadow:0 4px 0 var(--ink);white-space:nowrap;font-size:22px;font-weight:900}
+
+/* top resource bar */
+.res{display:flex;gap:8px;align-items:center}
+.chip{display:flex;align-items:center;gap:6px;height:38px;padding:0 12px 0 4px;border-radius:999px;border:3px solid var(--ink);background:rgba(5,37,74,.75);font-weight:900;font-size:17px}
+.chip i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:15px}
+
+/* HUD */
+.hud{display:grid;grid-template-columns:50px 1fr 84px;gap:8px;align-items:center}
+.scorebox{justify-self:center;text-align:center;min-width:150px;padding:4px 16px 6px;border-radius:20px;border:3px solid var(--ink);background:rgba(5,37,74,.8);box-shadow:0 4px 0 var(--ink)}
+.scorebox small{display:block;font-size:12px;font-weight:900;letter-spacing:.14em;color:#9FE6FF}
+.scorebox b{font-size:30px;font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+.moves{height:66px;border-radius:22px;border:3px solid var(--ink);background:linear-gradient(180deg,#FFF 0 50%,#E2F7FF 50%);box-shadow:0 4px 0 var(--ink);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.moves small{font-size:12px;font-weight:900;color:var(--ink2)}
+.moves b{font-size:30px;font-weight:900;margin-top:3px}
+.moves.warn b{color:#E5304A}
+.goalbar{margin-top:12px;display:flex;align-items:center;gap:8px}
+.track{flex:1;height:22px;border-radius:999px;border:3px solid var(--ink);background:rgba(5,37,74,.7);position:relative}
+.track i{position:absolute;left:2px;top:2px;bottom:2px;border-radius:999px;background:linear-gradient(180deg,#9DF7FF,#22C4E8)}
+.track i:after{content:'';position:absolute;left:8px;right:8px;top:2px;height:4px;border-radius:4px;background:rgba(255,255,255,.7)}
+.track .pst{position:absolute;top:50%;transform:translate(-50%,-50%);width:30px;height:30px}
+.boardwrap{position:relative;margin-top:14px;align-self:center;padding:10px 8px 12px;border-radius:32px;border:4px solid var(--ink);
+  background:radial-gradient(120% 80% at 50% 0%,rgba(255,255,255,.18),rgba(255,255,255,0) 60%),rgba(3,30,62,.55);box-shadow:0 6px 0 var(--ink),inset 0 0 0 4px rgba(159,230,255,.25)}
+.boardwrap svg{display:block}
+.pop{position:absolute;z-index:9;font-weight:900;white-space:nowrap;transform:translateX(-50%) rotate(-6deg)}
+.fever{margin-top:12px;display:flex;align-items:center;gap:10px}
+.fever .track i{background:linear-gradient(90deg,#FF7AD9,#FFC93C,#7CF5A6,#5AD1FF)}
+.fever b{font-size:15px;font-weight:900;white-space:nowrap}
+.mascot{position:absolute;z-index:8}
+.speech{position:absolute;z-index:9;padding:9px 14px;border-radius:18px;border:3px solid var(--ink);background:#fff;color:var(--ink);font-weight:900;font-size:16px;white-space:nowrap;box-shadow:0 4px 0 var(--ink)}
+.boost{display:flex;gap:10px;justify-content:center;margin-top:12px}
+.bst{position:relative;width:72px;height:72px;border-radius:22px;border:3px solid var(--ink);background:linear-gradient(180deg,#FFFFFF 0 50%,#DDF5FF 50%);box-shadow:inset 0 -5px 0 #9ED9F0,0 4px 0 var(--ink);display:grid;place-items:center}
+.bst em{position:absolute;right:-8px;bottom:-8px;min-width:28px;height:28px;padding:0 6px;border-radius:14px;border:3px solid var(--ink);background:var(--coral);color:#fff;font-style:normal;font-weight:900;font-size:14px;display:grid;place-items:center}
+.bst.on{outline:4px solid var(--gold);outline-offset:3px}
+.bstl{display:flex;gap:10px;justify-content:center;margin-top:12px}
+.bstl span{width:72px;text-align:center;font-size:13px;font-weight:900;color:var(--ink2)}
+.dim{position:absolute;inset:0;background:rgba(2,15,34,.55);z-index:5}
+</style></head>
+<body>
+
+<!-- ============ 1. 타이틀 ============ -->
+<div class="wrap"><div class="phone" id="s1"><div class="notch"></div>
+  <svg class="bg" viewBox="0 0 390 844" data-scene="title"></svg>
+  <div class="res" style="justify-content:space-between">
+    <div class="icb">⌂</div>
+    <div style="display:flex;gap:8px"><div class="chip"><i style="background:radial-gradient(circle at 35% 30%,#fff,#F3E2C7 60%,#C9A877)">●</i>1,240</div><div class="chip"><i style="background:#FFC93C;color:var(--ink)">★</i>7</div></div>
+  </div>
+  <div style="text-align:center;margin-top:46px">
+    <div class="ol gold" style="font-size:22px;font-weight:900;letter-spacing:.2em">BRAIN TOUCH</div>
+    <div class="ol" style="font-size:76px;font-weight:900;line-height:1;margin-top:6px;letter-spacing:.02em">버블<span style="color:#7CF0FF">바다</span></div>
+    <div style="display:inline-block;margin-top:14px;padding:7px 16px;border-radius:999px;border:3px solid var(--ink);background:rgba(5,37,74,.75);font-weight:900;font-size:16px">이어서 터뜨리는 바닷속 두뇌 퍼즐</div>
+  </div>
+  <div style="margin-top:auto;display:flex;flex-direction:column;gap:14px">
+    <div class="cb green" style="height:78px;font-size:30px"><span class="ol thin" style="color:#fff">모험 시작</span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="cb blue" style="height:58px;font-size:19px"><span class="ol thin">☀ 오늘의 바다</span></div>
+      <div class="cb" style="height:58px;font-size:19px">🏆 랭킹</div>
+    </div>
+  </div>
+</div><div class="cap"><b>① 타이틀 — "버블 바다"</b><span>밝은 바닷속 세계 + 마스코트 복어 "뽀글이".<br>다른 게임(남색 블록·낮 마을)과 확실히 다른 청록 바다 톤, 만화풍 굵은 테두리.</span></div></div>
+
+<!-- ============ 2. 지도 ============ -->
+<div class="wrap"><div class="phone" id="s2" style="padding:54px 0 0"><div class="notch"></div>
+  <div class="res" style="justify-content:space-between;padding:0 16px;position:relative;z-index:4">
+    <div class="icb">⌂</div>
+    <div class="ol" style="font-size:22px;font-weight:900">2장 · 산호초</div>
+    <div class="chip"><i style="background:#FFC93C;color:var(--ink)">★</i>7/90</div>
+  </div>
+  <svg style="position:absolute;inset:0;z-index:1" viewBox="0 0 390 844" data-scene="map"></svg>
+  <div style="position:absolute;left:16px;right:16px;bottom:22px;z-index:4;display:flex;gap:10px">
+    <div class="cb blue" style="flex:1;height:60px;font-size:18px"><span class="ol thin">☀ 오늘의 바다</span></div>
+    <div class="cb" style="width:110px;height:60px;font-size:18px">🎒 보물</div>
+  </div>
+</div><div class="cap"><b>② 바닷속 모험 지도</b><span>구불구불한 길 위의 조개 단계 30개. 깊이 내려갈수록 장이 바뀝니다<br>(얕은 바다 → 산호초 → 해초숲 → 난파선 → … → 문어 왕 보스).</span></div></div>
+
+<!-- ============ 3. 단계 시작 ============ -->
+<div class="wrap"><div class="phone" id="s3"><div class="notch"></div>
+  <svg class="bg" viewBox="0 0 390 844" data-scene="plain"></svg>
+  <div class="dim"></div>
+  <div class="panel" style="position:absolute;left:18px;right:18px;top:120px;z-index:6;padding:40px 18px 20px">
+    <div class="ribbon"><span class="ol thin">2-2 단계</span></div>
+    <div style="text-align:center;font-weight:900;font-size:16px;color:var(--ink2)">2장 산호초 · 색이 4가지</div>
+    <div style="display:flex;justify-content:center;gap:8px;margin-top:12px" data-goalstars></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-weight:900;margin-top:4px">
+      <div><small style="color:var(--ink2)">통과</small><div style="font-size:20px">1,200</div></div>
+      <div><small style="color:var(--ink2)">★★</small><div style="font-size:20px">1,800</div></div>
+      <div><small style="color:var(--ink2)">★★★</small><div style="font-size:20px">2,500</div></div>
+    </div>
+    <div style="margin-top:14px;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;border:3px solid var(--ink);background:#fff">
+      <svg width="54" height="54" viewBox="0 0 54 54" data-icon="hand"></svg>
+      <div><div style="font-weight:900;font-size:18px">남은 횟수 20번</div><div style="font-size:15px;color:var(--ink2);margin-top:2px">시간 제한 없어요. 천천히 이어 주세요.</div></div>
+    </div>
+    <div style="text-align:center;font-weight:900;margin-top:16px;font-size:16px">도움 아이템 고르기 <span style="color:var(--ink2);font-size:14px">(진주로 얻어요)</span></div>
+    <div class="boost">
+      <div class="bst on"><svg width="52" height="52" viewBox="0 0 52 52" data-icon="rainbow"></svg><em>2</em></div>
+      <div class="bst"><svg width="52" height="52" viewBox="0 0 52 52" data-icon="shuffle"></svg><em>1</em></div>
+      <div class="bst"><svg width="52" height="52" viewBox="0 0 52 52" data-icon="plus"></svg><em>0</em></div>
+    </div>
+    <div class="bstl"><span>무지개 버블</span><span>섞기</span><span>+3번</span></div>
+    <div class="cb green" style="height:70px;font-size:26px;margin-top:18px"><span class="ol thin">출발!</span></div>
+  </div>
+  <div class="mascot" style="left:14px;top:690px;z-index:7" data-puffer="happy" data-size="96"></div>
+  <div class="speech" style="left:118px;top:716px;z-index:9">초록 버블이 새로 나와요!</div>
+</div><div class="cap"><b>③ 단계 시작 — 목표와 도움 아이템</b><span>목표 점수 3단계 + 제한 방식 안내. 도움 아이템 3종(무지개 버블·섞기·+3번)은<br>게임 안 진주로 얻습니다(크레딧과 무관).</span></div></div>
+
+<!-- ============ 4. 플레이 앞쪽 ============ -->
+<div class="wrap"><div class="phone" id="s4"><div class="notch"></div>
+  <svg class="bg" viewBox="0 0 390 844" data-scene="play"></svg>
+  <div class="hud">
+    <div class="icb">Ⅱ</div>
+    <div class="scorebox"><small>3-1 단계</small><b>1,340</b></div>
+    <div class="moves warn"><small>남은 횟수</small><b>6</b></div>
+  </div>
+  <div class="goalbar"><div class="track"><i style="width:56%"></i><svg class="pst" style="left:48%" viewBox="0 0 24 24" data-star="1"></svg><svg class="pst" style="left:72%" viewBox="0 0 24 24" data-star="0"></svg><svg class="pst" style="left:97%" viewBox="0 0 24 24" data-star="0"></svg></div></div>
+  <div class="boardwrap" data-hex="s4"></div>
+  <div class="pop ol gold" style="left:200px;top:258px;font-size:38px">멋져요! ×6</div>
+  <div class="pop ol" style="left:300px;top:480px;font-size:22px;transform:translateX(-50%) rotate(4deg)">+360</div>
+  <div class="fever"><b class="ol thin">버블 피버</b><div class="track"><i style="width:72%"></i></div></div>
+  <div class="mascot" style="left:-6px;top:690px" data-puffer="wow" data-size="92"></div>
+  <div class="speech" style="left:92px;top:712px">길게 이으면 성게 폭탄이 생겨요!</div>
+</div><div class="cap"><b>④ 플레이 — 앞쪽 장 (횟수 제한)</b><span>벌집처럼 엇갈린 배치(6방향 연결). 이은 버블에 빛나는 선과 개수,<br>칭찬 문구·점수 튀어오름, 길게 이으면 피버 게이지가 찹니다.</span></div></div>
+
+<!-- ============ 5. 플레이 뒤쪽 ============ -->
+<div class="wrap"><div class="phone" id="s5"><div class="notch"></div>
+  <svg class="bg" viewBox="0 0 390 844" data-scene="deep"></svg>
+  <div class="hud">
+    <div class="icb">Ⅱ</div>
+    <div class="scorebox"><small>7-2 단계 · 해초숲</small><b>2,980</b></div>
+    <div class="moves" style="padding:0 4px"><small>산소</small><svg width="66" height="30" viewBox="0 0 66 30" data-tank="0.58"></svg></div>
+  </div>
+  <div style="margin-top:12px;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:22px;border:3px solid var(--ink);background:rgba(255,255,255,.95);color:var(--ink);box-shadow:0 4px 0 var(--ink)">
+    <svg width="74" height="50" viewBox="0 0 74 50" data-fish="b"></svg>
+    <div style="flex:1"><div style="font-weight:900;font-size:19px">지금은 <span style="color:#1F78E0">파랑</span>만 점수!</div><div style="font-size:14px;color:var(--ink2);margin-top:2px">물고기가 들고 있는 색이 곧 바뀌어요</div></div>
+    <div style="text-align:center;font-size:12px;font-weight:900;color:var(--ink2)">다음<br><svg width="28" height="28" viewBox="0 0 40 40" data-sw="r"></svg></div>
+  </div>
+  <div class="boardwrap" data-hex="s5"></div>
+  <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap">
+    <div class="chip" style="font-size:14px;height:36px"><svg width="28" height="28" viewBox="0 0 40 40" data-mini="ice"></svg>얼음 2번</div>
+    <div class="chip" style="font-size:14px;height:36px"><svg width="28" height="28" viewBox="0 0 40 40" data-mini="bomb"></svg>성게 폭탄</div>
+    <div class="chip" style="font-size:14px;height:36px"><svg width="28" height="28" viewBox="0 0 40 40" data-mini="clam"></svg>조개: 기억!</div>
+  </div>
+</div><div class="cap"><b>⑤ 플레이 — 뒤쪽 장 (시간 제한)</b><span>시간은 "산소통"이 줄어드는 모양. 물고기가 든 깃발 색만 점수(규칙 전환).<br>얼음 버블·성게 폭탄·닫히는 조개(9장 기억) 등 장마다 새 요소.</span></div></div>
+
+<!-- ============ 6. 보스 ============ -->
+<div class="wrap"><div class="phone" id="s6"><div class="notch"></div>
+  <svg class="bg" viewBox="0 0 390 844" data-scene="boss"></svg>
+  <div class="hud">
+    <div class="icb">Ⅱ</div>
+    <div class="scorebox" style="background:rgba(60,14,70,.85)"><small style="color:#FFB3F0">10장 보스</small><b>문어 왕</b></div>
+    <div class="moves"><small>남은 횟수</small><b>14</b></div>
+  </div>
+  <div style="position:relative;height:178px;margin-top:6px" >
+    <svg width="358" height="178" viewBox="0 0 358 178" data-octo></svg>
+    <div class="pop ol" style="left:250px;top:34px;font-size:30px;color:#FF7AD9">-180!</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;margin-top:2px">
+    <b class="ol thin" style="font-size:15px;white-space:nowrap">체력</b>
+    <div class="track" style="height:24px"><i style="width:46%;background:linear-gradient(180deg,#FF9EC9,#E8338A)"></i></div>
+    <b class="ol thin" style="font-size:15px">46%</b>
+  </div>
+  <div class="boardwrap" data-hex="s6" style="margin-top:10px"></div>
+  <div class="speech" style="left:50%;transform:translateX(-50%);top:640px;background:#2B0B3A;color:#fff;border-color:#000">먹물 버블은 이웃을 터뜨려서 지워요!</div>
+</div><div class="cap"><b>⑥ 10장 보스 — 문어 왕</b><span>이어서 터뜨린 만큼 보스 체력이 깎입니다. 문어가 먹물 버블을 뿌려 방해.<br>앞의 9장 규칙이 번갈아 나오는 종합 단계.</span></div></div>
+
+<!-- ============ 7. 결과 ============ -->
+<div class="wrap"><div class="phone" id="s7"><div class="notch"></div>
+  <svg class="bg" viewBox="0 0 390 844" data-scene="result"></svg>
+  <div style="text-align:center;margin-top:18px">
+    <div class="ol gold" style="font-size:46px;font-weight:900">단계 통과!</div>
+    <div style="display:flex;justify-content:center;align-items:flex-end;gap:4px;margin-top:6px" data-bigstars></div>
+  </div>
+  <div style="position:relative;height:200px;margin-top:2px"><svg width="358" height="200" viewBox="0 0 358 200" data-chest></svg></div>
+  <div class="panel" style="padding:16px 16px 14px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px;color:var(--ink2)">점수</b><b style="font-size:40px">2,140</b></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;text-align:center">
+      <div style="border-radius:16px;border:3px solid var(--ink);background:#fff;padding:8px 2px"><small style="font-weight:900;color:var(--ink2)">최장 연결</small><div style="font-size:21px;font-weight:900">9개</div></div>
+      <div style="border-radius:16px;border:3px solid var(--ink);background:#fff;padding:8px 2px"><small style="font-weight:900;color:var(--ink2)">판단 속도</small><div style="font-size:21px;font-weight:900">1.8초</div></div>
+      <div style="border-radius:16px;border:3px solid var(--ink);background:#fff;padding:8px 2px"><small style="font-weight:900;color:var(--ink2)">얻은 진주</small><div style="font-size:21px;font-weight:900">+30</div></div>
+    </div>
+    <div style="margin-top:10px;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:#fff;border:3px solid var(--ink)">
+      <div style="width:36px;height:36px;border-radius:50%;border:3px solid var(--ink);background:linear-gradient(180deg,#9FE6FF,#3FB4F2)"></div>
+      <div style="flex:1"><b style="font-size:16px">뉴로회원닉네임</b><div style="font-size:13px;color:var(--ink2)">오늘 2-2 단계 랭킹</div></div>
+      <b style="font-size:24px;color:#E5304A">12위</b>
+    </div>
+  </div>
+  <div style="margin-top:auto;display:grid;grid-template-columns:1fr 1.4fr;gap:12px">
+    <div class="cb blue" style="height:62px;font-size:18px"><span class="ol thin">다시 하기</span></div>
+    <div class="cb green" style="height:62px;font-size:22px"><span class="ol thin">다음 단계 ▶</span></div>
+  </div>
+</div><div class="cap"><b>⑦ 결과 — 보물상자</b><span>별 개수만큼 보물상자에서 진주가 쏟아집니다.<br>랭킹은 뉴로메트릭 회원 닉네임으로 표시.</span></div></div>
+
+<script>
+const INK='#0B2E4F'
+const COL={r:['#FFB3BE','#FF4D63','#B8173A'],b:['#B5E3FF','#2F8EF5','#1450B0'],y:['#FFF2A8','#FFC21E','#C27C00'],g:['#B6F7C9','#2DCF73','#10834A'],p:['#E2CCFF','#9A63FF','#5B2FC2']}
+let gid=0
+const uid=()=> 'u'+(gid++)
+/* white symbol on each colour (color-blind helper) */
+function mark(k,x,y,s){
+  const w=`fill="#fff" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"`
+  if(k==='r')return `<path ${w} d="M${x} ${y+s*.3}c-${s*.5}-${s*.3}-${s*.5}-${s*.74}-${s*.22}-${s*.74}c${s*.12} 0 ${s*.2} ${s*.08} ${s*.22} ${s*.18}c${s*.02}-${s*.1} ${s*.1}-${s*.18} ${s*.22}-${s*.18}c${s*.28} 0 ${s*.28} ${s*.44}-${s*.22} ${s*.74}z"/>`
+  if(k==='b'){ // fish
+    return `<path ${w} d="M${x-s*.3} ${y}c${s*.12}-${s*.22} ${s*.42}-${s*.26} ${s*.56}-${s*.02}l${s*.12}-${s*.14}v${s*.32}l-${s*.12}-${s*.14}c-${s*.14} ${s*.24}-${s*.44} ${s*.2}-${s*.56}-${s*.02}z"/><circle cx="${x-s*.14}" cy="${y-s*.03}" r="${s*.035}" fill="${INK}"/>`}
+  if(k==='y'){let p='';for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?s*.13:s*.31;p+=(i?'L':'M')+(x+Math.cos(a)*rr).toFixed(1)+' '+(y+Math.sin(a)*rr).toFixed(1)}return `<path ${w} d="${p}z"/>`}
+  if(k==='g')return `<path ${w} d="M${x-s*.24} ${y+s*.26}C${x-s*.3} ${y-s*.2} ${x} ${y-s*.32} ${x+s*.3} ${y-s*.3}C${x+s*.3} ${y+s*.04} ${x+s*.1} ${y+s*.3} ${x-s*.24} ${y+s*.26}z"/>`
+  if(k==='p')return `<path ${w} d="M${x} ${y-s*.3}L${x+s*.24} ${y}L${x} ${y+s*.3}L${x-s*.24} ${y}z"/>`
+  return ''
+}
+function bubble(k,x,y,R,o={}){
+  const c=COL[k]||['#DDE6F0','#AFC0D4','#7C90A8'];const id=uid()
+  const r=o.big?R*1.12:R
+  let s=`<defs><radialGradient id="${id}" cx="38%" cy="30%" r="78%"><stop offset="0" stop-color="${c[0]}"/><stop offset=".55" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></radialGradient></defs>`
+  if(o.glow)s+=`<circle cx="${x}" cy="${y}" r="${r+7}" fill="${c[0]}" opacity=".55"/>`
+  s+=`<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id})" stroke="${INK}" stroke-width="2.6" ${o.dim?'opacity=".38"':''}/>`
+  if(!o.dim){
+    s+=`<path d="M${x-r*.62} ${y-r*.12}a${r*.66} ${r*.66} 0 0 1 ${r*.6}-${r*.56}" stroke="#fff" stroke-width="${r*.2}" fill="none" stroke-linecap="round" opacity=".85"/>`
+    s+=`<circle cx="${x+r*.42}" cy="${y+r*.42}" r="${r*.09}" fill="#fff" opacity=".6"/>`
+    s+=mark(k,x+r*.04,y+r*.06,r*1.05)
+  }
+  if(o.ice)s+=`<circle cx="${x}" cy="${y}" r="${r+1}" fill="#E8FAFF" fill-opacity=".62" stroke="#fff" stroke-width="3"/><path d="M${x-r*.55} ${y-r*.2}l${r*.32} ${r*.16}l-${r*.08} ${r*.3}M${x+r*.15} ${y+r*.5}l${r*.28}-${r*.32}" stroke="#7FD4F5" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M${x+r*.3} ${y-r*.55}l${r*.08} ${r*.16}l${r*.16} ${r*.04}l-${r*.16} ${r*.06}l-${r*.08} ${r*.16}l-${r*.06}-${r*.16}l-${r*.16}-${r*.06}l${r*.16}-${r*.04}z" fill="#fff"/>`
+  return s
+}
+function urchin(x,y,R){let s='';for(let i=0;i<14;i++){const a=i*Math.PI*2/14;s+=`<path d="M${x+Math.cos(a-.18)*R*.7} ${y+Math.sin(a-.18)*R*.7}L${x+Math.cos(a)*R*1.18} ${y+Math.sin(a)*R*1.18}L${x+Math.cos(a+.18)*R*.7} ${y+Math.sin(a+.18)*R*.7}z" fill="#3A1A5C" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`}
+  const id=uid();return s+`<defs><radialGradient id="${id}" cx="38%" cy="32%"><stop offset="0" stop-color="#B784FF"/><stop offset="1" stop-color="#4B1F86"/></radialGradient></defs><circle cx="${x}" cy="${y}" r="${R*.78}" fill="url(#${id})" stroke="${INK}" stroke-width="2.6"/><circle cx="${x-R*.25}" cy="${y-R*.05}" r="${R*.14}" fill="#fff"/><circle cx="${x+R*.25}" cy="${y-R*.05}" r="${R*.14}" fill="#fff"/><circle cx="${x-R*.22}" cy="${y-R*.02}" r="${R*.07}" fill="${INK}"/><circle cx="${x+R*.28}" cy="${y-R*.02}" r="${R*.07}" fill="${INK}"/><path d="M${x-R*.18} ${y+R*.28}q${R*.18} ${R*.14} ${R*.36} 0" stroke="${INK}" stroke-width="2" fill="none" stroke-linecap="round"/>`}
+function clam(x,y,R,open){
+  const id=uid()
+  let s=`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE3EC"/><stop offset="1" stop-color="#F59AB6"/></linearGradient></defs>`
+  s+=`<path d="M${x-R} ${y+R*.2}Q${x-R} ${y-R*.95} ${x} ${y-R*.95}Q${x+R} ${y-R*.95} ${x+R} ${y+R*.2}Q${x} ${y+R*.5} ${x-R} ${y+R*.2}z" fill="url(#${id})" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>`
+  for(let i=-2;i<=2;i++)s+=`<path d="M${x} ${y+R*.25}L${x+i*R*.38} ${y-R*.78}" stroke="#E06D92" stroke-width="2" stroke-linecap="round"/>`
+  s+=`<path d="M${x-R} ${y+R*.2}Q${x} ${y+R*1.15} ${x+R} ${y+R*.2}Q${x} ${y+R*.5} ${x-R} ${y+R*.2}z" fill="#F7A9C1" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>`
+  s+=`<text x="${x}" y="${y+R*.08}" text-anchor="middle" font-size="${R*.8}" font-weight="900" fill="${INK}" font-family="sans-serif">?</text>`
+  return s
+}
+function ink(x,y,R){return `<circle cx="${x}" cy="${y}" r="${R}" fill="#1B0A26" stroke="#000" stroke-width="2.6"/><circle cx="${x-R*.5}" cy="${y-R*.55}" r="${R*.28}" fill="#1B0A26" stroke="#000" stroke-width="2"/><circle cx="${x+R*.62}" cy="${y-R*.35}" r="${R*.2}" fill="#1B0A26" stroke="#000" stroke-width="2"/><path d="M${x-R*.55} ${y-R*.2}a${R*.6} ${R*.6} 0 0 1 ${R*.45}-${R*.4}" stroke="#7A4C99" stroke-width="3" fill="none" stroke-linecap="round"/>`}
+function rainbow(x,y,R){const id=uid();return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF4D63"/><stop offset=".25" stop-color="#FFC21E"/><stop offset=".5" stop-color="#2DCF73"/><stop offset=".75" stop-color="#2F8EF5"/><stop offset="1" stop-color="#9A63FF"/></linearGradient></defs><circle cx="${x}" cy="${y}" r="${R}" fill="url(#${id})" stroke="${INK}" stroke-width="2.6"/><path d="M${x-R*.62} ${y-R*.12}a${R*.66} ${R*.66} 0 0 1 ${R*.6}-${R*.56}" stroke="#fff" stroke-width="${R*.2}" fill="none" stroke-linecap="round" opacity=".9"/><path d="M${x} ${y-R*.36}l${R*.1} ${R*.24}l${R*.26} ${R*.03}l-${R*.2} ${R*.17}l${R*.07} ${R*.26}l-${R*.23}-${R*.14}l-${R*.23} ${R*.14}l${R*.07}-${R*.26}l-${R*.2}-${R*.17}l${R*.26}-${R*.03}z" fill="#fff" stroke="${INK}" stroke-width="1.5"/>`}
+
+/* ---------- puffer mascot ---------- */
+function puffer(size,mood){
+  const s=size,c=s/2
+  let spikes='';for(let i=0;i<16;i++){const a=i*Math.PI*2/16;const r1=s*.36,r2=s*.47;spikes+=`<path d="M${c+Math.cos(a-.13)*r1} ${c+Math.sin(a-.13)*r1}L${c+Math.cos(a)*r2} ${c+Math.sin(a)*r2}L${c+Math.cos(a+.13)*r1} ${c+Math.sin(a+.13)*r1}z" fill="#FFB21E" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`}
+  const mouth=mood==='wow'?`<ellipse cx="${c}" cy="${c+s*.15}" rx="${s*.06}" ry="${s*.08}" fill="#B8173A" stroke="${INK}" stroke-width="2.2"/>`
+    :`<path d="M${c-s*.1} ${c+s*.11}q${s*.1} ${s*.12} ${s*.2} 0" fill="#B8173A" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`
+  return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">${spikes}
+  <path d="M${c+s*.33} ${c+s*.02}l${s*.16}-${s*.12}v${s*.26}z" fill="#FF8F3C" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="${c}" cy="${c}" r="${s*.37}" fill="#FFD84D" stroke="${INK}" stroke-width="2.8"/>
+  <ellipse cx="${c}" cy="${c+s*.16}" rx="${s*.25}" ry="${s*.16}" fill="#FFF3C4"/>
+  <path d="M${c-s*.26} ${c-s*.14}a${s*.3} ${s*.3} 0 0 1 ${s*.22}-${s*.17}" stroke="#fff" stroke-width="${s*.05}" fill="none" stroke-linecap="round"/>
+  <circle cx="${c-s*.13}" cy="${c-s*.05}" r="${s*.1}" fill="#fff" stroke="${INK}" stroke-width="2.2"/><circle cx="${c+s*.13}" cy="${c-s*.05}" r="${s*.1}" fill="#fff" stroke="${INK}" stroke-width="2.2"/>
+  <circle cx="${c-s*.11}" cy="${c-s*.03}" r="${s*.05}" fill="${INK}"/><circle cx="${c+s*.15}" cy="${c-s*.03}" r="${s*.05}" fill="${INK}"/>
+  <circle cx="${c-s*.095}" cy="${c-s*.05}" r="${s*.018}" fill="#fff"/><circle cx="${c+s*.165}" cy="${c-s*.05}" r="${s*.018}" fill="#fff"/>
+  <ellipse cx="${c-s*.25}" cy="${c+s*.07}" rx="${s*.05}" ry="${s*.03}" fill="#FF8FA6" opacity=".8"/><ellipse cx="${c+s*.25}" cy="${c+s*.07}" rx="${s*.05}" ry="${s*.03}" fill="#FF8FA6" opacity=".8"/>
+  ${mouth}
+  <path d="M${c-s*.36} ${c+s*.1}q-${s*.1} ${s*.02}-${s*.1} ${s*.12}q${s*.08} ${s*.02} ${s*.14}-${s*.06}z" fill="#FF8F3C" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+  </svg>`
+}
+/* ---------- fish holding flag ---------- */
+function fish(k){const c=COL[k];return `<path d="M8 25c6-14 30-16 40 0c-10 16-34 14-40 0z" fill="#FF8F3C" stroke="${INK}" stroke-width="2.4"/><path d="M46 25l12-10v20z" fill="#FF6A3C" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><circle cx="18" cy="22" r="5" fill="#fff" stroke="${INK}" stroke-width="2"/><circle cx="17" cy="22" r="2.4" fill="${INK}"/><path d="M28 14v-12" stroke="${INK}" stroke-width="2.4"/><path d="M28 2h22l-5 6l5 6h-22z" fill="${c[1]}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M14 31q4 3 8 0" stroke="${INK}" stroke-width="2" fill="none" stroke-linecap="round"/>`}
+
+/* ---------- hex board ---------- */
+function hex(el,rows,opt={}){
+  const R=opt.R||20,S=opt.S||46,V=S*.88,cols=rows[0].length,W=cols*S+S/2,H=(rows.length-1)*V+S
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
+  const at=(r,c)=>[c*S+S/2+(r%2?S/2:0),r*V+S/2]
+  const sp=n=>(opt[n]||[]).map(p=>p.join(','))
+  const chain=new Set(sp('chain')),ice=new Set(sp('ice')),bomb=new Set(sp('bomb')),clamS=new Set(sp('clam')),inkS=new Set(sp('ink')),rb=new Set(sp('rainbow')),empty=new Set(sp('empty'))
+  rows.forEach((row,r)=>[...row].forEach((ch,c)=>{
+    const key=r+','+c;if(chain.has(key)||empty.has(key))return
+    const [x,y]=at(r,c)
+    if(bomb.has(key))s+=urchin(x,y,R)
+    else if(clamS.has(key))s+=clam(x,y,R)
+    else if(inkS.has(key))s+=ink(x,y,R*.92)
+    else if(rb.has(key))s+=rainbow(x,y,R)
+    else s+=bubble(ch,x,y,R,{ice:ice.has(key),dim:opt.dimOther&&ch!==opt.dimOther})
+  }))
+  // popping sparkles
+  ;(opt.burst||[]).forEach(([r,c])=>{const [x,y]=at(r,c);for(let i=0;i<8;i++){const a=i*Math.PI/4;s+=`<path d="M${x+Math.cos(a)*R*.5} ${y+Math.sin(a)*R*.5}L${x+Math.cos(a)*R*1.05} ${y+Math.sin(a)*R*1.05}" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`}s+=`<circle cx="${x}" cy="${y}" r="${R*.35}" fill="#fff" opacity=".9"/>`})
+  if(opt.chain){
+    const pts=opt.chain.map(p=>at(...p).join(',')).join(' ')
+    s+=`<polyline points="${pts}" fill="none" stroke="${INK}" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`
+    s+=`<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>`
+    s+=`<polyline points="${pts}" fill="none" stroke="${COL[opt.cc][0]}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 10"/>`
+    opt.chain.forEach(p=>{const [x,y]=at(...p);s+=bubble(opt.cc,x,y,R,{big:1,glow:1})})
+    const [lx,ly]=at(...opt.chain[opt.chain.length-1])
+    s+=`<g><circle cx="${lx}" cy="${ly-R-14}" r="15" fill="${opt.cc==='b'?'#2F8EF5':'#FF4D63'}" stroke="${INK}" stroke-width="3"/><text x="${lx}" y="${ly-R-8}" text-anchor="middle" font-size="17" font-weight="900" fill="#fff" font-family="sans-serif">${opt.chain.length}</text></g>`
+  }
+  el.innerHTML=s+'</svg>'
+}
+
+/* ---------- scenes ---------- */
+function seaweed(x,base,h,col){return `<path d="M${x} ${base}C${x-14} ${base-h*.3} ${x+14} ${base-h*.55} ${x-6} ${base-h}" stroke="${INK}" stroke-width="13" fill="none" stroke-linecap="round"/><path d="M${x} ${base}C${x-14} ${base-h*.3} ${x+14} ${base-h*.55} ${x-6} ${base-h}" stroke="${col}" stroke-width="8" fill="none" stroke-linecap="round"/>`}
+function coral(x,y,s,col){return `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0v-40M0 -22l-16-14v-14M0 -30l14-10v-12M-16 -36l-8-6M14 -40l9 -8" stroke="${INK}" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M0 0v-40M0 -22l-16-14v-14M0 -30l14-10v-12M-16 -36l-8-6M14 -40l9 -8" stroke="${col}" stroke-width="7" fill="none" stroke-linecap="round"/></g>`}
+function sand(h,col='#F5D79B'){return `<path d="M0 ${844-h}Q100 ${844-h-24} 200 ${844-h-6}T390 ${844-h-14}V844H0z" fill="${col}" stroke="${INK}" stroke-width="3"/><circle cx="60" cy="${844-h+30}" r="4" fill="#E2BC72"/><circle cx="300" cy="${844-h+40}" r="5" fill="#E2BC72"/><circle cx="210" cy="${844-h+22}" r="3" fill="#E2BC72"/>`}
+function star5(x,y,R,fill){let p='';for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?R*.45:R;p+=(i?'L':'M')+(x+Math.cos(a)*rr).toFixed(1)+' '+(y+Math.sin(a)*rr).toFixed(1)}return `<path d="${p}z" fill="${fill}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>`}
+function riseBubbles(list){return list.map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="rgba(255,255,255,.18)" stroke="rgba(255,255,255,.7)" stroke-width="2"/><path d="M${x-r*.5} ${y-r*.1}a${r*.55} ${r*.55} 0 0 1 ${r*.4}-${r*.4}" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>`).join('')}
+
+const scenes={
+  title(){let s=riseBubbles([[40,300,10],[70,250,6],[340,220,14],[318,180,7],[355,420,8],[30,520,12]])
+    s+=sand(140)+seaweed(40,760,150,'#2DCF73')+seaweed(66,770,110,'#57E08E')+seaweed(352,770,170,'#2DCF73')+coral(300,760,1.3,'#FF6F7D')+coral(110,770,1,'#FF9E5A')
+    // big hero bubbles
+    s+=bubble('r',90,430,40)+bubble('b',195,400,48)+bubble('y',300,440,38)+bubble('g',140,520,34)+bubble('p',258,532,36)
+    s+=`<g transform="translate(140 545)">${puffer(120,'happy').replace(/^<svg[^>]*>|<\/svg>$/g,'')}</g>`
+    return s},
+  plain(){return riseBubbles([[40,300,10],[340,220,14],[355,420,8]])+sand(110)+seaweed(40,780,140,'#2DCF73')+coral(330,780,1.2,'#FF6F7D')},
+  play(){return riseBubbles([[24,180,8],[370,560,10]])+sand(70)+seaweed(370,800,90,'#2DCF73')+coral(30,806,.8,'#FF6F7D')},
+  deep(){return `<rect width="390" height="844" fill="rgba(2,20,50,.35)"/>`+riseBubbles([[24,190,8],[372,600,10]])+sand(70,'#C9B98B')+seaweed(16,800,160,'#1FA45A')+seaweed(36,800,110,'#2DCF73')+seaweed(372,800,180,'#1FA45A')},
+  boss(){return `<rect width="390" height="844" fill="rgba(40,0,60,.45)"/><circle cx="195" cy="240" r="170" fill="rgba(255,90,200,.12)"/>`+riseBubbles([[24,300,8],[370,520,10]])+sand(70,'#B9A57C')},
+  result(){let s=`<circle cx="195" cy="330" r="200" fill="rgba(255,240,170,.18)"/>`;for(let i=0;i<16;i++){const a=i*Math.PI/8;s+=`<path d="M195 330L${195+Math.cos(a-.08)*420} ${330+Math.sin(a-.08)*420}L${195+Math.cos(a+.08)*420} ${330+Math.sin(a+.08)*420}z" fill="rgba(255,255,255,.07)"/>`}
+    return s+riseBubbles([[30,200,9],[360,170,12]])+sand(60)},
+  map(){
+    let s=`<rect y="0" width="390" height="844" fill="transparent"/>`
+    // depth zones
+    s+=`<rect y="560" width="390" height="284" fill="rgba(255,255,255,.06)"/>`
+    s+=sand(70)+seaweed(24,800,120,'#2DCF73')+seaweed(368,800,150,'#2DCF73')+coral(330,800,1.1,'#FF6F7D')+coral(60,800,.9,'#FF9E5A')
+    s+=coral(40,520,.9,'#FF6F7D')+coral(350,430,1,'#FF9E5A')+seaweed(360,640,90,'#57E08E')+seaweed(30,330,80,'#57E08E')
+    // shipwreck silhouette at top
+    s+=`<path d="M250 168l90-6l-10 28h-74z" fill="#6B4A2E" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M290 162v-46M290 120l28 18h-28" stroke="${INK}" stroke-width="3" fill="#E8DCC0"/>`
+    s+=`<text x="296" y="210" text-anchor="middle" font-size="13" font-weight="900" fill="#fff" font-family="sans-serif">4장 난파선</text>`
+    s+=`<text x="70" y="270" text-anchor="middle" font-size="13" font-weight="900" fill="#fff" font-family="sans-serif">3장 해초숲</text>`
+    // path
+    const nodes=[[90,770],[190,740],[290,700],[300,620],[200,590],[100,560],[80,480],[170,440],[270,410],[300,330],[210,300],[110,270],[90,200],[180,170]]
+    const d='M'+nodes.map(p=>p.join(' ')).join(' L')
+    s+=`<path d="${d}" fill="none" stroke="${INK}" stroke-width="30" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#FFE9B8" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#E7C27C" stroke-width="4" stroke-dasharray="4 14" stroke-linecap="round"/>`
+    const state=['3','3','2','2','now','lock','lock','lock','lock','lock','lock','lock','lock','lock']
+    const labels=['1-1','1-2','1-3','2-1','2-2','2-3','3-1','3-2','3-3','4-1','4-2','4-3','5-1','5-2']
+    nodes.forEach(([x,y],i)=>{
+      const st=state[i]
+      if(st==='lock'){s+=`<circle cx="${x}" cy="${y}" r="21" fill="#7FA6C6" stroke="${INK}" stroke-width="3"/><text x="${x}" y="${y+6}" text-anchor="middle" font-size="16" font-weight="900" fill="#E6F2FB" font-family="sans-serif">${labels[i]}</text>`;return}
+      const now=st==='now'
+      s+=`<g>${now?`<circle cx="${x}" cy="${y}" r="38" fill="rgba(255,233,120,.45)"/>`:''}<path d="M${x-26} ${y+8}Q${x-26} ${y-26} ${x} ${y-26}Q${x+26} ${y-26} ${x+26} ${y+8}Q${x} ${y+22} ${x-26} ${y+8}z" fill="${now?'#FFD84D':'#FF9EB5'}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`
+      for(let k=-2;k<=2;k++)s+=`<path d="M${x} ${y+10}L${x+k*9} ${y-20}" stroke="${now?'#E0A000':'#E06D92'}" stroke-width="2"/>`
+      s+=`<text x="${x}" y="${y+2}" text-anchor="middle" font-size="16" font-weight="900" fill="#fff" stroke="${INK}" stroke-width="4" paint-order="stroke" font-family="sans-serif">${labels[i]}</text>`
+      if(!now){const n=+st;for(let k=0;k<3;k++)s+=star5(x-16+k*16,y+24,7,k<n?'#FFC93C':'#9DB7CC')}
+      s+='</g>'
+    })
+    // mascot at current node
+    s+=`<g transform="translate(150 470)">${puffer(76,'happy').replace(/^<svg[^>]*>|<\/svg>$/g,'')}</g>`
+    s+=`<g><rect x="222" y="520" width="110" height="36" rx="16" fill="#fff" stroke="${INK}" stroke-width="3"/><text x="277" y="544" text-anchor="middle" font-size="15" font-weight="900" fill="${INK}" font-family="sans-serif">여기서 출발!</text></g>`
+    // boss teaser at top
+    s+=`<g transform="translate(20 92)"><rect width="150" height="58" rx="18" fill="rgba(60,14,70,.85)" stroke="${INK}" stroke-width="3"/><text x="75" y="24" text-anchor="middle" font-size="12" font-weight="900" fill="#FFB3F0" font-family="sans-serif">맨 아래 10장</text><text x="75" y="46" text-anchor="middle" font-size="17" font-weight="900" fill="#fff" font-family="sans-serif">🐙 문어 왕 보스</text></g>`
+    return s}
+}
+document.querySelectorAll('[data-scene]').forEach(el=>el.innerHTML=scenes[el.dataset.scene]())
+document.querySelectorAll('[data-puffer]').forEach(el=>el.innerHTML=puffer(+el.dataset.size,el.dataset.puffer))
+
+/* boards */
+const $=q=>document.querySelector(q)
+hex($('[data-hex=s4]'),['rbygrby','gbbgbry','byrbbbr','rgbybgb','ybrgbyr','grybrgy','brgyrbg','ygbrgyb'],
+  {chain:[[1,1],[1,2],[2,3],[2,4],[2,5],[3,5]],cc:'b',bomb:[[5,3]],burst:[[6,5]],empty:[[6,5]]})
+hex($('[data-hex=s5]'),['rbygpby','gbbgbry','byrbpbr','rgbybgb','ybrgbyr','grybrgy','bpgyrbg','ygbrgyb'],
+  {dimOther:'b',ice:[[0,1],[3,4],[6,0]],bomb:[[4,1]],clam:[[2,5],[5,2]]})
+hex($('[data-hex=s6]'),['rbygrby','gbbgbry','byrbybr','rgbybgb','ybrgbyr','grybrgy'],
+  {ink:[[1,3],[3,1],[4,5]],rainbow:[[2,2]],ice:[[0,5]],chain:[[3,3],[3,4],[2,4]],cc:'y'})
+
+/* goal stars, icons */
+$('[data-goalstars]').innerHTML=[0,1,2].map(i=>`<svg width="${i==1?60:48}" height="${i==1?60:48}" viewBox="0 0 24 24">${star5(12,12.5,10.5,'#FFC93C')}</svg>`).join('')
+document.querySelectorAll('[data-star]').forEach(e=>e.innerHTML=star5(12,12.5,10,e.dataset.star==='1'?'#FFC93C':'#CFE3F0'))
+const big=n=>[0,1,2].map(i=>`<svg width="${i==1?96:76}" height="${i==1?96:76}" viewBox="0 0 24 24" style="${i!=1?'margin-bottom:-6px':''}">${star5(12,12.5,10.5,i<n?'#FFC93C':'#9DB7CC')}<path d="M8 8.5l2-1" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity="${i<n?1:0}"/></svg>`).join('')
+$('[data-bigstars]').innerHTML=big(2)
+const icons={
+  hand:`<rect x="2" y="2" width="50" height="50" rx="16" fill="#E2F7FF" stroke="${INK}" stroke-width="3"/><path d="M22 14c3 0 4 2 4 4v10l6-2c3-1 6 1 5 4l-4 11c-1 4-4 6-8 6h-4c-4 0-6-2-7-6l-2-7c0-2 1-4 3-4s3 1 4 3V18c0-2 1-4 3-4z" fill="#FFE0C2" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>`,
+  rainbow:rainbow(26,26,19),
+  shuffle:`<circle cx="26" cy="26" r="20" fill="#9FE6FF" stroke="${INK}" stroke-width="2.6"/><path d="M15 20h8l8 12h6M15 32h8l8-12h6M33 16l4 4-4 4M33 28l4 4-4 4" stroke="${INK}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  plus:`<circle cx="26" cy="26" r="20" fill="#8BF5A0" stroke="${INK}" stroke-width="2.6"/><text x="26" y="33" text-anchor="middle" font-size="20" font-weight="900" fill="${INK}" font-family="sans-serif">+3</text>`
+}
+document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icons[e.dataset.icon])
+document.querySelectorAll('[data-sw]').forEach(e=>e.innerHTML=bubble(e.dataset.sw,20,20,16))
+const minis={ice:bubble('b',20,20,15,{ice:1}),bomb:urchin(20,20,14),clam:clam(20,22,15)}
+document.querySelectorAll('[data-mini]').forEach(e=>e.innerHTML=minis[e.dataset.mini])
+document.querySelectorAll('[data-fish]').forEach(e=>e.innerHTML=fish(e.dataset.fish))
+document.querySelectorAll('[data-tank]').forEach(e=>{const f=+e.dataset.tank;e.innerHTML=`<rect x="2" y="5" width="56" height="20" rx="10" fill="#E2F7FF" stroke="${INK}" stroke-width="2.6"/><rect x="5" y="8" width="${50*f}" height="14" rx="7" fill="#3FB4F2"/><rect x="58" y="10" width="6" height="10" rx="2" fill="#9DB7CC" stroke="${INK}" stroke-width="2"/><text x="30" y="20" text-anchor="middle" font-size="12" font-weight="900" fill="${INK}" font-family="sans-serif">0:42</text>`})
+
+/* octopus boss */
+$('[data-octo]').innerHTML=(()=>{const x=179,y=82;let t=''
+  for(let i=0;i<8;i++){const sx=x-70+i*20,dir=i%2?1:-1;t+=`<path d="M${sx} ${y+30}q${dir*18} 40 ${dir*-6} 70q-6 8 4 10" stroke="${INK}" stroke-width="20" fill="none" stroke-linecap="round"/><path d="M${sx} ${y+30}q${dir*18} 40 ${dir*-6} 70q-6 8 4 10" stroke="#B66CFF" stroke-width="13" fill="none" stroke-linecap="round"/>`}
+  t+=`<ellipse cx="${x}" cy="${y}" rx="84" ry="66" fill="#B66CFF" stroke="${INK}" stroke-width="4"/><ellipse cx="${x-30}" cy="${y-30}" rx="22" ry="12" fill="#fff" opacity=".45" transform="rotate(-25 ${x-30} ${y-30})"/>`
+  t+=`<path d="M${x-60} ${y-60}l-6-20l18 10l10-22l10 22l12-24l10 24l12-22l10 22l18-10l-6 20z" fill="#FFC93C" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`
+  t+=`<circle cx="${x-30}" cy="${y+4}" r="17" fill="#fff" stroke="${INK}" stroke-width="3"/><circle cx="${x+30}" cy="${y+4}" r="17" fill="#fff" stroke="${INK}" stroke-width="3"/><circle cx="${x-26}" cy="${y+8}" r="8" fill="${INK}"/><circle cx="${x+26}" cy="${y+8}" r="8" fill="${INK}"/>`
+  t+=`<path d="M${x-50} ${y-18}l30 10M${x+50} ${y-18}l-30 10" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M${x-14} ${y+38}q14-10 28 0" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/>`
+  t+=`<circle cx="${x-58}" cy="${y+26}" r="7" fill="#FF8FD0" opacity=".7"/><circle cx="${x+58}" cy="${y+26}" r="7" fill="#FF8FD0" opacity=".7"/>`
+  // hit sparkle
+  t+=`<g stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M${x+64} ${y-40}l14-12M${x+80} ${y-20}l18 0M${x+70} ${y-60}l4-16"/></g>`
+  return t})()
+
+/* treasure chest */
+$('[data-chest]').innerHTML=(()=>{const x=179;let t=`<ellipse cx="${x}" cy="186" rx="120" ry="12" fill="rgba(0,0,0,.25)"/>`
+  t+=`<path d="M${x-60} 60Q${x} 0 ${x+60} 60" fill="rgba(255,240,160,.5)"/>`
+  for(let i=0;i<7;i++){const a=-Math.PI*0.9+i*Math.PI*0.8/6;t+=`<path d="M${x} 100L${x+Math.cos(a)*170} ${100+Math.sin(a)*170}" stroke="rgba(255,240,170,.55)" stroke-width="10" stroke-linecap="round"/>`}
+  t+=`<path d="M${x-80} 60q80-70 160 0v18h-160z" fill="#B3672E" stroke="${INK}" stroke-width="4" stroke-linejoin="round" transform="rotate(-14 ${x-80} 78)"/>`
+  t+=`<rect x="${x-82}" y="96" width="164" height="86" rx="12" fill="#C8783A" stroke="${INK}" stroke-width="4"/><rect x="${x-82}" y="96" width="164" height="22" fill="#A85E26" stroke="${INK}" stroke-width="4"/><rect x="${x-14}" y="110" width="28" height="34" rx="6" fill="#FFC93C" stroke="${INK}" stroke-width="3"/><path d="M${x-82} 150h164" stroke="#FFC93C" stroke-width="6"/>`
+  const pearls=[[x-50,88,12],[x-20,70,14],[x+12,80,13],[x+44,66,12],[x+64,92,10],[x-70,60,9],[x+2,46,11],[x+90,50,9],[x-96,80,8]]
+  pearls.forEach(([px,py,r])=>{const id=uid();t+=`<defs><radialGradient id="${id}" cx="35%" cy="30%"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#F7E6D0"/><stop offset="1" stop-color="#D2B48C"/></radialGradient></defs><circle cx="${px}" cy="${py}" r="${r}" fill="url(#${id})" stroke="${INK}" stroke-width="2.4"/>`})
+  t+=`<text x="${x+104}" y="128" font-size="26" font-weight="900" fill="#fff" stroke="${INK}" stroke-width="6" paint-order="stroke" font-family="sans-serif">+30</text>`
+  return t})()
+</script>
+</body></html>
