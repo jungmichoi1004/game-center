@@ -305,3 +305,8 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 
 - (2026-12-13 추가) 월드 답변 반영: `granted:0`도 `ok:true`·`limited:true`(완료), `withdrawn_at`·`purge_after` ISO 8601 UTC, `resets_at` 초·다음 KST 06:00. 허브 안 손님 「원브레인월드 로그인」 → `obw:login`(새 창 없음), 허브 밖 → world.ilovebrain.kr/hub
 - (2026-12-13 14:22:27 KST) 월드가 14:16:17 KST 에 등록한 `TRAINING_TOKEN_SECRET_WORLD`·`TRAINING_CREDIT_KEY` 반영을 위해 재배포 → https://00611593.brain-touch-games.pages.dev. 운영 확인: 가짜 `w` 입장권 응답이 `503 not_configured` → `401 invalid_ticket` 으로 바뀜(월드 키 읽힘). `MEMBERS_ONLY`·`WORLD_API_ON` 꺼짐 유지. 지급 키는 스위치를 켜야 쓰이므로 합동 시험 ⑥에서 확인
+
+## 원브레인월드 앱 안에서 메인 디자인 깨짐 수정 (2026-12-13)
+- 원인: 서비스워커가 `/static/portal.css?v=<새 빌드>` 를 처음 볼 때 **주소만 같은 옛 portal.css(시안 A 이전)** 를 먼저 내줌 → 새 HTML + 옛 CSS 로 아이콘이 가로로 커지고 글자가 뭉침. 한 번 이상 들어온 기기(월드 앱 WebView 포함)에서만 생김
+- 수정: `public/sw.js` v16 — `?v=` 붙은 요청은 정확히 그 버전만 사용(옛 파일은 오프라인 비상용), 설치 시 `cache:'reload'`. 모든 페이지 머리에 옛 서비스워커 감지 스크립트(`src/inapp.ts`, 버전 응답 없으면 캐시·옛 워커 지우고 한 번 새로고침, 세션당 1번)
+- 시험(운영 대상, 모의 기기): `tests/sw-stale.mjs` PASS(아이콘 64px·가로 줄), `tests/sw-upgrade.mjs` 옛 v14 워커가 깔린 상태 → 자동 복구 PASS. 회귀 portal-e2e 61/61, member-browser 17/17

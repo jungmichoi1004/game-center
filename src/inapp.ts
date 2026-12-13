@@ -27,4 +27,21 @@ function banner(msg){
   var bt=b.querySelectorAll('button');bt[0].onclick=function(){window.__inappOpen&&window.__inappOpen()};bt[1].onclick=function(){b.remove()};
   document.body.appendChild(b);
 }
+}catch(e){}})();</script>
+<script>(function(){try{
+var V='bt-portal-v16',sw=navigator.serviceWorker;
+if(!sw||!sw.controller||!window.MessageChannel)return;
+var done=false,ch=new MessageChannel();
+ch.port1.onmessage=function(e){done=true;if(!e.data||e.data.v!==V)fix()};
+sw.controller.postMessage({type:'bt-v'},[ch.port2]);
+setTimeout(function(){if(!done)fix()},2500);
+function fix(){
+  try{if(sessionStorage.getItem('bt-swfix'))return;sessionStorage.setItem('bt-swfix','1')}catch(e){return}
+  var a=window.caches?caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n)}))}):Promise.resolve();
+  var b=sw.getRegistrations?sw.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister()}))}):Promise.resolve();
+  Promise.all([a,b]).then(function(){location.reload()},function(){location.reload()});
+}
 }catch(e){}})();</script>`
+
+/** Must equal CACHE in public/sw.js. Old workers (no version reply) are removed once per session by the guard above. */
+export const SW_VERSION = 'bt-portal-v16'
