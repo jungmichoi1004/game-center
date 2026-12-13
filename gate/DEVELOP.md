@@ -34,7 +34,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3100/
 - pm2 `webapp`(:3000)은 **brain-touch-games** 이다. 끄지 말 것.
 
 ### 2-2. 새 샌드박스일 때 (코드가 없음)
-1. GitHub 저장소(대표님이 GitHub 탭에서 연결한 저장소)를 `/home/user/webapp` 으로 받는다. `setup_github_environment` 먼저 호출.
+1. GitHub 저장소 **https://github.com/jungmichoi1004/game-center** (브랜치 `master`, 불사의 문은 `gate/` 폴더)를 `/home/user/webapp` 으로 받는다. `setup_github_environment` 먼저 호출.
    - GitHub 가 아직 연결 안 됐으면 SB-Git(프로젝트 기본 저장소)에서 받는다.
 2. 의존성: `cd /home/user/webapp && npm install` (상위 폴더에 esbuild·typescript·wrangler·playwright 가 있어야 함) → `cd gate && npm install` (three).
 3. **원본 자원(raw)** 은 저장소에 없다(155MB). AI Drive 의 `/mnt/aidrive/gate_of_wisdom/gate_src_raw_<날짜>.tar.gz` 를 `/home/user/` 에 풀면 `/home/user/gate-src/` 가 생긴다. (게임 실행에는 필요 없고, **자원을 다시 가공할 때만** 필요. 결과물 `gate/public/assets/` 는 저장소에 있다.)
@@ -181,6 +181,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3100/
 
 ## 8. 자원 원본 백업 위치
 
+- GitHub: https://github.com/jungmichoi1004/game-center (`master`) — 작업 끝날 때마다 `git push origin master`
 - 저장소: 가공 결과(`gate/public/assets/`), 가공 스크립트, 원본 다운로드 주소(`gate/assets-src/SOURCES.md`).
 - AI Drive: `/mnt/aidrive/gate_of_wisdom/` — 원본 그림·영상·소리 묶음(tar.gz) + 이 문서 사본.
 - 지난 대화 기록: 허브 「단호 코딩」 세션 기록(`hub_session_tool` 로 「불사의 문」 검색).
