@@ -119,23 +119,6 @@ async function deliver(env: Bindings, ref: string): Promise<WorldGrantOutcome> {
   return { granted: null, limited: false, state: retry ? 'pending' : 'failed' }
 }
 
-/**
- * 합동 시험용 (관리자 전용): 정해진 금액·ref 로 월드에 바로 보내고 월드 응답을 그대로 돌려준다.
- * 같은 ref 를 다시 보내는 시험을 위해 보관함 상태와 관계없이 매번 실제로 보낸다. 로컬 크레딧 기록은 만들지 않는다.
- */
-export async function testGrant(env: Bindings, userId: number, sub: string, amount: number, reason: string, ref: string): Promise<WorldResult> {
-  const r = await callWorld(env, 'POST', '/internal/training/grant', { sub, amount, reason, ref })
-  const now = Date.now()
-  await env.DB.prepare(
-    `INSERT INTO world_grants (ref, local_ref, user_id, sub, amount, reason, status, granted, limited, attempts, last_error, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?)
-     ON CONFLICT(ref) DO UPDATE SET status=excluded.status, granted=COALESCE(excluded.granted, world_grants.granted), limited=excluded.limited, attempts=world_grants.attempts+1, last_error=excluded.last_error, updated_at=excluded.updated_at`
-  )
-    .bind(ref, 'admin-test:' + ref, userId, sub, amount, reason, r.ok ? 'done' : 'failed', r.ok && Number.isFinite(r.data?.granted) ? r.data.granted : null, r.ok && r.data?.limited ? 1 : 0, r.ok ? null : String(r.error || 'error').slice(0, 40), now, now)
-    .run()
-  return r
-}
-
 /** 월드 지갑 잔액 (화면 표시용). 꺼져 있거나 월드 회원이 아니면 null. */
 export async function worldBalance(env: Bindings, user: AuthUser): Promise<{ balance: number; dayUsed: number; dayLeft: number; resetsAt: number } | { error: string } | null> {
   const sub = worldSubOf(user)
