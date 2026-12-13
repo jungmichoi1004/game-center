@@ -45,7 +45,7 @@ export interface ChapterDef {
 
 export const CHAPTERS: ChapterDef[] = [
   { n: 1, name: '기초', sub: '글자 색 고르기', rule: 'basic', color: ['#4BE596', '#16A35A'] },
-  { n: 2, name: '함정 버튼', sub: '버튼 글자에 속지 않기', rule: 'trap', color: ['#5AA2FF', '#2A63D6'] },
+  { n: 2, name: '6가지 색', sub: '색이 늘고 버튼이 섞여요', rule: 'trap', color: ['#5AA2FF', '#2A63D6'] },
   { n: 3, name: '뒤집기', sub: '색 ↔ 뜻 규칙 바꾸기', rule: 'switch', color: ['#FF6B7A', '#D93348'] },
   { n: 4, name: '참기', sub: '멈춤 카드는 누르지 않기', rule: 'nogo', color: ['#B98BFF', '#7A45E0'] },
   { n: 5, name: '기억', sub: '방금 본 색 기억하기', rule: 'memory', color: ['#FFA066', '#E2641C'] },
@@ -63,7 +63,7 @@ export interface StageDef {
   limitMs: number
   /** probability that word and ink agree */
   congruent: number
-  /** button labels written in a misleading ink colour */
+  /** (사용 안 함, 2026-12-13) 버튼 이름을 다른 색 글씨로 쓰던 함정 — 어르신이 정답을 오류로 보는 문제로 모든 단계에서 끔 */
   trap: boolean
   /** button positions reshuffled every card */
   shuffle: boolean
@@ -85,18 +85,18 @@ export const STAGES: StageDef[] = [
   S(1, 1, false, '글자 색 고르기', { colors: 4, limitMs: 3500, congruent: 0.5 }),
   S(2, 1, false, '색이 더 자주 달라요', { colors: 4, limitMs: 3200, congruent: 0.3 }),
   S(3, 1, true, '기초 보스', { colors: 4, limitMs: 3000, congruent: 0.15, trials: 24 }),
-  S(4, 2, false, '6색 + 함정 버튼', { limitMs: 3600, congruent: 0.25, trap: true }),
-  S(5, 2, false, '버튼이 섞여요', { limitMs: 3400, congruent: 0.2, trap: true, shuffle: true }),
-  S(6, 2, true, '함정 버튼 보스', { limitMs: 3200, congruent: 0.1, trap: true, shuffle: true, trials: 24 }),
+  S(4, 2, false, '6가지 색', { limitMs: 3600, congruent: 0.25 }),
+  S(5, 2, false, '버튼이 섞여요', { limitMs: 3400, congruent: 0.2, shuffle: true }),
+  S(6, 2, true, '6색 보스', { limitMs: 3200, congruent: 0.1, shuffle: true, trials: 24 }),
   S(7, 3, false, '색 ↔ 뜻 바꾸기', { limitMs: 3600, switchP: 0.3 }),
   S(8, 3, false, '바꾸기 + 버튼 섞기', { limitMs: 3400, switchP: 0.4, shuffle: true }),
-  S(9, 3, true, '뒤집기 보스', { limitMs: 3400, switchP: 0.45, shuffle: true, trap: true, trials: 24 }),
+  S(9, 3, true, '뒤집기 보스', { limitMs: 3400, switchP: 0.45, shuffle: true, trials: 24 }),
   S(10, 4, false, '멈춤 카드', { limitMs: 3200, nogoP: 0.2, shuffle: true }),
   S(11, 4, false, '멈춤 + 바꾸기', { limitMs: 3400, nogoP: 0.2, switchP: 0.35, shuffle: true }),
-  S(12, 4, true, '참기 보스', { limitMs: 3400, nogoP: 0.22, switchP: 0.4, shuffle: true, trap: true, trials: 24 }),
+  S(12, 4, true, '참기 보스', { limitMs: 3400, nogoP: 0.22, switchP: 0.4, shuffle: true, trials: 24 }),
   S(13, 5, false, '방금 본 색 기억', { limitMs: 3400, memoryP: 0.18, shuffle: true }),
   S(14, 5, false, '기억 + 바꾸기 + 멈춤', { limitMs: 3400, memoryP: 0.16, switchP: 0.35, nogoP: 0.15, shuffle: true }),
-  S(15, 5, true, '최종 보스', { limitMs: 3400, memoryP: 0.16, switchP: 0.4, nogoP: 0.15, shuffle: true, trap: true, trials: 24 }),
+  S(15, 5, true, '최종 보스', { limitMs: 3400, memoryP: 0.16, switchP: 0.4, nogoP: 0.15, shuffle: true, trials: 24 }),
 ]
 
 export const STAGE_COUNT = STAGES.length
@@ -177,6 +177,9 @@ function derange(rng: Rng, base: number[]): number[] {
   return base.map((_, i) => base[(i + 1) % base.length]) // rotation fallback
 }
 
+/** 예전 함정 단계 (카드 순서를 바꾸지 않으려고 난수 소비만 유지) */
+const TRAP_RNG_STAGES = new Set([4, 5, 6, 9, 12, 15])
+
 export function generateTrials(seed: number, stage: number): Trial[] {
   const d = stageDef(stage)
   const rng = new Rng(seedToState((seed ^ Math.imul(d.n, 0x9e3779b1)) >>> 0))
@@ -187,7 +190,10 @@ export function generateTrials(seed: number, stage: number): Trial[] {
   for (let i = 0; i < d.trials; i++) {
     const prev = out[i - 1] || null
     const buttons = d.shuffle ? shuffled(rng, palette) : palette.slice()
-    const btnInk = d.trap ? derange(rng, buttons) : null
+    // 함정 버튼은 2026-12-13 모든 단계에서 끔 → btnInk 는 항상 null.
+    // 예전에 함정 단계였던 곳은 같은 카드가 나오도록 난수를 그대로 한 번 소비한다 (진행 중 세션·기록 검증이 그대로 맞음)
+    if (TRAP_RNG_STAGES.has(d.n)) derange(rng, buttons)
+    const btnInk: number[] | null = d.trap ? derange(rng, buttons) : null
     // memory question about the previous card's ink
     if (d.memoryP > 0 && prev && prev.kind === 'stroop' && !prev.nogo && i >= 2 && rng.next() < d.memoryP) {
       out.push({ kind: 'memory', word: -1, ink: -1, rule: 'memory', nogo: false, buttons, btnInk, answer: prev.ink, limitMs: d.limitMs + MEMORY_EXTRA_MS, switched: false })

@@ -129,7 +129,7 @@ for (const n of [4, 6, 7, 9, 10, 12, 13, 15]) {
     if (n === 7 || n === 10 || n === 13) await page.screenshot({ path: `screenshots/stroop_full_result_${n}.png` })
   }
 }
-check('trap buttons appeared', seen.trap > 0, String(seen.trap))
+check('no trap buttons (2026-12-13: 함정 버튼 없앰)', seen.trap === 0, String(seen.trap))
 check('meaning-rule cards appeared', seen.meaning > 0, String(seen.meaning))
 check('no-go cards appeared', seen.nogo > 0, String(seen.nogo))
 check('memory questions appeared', seen.memory > 0, String(seen.memory))

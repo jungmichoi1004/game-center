@@ -33,7 +33,6 @@ function ruleTip(d: StageDef): string {
   if (d.memoryP) tips.push('<b>"방금 전 색은?"</b>이 나오면 바로 앞 글자의 색을 고르세요.')
   else if (d.nogoP) tips.push('빨간 <b>멈춤</b> 카드는 누르지 말고 기다리세요.')
   else if (d.switchP) tips.push('위쪽 띠가 <b>색</b>이면 글자 색, <b>뜻</b>이면 글자 내용을 고르세요.')
-  else if (d.trap) tips.push('버튼 글자의 색은 함정! <b>버튼에 쓰인 이름</b>을 보고 누르세요.')
   else tips.push('글자 내용 말고 <b>글자의 색</b>을 고르세요.')
   // extra sentences are hidden on short screens (CSS .tx) so the start button never covers the key rule
   if (d.shuffle) tips.push('<span class="tx">버튼 위치가 매번 바뀌어요.</span>')
@@ -115,9 +114,9 @@ function tutorialHtml(n: number): { title: string; lead: string; body: string; r
     case 'trap':
       return {
         ribbon: 'NEW RULE',
-        title: '버튼 글자의 <em>색은 함정</em>이에요',
-        lead: '6가지 색으로 늘어나고, 버튼 이름이 다른 색으로 쓰여 있어요. <b>버튼에 쓰인 이름</b>을 보고 누르세요.',
-        body: exRow(sigC, word(3, 0), `<div class="mt neutral" style="color:${COLORS[1].ink}">빨강</div>`) + '<p class="lead" style="font-size:13.5px">글자 색이 빨강 → 파란 글씨로 쓰인 <b>"빨강" 버튼</b>을 눌러요</p>',
+        title: '<em>6가지 색</em>으로 늘어나요',
+        lead: '<b>보라</b>와 <b>주황</b>이 더해져요. 규칙은 같아요. 가운데 글자의 <b>색깔</b>과 같은 색 버튼을 누르세요.',
+        body: exRow(sigC, word(1, 5), btn(5)) + exRow(sigC, word(5, 4), btn(4)),
       }
     case 'switch':
       return {
@@ -331,7 +330,7 @@ function ruleBar(t: Trial, d: StageDef): string {
   if (t.kind === 'memory') return `방금 전 <span class="k q">색</span>은?`
   if (t.nogo) return `<span class="k s">멈춤</span> 누르지 마세요`
   const k = t.rule === 'meaning' ? '<span class="k m">뜻</span>' : '<span class="k c">색</span>'
-  return d.switchP || t.rule === 'meaning' ? `글자 ${k} 을 고르세요` : `글자 ${k} 을 고르세요`
+  return `글자 ${k}을 고르세요`
 }
 
 function present() {

@@ -64,10 +64,8 @@ describe('trial generation', () => {
             expect(prev.kind).toBe('stroop')
             expect(t.answer).toBe(prev.ink)
           }
-          if (st.trap) {
-            expect(t.btnInk).not.toBeNull()
-            t.btnInk!.forEach((ink, k) => expect(ink).not.toBe(t.buttons[k])) // label never in its own colour
-          } else expect(t.btnInk).toBeNull()
+          expect(st.trap).toBe(false) // 2026-12-13 함정 버튼 없앰
+          expect(t.btnInk).toBeNull() // 버튼 이름은 항상 자기 색
           if (!st.switchP) expect(t.rule === 'meaning').toBe(false)
           if (!st.nogoP) expect(t.nogo).toBe(false)
           if (!st.memoryP) expect(t.kind).toBe('stroop')
