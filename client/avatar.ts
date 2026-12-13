@@ -14,7 +14,10 @@ export const WORLD_CHAR_BASE = 'https://world.ilovebrain.kr/static/metaverse/cha
  */
 export function faceHtml(charId?: string | null): string {
   if (!charId || !CHAR_ID_RE.test(charId)) return ''
-  return `<span class="cf-wrap" aria-hidden="true" style="position:absolute;inset:0;border-radius:50%;overflow:hidden;background:var(--av,#24335a);pointer-events:none"><img alt="" src="${WORLD_CHAR_BASE}${charId}.webp" referrerpolicy="no-referrer" decoding="async" onerror="this.parentNode&&this.parentNode.remove()" style="position:absolute;left:-24.138%;top:-6.897%;width:551.72%;max-width:none;height:auto;image-rendering:pixelated;image-rendering:crisp-edges"></span>`
+  const url = `${WORLD_CHAR_BASE}${charId}.webp`
+  // 그림 160x224 의 (7,2) 29x29 → 원 크기에 맞춤: 크기 551.72%, 위치 5.344% 1.026% (= -7/29, -2/29 원 지름)
+  // 배경 그림은 border-radius 로 항상 동그랗게 잘린다 (iOS 에서 img+overflow 가 새는 문제 피함). 404 면 숨은 img 가 덮개를 지움.
+  return `<span class="cf-wrap" aria-hidden="true" style="position:absolute;inset:0;border-radius:50%;overflow:hidden;pointer-events:none;background:var(--av,#24335a) url('${url}') no-repeat 5.344% 1.026%/551.72% auto;image-rendering:pixelated;image-rendering:crisp-edges"><img alt="" src="${url}" referrerpolicy="no-referrer" onerror="this.parentNode&&this.parentNode.remove()" style="position:absolute;width:1px;height:1px;opacity:0"></span>`
 }
 
 export function avatarHtml(i: number, cls = 'avatar', charId?: string | null): string {

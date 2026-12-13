@@ -946,7 +946,7 @@ async function renderRewards(body: HTMLElement) {
   const reasonLabel: Record<string, string> = { mission: '데일리 미션', level_up: '레벨 상승', best_record: '최고 기록', weekly_rank: '주간 랭킹', admin: '관리자' }
   const w = d.weekly
   body.innerHTML = `
-    <div class="credit-hero"><span class="coin lg"></span><b>${fmt(d.credits)}</b><small class="test-badge">TEST 크레딧</small></div>
+    <div class="credit-hero"><span class="coin lg"></span><b>${fmt(d.credits)}</b>${profile?.provider === 'world' ? '' : '<small class="test-badge">TEST 크레딧</small>'}</div>
     <h3 class="sheet-h">지난주 랭킹 보상 <small>${esc(w.week)}</small></h3>
     <div class="weekly-box">
       ${w.rank ? `<p>지난주 순위 <b>${w.rank}위</b></p>` : '<p>지난주 FLOW 랭킹 기록이 없습니다</p>'}

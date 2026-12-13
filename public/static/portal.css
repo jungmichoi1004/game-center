@@ -316,3 +316,8 @@ ol, ul { list-style: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition-duration: .01ms !important; } }
 /* 원브레인월드 캐릭터 얼굴(.cf-wrap) 덮개 기준 */
 .avatar, .me-btn { position: relative; }
+/* 2026-12-13 모든 게임 목록: 능력·시간 칩은 항상 한 줄 (블록 맞추기 5~10분이 아래로 내려가던 문제) */
+.t-meta { flex-wrap: nowrap; gap: 5px; }
+.chip-s { white-space: nowrap; flex: none; }
+@media (max-width: 400px) { .row-store { gap: 11px; } .chip-s { padding: 0 8px; font-size: 13.5px; gap: 3px; } .chip-s .ico { width: 14px; height: 14px; } .row-store .get { min-width: 72px; padding: 0 13px; } }
+@media (max-width: 350px) { .row-store { gap: 9px; } .row-store .appicon { width: 54px; height: 54px; border-radius: 15px; } .t-meta { gap: 4px; } .chip-s { padding: 0 6px; font-size: 13px; gap: 2px; } .chip-s .ico { width: 13px; height: 13px; } .row-store .get { min-width: 62px; padding: 0 10px; font-size: 17px; } }

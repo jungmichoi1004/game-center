@@ -402,3 +402,9 @@ html.big-text .result-compare-sub { font-size: 15px; }
 }
 /* 원브레인월드 캐릭터 얼굴(.cf-wrap) 덮개 기준 */
 .avatar { position: relative; }
+/* 2026-12-13 상단 프로필: 이름·레벨이 세로로 쪼개지지 않게 (왼쪽 정렬·한 줄), TEST 표시 삭제로 생긴 자리를 프로필이 씀 */
+.home-top .profile-chip { flex: 1 1 auto; min-width: 0; max-width: none; text-align: left; }
+.home-top .profile-meta { flex: 1; min-width: 0; align-items: stretch; }
+.home-top .profile-name, .home-top .profile-level { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.home-top .profile-chip .xp-bar { width: 100%; max-width: 140px; }
+.home-top .credit-chip { flex: none; }

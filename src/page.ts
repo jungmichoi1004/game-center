@@ -78,7 +78,6 @@ ${INAPP_SCRIPT}
       </button>
       <button id="btn-credits" class="credit-chip" type="button" aria-label="보유 크레딧">
         <span class="coin" aria-hidden="true"></span><b id="credit-value">0</b>
-        <small class="test-badge">TEST</small>
       </button>
     </header>
 

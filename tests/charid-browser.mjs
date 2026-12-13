@@ -40,9 +40,9 @@ async function open(charId, imgOk) {
   return { ctx, p }
 }
 let { ctx, p } = await open('girl_02', true)
-const top = await p.evaluate(() => { const w = document.querySelector('#btn-me .cf-wrap'); const i = w?.querySelector('img'); return w && i ? { ok: i.complete && i.naturalWidth === 160, wr: w.getBoundingClientRect().width, iw: i.getBoundingClientRect().width } : null })
-check('상단 내 기록 버튼에 얼굴', !!top?.ok, JSON.stringify(top))
-check('얼굴 확대 비율 (원 44px → 그림 약 243px 폭)', top && Math.abs(top.iw - top.wr * 160 / 29) < 2, top && `${top.iw.toFixed(1)}px`)
+const top = await p.evaluate(() => { const w = document.querySelector('#btn-me .cf-wrap'); const i = w?.querySelector('img'); if (!w || !i) return null; const cs = getComputedStyle(w); return { ok: i.complete && i.naturalWidth === 160, bg: cs.backgroundImage.includes('char_girl_02'), size: cs.backgroundSize, pos: cs.backgroundPosition, clip: cs.overflow === 'hidden' && cs.borderRadius === '50%' } })
+check('상단 내 기록 버튼에 얼굴 (배경 그림, 동그랗게 잘림)', !!top?.ok && top.bg && top.clip, JSON.stringify(top))
+check('얼굴 확대 비율 (그림 폭 = 원 지름 × 160/29, 위치 (7,2))', top && top.size.startsWith('551.72%') && top.pos === '5.344% 1.026%', top && `${top.size} / ${top.pos}`)
 await p.evaluate(() => window.__portal.showTab('me')); await p.waitForTimeout(1500)
 check('내 기록 큰 동그라미에 얼굴', await p.locator('#me-body .avatar.xl .cf-wrap img').count() === 1)
 await p.screenshot({ path: '/tmp/charid-me.png', clip: { x: 0, y: 0, width: 390, height: 330 } })
