@@ -304,3 +304,4 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 운영 env 현재: `TRAINING_TOKEN_SECRET` 만 있음 (월드 키 2개 미등록, `MEMBERS_ONLY`·`WORLD_API_ON` 꺼짐)
 
 - (2026-12-13 추가) 월드 답변 반영: `granted:0`도 `ok:true`·`limited:true`(완료), `withdrawn_at`·`purge_after` ISO 8601 UTC, `resets_at` 초·다음 KST 06:00. 허브 안 손님 「원브레인월드 로그인」 → `obw:login`(새 창 없음), 허브 밖 → world.ilovebrain.kr/hub
+- (2026-12-13 14:22:27 KST) 월드가 14:16:17 KST 에 등록한 `TRAINING_TOKEN_SECRET_WORLD`·`TRAINING_CREDIT_KEY` 반영을 위해 재배포 → https://00611593.brain-touch-games.pages.dev. 운영 확인: 가짜 `w` 입장권 응답이 `503 not_configured` → `401 invalid_ticket` 으로 바뀜(월드 키 읽힘). `MEMBERS_ONLY`·`WORLD_API_ON` 꺼짐 유지. 지급 키는 스위치를 켜야 쓰이므로 합동 시험 ⑥에서 확인

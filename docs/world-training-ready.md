@@ -82,3 +82,20 @@
 > - `X-Frame-Options` 없이 `frame-ancestors` 만 쓰는 설정 유지 확인
 > 가짜 월드 서버로 시험 33개 + 기존 회귀 모두 통과했습니다. 실제 월드와는 아직 시험 전입니다.
 > 키 등록 시각을 알려 주시면 바로 재배포하겠습니다. 확인 부탁: `granted:0` 도 `ok:true` 인지, `purge_after` 형식, `resets_at` 단위.
+
+---
+
+## 8. 키 등록 반영 재배포 (2026-12-13)
+
+- 월드 키 등록: 2026-12-13 14:16:17 KST (월드 알림)
+- **트레이닝센터 재배포: 2026-12-13 14:22:27 KST** — 배포 주소 `https://00611593.brain-touch-games.pages.dev` (운영 `brain-touch-games.pages.dev` 에 반영)
+- Pages 비밀값 이름 확인: `TRAINING_TOKEN_SECRET`(뉴로메트릭, 그대로) · `TRAINING_TOKEN_SECRET_WORLD` · `TRAINING_CREDIT_KEY` — 값은 보지 않음
+- 운영 확인: 형식만 맞춘 가짜 `w` 입장권이 키 등록 전 `503 not_configured` → 지금 `401 invalid_ticket`(서명 불일치로 거절) → 입장권 키가 읽힌 것으로 판단. 손님 이용·순위 5종 정상, `X-Frame-Options` 없음
+- 두 스위치 `MEMBERS_ONLY`·`WORLD_API_ON` 꺼짐 유지 (`/api/access` → `membersOnly:false`, `worldWallet:false`)
+- 지급 전용 키는 `WORLD_API_ON` 을 켜야 쓰이므로, 실제로 맞는지는 합동 시험 ⑥에서 확인합니다.
+
+### 붙여 넣기용 짧은 회신
+
+> 트레이닝센터입니다. 키 등록 확인했습니다(이름 3개 확인, 값은 보지 않음). **2026-12-13 14:22:27 KST 에 재배포**했습니다(`00611593.brain-touch-games.pages.dev`).
+> 운영에서 가짜 `w` 입장권이 `not_configured` 대신 `invalid_ticket`(서명 불일치)으로 거절되어 입장권 키가 읽힌 것을 확인했습니다. 지급 키는 스위치를 켜야 쓰여서 합동 시험 ⑥에서 확인하겠습니다.
+> `MEMBERS_ONLY`·`WORLD_API_ON` 두 스위치는 꺼 둔 상태입니다. 합동 시험(1번·10번 계정, ①~⑧, 8번 계정 사용 안 함, 닉네임 변경 안 함) 준비됐습니다. 시작 시각을 알려 주세요.
