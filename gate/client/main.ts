@@ -1,20 +1,27 @@
-// 불사의 문 0단계 — 타이틀 → 로딩 → 알아차림의 숲 자유 여행(걷기/멈춤, 좌우 이동, 합장, 연꽃, 흰 사슴)
+// 불사의 문 0단계(v2) — 타이틀 → 알아차림의 숲 1구간(약 340m, 6구역) → 일주문 도착
 import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
 import { World, LANE } from './world'
+import { ZONES } from './course'
+import { ICON } from './icons'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const QKEY = 'gow.quality'
+const QKEY = 'gow.quality', VKEY = 'gow.view'
 
 let loaded: Loaded | null = null
 let world: World | null = null
 let sound: Sound | null = null
+let gov: Governor | null = null
 let mode: QualityMode = (localStorage.getItem(QKEY) as QualityMode) || 'auto'
-let last = 0, raf = 0, toastTimer = 0, msgTimer = 0
+let viewPref: 'first' | 'third' = (localStorage.getItem(VKEY) as 'first' | 'third') || 'first'
+let last = 0, raf = 0, toastTimer = 0, msgTimer = 0, zoneTimer = 0
 const showFps = new URLSearchParams(location.search).has('fps')
 
-function toast(text: string, ms = 2200) {
+// 아이콘 채우기
+for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) el.insertAdjacentHTML('afterbegin', ICON[el.dataset.icon as keyof typeof ICON])
+
+function toast(text: string, ms = 2400) {
   const el = $('toast'); el.textContent = text; el.classList.add('show')
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => el.classList.remove('show'), ms)
 }
@@ -22,25 +29,27 @@ function bubble(text: string, ms = 2600) {
   const el = $('bubble'); el.textContent = text; el.classList.add('show')
   clearTimeout(msgTimer); msgTimer = window.setTimeout(() => el.classList.remove('show'), ms)
 }
+function zoneCard(i: number) {
+  const z = ZONES[i]
+  $('zone-name').textContent = z.name; $('zone-sub').textContent = z.sub
+  $('place').textContent = z.name
+  const el = $('zone-card'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show')
+  clearTimeout(zoneTimer); zoneTimer = window.setTimeout(() => el.classList.remove('show'), 3800)
+}
 
 // ── 로딩(타이틀 화면이 보이는 동안 뒤에서 받기) ──
-const loading = loadAll(p => {
-  $('load-bar').style.width = `${Math.round(p * 100)}%`
-}).then(l => {
+loadAll(p => { $('load-bar').style.width = `${Math.round(p * 100)}%` }).then(l => {
   loaded = l
   $('load-wrap').classList.add('done')
   $('btn-start').removeAttribute('disabled')
   $('btn-start').textContent = '여행 시작'
-  return l
 }).catch(e => {
   console.error(e)
   $('load-text').textContent = '자원을 받지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.'
   $('btn-start').textContent = '다시 시도'
   $('btn-start').removeAttribute('disabled')
   $('btn-start').dataset.retry = '1'
-  throw e
 })
-loading.catch(() => {})
 
 $('btn-start').addEventListener('click', async () => {
   if ($('btn-start').dataset.retry) { location.reload(); return }
@@ -54,55 +63,77 @@ $('btn-start').addEventListener('click', async () => {
   syncSoundUi()
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
-  setTimeout(() => { sound?.chime(); bubble('알아차림의 숲에 오신 것을 환영합니다.') }, 900)
+  // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
+  setTimeout(() => { sound?.chime(); bubble('알아차림의 숲으로 들어갑니다') }, 900)
+  setTimeout(() => { if (world && viewPref === 'first') { world.view = 'first'; syncViewUi() } }, 5200)
 })
 
 function startWorld(l: Loaded) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
-  const cv = $<HTMLCanvasElement>('scene')
-  world = new World(cv, l, tier)
-  world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = String(n); toast('작은 연꽃을 발견했습니다 🪷'); bump($('lotus-chip')) }
-  world.onDeer = () => toast('숲 사이로 흰 사슴이 지나갑니다', 2600)
+  world = new World($<HTMLCanvasElement>('scene'), l, tier)
+  world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다'); bump($('lotus-chip')) }
+  world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
+  world.onZone = i => { zoneCard(i); if (i === 4 || i === 5) sound?.chime() }
+  world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
+  world.onArrive = () => { sound?.bell(); setWalkUi(); setTimeout(() => $('arrive').classList.remove('hide'), 2400) }
   world.onLost = () => { cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
-  world.player.onStep = () => sound?.step()
+  world.player.onStep = () => { if (world && world.fp < 0.9) sound?.step(); else if (world && world.speed > 0.3) sound?.step() }
   world.player.onBow = () => sound?.chime()
+  $('lotus-n').textContent = `0/${world.lotusTotal}`
   const resize = () => world?.resize(window.innerWidth, window.innerHeight)
   window.addEventListener('resize', resize); resize()
   world.warmup()
   world.walking = true
-  setWalkUi()
+  setWalkUi(); syncViewUi()
   last = performance.now()
-  const gov = new Governor(() => {
-    if (!world) return
-    const t = lower(world.tier); world.applyTier(t); resize(); syncQualityUi()
-  })
+  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); resize(); syncQualityUi() })
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
     const dt = Math.min(0.05, (now - last) / 1000); last = now
-    if (document.hidden || !world) return
+    if (document.hidden || !world || !gov) return
     world.update(dt)
     gov.sample(dt, mode === 'auto', world.tier)
-    $('dist').textContent = `${Math.floor(world.distance)} m`
-    if (showFps && gov.fps) { const s = world.stats(); $('fps').textContent = `${gov.fps.toFixed(0)}fps · ${s.tier} · ${s.w}×${s.h} · ${s.calls}dc` }
+    const left = Math.max(0, Math.round(358 - world.d))
+    $('dist').textContent = world.arrived ? '도착' : `${left}m`
+    $('progress-bar').style.width = `${Math.min(100, world.d / 339 * 100)}%`
+    if (gov.fps) {
+      const s = world.stats()
+      const txt = `${Math.round(gov.fps)} fps · ${TIER_LABEL[s.tier]} · ${s.w}×${s.h}`
+      if (showFps) $('fps').textContent = `${txt} · ${s.calls}dc`
+      if (!$('settings').classList.contains('hide')) $('perf-now').textContent = `지금: ${txt}`
+    }
   }
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
-  ;(window as unknown as { __gow: unknown }).__gow = { world, gov }
+  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov } }
 }
 function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 
 // ── 조작 ──
 function setWalkUi() {
-  const w = world?.walking
-  $('btn-walk').innerHTML = w ? '<span class="ic">⏸</span><span>멈추기</span>' : '<span class="ic">▶</span><span>걷기</span>'
-  $('btn-walk').setAttribute('aria-pressed', w ? 'true' : 'false')
+  const w = !!world?.walking
+  const b = $('btn-walk')
+  b.innerHTML = (w ? ICON.pause : ICON.play) + `<span>${w ? '멈추기' : '걷기'}</span>`
+  b.setAttribute('aria-pressed', w ? 'true' : 'false')
+  b.classList.toggle('on', w)
 }
-$('btn-walk').addEventListener('click', () => { if (!world) return; world.walking = !world.walking; setWalkUi() })
+function syncViewUi() {
+  const fpv = world?.view === 'first'
+  const b = $('btn-view')
+  b.innerHTML = (fpv ? ICON.person : ICON.eye) + `<span>${fpv ? '뒷모습' : '내 눈으로'}</span>`
+  b.setAttribute('aria-label', fpv ? '뒷모습 보기' : '1인칭 시점')
+}
+$('btn-walk').addEventListener('click', () => { if (!world || world.arrived) return; world.walking = !world.walking; setWalkUi() })
+$('btn-view').addEventListener('click', () => {
+  if (!world) return
+  world.view = world.view === 'first' ? 'third' : 'first'
+  viewPref = world.view; localStorage.setItem(VKEY, viewPref); syncViewUi()
+})
 $('btn-hapjang').addEventListener('click', async () => {
   if (!world || world.player.clip === 'hapjang') return
   $('btn-hapjang').setAttribute('disabled', '')
-  bubble('합장합니다 🙏')
-  await world.player.hapjang()
+  bubble('합장합니다')
+  await world.hapjang()
   $('btn-hapjang').removeAttribute('disabled')
 })
 const nudge = (dir: number) => { if (world) world.targetX = Math.max(-LANE, Math.min(LANE, world.targetX + dir * LANE)) }
@@ -114,7 +145,7 @@ const stage = $('scene')
 stage.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = performance.now() })
 stage.addEventListener('pointerup', e => {
   const dx = e.clientX - sx, dy = e.clientY - sy
-  if (performance.now() - st > 700 || Math.hypot(dx, dy) < 36 || !world) return
+  if (performance.now() - st > 700 || Math.hypot(dx, dy) < 36 || !world || world.arrived) return
   if (Math.abs(dx) > Math.abs(dy)) nudge(dx > 0 ? 1 : -1)
   else { world.walking = dy < 0; setWalkUi() }
 })
@@ -122,12 +153,19 @@ window.addEventListener('keydown', e => {
   if (!world) return
   if (e.key === 'ArrowLeft') nudge(-1)
   else if (e.key === 'ArrowRight') nudge(1)
-  else if (e.key === ' ') { world.walking = !world.walking; setWalkUi(); e.preventDefault() }
+  else if (e.key === ' ') { $('btn-walk').click(); e.preventDefault() }
   else if (e.key === 'h') $('btn-hapjang').click()
+  else if (e.key === 'v') $('btn-view').click()
 })
+$('btn-again').addEventListener('click', () => {
+  if (!world) return
+  $('arrive').classList.add('hide')
+  world.restart(); world.walking = true; setWalkUi(); syncViewUi()
+})
+$('btn-stay').addEventListener('click', () => $('arrive').classList.add('hide'))
 
 // ── 설정(소리·화질) ──
-$('btn-settings').addEventListener('click', () => { syncSoundUi(); syncQualityUi(); $('settings').classList.remove('hide') })
+$('btn-settings').addEventListener('click', () => { syncSoundUi(); syncQualityUi(); $('perf-now').textContent = '지금: 측정 중…'; $('settings').classList.remove('hide') })
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hide'))
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').classList.add('hide') })
 for (const c of ['music', 'nature', 'sfx'] as Channel[]) {
@@ -137,20 +175,16 @@ $('btn-mute').addEventListener('click', () => { if (!sound) return; sound.setMut
 function syncSoundUi() {
   if (!sound) return
   for (const c of ['music', 'nature', 'sfx'] as Channel[]) $<HTMLInputElement>(`vol-${c}`).value = String(Math.round(sound.vol[c] * 100))
-  $('btn-mute').textContent = sound.muted ? '🔇' : '🔊'
+  $('btn-mute').innerHTML = sound.muted ? ICON.mute : ICON.sound
   $('btn-mute').setAttribute('aria-label', sound.muted ? '소리 켜기' : '소리 끄기')
 }
 document.querySelectorAll<HTMLButtonElement>('#quality button').forEach(b => b.addEventListener('click', () => {
   mode = b.dataset.q as QualityMode
   localStorage.setItem(QKEY, mode)
-  if (world) {
-    const t: Tier = mode === 'auto' ? initialTier() : mode
-    world.applyTier(t); world.resize(window.innerWidth, window.innerHeight)
-  }
+  if (world) { world.applyTier(mode === 'auto' ? initialTier() : mode); world.resize(window.innerWidth, window.innerHeight); gov?.reset() }
   syncQualityUi()
 }))
 function syncQualityUi() {
   document.querySelectorAll<HTMLButtonElement>('#quality button').forEach(b => b.classList.toggle('on', b.dataset.q === mode))
-  $('quality-now').textContent = world ? `현재: ${TIER_LABEL[world.tier]}` : ''
 }
 $('btn-reload').addEventListener('click', () => location.reload())

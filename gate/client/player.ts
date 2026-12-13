@@ -19,6 +19,8 @@ export class Player {
   onBow: (() => void) | null = null
   private hapjangDone: (() => void) | null = null
   private bowFired = false
+  private mats: THREE.MeshBasicMaterial[] = []
+  private blobMat: THREE.MeshBasicMaterial
 
   constructor(images: Record<ClipName, HTMLImageElement>, aniso: number) {
     for (const name of Object.keys(sprites) as ClipName[]) {
@@ -33,6 +35,7 @@ export class Player {
       const geo = new THREE.PlaneGeometry(w, h)
       geo.translate(w * (0.5 - cfg.anchorX), h * (0.5 - cfg.feetY), 0)
       const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, fog: false })
+      this.mats.push(mat)
       const mesh = new THREE.Mesh(geo, mat)
       mesh.renderOrder = 10
       mesh.visible = name === 'walk'
@@ -40,13 +43,21 @@ export class Player {
       this.clips[name] = { mesh, tex, cfg }
     }
     // 발밑 그림자
-    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.5 }))
+    this.blobMat = new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.5 })
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), this.blobMat)
     blob.rotation.x = -Math.PI / 2; blob.position.y = 0.01; blob.renderOrder = 5
     this.group.add(blob)
     this.setFrame(0)
   }
 
   get clip() { return this.cur }
+  /** 걷기 1주기 안의 위치(0~1) — 1인칭 머리 흔들림을 발걸음에 맞추는 데 사용 */
+  get phase() { return this.cur === 'walk' ? this.t / this.clips.walk.cfg.frames : 0 }
+  setOpacity(o: number) {
+    for (const m of this.mats) m.opacity = o
+    this.blobMat.opacity = 0.5 * o
+    this.group.visible = o > 0.01
+  }
 
   private setFrame(i: number) {
     const c = this.clips[this.cur]
@@ -67,7 +78,7 @@ export class Player {
     return new Promise(res => { this.hapjangDone = res })
   }
 
-  /** speed: 0(멈춤)~1(보통 걸음) */
+  /** speed: 걸음 빠르기(1 = 영상 원래 속도). 화면 이동 속도와 같은 값을 넣어야 발이 미끄러지지 않는다 */
   update(dt: number, speed: number) {
     const c = this.clips[this.cur]
     if (this.cur === 'hapjang') {

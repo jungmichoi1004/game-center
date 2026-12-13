@@ -1,0 +1,73 @@
+// 그림 판(billboard)을 한 번에 수백 개 그리는 묶음. 같은 그림판(atlas)을 쓰는 것들은 draw call 1~2개로 끝난다.
+// - 세로축만 카메라를 향해 돌아서(원통형) 나무가 기울어 보이지 않는다.
+// - 1차: 알파 0.5 이상만 그리고 깊이 기록(정렬 불필요) / 2차: 가장자리 반투명만 섞어서 부드럽게.
+// - uDensity: 화질 단계별로 일부 인스턴스를 숨김(lod 값이 큰 것부터).
+import * as THREE from 'three'
+
+export interface BB { x: number; z: number; w: number; h: number; uv: number[]; lod: number; tint: number; y?: number }
+
+const VS = /* glsl */`
+attribute vec3 iPos; attribute vec2 iSize; attribute vec4 iUv; attribute vec2 iMisc;
+uniform float uDensity; uniform float uFar;
+varying vec2 vUv; varying float vTint;
+#include <fog_pars_vertex>
+void main() {
+  float dz = cameraPosition.z - iPos.z;
+  if (iMisc.x > uDensity || dz < -14.0 || dz > uFar) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vUv = vec2(0.0); vTint = 0.0; return; }
+  vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 right = normalize(vec3(r.x, 0.0, r.z) + vec3(1e-5, 0.0, 0.0));
+  vec3 wp = iPos + right * (position.x * iSize.x) + vec3(0.0, position.y * iSize.y, 0.0);
+  vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  vUv = mix(iUv.xy, iUv.zw, uv);
+  vTint = iMisc.y;
+  #include <fog_vertex>
+}`
+const FS = /* glsl */`
+uniform sampler2D map; uniform float uPass;
+varying vec2 vUv; varying float vTint;
+#include <fog_pars_fragment>
+void main() {
+  vec4 c = texture2D(map, vUv);
+  if (uPass < 0.5) { if (c.a < 0.5) discard; c.a = 1.0; }
+  else { if (c.a >= 0.5 || c.a < 0.03) discard; }
+  c.rgb *= vTint;
+  gl_FragColor = c;
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`
+
+export class Batch {
+  readonly meshes: THREE.Mesh[] = []
+  private uniforms: Record<string, THREE.IUniform>
+  constructor(scene: THREE.Scene, tex: THREE.Texture, items: BB[], order: number) {
+    const base = new THREE.PlaneGeometry(1, 1); base.translate(0, 0.47, 0)
+    const g = new THREE.InstancedBufferGeometry()
+    g.index = base.index; g.setAttribute('position', base.getAttribute('position')); g.setAttribute('uv', base.getAttribute('uv'))
+    const n = items.length
+    const pos = new Float32Array(n * 3), size = new Float32Array(n * 2), uv = new Float32Array(n * 4), misc = new Float32Array(n * 2)
+    items.forEach((it, i) => {
+      pos.set([it.x, it.y ?? 0, it.z], i * 3); size.set([it.w, it.h], i * 2)
+      uv.set(it.uv.slice(0, 4), i * 4); misc.set([it.lod, it.tint], i * 2)
+    })
+    g.setAttribute('iPos', new THREE.InstancedBufferAttribute(pos, 3))
+    g.setAttribute('iSize', new THREE.InstancedBufferAttribute(size, 2))
+    g.setAttribute('iUv', new THREE.InstancedBufferAttribute(uv, 4))
+    g.setAttribute('iMisc', new THREE.InstancedBufferAttribute(misc, 2))
+    g.instanceCount = n
+    this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uDensity: { value: 1 }, uFar: { value: 95 } }])
+    for (const pass of [0, 1]) {
+      const u = { ...this.uniforms, map: { value: tex }, uPass: { value: pass } }
+      const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: u, fog: true,
+        transparent: pass === 1, depthWrite: pass === 0 })
+      const m = new THREE.Mesh(g, mat)
+      m.frustumCulled = false
+      m.renderOrder = pass === 0 ? 0 : order
+      scene.add(m); this.meshes.push(m)
+    }
+  }
+  setDensity(v: number) { this.uniforms.uDensity.value = v }
+  setFar(v: number) { this.uniforms.uFar.value = v }
+  /** 가장자리 부드럽게(2차 패스) — 낮은 화질에서는 끈다 */
+  setSoft(on: boolean) { this.meshes[1].visible = on }
+}

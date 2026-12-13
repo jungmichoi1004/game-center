@@ -22,7 +22,10 @@ def loopify(x, cross_s):
     y[-c:] = y[-c:] * fout + x[:c] * fin
     return y
 save(norm(loopify(load('amb_forest.mp3'), 3.0), 0.7), 'amb_forest.mp3', '112k')
-save(norm(loopify(load('bgm_forest.mp3'), 5.0), 0.8), 'bgm_forest.mp3', '128k')
+save(norm(loopify(load('bgm_forest.mp3'), 5.0), 0.8), 'bgm_forest.mp3', '112k')
+save(norm(loopify(load('amb_stream.mp3'), 2.5), 0.75), 'amb_stream.mp3', '96k')
+save(norm(loopify(load('amb_bamboo.mp3'), 2.5), 0.75), 'amb_bamboo.mp3', '96k')
+save(norm(load('sfx_bell.mp3')), 'sfx_bell.mp3', '96k')
 save(norm(load('sfx_chime.mp3')), 'sfx_chime.mp3', '96k')
 save(norm(load('sfx_lotus.mp3')), 'sfx_lotus.mp3', '96k')
 # 발소리: 6개 샘플을 하나의 파일에 0.5초 간격으로 배치하고 offset 기록

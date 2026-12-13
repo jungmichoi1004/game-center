@@ -20,3 +20,19 @@
 | bgm_forest.mp3 (가야금·대금 배경음악) | ElevenLabs Music | https://www.genspark.ai/api/files/s/WmQVRPxV |
 
 가공 순서: `python3 build_sprites.py` → `python3 build_images.py` → `python3 build_audio.py` (결과는 `public/assets/`).
+
+## v2 추가 (2026-12-13, 대표님 피드백 반영)
+| 파일 | 만든 AI | 원본 주소 |
+|---|---|---|
+| pavilion.png (정자) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/IrIVaqAZ |
+| pagoda.png (석탑) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/6Qusdd7k |
+| gate.png (일주문 정면) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/QpTNcwvs |
+| bamboo_band.png (대나무 숲) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/7anqPWBe |
+| forest_band.png (먼 숲) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/tXTK7qJu |
+| water.png (계곡 물) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/nxgF8A8N |
+| plants.png (풀·꽃 8종) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/dE3EaRp2 |
+| stream_rocks.png (물가 바위) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/DvTPfaVP |
+| tree_zelkova.png (느티나무) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/vKKIMzNI |
+| amb_stream.mp3 (계곡 물소리) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/3RtWtmj0 |
+| amb_bamboo.mp3 (댓잎 바람) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/cLCeu5qu |
+| sfx_bell.mp3 (범종) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/HqvG2p3w |

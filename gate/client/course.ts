@@ -1,0 +1,133 @@
+// 알아차림의 숲 1구간 — 정해진 코스(약 360m, 보통 걸음 6분). 같은 배치가 매번 나오도록 고정 시드 사용.
+// 좌표: 길은 x=0 을 따라 앞으로(-z) 뻗고, d = 출발점에서 걸어온 거리(= -z).
+import atlas from './atlas.json'
+import type { BB } from './billboard'
+
+export const COURSE_LEN = 360
+export const STOP_D = 339
+export const GATE_D = 358
+export interface Zone { from: number; name: string; sub: string; petals: number }
+export const ZONES: Zone[] = [
+  { from: 0, name: '숲길 입구', sub: '소나무 향기가 나는 길', petals: 0.4 },
+  { from: 68, name: '벚꽃길', sub: '꽃잎이 바람에 흩날립니다', petals: 1.6 },
+  { from: 140, name: '맑은 계곡', sub: '물소리에 귀 기울여 보세요', petals: 0.35 },
+  { from: 212, name: '대나무 숲', sub: '바람이 댓잎을 스칩니다', petals: 0.15 },
+  { from: 272, name: '고요한 쉼터', sub: '정자와 석탑이 있는 곳', petals: 0.5 },
+  { from: 322, name: '일주문 가는 길', sub: '저 앞에 첫 번째 문이 보입니다', petals: 0.3 },
+]
+export const zoneIndex = (d: number) => { let i = 0; for (let k = 0; k < ZONES.length; k++) if (d >= ZONES[k].from) i = k; return i }
+export const STREAM = { d0: 144, d1: 208, x: -5.3, w: 2.8 }
+export const BAMBOO = { d0: 214, d1: 270 }
+export const LOTUS_LANES = [-1.2, 0, 1.2]
+
+function mulberry(seed: number) {
+  return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+}
+
+type TreeKind = 'tree_pine' | 'tree_cherry' | 'tree_zelkova'
+type SmallKind = keyof typeof atlas.smalls
+const SMALL_H: Record<SmallKind, [number, number]> = {
+  grass: [0.5, 0.8], whiteflower: [0.35, 0.55], violet: [0.3, 0.45], azalea: [0.65, 0.95], fern2: [0.5, 0.8], pebbles: [0.22, 0.38],
+  dandelion: [0.35, 0.5], clover: [0.25, 0.38], bush: [0.8, 1.3], fern: [0.75, 1.15], rock: [0.5, 1.0],
+}
+
+export interface Course {
+  trees: BB[]; smalls: BB[]; bamboo: BB[]; forest: BB[]; rocks: BB[]; lanterns: BB[]
+  shadows: { x: number; z: number; w: number }[]
+  lotus: { d: number; x: number }[]
+  deer: { d: number; x: number }
+}
+
+export function buildCourse(): Course {
+  const R = mulberry(20261213)
+  const r = (a: number, b: number) => a + R() * (b - a)
+  const pick = <T extends string>(w: Partial<Record<T, number>>): T => {
+    const e = Object.entries(w) as [T, number][]; let s = e.reduce((a, [, v]) => a + v, 0) * R()
+    for (const [k, v] of e) { s -= v; if (s <= 0) return k }
+    return e[e.length - 1][0]
+  }
+  const c: Course = { trees: [], smalls: [], bamboo: [], forest: [], rocks: [], lanterns: [], shadows: [], lotus: [], deer: { d: 120, x: 4.6 } }
+  const inStream = (d: number, x: number) => d > STREAM.d0 - 4 && d < STREAM.d1 + 4 && x < -2.9 && x > -8.2
+  const inRest = (d: number, x: number) => (d > 294 && d < 314 && x > 2.4 && x < 10) || (d > 290 && d < 302 && x < -2.2 && x > -5.4) || (d > 347 && d < 368 && Math.abs(x) < 5.4)
+  const inBamboo = (d: number) => d > BAMBOO.d0 && d < BAMBOO.d1
+  const blocked = (d: number, x: number) => inStream(d, x) || inRest(d, x)
+
+  const small = (k: SmallKind, x: number, d: number, lodMax = 1, hs = 1) => {
+    const [a, b] = SMALL_H[k]; const h = r(a, b) * hs; const u = atlas.smalls[k]
+    c.smalls.push({ x, z: -d, w: h * u[4], h, uv: u, lod: R() * lodMax, tint: r(0.88, 1.04) })
+  }
+  const tree = (k: TreeKind, x: number, d: number, near: boolean) => {
+    const h = k === 'tree_pine' ? r(7, 10.5) : k === 'tree_cherry' ? r(5, 7.2) : r(8.5, 11.5)
+    const u = atlas.trees[k]; const w = h * u[4]
+    c.trees.push({ x, z: -d, w, h, uv: u, lod: near ? R() * 0.55 : R(), tint: r(0.86, 1.04) })
+    c.shadows.push({ x, z: -d, w: w * 0.62 })
+    if (R() < 0.55) small(R() < 0.5 ? 'fern' : 'bush', x + r(-0.5, 0.5), d - r(0.3, 0.9), near ? 0.6 : 1, 0.9)
+  }
+  const zoneTrees = (d: number): Partial<Record<TreeKind, number>> =>
+    d < 68 ? { tree_pine: 7, tree_zelkova: 1.2, tree_cherry: 0.6 } : d < 140 ? { tree_cherry: 7, tree_pine: 2 } :
+    d < 212 ? { tree_pine: 5, tree_zelkova: 2, tree_cherry: 1 } : d < 272 ? { tree_pine: 3, tree_zelkova: 1 } :
+    d < 322 ? { tree_pine: 4, tree_cherry: 2, tree_zelkova: 1 } : { tree_pine: 8, tree_cherry: 0.8 }
+  const edgeKinds = (d: number): Partial<Record<SmallKind, number>> =>
+    d < 68 ? { azalea: 3, whiteflower: 3, grass: 3, fern2: 1 } : d < 140 ? { whiteflower: 3, violet: 3, dandelion: 2, grass: 2, clover: 1 } :
+    d < 212 ? { fern2: 3, pebbles: 2, grass: 3, violet: 1 } : d < 272 ? { clover: 3, grass: 3, pebbles: 2, fern2: 1 } :
+    d < 322 ? { azalea: 3, whiteflower: 2, violet: 2, grass: 2 } : { whiteflower: 3, grass: 3, dandelion: 1, clover: 1 }
+  const fieldKinds = (d: number): Partial<Record<SmallKind, number>> =>
+    inBamboo(d) ? { clover: 2, grass: 3, fern2: 2, pebbles: 1 } : { grass: 4, bush: 2, fern: 2, rock: 1, whiteflower: 1, fern2: 1 }
+
+  for (const side of [-1, 1]) {
+    // 가까운 나무 줄
+    for (let d = -14; d < 420; d += r(3.6, 5.6)) {
+      if (inBamboo(d)) continue
+      const x = side * r(3.4, 6.6); if (blocked(d, x)) continue
+      tree(pick(zoneTrees(d)), x, d, true)
+    }
+    // 뒤쪽 나무 줄
+    for (let d = -14; d < 420; d += r(3.5, 6)) {
+      const x = side * r(7.2, 13); if (blocked(d, x) && !inStream(d, x)) continue
+      if (inStream(d, x) && Math.abs(x) < 8.2) continue
+      tree(pick(zoneTrees(d)), x, d, false)
+    }
+    // 먼 숲 띠(벽처럼 둘러싸기)
+    for (let d = -24; d < 460; d += r(8, 11)) {
+      const h = r(8, 11.5)
+      c.forest.push({ x: side * r(14, 19), z: -d, w: h * atlas.bands.forest_far, h, uv: [0, 0, 1, 1], lod: R() * 0.3, tint: r(0.9, 1.02) })
+    }
+    // 길 가장자리 꽃·풀
+    for (let d = -10; d < 365; d += r(0.55, 1.4)) {
+      const x = side * r(1.45, 2.25); if (inStream(d, x) && R() < 0.6) continue
+      small(pick(edgeKinds(d)), x, d, 0.7)
+    }
+    // 들판 작은 것들
+    for (let d = -10; d < 380; d += r(0.7, 1.6)) {
+      const x = side * r(2.3, 8.5); if (blocked(d, x)) continue
+      small(pick(fieldKinds(d)), x, d)
+    }
+    // 대나무 숲 회랑
+    for (let d = BAMBOO.d0; d < BAMBOO.d1; d += r(0.8, 1.4)) {
+      const edge = Math.min(d - BAMBOO.d0, BAMBOO.d1 - d)
+      if (edge < 4 && R() > edge / 4) continue
+      for (const [x0, x1] of [[2.6, 3.4], [3.6, 5.6]] as const) {
+        const i = Math.floor(R() * atlas.bamboo.length); const u = atlas.bamboo[i]; const h = r(7, 9.8)
+        c.bamboo.push({ x: side * r(x0, x1), z: -(d + r(-0.3, 0.3)), w: h * u[4], h, uv: u, lod: x0 < 3 ? R() * 0.5 : R(), tint: r(0.82, 1.05) })
+      }
+    }
+  }
+  // 계곡: 물가 바위와 고사리
+  for (let d = STREAM.d0 - 2; d < STREAM.d1 + 2; d += r(4.5, 7.5)) {
+    const h = r(0.45, 0.7); c.rocks.push({ x: STREAM.x + STREAM.w / 2 + r(0.1, 0.4), z: -d, w: h * atlas.single.stream_rocks, h, uv: [0, 0, 1, 1], lod: 0, tint: r(0.9, 1.03) })
+  }
+  for (let d = STREAM.d0 - 3; d < STREAM.d1 + 3; d += r(3.5, 5.5)) {
+    const h = r(0.8, 1.35); c.rocks.push({ x: STREAM.x - STREAM.w / 2 - r(0.1, 0.5), z: -d, w: h * atlas.single.stream_rocks, h, uv: [0, 0, 1, 1], lod: R() * 0.5, tint: r(0.9, 1.03) })
+    small(R() < 0.5 ? 'fern' : 'fern2', STREAM.x - STREAM.w / 2 - r(0.6, 1.4), d + r(-1, 1))
+  }
+  for (const d of [STREAM.d0 - 1, STREAM.d1 + 1]) {
+    for (let k = 0; k < 3; k++) { const h = r(0.7, 1.1); c.rocks.push({ x: STREAM.x + r(-1.2, 1.2), z: -(d + (d < 180 ? -k * 0.6 : k * 0.6)), w: h * atlas.single.stream_rocks, h, uv: [0, 0, 1, 1], lod: 0, tint: 1 }) }
+  }
+  // 석등: 입구, 쉼터, 일주문 앞
+  for (const d of [9, 284, 333, 345]) for (const side of [-1, 1]) {
+    c.lanterns.push({ x: side * 1.95, z: -d, w: 1.45 * atlas.single.lantern, h: 1.45, uv: [0, 0, 1, 1], lod: 0, tint: 1 })
+  }
+  // 연꽃 10송이(좌·가운데·우 세 줄 중 하나)
+  for (const d of [24, 50, 86, 118, 160, 194, 236, 262, 300, 338]) c.lotus.push({ d, x: LOTUS_LANES[Math.floor(R() * 3)] })
+  return c
+}

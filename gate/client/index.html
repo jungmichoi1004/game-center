@@ -20,39 +20,52 @@
   <div class="bottom">
     <button id="btn-start" disabled>준비 중…</button>
     <div id="load-wrap"><div id="load-track"><div id="load-bar"></div></div><div id="load-text">숲으로 가는 길을 준비하고 있습니다</div></div>
-    <p class="note">🎧 소리와 함께하면 더 좋습니다 · 0단계 시험판</p>
+    <p class="note">소리와 함께하면 더 좋습니다 · 시험판</p>
   </div>
 </section>
 
 <section id="hud" class="hide">
   <header id="topbar">
-    <div id="world-name" class="chip">알아차림의 숲<small id="dist">0 m</small></div>
-    <div id="lotus-chip" class="chip">🪷 <span id="lotus-n">0</span></div>
-    <button id="btn-settings" aria-label="설정">⚙️</button>
+    <div id="where" class="glass">
+      <div class="row1"><span id="place">숲길 입구</span><span id="dist"></span></div>
+      <div id="progress"><div id="progress-bar"></div></div>
+    </div>
+    <div id="lotus-chip" class="glass" data-icon="lotus"><span id="lotus-n">0</span></div>
+    <button id="btn-settings" class="glass round" data-icon="gear" aria-label="설정"></button>
   </header>
+  <div id="zone-card"><div id="zone-name"></div><div id="zone-sub"></div></div>
   <div id="toast" role="status"></div>
   <div id="bubble"></div>
   <div id="fps" class="hide"></div>
+  <button id="btn-left" class="lane" data-icon="left" aria-label="왼쪽으로"></button>
+  <button id="btn-right" class="lane" data-icon="right" aria-label="오른쪽으로"></button>
   <nav id="controls">
-    <button id="btn-left" class="cbtn side" aria-label="왼쪽으로"><span class="ic">◀</span></button>
+    <button id="btn-view" class="cbtn"></button>
     <button id="btn-walk" class="cbtn main"></button>
-    <button id="btn-hapjang" class="cbtn"><span class="ic">🙏</span><span>합장</span></button>
-    <button id="btn-right" class="cbtn side" aria-label="오른쪽으로"><span class="ic">▶</span></button>
+    <button id="btn-hapjang" class="cbtn" data-icon="palms"><span>합장</span></button>
   </nav>
+</section>
+
+<section id="arrive" class="sheet-bg center hide">
+  <div class="card">
+    <div class="kicker">제1관문</div>
+    <h2>일주문에 도착했습니다</h2>
+    <p>문 앞에서 잠시 숨을 고릅니다.<br>문지기의 물음은 다음 단계에서 열립니다.</p>
+    <div class="btns"><button id="btn-stay" class="ghost">머물기</button><button id="btn-again" class="gold">다시 걷기</button></div>
+  </div>
 </section>
 
 <section id="settings" class="sheet-bg hide">
   <div class="sheet" role="dialog" aria-label="설정">
-    <h2>설정 <button id="btn-close-settings" aria-label="닫기">×</button></h2>
-    <div class="row"><label for="vol-music">음악</label><input id="vol-music" type="range" min="0" max="100"><button id="btn-mute">🔊</button></div>
+    <h2>설정 <button id="btn-close-settings" data-icon="close" aria-label="닫기"></button></h2>
+    <div class="row"><label for="vol-music">음악</label><input id="vol-music" type="range" min="0" max="100"><button id="btn-mute" class="round-s"></button></div>
     <div class="row"><label for="vol-nature">자연의 소리</label><input id="vol-nature" type="range" min="0" max="100"></div>
     <div class="row"><label for="vol-sfx">효과음</label><input id="vol-sfx" type="range" min="0" max="100"></div>
-    <div class="row" style="margin-top:8px"><label>화질</label></div>
+    <div class="row sub"><label>화질</label><span id="perf-now"></span></div>
     <div id="quality">
       <button data-q="auto">자동</button><button data-q="low">낮음</button><button data-q="mid">보통</button><button data-q="high">높음</button>
     </div>
-    <div id="quality-now"></div>
-    <p class="help">· 화면을 위로 밀면 걷기, 아래로 밀면 멈춥니다.<br>· 좌우로 밀거나 ◀ ▶ 버튼으로 길 안에서 옮겨 걷습니다.<br>· 길 위의 빛나는 연꽃을 지나가면 주울 수 있습니다.</p>
+    <p class="help">화면을 위로 밀면 걷기, 아래로 밀면 멈춥니다. 좌우로 밀면 길 안에서 옮겨 걷습니다.<br>빛나는 연꽃 위를 지나가면 주울 수 있습니다.</p>
   </div>
 </section>
 

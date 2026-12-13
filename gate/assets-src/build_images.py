@@ -1,28 +1,35 @@
-"""불사의 문 0단계 — 이미지 자원 가공 스크립트.
-원본(AI 생성 PNG)은 /home/user/gate-src/raw 에 있고, 결과 webp 는 gate/public/assets 로 출력한다.
+"""불사의 문 — 이미지 자원 가공 스크립트 (v2: 코스형 숲).
+원본(AI 생성 PNG)은 /home/user/gate-src/raw, 결과 webp/json 은 gate/public/assets, gate/client 로 출력.
 원본 다운로드 주소는 assets-src/SOURCES.md 참고."""
 from PIL import Image, ImageFilter
-import numpy as np, os, sys
+import numpy as np, os, json
+HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.environ.get('GATE_RAW', '/home/user/gate-src/raw')
-OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'assets')
+OUT = os.path.join(HERE, '..', 'public', 'assets')
+CLIENT = os.path.join(HERE, '..', 'client')
 os.makedirs(OUT, exist_ok=True)
 
-def bleed(im: Image.Image) -> Image.Image:
-    """투명 픽셀의 RGB를 주변 색으로 채워 밉맵/필터링 시 검은 테두리(halo)를 막는다."""
+def bleed(im):
+    """투명 픽셀의 RGB 를 주변 색으로 채워 밉맵 시 테두리 번짐(halo)을 막는다."""
     a = np.array(im.convert('RGBA')).astype(np.float32)
     al = a[..., 3:4] / 255.0
     pre = a[..., :3] * al
     acc = np.zeros_like(pre); wacc = np.zeros_like(al)
     for r in (2, 6, 16, 40):
-        p = Image.fromarray(np.clip(pre, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))
-        w = Image.fromarray((al[..., 0] * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))
-        p = np.array(p).astype(np.float32); w = np.array(w).astype(np.float32)[..., None] / 255.0
+        p = np.array(Image.fromarray(np.clip(pre, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))).astype(np.float32)
+        w = np.array(Image.fromarray((al[..., 0] * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))).astype(np.float32)[..., None] / 255.0
         m = (wacc < 1e-3) & (w > 1e-3)
         acc = np.where(m, p / np.maximum(w, 1e-3), acc); wacc = np.where(m, 1.0, wacc)
     rgb = np.where(al > 0.02, a[..., :3], acc)
     return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), a[..., 3]]).astype('uint8'), 'RGBA')
 
-def cut(im, thr=12, pad=4):
+def tighten(im, lo, hi):
+    """반투명 번짐 제거: 알파 lo 이하 → 0, hi 이상 → 255"""
+    a = np.array(im.convert('RGBA')).astype(np.float32)
+    a[..., 3] = np.clip((a[..., 3] - lo) / (hi - lo), 0, 1) * 255
+    return Image.fromarray(a.astype('uint8'), 'RGBA')
+
+def cut(im, thr=12, pad=2):
     bb = im.getchannel('A').point(lambda v: 255 if v > thr else 0).getbbox()
     bb = (max(0, bb[0]-pad), max(0, bb[1]-pad), min(im.width, bb[2]+pad), min(im.height, bb[3]+pad))
     return im.crop(bb)
@@ -36,39 +43,93 @@ def save(im, name, q=82, maxh=None, maxw=None):
     print(f'{name:22s} {im.size}  {os.path.getsize(p)//1024} KB')
     return im
 
-# 1) 하늘/원경 — 그대로(세로 1920 이하)
-save(Image.open(f'{RAW}/sky.png').convert('RGB'), 'sky.webp', q=80, maxh=1920)
+def uv(box, W, H):
+    x0, y0, x1, y1 = box
+    return [round(x0/W, 5), round(1-y1/H, 5), round(x1/W, 5), round(1-y0/H, 5), round((x1-x0)/(y1-y0), 4)]
 
-# 2) 길 텍스처(가운데 흙길) + 양옆 풀밭 텍스처
+meta = {}
+
+# 1) 하늘/원경, 타이틀
+save(Image.open(f'{RAW}/sky.png').convert('RGB'), 'sky.webp', q=80, maxh=1920)
+save(Image.open(f'{RAW}/title.png').convert('RGB'), 'title.webp', q=80, maxh=1920)
+
+# 2) 땅: 가운데 흙길 + 양옆 풀밭 띠
 g = Image.open(f'{RAW}/ground.png').convert('RGB')
 def vseam(im, k=128):
-    # 위/아래 이음매 제거: 아래 k줄을 위쪽 k줄에 교차 혼합(높이는 k만큼 줄어듦)
     a = np.array(im).astype(np.float32); H = a.shape[0]
     out = a[:H - k].copy(); t = np.linspace(0, 1, k)[:, None, None]
     out[:k] = a[:k] * t + a[H - k:] * (1 - t)
     return Image.fromarray(out.clip(0, 255).astype('uint8'))
 g = vseam(g)
 save(g, 'path.webp', q=80, maxw=1024)
-# 길 양옆 풀밭: 왼쪽/오른쪽 가장자리 띠(가운데 길과 맞닿는 열이 이어지도록 MirroredRepeat 로 사용)
 save(g.crop((0, 0, 500, g.height)), 'grass_l.webp', q=78, maxh=1024)
 save(g.crop((g.width - 500, 0, g.width, g.height)), 'grass_r.webp', q=78, maxh=1024)
+save(Image.open(f'{RAW}/water.png').convert('RGB'), 'water.webp', q=78, maxw=768)
 
-# 3) 나무 컷아웃
-for n in ('tree_pine', 'tree_cherry'):
-    t = cut(bleed(Image.open(f'{RAW}/{n}.png')))
-    save(t, f'{n}.webp', q=84, maxh=1024)
+# 3) 나무 아틀라스(가로로 이어 붙임, 높이 1024)
+TH = 1000; pieces = []
+for n in ('tree_pine', 'tree_cherry', 'tree_zelkova'):
+    t = cut(Image.open(f'{RAW}/{n}.png').convert('RGBA'))
+    t = t.resize((round(t.width * TH / t.height), TH), Image.LANCZOS)
+    pieces.append((n, t))
+W = sum(p.width for _, p in pieces) + 12 * (len(pieces) + 1); H = 1024
+atlas = Image.new('RGBA', (W, H), (0, 0, 0, 0)); x = 12; trees = {}
+for n, p in pieces:
+    atlas.paste(p, (x, H - 12 - p.height)); trees[n] = uv((x, H - 12 - p.height, x + p.width, H - 12), W, H); x += p.width + 12
+save(bleed(atlas), 'trees.webp', q=80)
+meta['trees'] = trees
 
-# 4) 소품 시트 3x2 분할
-names = ['lantern', 'deer', 'lotus', 'rock', 'bush', 'fern']
-p = bleed(Image.open(f'{RAW}/props.png'))
-cw, ch = p.width // 3, p.height // 2
-for i, n in enumerate(names):
-    c = p.crop(((i % 3) * cw, (i // 3) * ch, (i % 3 + 1) * cw, (i // 3 + 1) * ch))
-    save(cut(c), f'{n}.webp', q=84, maxh=512)
+# 4) 작은 식물 아틀라스(4x3 칸): 풀·꽃 8종 + 덤불·고사리·바위
+plants = Image.open(f'{RAW}/plants.png').convert('RGBA')
+cw0, ch0 = plants.width // 4, plants.height // 2
+items = []
+names8 = ['grass', 'whiteflower', 'violet', 'azalea', 'fern2', 'pebbles', 'dandelion', 'clover']
+for i, n in enumerate(names8):
+    items.append((n, cut(plants.crop(((i % 4) * cw0, (i // 4) * ch0, (i % 4 + 1) * cw0, (i // 4 + 1) * ch0)))))
+props = Image.open(f'{RAW}/props.png').convert('RGBA'); pw, ph = props.width // 3, props.height // 2
+for n, idx in (('bush', 4), ('fern', 5), ('rock', 3)):
+    items.append((n, cut(props.crop(((idx % 3) * pw, (idx // 3) * ph, (idx % 3 + 1) * pw, (idx // 3 + 1) * ph)))))
+C = 384; cols, rows = 4, 3
+atlas = Image.new('RGBA', (C * cols, C * rows), (0, 0, 0, 0)); smalls = {}
+for i, (n, im) in enumerate(items):
+    s = min((C - 12) / im.width, (C - 12) / im.height)
+    im = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
+    cx, cy = (i % cols) * C, (i // cols) * C
+    x0 = cx + (C - im.width) // 2; y0 = cy + C - 6 - im.height
+    atlas.paste(im, (x0, y0)); smalls[n] = uv((x0, y0, x0 + im.width, y0 + im.height), atlas.width, atlas.height)
+save(bleed(atlas), 'smalls.webp', q=80)
+meta['smalls'] = smalls
 
-# 5) 동작 스프라이트 아틀라스(build_sprites.py 결과)
+# 5) 띠 그림: 대나무 벽(번짐 제거), 먼 숲(안쪽 가장자리 투명하게)
+b = cut(tighten(Image.open(f'{RAW}/bamboo_band.png'), 90, 230))
+save(bleed(b), 'bamboo.webp', q=80, maxw=1600)
+# 대나무 띠를 줄기 사이 빈틈(알파가 가장 작은 열)에서 5조각으로 잘라 개별 덤불처럼 쓴다
+colA = np.array(b.getchannel('A')).astype(np.float32).sum(0)
+cuts = [0]
+for i in range(1, 5):
+    c = int(b.width * i / 5); lo, hi = c - 60, c + 60
+    cuts.append(lo + int(np.argmin(colA[lo:hi])))
+cuts.append(b.width)
+meta['bamboo'] = [uv((cuts[i], 0, cuts[i + 1], b.height), b.width, b.height) for i in range(5)]
+f = cut(tighten(Image.open(f'{RAW}/forest_band.png'), 40, 220))
+a = np.array(f).astype(np.float32); fw = a.shape[1]; k = int(fw * 0.22)
+a[:, :k, 3] *= np.linspace(0, 1, k)[None, :] ** 1.5           # 왼쪽 가장자리 서서히 투명
+f = Image.fromarray(a.astype('uint8'), 'RGBA')
+save(bleed(f), 'forest_far.webp', q=80, maxw=1600)
+meta['bands'] = {'bamboo': round(b.width / b.height, 4), 'forest_far': round(f.width / f.height, 4)}
+
+# 6) 개별 소품/건물
+single = {'lantern': ('props', 0, 512), 'deer': ('props', 1, 512), 'lotus': ('props', 2, 400)}
+for n, (src, idx, mh) in single.items():
+    c = cut(props.crop(((idx % 3) * pw, (idx // 3) * ph, (idx % 3 + 1) * pw, (idx // 3 + 1) * ph)))
+    im = save(bleed(c), f'{n}.webp', q=84, maxh=mh); meta.setdefault('single', {})[n] = round(im.width / im.height, 4)
+for n, mw, mh in (('pavilion', 1200, None), ('pagoda', None, 900), ('gate', 1280, None), ('stream_rocks', 900, None)):
+    im = save(bleed(cut(Image.open(f'{RAW}/{n}.png').convert('RGBA'))), f'{n}.webp', q=84, maxw=mw, maxh=mh)
+    meta['single'][n] = round(im.width / im.height, 4)
+
+# 7) 동작 스프라이트(build_sprites.py 결과)
 for n in ('walk', 'hapjang'):
     save(bleed(Image.open(f'/home/user/gate-src/{n}_atlas.png')), f'{n}.webp', q=86)
 
-# 6) 타이틀 그림
-save(Image.open(f'{RAW}/title.png').convert('RGB'), 'title.webp', q=80, maxh=1920)
+json.dump(meta, open(os.path.join(CLIENT, 'atlas.json'), 'w'), indent=1)
+print('atlas.json written')

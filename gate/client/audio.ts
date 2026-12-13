@@ -4,6 +4,7 @@ import type { SoundName } from './assets'
 import meta from './audio.json'
 
 export type Channel = 'music' | 'nature' | 'sfx'
+type Amb = 'forest' | 'stream' | 'bamboo'
 const DEFAULT_VOL: Record<Channel, number> = { music: 0.55, nature: 0.8, sfx: 0.85 }
 const KEY = 'gow.vol'
 
@@ -11,6 +12,7 @@ export class Sound {
   ctx: AudioContext | null = null
   private bufs = {} as Record<SoundName, AudioBuffer>
   private gains = {} as Record<Channel, GainNode>
+  private amb = {} as Record<Amb, GainNode>
   private master: GainNode | null = null
   vol: Record<Channel, number>
   muted = false
@@ -29,14 +31,12 @@ export class Sound {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
     const ctx = new AC()
     this.ctx = ctx
-    // 무음 1샘플 재생(iOS 잠금 해제)
     const b = ctx.createBuffer(1, 1, 22050); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0)
     this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 1; this.master.connect(ctx.destination)
     for (const c of ['music', 'nature', 'sfx'] as Channel[]) {
       const g = ctx.createGain(); g.gain.value = this.vol[c]; g.connect(this.master); this.gains[c] = g
     }
     await Promise.all((Object.keys(this.raw) as SoundName[]).map(async n => {
-      // decodeAudioData 는 버퍼를 소모하므로 복사본을 넘긴다
       this.bufs[n] = await ctx.decodeAudioData(this.raw[n].slice(0))
     }))
     document.addEventListener('visibilitychange', () => {
@@ -46,29 +46,43 @@ export class Sound {
     })
   }
 
-  private play(name: SoundName, ch: Channel, opts: { loop?: boolean; offset?: number; dur?: number; rate?: number; gain?: number; fadeIn?: number } = {}) {
+  private play(name: SoundName, dest: AudioNode | null, opts: { loop?: boolean; offset?: number; dur?: number; rate?: number; gain?: number; fadeIn?: number } = {}) {
     const ctx = this.ctx; const buf = this.bufs[name]
-    if (!ctx || !buf) return null
+    if (!ctx || !buf || !dest) return null
     const src = ctx.createBufferSource(); src.buffer = buf; src.loop = !!opts.loop
     if (opts.rate) src.playbackRate.value = opts.rate
     const g = ctx.createGain(); const target = opts.gain ?? 1
     if (opts.fadeIn) { g.gain.setValueAtTime(0, ctx.currentTime); g.gain.linearRampToValueAtTime(target, ctx.currentTime + opts.fadeIn) }
     else g.gain.value = target
-    src.connect(g); g.connect(this.gains[ch])
+    src.connect(g); g.connect(dest)
     if (opts.dur != null) src.start(0, opts.offset ?? 0, opts.dur); else src.start(0, opts.offset ?? 0)
     return src
   }
 
   startLoops() {
-    this.play('bgm_forest', 'music', { loop: true, fadeIn: 4 })
-    this.play('amb_forest', 'nature', { loop: true, fadeIn: 2 })
+    const ctx = this.ctx; if (!ctx) return
+    this.play('bgm_forest', this.gains.music, { loop: true, fadeIn: 4 })
+    for (const [k, name] of [['forest', 'amb_forest'], ['stream', 'amb_stream'], ['bamboo', 'amb_bamboo']] as [Amb, SoundName][]) {
+      const g = ctx.createGain(); g.gain.value = k === 'forest' ? 1 : 0; g.connect(this.gains.nature); this.amb[k] = g
+      const buf = this.bufs[name]
+      this.play(name, g, { loop: true, fadeIn: 2, offset: buf ? Math.random() * buf.duration * 0.8 : 0 })
+    }
   }
-  chime() { this.play('sfx_chime', 'sfx', { gain: 0.9 }) }
-  lotus() { this.play('sfx_lotus', 'sfx', { gain: 0.8 }) }
+  /** 장소에 따른 주변 소리 섞기(0~1) */
+  setAmbience(forest: number, stream: number, bamboo: number) {
+    const ctx = this.ctx; if (!ctx || !this.amb.forest) return
+    const t = ctx.currentTime
+    this.amb.forest.gain.setTargetAtTime(forest, t, 0.6)
+    this.amb.stream.gain.setTargetAtTime(stream * 0.9, t, 0.6)
+    this.amb.bamboo.gain.setTargetAtTime(bamboo * 0.85, t, 0.6)
+  }
+  chime() { this.play('sfx_chime', this.gains.sfx, { gain: 0.8 }) }
+  bell() { this.play('sfx_bell', this.gains.sfx, { gain: 0.9 }) }
+  lotus() { this.play('sfx_lotus', this.gains.sfx, { gain: 0.8 }) }
   step() {
     const m = meta.steps
     this.stepIdx = (this.stepIdx + 1 + Math.floor(Math.random() * (m.count - 1))) % m.count
-    this.play('sfx_steps', 'sfx', { offset: this.stepIdx * m.slot, dur: m.len, rate: 0.94 + Math.random() * 0.12, gain: 0.55 })
+    this.play('sfx_steps', this.gains.sfx, { offset: this.stepIdx * m.slot, dur: m.len, rate: 0.94 + Math.random() * 0.12, gain: 0.5 })
   }
 
   setVol(c: Channel, v: number) {

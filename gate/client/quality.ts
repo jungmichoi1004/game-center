@@ -1,14 +1,14 @@
 // 화질 3단계 + 자동 조절. 실제 휴대폰 성능에 따라 자동으로 한 단계씩 낮춘다(올리지는 않음 → 깜빡임 방지).
 export type Tier = 'low' | 'mid' | 'high'
 export type QualityMode = 'auto' | Tier
-/** pr: 최대 픽셀 배율, trees/small: 길 한쪽에 놓는 나무·작은 풀 수(100m 당), petals: 꽃잎 수 */
-export interface TierCfg { pr: number; trees: number; small: number; petals: number; rays: boolean; aniso: number }
+/** pr: 최대 픽셀 배율, density: 풀·나무 표시 비율(0~1), petals: 꽃잎 수, far: 그리는 거리 */
+export interface TierCfg { pr: number; density: number; petals: number; aniso: number; far: number }
 export const TIERS: Record<Tier, TierCfg> = {
-  low: { pr: 1, trees: 6, small: 7, petals: 0, rays: false, aniso: 2 },
-  mid: { pr: 1.5, trees: 9, small: 11, petals: 50, rays: true, aniso: 4 },
-  high: { pr: 2, trees: 12, small: 14, petals: 100, rays: true, aniso: 8 },
+  low: { pr: 1, density: 0.5, petals: 0, aniso: 2, far: 70 },
+  mid: { pr: 1.5, density: 0.78, petals: 60, aniso: 4, far: 85 },
+  high: { pr: 2, density: 1, petals: 130, aniso: 8, far: 95 },
 }
-export const MAX_TIER = TIERS.high
+export const MAX_PETALS = 160
 export const TIER_LABEL: Record<QualityMode, string> = { auto: '자동', low: '낮음', mid: '보통', high: '높음' }
 const ORDER: Tier[] = ['low', 'mid', 'high']
 
