@@ -353,3 +353,9 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 17:45:06 KST 월드 D1 재확인: 재전송 뒤 새 행 0, 기대값 일치 → ⑥ 월드 통과 판정
 - ⑦ 17:49:21 KST 상태 확인 응답 모양 로그 배포(7a40cb76, sub 남기지 않음). 17:49:59 상태 확인 1회 (월드 회원 1명 = 1번)
   → HTTP 200, 최상위 `{ok, items}`, 항목 `{sub, status}`, status `active`, 보낸 sub 와 일치, withdrawn_at·purge_after 없음. 센터 users.world_status=active, 숨김 없음
+- 17:51:32 KST 월드 재확인: 상태 확인 뒤에도 장부 변화 없음(마지막 번호 1357) → ⑦ 월드 통과 판정
+- 상태 확인의 suspended·unknown 처리 (월드 요청): 코드 변경 없이 이미 처리됨을 시험으로 확인
+  - suspended: users.world_status='suspended' 저장, 기록·순위·로그인 유지, 지급은 월드가 member_inactive 로 거절 → 다시 보내지 않음. 다시 active 가 오면 그대로 되돌아옴
+  - unknown: world_status='unknown' 저장 + 경고 로그(회원 번호만, sub 없음), 기록·순위·로그인 유지, 지급은 unknown_sub → 다시 보내지 않음
+  - withdrawn 만 바로 숨김 + purge_after 뒤 삭제
+  - 시험: tests/world.int.test.ts 14/14 (샌드박스 + 가짜 월드)

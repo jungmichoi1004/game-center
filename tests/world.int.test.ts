@@ -248,6 +248,33 @@ describe('탈퇴 확인 → 바로 숨김, 30일 뒤 삭제', () => {
     expect((await call('/me', { token: r.token })).status).toBe(200)
   })
 
+  it('상태 확인 suspended · unknown: 기록 유지·숨기지 않음·로그인 그대로, 다시 active 가 되면 되돌아옴 (2026-12-13 월드 요청)', async () => {
+    const noS = 'm-' + rnd()
+    const noU = 'm-' + rnd()
+    const S = (await call('/auth/member', { body: { ticket: wTicket(noS, '정지확인') } })).data
+    const U = (await call('/auth/member', { body: { ticket: wTicket(noU, '모름확인') } })).data
+    await ctl({ register: [wSub(noS)], statuses: { [wSub(noS)]: { status: 'suspended' } } }) // noU 는 월드가 모르는 sub → unknown
+    await playGame(S.token)
+    await playGame(U.token)
+    const run = await call('/admin/world/run', { method: 'POST', admin: true })
+    expect(run.data.status.error).toBeUndefined()
+    expect(run.data.status.suspended).toBeGreaterThanOrEqual(1)
+    expect(run.data.status.unknown).toBeGreaterThanOrEqual(1)
+    const viewer = (await call('/auth/guest', { body: {} })).data.token
+    const rk = await call('/rankings?period=day', { token: viewer })
+    expect(rk.data.top.some((r: any) => r.userId === S.user.id)).toBe(true) // 숨기지 않음
+    expect(rk.data.top.some((r: any) => r.userId === U.user.id)).toBe(true)
+    expect((await call('/me', { token: S.token })).status).toBe(200) // 로그인 그대로
+    expect((await call('/me', { token: U.token })).status).toBe(200)
+    expect((await call('/auth/member', { body: { ticket: wTicket(noS, '정지확인') } })).status).toBe(200) // 재입장 가능
+    // 다시 active
+    await ctl({ statuses: { [wSub(noS)]: { status: 'active' } } })
+    const run2 = await call('/admin/world/run', { method: 'POST', admin: true })
+    expect(run2.data.status.error).toBeUndefined()
+    const g = await playGame(S.token)
+    expect(g.status).toBe('verified')
+  })
+
   it('관리자 실행 주소는 관리자 키 없이는 403', async () => {
     expect((await call('/admin/world/run', { method: 'POST' })).status).toBe(403)
   })
