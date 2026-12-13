@@ -1,0 +1,7 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // 불사의 문(GATE OF WISDOM) — brain-touch-games 와 완전히 별도인 Cloudflare Pages 프로젝트
+  "name": "gate-of-wisdom",
+  "compatibility_date": "2026-05-03",
+  "pages_build_output_dir": "./dist"
+}

@@ -1,0 +1,28 @@
+{
+ "walk": {
+  "fw": 224,
+  "fh": 468,
+  "cols": 6,
+  "rows": 3,
+  "frames": 18,
+  "fps": 12.0,
+  "anchorX": 0.4711,
+  "feetY": 0.0214,
+  "charH": 0.9402,
+  "atlasW": 1344,
+  "atlasH": 1404
+ },
+ "hapjang": {
+  "fw": 208,
+  "fh": 488,
+  "cols": 7,
+  "rows": 5,
+  "frames": 29,
+  "fps": 6.0,
+  "anchorX": 0.5106,
+  "feetY": 0.0205,
+  "charH": 0.9016,
+  "atlasW": 1456,
+  "atlasH": 2440
+ }
+}

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#dfe4ee">
+<title>불사의 문 · GATE OF WISDOM</title>
+<link rel="preload" as="image" href="assets/title.webp?v=__VER__">
+<link rel="stylesheet" href="style.css?v=__VER__">
+</head>
+<body>
+<canvas id="scene" aria-label="알아차림의 숲 여행 화면"></canvas>
+
+<section id="title">
+  <header class="logo">
+    <h1>불사의 문</h1>
+    <div class="en">GATE OF WISDOM</div>
+    <p class="slogan">길 위에서 인연을 만나고,<br>지혜를 나누며, 함께 성장하는 세상.</p>
+  </header>
+  <div class="bottom">
+    <button id="btn-start" disabled>준비 중…</button>
+    <div id="load-wrap"><div id="load-track"><div id="load-bar"></div></div><div id="load-text">숲으로 가는 길을 준비하고 있습니다</div></div>
+    <p class="note">🎧 소리와 함께하면 더 좋습니다 · 0단계 시험판</p>
+  </div>
+</section>
+
+<section id="hud" class="hide">
+  <header id="topbar">
+    <div id="world-name" class="chip">알아차림의 숲<small id="dist">0 m</small></div>
+    <div id="lotus-chip" class="chip">🪷 <span id="lotus-n">0</span></div>
+    <button id="btn-settings" aria-label="설정">⚙️</button>
+  </header>
+  <div id="toast" role="status"></div>
+  <div id="bubble"></div>
+  <div id="fps" class="hide"></div>
+  <nav id="controls">
+    <button id="btn-left" class="cbtn side" aria-label="왼쪽으로"><span class="ic">◀</span></button>
+    <button id="btn-walk" class="cbtn main"></button>
+    <button id="btn-hapjang" class="cbtn"><span class="ic">🙏</span><span>합장</span></button>
+    <button id="btn-right" class="cbtn side" aria-label="오른쪽으로"><span class="ic">▶</span></button>
+  </nav>
+</section>
+
+<section id="settings" class="sheet-bg hide">
+  <div class="sheet" role="dialog" aria-label="설정">
+    <h2>설정 <button id="btn-close-settings" aria-label="닫기">×</button></h2>
+    <div class="row"><label for="vol-music">음악</label><input id="vol-music" type="range" min="0" max="100"><button id="btn-mute">🔊</button></div>
+    <div class="row"><label for="vol-nature">자연의 소리</label><input id="vol-nature" type="range" min="0" max="100"></div>
+    <div class="row"><label for="vol-sfx">효과음</label><input id="vol-sfx" type="range" min="0" max="100"></div>
+    <div class="row" style="margin-top:8px"><label>화질</label></div>
+    <div id="quality">
+      <button data-q="auto">자동</button><button data-q="low">낮음</button><button data-q="mid">보통</button><button data-q="high">높음</button>
+    </div>
+    <div id="quality-now"></div>
+    <p class="help">· 화면을 위로 밀면 걷기, 아래로 밀면 멈춥니다.<br>· 좌우로 밀거나 ◀ ▶ 버튼으로 길 안에서 옮겨 걷습니다.<br>· 길 위의 빛나는 연꽃을 지나가면 주울 수 있습니다.</p>
+  </div>
+</section>
+
+<section id="lost" class="hide">
+  <p>화면 그래픽이 잠시 멈췄습니다.<br>(휴대폰 메모리 부족 등)</p>
+  <button id="btn-reload">다시 열기</button>
+</section>
+
+<script type="module" src="game.js?v=__VER__"></script>
+</body>
+</html>

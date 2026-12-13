@@ -1,0 +1,107 @@
+// 수행자 캐릭터: AI 영상에서 뽑은 스프라이트 아틀라스를 판(plane)에 붙여 프레임을 넘긴다.
+import * as THREE from 'three'
+import sprites from './sprites.json'
+
+type ClipName = keyof typeof sprites
+export const CHAR_HEIGHT = 1.7       // 월드 단위(미터 느낌)
+
+interface Clip { mesh: THREE.Mesh; tex: THREE.Texture; cfg: typeof sprites[ClipName] }
+
+export class Player {
+  group = new THREE.Group()
+  private clips = {} as Record<ClipName, Clip>
+  private cur: ClipName = 'walk'
+  private t = 0
+  frame = 0
+  /** 걷기 1주기(18프레임) 안에서 발이 땅에 닿는 프레임 */
+  static STEP_FRAMES = [4, 13]
+  onStep: (() => void) | null = null
+  onBow: (() => void) | null = null
+  private hapjangDone: (() => void) | null = null
+  private bowFired = false
+
+  constructor(images: Record<ClipName, HTMLImageElement>, aniso: number) {
+    for (const name of Object.keys(sprites) as ClipName[]) {
+      const cfg = sprites[name]
+      const tex = new THREE.Texture(images[name])
+      tex.colorSpace = THREE.SRGBColorSpace
+      tex.repeat.set(1 / cfg.cols, 1 / cfg.rows)
+      tex.anisotropy = aniso
+      tex.needsUpdate = true
+      const h = CHAR_HEIGHT / cfg.charH
+      const w = h * cfg.fw / cfg.fh
+      const geo = new THREE.PlaneGeometry(w, h)
+      geo.translate(w * (0.5 - cfg.anchorX), h * (0.5 - cfg.feetY), 0)
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, fog: false })
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.renderOrder = 10
+      mesh.visible = name === 'walk'
+      this.group.add(mesh)
+      this.clips[name] = { mesh, tex, cfg }
+    }
+    // 발밑 그림자
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.5 }))
+    blob.rotation.x = -Math.PI / 2; blob.position.y = 0.01; blob.renderOrder = 5
+    this.group.add(blob)
+    this.setFrame(0)
+  }
+
+  get clip() { return this.cur }
+
+  private setFrame(i: number) {
+    const c = this.clips[this.cur]
+    const col = i % c.cfg.cols, row = Math.floor(i / c.cfg.cols)
+    c.tex.offset.set(col / c.cfg.cols, 1 - (row + 1) / c.cfg.rows)
+    this.frame = i
+  }
+
+  private use(name: ClipName) {
+    if (this.cur === name) return
+    this.clips[this.cur].mesh.visible = false
+    this.cur = name; this.clips[name].mesh.visible = true; this.t = 0; this.setFrame(0)
+  }
+
+  /** 합장 인사 1회 재생 → 끝나면 resolve */
+  hapjang(): Promise<void> {
+    this.use('hapjang'); this.bowFired = false
+    return new Promise(res => { this.hapjangDone = res })
+  }
+
+  /** speed: 0(멈춤)~1(보통 걸음) */
+  update(dt: number, speed: number) {
+    const c = this.clips[this.cur]
+    if (this.cur === 'hapjang') {
+      this.t += dt * c.cfg.fps * 1.35
+      const f = Math.floor(this.t)
+      if (f >= c.cfg.frames) { this.use('walk'); const d = this.hapjangDone; this.hapjangDone = null; d?.(); return }
+      if (!this.bowFired && f >= Math.floor(c.cfg.frames * 0.45)) { this.bowFired = true; this.onBow?.() }
+      if (f !== this.frame) this.setFrame(f)
+      return
+    }
+    if (speed < 0.02) { if (this.frame !== 0) this.setFrame(0); this.t = 0; return }
+    const prev = this.frame
+    this.t = (this.t + dt * c.cfg.fps * speed) % c.cfg.frames
+    const f = Math.floor(this.t)
+    if (f !== prev) {
+      for (const s of Player.STEP_FRAMES) {
+        const crossed = prev < f ? (prev < s && f >= s) : (prev < s || f >= s)
+        if (crossed) this.onStep?.()
+      }
+      this.setFrame(f)
+    }
+  }
+
+  setAniso(a: number) { for (const c of Object.values(this.clips)) { c.tex.anisotropy = a; c.tex.needsUpdate = true } }
+}
+
+let _blob: THREE.Texture | null = null
+export function blobTexture(): THREE.Texture {
+  if (_blob) return _blob
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128
+  const g = cv.getContext('2d')!
+  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62)
+  gr.addColorStop(0, 'rgba(30,40,25,0.85)'); gr.addColorStop(0.5, 'rgba(30,40,25,0.35)'); gr.addColorStop(1, 'rgba(30,40,25,0)')
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128)
+  _blob = new THREE.CanvasTexture(cv)
+  return _blob
+}

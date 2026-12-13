@@ -1,0 +1,22 @@
+# 불사의 문 0단계 — 자원 출처 (모두 AI 생성, 2026-12-13)
+
+원본 파일은 저장소 밖 `/home/user/gate-src/raw` 에 둔다(용량 문제로 git 제외). 아래 주소에서 다시 받을 수 있다.
+
+| 파일 | 만든 AI | 원본 주소 |
+|---|---|---|
+| char_back.png (캐릭터 기준 뒷모습) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/k3eoJ7nr |
+| sky.png (하늘·원경) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/X5APyaNv |
+| ground.png (숲길 바닥) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/88fhJoOy |
+| tree_pine.png | gpt-image-2.5 | https://www.genspark.ai/api/files/s/7fCwpAjj |
+| tree_cherry.png | gpt-image-2.5 | https://www.genspark.ai/api/files/s/ysmqUTw1 |
+| props.png (석등·흰사슴·연꽃·바위·덤불·고사리) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/Gq4ldjUE |
+| title.png (타이틀) | gpt-image-2.5 | https://www.genspark.ai/api/files/s/wcRuW8jZ |
+| walk_back.mp4 (걷기, 녹색 배경) | Kling v3 pro | https://www.genspark.ai/api/files/s/KIsAS6y4 |
+| hapjang_back.mp4 (합장, 녹색 배경) | Kling v3 pro | https://www.genspark.ai/api/files/s/xiKoWfWw |
+| amb_forest.mp3 (숲 자연음) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/VnQFha4f |
+| sfx_chime.mp3 (풍경) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/UlEbRX3c |
+| sfx_lotus.mp3 (연꽃 줍기) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/1Q2ERT8f |
+| sfx_steps.mp3 (발소리) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/KtDijQs1 |
+| bgm_forest.mp3 (가야금·대금 배경음악) | ElevenLabs Music | https://www.genspark.ai/api/files/s/WmQVRPxV |
+
+가공 순서: `python3 build_sprites.py` → `python3 build_images.py` → `python3 build_audio.py` (결과는 `public/assets/`).
