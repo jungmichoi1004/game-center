@@ -11,7 +11,7 @@ await p.goto('http://localhost:3100/'); await p.waitForFunction(() => !document.
 await p.tap('#btn-start'); await p.waitForTimeout(1500)
 await p.evaluate(() => { const w = window.__gow.world; w.view = 'first'; w.fp = 1 })
 const res = []
-for (const [d, n] of [[30, 'a_entry'], [100, 'b_cherry'], [170, 'c_stream'], [232, 'd_bamboo'], [258, 'e_bamboo2'], [320, 'f_gate']]) {
+for (const [d, n] of [[4, 'a_entry'], [26, 'b_cherry'], [52, 'c_stream'], [72, 'd_bamboo'], [92, 'e_rest'], [106, 'f_gate']]) {
   await p.evaluate(d => { const w = window.__gow.world; w.d = d; w.x = w.targetX = 0 }, d)
   await p.waitForTimeout(1800)
   const f = `${OUT}/${tag}_${n}.png`; await p.screenshot({ path: f }); res.push(f)

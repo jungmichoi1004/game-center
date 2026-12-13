@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import type { Loaded } from './assets'
 import { Player, blobTexture } from './player'
 import { Batch } from './billboard'
-import { buildCourse, STOP_D, GATE_D, STREAM, BAMBOO, ZONES, zoneIndex } from './course'
+import { buildCourse, STOP_D, GATE_D, STREAM, BAMBOO, ZONES, zoneIndex, REST, DEER_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
 import { MAX_PETALS, TIERS, type Tier, type TierCfg } from './quality'
@@ -13,7 +13,7 @@ import { MAX_PETALS, TIERS, type Tier, type TierCfg } from './quality'
 const GW = 9                                   // 가운데 땅(길 포함) 폭
 const GL = GW * 939 / 1024                     // 땅 그림 한 장의 길이
 const SIDE_N = 8, SIDE_W = GW * 500 / 1536 * SIDE_N
-const G_FROM = 30, G_TO = 450                  // 땅: z=+30 ~ z=-450
+const G_FROM = 30, G_TO = GATE_D + 110          // 땅: z=+30 ~ 일주문 너머 110m
 export const LANE = 1.2
 /** 걷기 영상 1주기(18프레임 ÷ 12fps = 1.5초) 동안 두 걸음 = 1.5m → 초당 1.0m */
 export const STRIDE = 1.5
@@ -28,8 +28,8 @@ const SKY_IMG_ASPECT = 1080 / 1920, SKY_HORIZON_IMG = 0.62
 const FOG = new THREE.Color('#c9d3d2')
 const FOG_STREAM = new THREE.Color('#b4c8c3')
 const FOG_BAMBOO = new THREE.Color('#9fb197')
-/** 문지기 자리: 멈추는 곳(339m)보다 조금 앞, 길 오른쪽 */
-export const KEEPER = { x: 1.75, d: 344.5, h: 1.86 }
+/** 문지기 자리: 멈추는 곳보다 5.5m 앞, 길 오른쪽 */
+export const KEEPER = { x: 1.75, d: STOP_D + 5.5, h: 1.86 }
 const CAM3 = { y: 2.75, back: 5.4, lookY: 1.25, ahead: 8 }
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
@@ -112,7 +112,7 @@ export class World {
   private gateOpenT = -1                       // -1 = 닫힘, 0~1 = 열리는 중/열림
   gateOpened = false
   private lotus: Lotus[] = []
-  private deer = { d: 104, shown: false }
+  private deer = { d: DEER_D, shown: false }
   private petals: THREE.Points
   private petalPos: Float32Array
   private petalPh: Float32Array
@@ -177,8 +177,8 @@ export class World {
       new Batch(this.scene, tex(img.forest_far), course.forest, 5),
       new Batch(this.scene, tex(img.trees), course.trees, 6),
       new Batch(this.scene, tex(img.bamboo), course.bamboo, 6),
-      new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 5.7, 304, 6.2 / atlas.single.pavilion, atlas.single.pavilion), 6),
-      new Batch(this.scene, tex(img.pagoda), one(img.pagoda, -3.5, 296, 4.2, atlas.single.pagoda), 6),
+      new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 5.7, REST.pavilion, 6.2 / atlas.single.pavilion, atlas.single.pavilion), 6),
+      new Batch(this.scene, tex(img.pagoda), one(img.pagoda, -3.5, REST.pagoda, 4.2, atlas.single.pagoda), 6),
       new Batch(this.scene, tex(img.deer), one(img.deer, 3.3, this.deer.d, 1.5, atlas.single.deer), 7),
       // 일주문 문지기(길 오른쪽, 문 조금 앞)
       new Batch(this.scene, tex(img.keeper), one(img.keeper, KEEPER.x, KEEPER.d, KEEPER.h, atlas.single.keeper), 7),
@@ -328,7 +328,7 @@ export class World {
 
     // 계곡 물 흐름, 일주문 빛
     this.waterTex.offset.y = (this.waterTex.offset.y + dt * 0.09) % 1
-    const near = smooth((this.d - (GATE_D - 60)) / 40)
+    const near = smooth((this.d - (GATE_D - 45)) / 30)
     this.gateGlow.material.opacity = this.arrived ? 0.95 + Math.sin(this.time * 1.6) * 0.05 : near * (0.6 + Math.sin(this.time * 1.6) * 0.08)
     if (this.gateOpenT >= 0 && this.gateOpenT < 1) {
       this.gateOpenT = Math.min(1, this.gateOpenT + dt / 1.8)
@@ -380,7 +380,7 @@ export class World {
     // 안개 색: 장소에 맞게 부드럽게
     {
       const sD = Math.max(0, STREAM.d0 - this.d, this.d - STREAM.d1), bD = Math.max(0, BAMBOO.d0 - this.d, this.d - BAMBOO.d1)
-      const st = 1 - smooth(sD / 24), bt = 1 - smooth(bD / 14)
+      const st = 1 - smooth(sD / 12), bt = 1 - smooth(bD / 8)
       const fc = (this.scene.fog as THREE.Fog).color
       fc.copy(FOG).lerp(FOG_STREAM, st).lerp(FOG_BAMBOO, bt)
     }
@@ -389,9 +389,9 @@ export class World {
     if (this.ambT <= 0) {
       this.ambT = 0.25
       const sDist = Math.max(0, STREAM.d0 - this.d, this.d - STREAM.d1)
-      const stream = 1 - smooth(sDist / 28)
+      const stream = 1 - smooth(sDist / 14)
       const bDist = Math.max(0, BAMBOO.d0 - this.d, this.d - BAMBOO.d1)
-      const bamboo = 1 - smooth(bDist / 12)
+      const bamboo = 1 - smooth(bDist / 8)
       this.onAmb?.(1 - bamboo * 0.55, stream, bamboo)
     }
     this.renderer.render(this.scene, this.camera)

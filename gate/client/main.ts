@@ -1,8 +1,8 @@
-// 불사의 문 v4 — 타이틀 → 알아차림의 숲 1구간(약 340m, 6구역) → 일주문 문지기의 물음
+// 불사의 문 v5 — 타이틀 → 알아차림의 숲 1구간(약 114m, 6구역) → 일주문 문지기의 물음
 import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
 import { World, LANE } from './world'
-import { ZONES } from './course'
+import { ZONES, STOP_D, GATE_D } from './course'
 import { ICON } from './icons'
 import { createGateUi, type Phase } from './gateui'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
@@ -95,9 +95,9 @@ function startWorld(l: Loaded) {
     if (document.hidden || !world || !gov) return
     world.update(dt)
     gov.sample(dt, mode === 'auto', world.tier)
-    const left = Math.max(0, Math.round(358 - world.d))
+    const left = Math.max(0, Math.round(GATE_D - world.d))
     $('dist').textContent = world.arrived ? '도착' : `${left}m`
-    $('progress-bar').style.width = `${Math.min(100, world.d / 339 * 100)}%`
+    $('progress-bar').style.width = `${Math.min(100, world.d / STOP_D * 100)}%`
     if (gov.fps) {
       const s = world.stats()
       const txt = `${Math.round(gov.fps)} fps · ${TIER_LABEL[s.tier]} · ${s.w}×${s.h}`

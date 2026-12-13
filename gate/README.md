@@ -61,3 +61,10 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - **문제 고르기**: `client/quiz.ts` — 상태가 `ai_verified`/`expert_reviewed`인 문제만 출제, 본 문제(`gow.seen`)는 다 돌 때까지 다시 안 나옴, 처음 4문제는 쉬운 단계 우선, 보기 순서는 매번 섞음(원본은 정답이 항상 0번)
 - **문제 수정**: `content/w1.json` 수정 → 빌드(빌드 때 `tests/content-check.mjs` 자동 검사, 실패하면 빌드 중단) → 배포
 - 파일: `client/gateui.ts`(관문 화면), `client/quiz.ts`(문제 로직), `player.ts` sit/stand, `world.ts` 문지기·열린 문, `audio.ts` moktak/gateOpen
+
+## v5 — 코스 압축 (2026-12-13)
+- 의견: 일주문까지 같은 길이 반복되어 지루함 → **339m(약 5분) → 114m(약 1분 40초)**
+- 6구역(입구·벚꽃길·계곡·대나무 숲·쉼터·일주문 길)은 모두 남기고, 구역마다 반복되던 구간을 잘라 냄
+  - 입구 0 / 벚꽃 16 / 계곡 40(물 42~64) / 대나무 66(67~87) / 쉼터 88(석탑 92·정자 97) / 일주문 길 104 / 멈춤 114 / 일주문 133
+  - 흰 사슴 32m, 연꽃 6송이(11·27·52·77·98·111), 석등 6·93·108·120
+- 거리 숫자는 모두 `client/course.ts` 한 곳에서 관리(STOP_D, GATE_D, REST, DEER_D, LOTUS_D, LANTERNS) — 다시 늘리거나 줄일 때 여기만 고치면 됨

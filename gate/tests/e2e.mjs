@@ -41,7 +41,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   ok(fpS.view === 'first' && !fpS.vis, `${name}: 1인칭으로 자동 전환, 수행자 숨김`)
   await page.screenshot({ path: `${OUT}/${name}_2_first.png` })
   // 구역별 장면: 벚꽃길·계곡·대나무·쉼터·일주문 앞으로 순간이동해 촬영
-  for (const [d, tag, x] of [[95, '3_cherry', 0], [176, '4_stream', -1.2], [240, '5_bamboo', 0], [284, '6_rest', 0]]) {
+  for (const [d, tag, x] of [[28, '3_cherry', 0], [53, '4_stream', -1.2], [76, '5_bamboo', 0], [93, '6_rest', 0]]) {
     await page.evaluate(([d, x]) => { const w = window.__gow.world; w.d = d; w.x = x; w.targetX = x }, [d, x])
     await page.waitForTimeout(1600)
     await page.screenshot({ path: `${OUT}/${name}_${tag}.png` })
@@ -67,10 +67,10 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   })
   ok(got >= 1, `${name}: 연꽃 줍기 (${got})`)
   // 일주문 도착
-  await page.evaluate(() => { const w = window.__gow.world; w.d = 330; w.x = w.targetX = 0; w.walking = true })
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 105; w.x = w.targetX = 0; w.walking = true })
   await page.waitForTimeout(2600)
   await page.screenshot({ path: `${OUT}/${name}_8_gate.png` })
-  await page.evaluate(() => { window.__gow.world.d = 338.5 })
+  await page.evaluate(() => { window.__gow.world.d = 113.5 })
   await page.waitForFunction(() => window.__gow.world.arrived, null, { timeout: 8000 })
   // ── 제1관문: 도착 → 합장(뒷모습) → 문지기 물음 ──
   await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 8000 })
