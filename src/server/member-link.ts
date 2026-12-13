@@ -72,6 +72,19 @@ export async function verifyTicket(ticket: unknown, secret: string, now = Date.n
   return { ok: true, payload: { sub: pl.sub, nick: typeof pl.nick === 'string' ? pl.nick : '', role: pl.role, aud: pl.aud, exp: pl.exp } }
 }
 
+/** Reads the (unverified) sub prefix to pick the right secret: 'w' = 원브레인월드, anything else = 뉴로메트릭. */
+export function ticketKind(ticket: unknown): 'world' | 'neuro' {
+  if (typeof ticket !== 'string' || ticket.length > MAX_TICKET_LEN) return 'neuro'
+  const body = b64urlToBytes(ticket.split('.')[0] || '')
+  if (!body) return 'neuro'
+  try {
+    const pl = JSON.parse(new TextDecoder().decode(body))
+    return typeof pl?.sub === 'string' && pl.sub[0] === 'w' ? 'world' : 'neuro'
+  } catch {
+    return 'neuro'
+  }
+}
+
 /** The app's 대화명 → a nickname this site can show (2–12 chars, letters/digits/space _ . -). */
 export function nickFromApp(nick: string, sub: string): string {
   let s = (nick || '').normalize('NFC').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/\s+/g, ' ').trim()
@@ -84,32 +97,41 @@ export function nickFromApp(nick: string, sub: string): string {
  * guest (bearer) account into the member account so existing records are kept,
  * otherwise creates a new account. The nickname always follows the app.
  */
-export async function linkMember(c: Context<Env>, current: AuthUser | null, p: TicketPayload): Promise<{ token: string; userId: number; created: boolean; upgraded: boolean }> {
+export async function linkMember(
+  c: Context<Env>,
+  current: AuthUser | null,
+  p: TicketPayload,
+  kind: 'neuro' | 'world' = 'neuro'
+): Promise<{ token: string; userId: number; created: boolean; upgraded: boolean } | { error: string }> {
   const db = c.env.DB
-  const ext = 'neuro:' + p.sub
+  const ext = kind + ':' + p.sub
   const nick = nickFromApp(p.nick, p.sub)
   const now = Date.now()
   let created = false
   let upgraded = false
-  let user = await db.prepare('SELECT id FROM users WHERE external_id = ?').bind(ext).first<{ id: number }>()
+  let user = await db.prepare('SELECT id, hidden_at FROM users WHERE external_id = ?').bind(ext).first<{ id: number; hidden_at: number | null }>()
+  // 탈퇴 확인된 회원 (30일 뒤 삭제 대기) — 다시 들어올 수 없음
+  if (user?.hidden_at) return { error: 'member_inactive' }
   if (user) {
-    await db.prepare('UPDATE users SET nickname = ?, provider = ?, last_seen = ? WHERE id = ?').bind(nick, 'neuro', now, user.id).run()
-  } else if (current && current.provider === 'guest') {
+    await db.prepare('UPDATE users SET nickname = ?, provider = ?, last_seen = ? WHERE id = ?').bind(nick, kind, now, user.id).run()
+  } else if (kind === 'neuro' && current && current.provider === 'guest') {
+    // 뉴로메트릭: 그 기기의 손님 기록을 회원 계정으로 옮김 (기존 동작 유지)
+    // 원브레인월드: 손님 기록은 옮기지 않음 (2026-12-13 결정 — 기존 손님 기록은 그대로 둠)
     const r = await db
       .prepare("UPDATE users SET external_id = ?, provider = 'neuro', nickname = ?, last_seen = ? WHERE id = ? AND external_id IS NULL")
       .bind(ext, nick, now, current.id)
       .run()
     if ((r.meta?.changes ?? 0) > 0) {
-      user = { id: current.id }
+      user = { id: current.id, hidden_at: null }
       upgraded = true
     }
   }
   if (!user) {
     const r = await db
-      .prepare("INSERT INTO users (token_hash, external_id, provider, nickname, avatar, created_at, last_seen) VALUES (?, ?, 'neuro', ?, ?, ?, ?) RETURNING id")
-      .bind('member-' + randomToken(16), ext, nick, Math.floor(Math.random() * 12), now, now)
+      .prepare('INSERT INTO users (token_hash, external_id, provider, nickname, avatar, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind('member-' + randomToken(16), ext, kind, nick, Math.floor(Math.random() * 12), now, now)
       .first<{ id: number }>()
-    user = r!
+    user = { id: r!.id, hidden_at: null }
     created = true
   }
   const token = randomToken()

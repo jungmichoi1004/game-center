@@ -19,6 +19,8 @@ export interface AuthUser {
   xp: number
   best_score: number
   provider: string
+  /** 'neuro:<sub>' | 'world:<sub>' for members, null for guests */
+  external_id?: string | null
 }
 
 export type Env = {
@@ -27,6 +29,16 @@ export type Env = {
     ADMIN_KEY?: string
     /** shared with the 뉴로메트릭 멤버십 app (same value on both sides, ≥ 32 chars) */
     TRAINING_TOKEN_SECRET?: string
+    /** 원브레인월드 입장권 서명 키 (월드 haa-mail 과 같은 값, 뉴로메트릭 키와 다른 값) */
+    TRAINING_TOKEN_SECRET_WORLD?: string
+    /** 원브레인월드 지급 전용 키 (월드 haa-pay 와 같은 값) — x-service-key 로 보냄 */
+    TRAINING_CREDIT_KEY?: string
+    /** 월드 지급 서버 주소 (기본 https://haa-pay.danhobeats.workers.dev) */
+    WORLD_PAY_BASE?: string
+    /** '1' = 월드 지급·잔액·상태 확인 호출 켜기 (월드가 「열렸어요」 알린 뒤) */
+    WORLD_API_ON?: string
+    /** '1' = 회원만 이용 (손님 입장 금지, 월드 입장권 발급이 열린 뒤) */
+    MEMBERS_ONLY?: string
   }
   Variables: { user: AuthUser | null }
 }
@@ -38,9 +50,9 @@ export async function resolveUser(c: Context<Env>): Promise<AuthUser | null> {
   const hash = await sha256Hex(m[1].toLowerCase())
   // guest device token (users.token_hash) or a member device token (user_tokens)
   const u = await c.env.DB.prepare(
-    `SELECT id, nickname, avatar, xp, best_score, provider FROM users WHERE token_hash = ?1
+    `SELECT id, nickname, avatar, xp, best_score, provider, external_id FROM users WHERE token_hash = ?1 AND hidden_at IS NULL
      UNION ALL
-     SELECT u.id, u.nickname, u.avatar, u.xp, u.best_score, u.provider FROM user_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?1
+     SELECT u.id, u.nickname, u.avatar, u.xp, u.best_score, u.provider, u.external_id FROM user_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?1 AND u.hidden_at IS NULL
      LIMIT 1`
   )
     .bind(hash)

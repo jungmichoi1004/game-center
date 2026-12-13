@@ -16,6 +16,11 @@ export interface PendingSubmit {
 }
 
 let token: string | null = null
+/** called when the server answers 403 members_only (원브레인월드 회원만 이용) */
+let onMembersOnly: (() => void) | null = null
+export function setMembersOnlyHandler(fn: () => void) {
+  onMembersOnly = fn
+}
 
 export function setToken(t: string | null) {
   token = t
@@ -41,6 +46,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
       signal: ctrl.signal,
     })
     const data: any = await res.json().catch(() => ({}))
+    if (res.status === 403 && data?.error === 'members_only') onMembersOnly?.()
     if (!res.ok) throw new ApiError(res.status, data?.error || 'http_' + res.status, data)
     return data as T
   } finally {

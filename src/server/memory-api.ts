@@ -7,6 +7,7 @@
  *   (목표 점수 미달 시 다음 단계 진입 불가). Replays are unlimited.
  * - Stage 0 = 오늘의 기억: same seed for everyone per KST day.
  */
+import { NOT_HIDDEN, NOT_HIDDEN_S } from './world'
 import { Hono } from 'hono'
 import type { Env, AuthUser } from './auth'
 import { loadSettings } from './config'
@@ -313,14 +314,14 @@ memoryApi.get('/rankings', async (c) => {
   const map = (x: any) => ({ rank: x.rank, userId: x.user_id, nickname: x.nickname, avatar: x.avatar, level: levelFromXp(x.xp).level, score: x.total, stars: x.stars ?? 0, topStage: x.top_stage ?? 0 })
   if (period === 'daily') {
     const key = dailyKey(now)
-    const sql = `WITH b AS (SELECT user_id, MAX(score) AS total, MIN(submitted_at) AS at FROM memory_sessions WHERE status='verified' AND stage=0 AND challenge_date=? GROUP BY user_id),
+    const sql = `WITH b AS (SELECT user_id, MAX(score) AS total, MIN(submitted_at) AS at FROM memory_sessions WHERE status='verified' AND stage=0 AND challenge_date=? AND ${NOT_HIDDEN} GROUP BY user_id),
       r AS (SELECT b.*, ROW_NUMBER() OVER (ORDER BY total DESC, at ASC, user_id ASC) AS rank FROM b)
       SELECT r.rank, r.user_id, r.total, u.nickname, u.avatar, u.xp FROM r JOIN users u ON u.id = r.user_id`
     const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(key).all<any>()
     const me = await c.env.DB.prepare(sql + ' WHERE r.user_id = ?').bind(key, u.id).first<any>()
     return c.json({ period, key, participants: top.results?.length ?? 0, top: (top.results || []).map(map), me: me ? map(me) : null })
   }
-  let where = "s.status='verified' AND s.stage > 0"
+  let where = `s.status='verified' AND s.stage > 0 AND ${NOT_HIDDEN_S}`
   const binds: any[] = []
   let key: string | null = null
   if (period === 'day') (key = kstDate(now)), (where += ' AND s.day=?'), binds.push(key)

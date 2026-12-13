@@ -262,10 +262,15 @@ async function loadMe() {
   const body = $('me-body')
   let stats: any = null
   let sums: Record<string, { line: string; pct: number } | null> = {}
+  let wallet: any = null
   if (token) {
     try {
       profile = (await api<any>('/me')).user
-      ;[stats, sums] = await Promise.all([api<any>('/stats').catch(() => null), gameSummaries()])
+      ;[stats, sums, wallet] = await Promise.all([
+        api<any>('/stats').catch(() => null),
+        gameSummaries(),
+        profile?.provider === 'world' ? api<any>('/world/balance').catch(() => null) : Promise.resolve(null),
+      ])
     } catch { /* offline */ }
   }
   if (currentTab !== 'me') return
@@ -292,15 +297,18 @@ async function loadMe() {
         <p class="me-xp">${fmt(lv.into)} / ${fmt(lv.need)} XP</p>
       </div>
     </div>
-    <p class="member-row">${profile.provider === 'neuro' ? '<b>뉴로메트릭 회원</b>으로 연결되어 있어요. 어느 기기에서나 같은 기록이 이어져요.' : '지금은 <b>손님 계정</b>이에요. 기록이 이 기기에만 저장돼요.'}</p>
-    <div class="credit-row"><span class="coin"></span><b>${fmt(profile.credits)}</b><small>시험용 크레딧</small><a href="/games/block-flow#rewards">보상 보기</a></div>
+    <p class="member-row">${profile.provider === 'world' ? '<b>원브레인월드 회원</b>으로 연결되어 있어요. 어느 기기에서나 같은 기록이 이어져요.' : profile.provider === 'neuro' ? '<b>뉴로메트릭 회원</b>으로 연결되어 있어요. 어느 기기에서나 같은 기록이 이어져요.' : '지금은 <b>손님 계정</b>이에요. 기록이 이 기기에만 저장돼요.'}</p>
+    ${profile.provider === 'world' && wallet?.on && wallet.balance !== undefined
+      ? `<div class="credit-row"><span class="coin"></span><b>${fmt(wallet.balance)}</b><small>원브레인월드 크레딧</small><a href="/games/block-flow#rewards">받는 방법</a></div>
+         <p class="member-row">오늘 트레이닝센터에서 받은 크레딧 <b>${fmt(wallet.dayUsed)}</b> · 남은 한도 <b>${fmt(wallet.dayLeft)}</b>${wallet.dayLeft <= 0 ? '<br>오늘은 여기까지 받았어요. 내일 아침 6시에 다시 받을 수 있어요.' : ''}</p>`
+      : `<div class="credit-row"><span class="coin"></span><b>${fmt(profile.credits)}</b><small>${profile.provider === 'world' ? '트레이닝센터 크레딧' : '시험용 크레딧'}</small><a href="/games/block-flow#rewards">보상 보기</a></div>`}
     <h3 class="sub-h">게임별 내 기록</h3>
     <div class="rec-list">${recs}</div>
     <div class="me-links">
       <a href="/games/block-flow#missions">데일리 미션<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
-      <a href="/games/block-flow#settings">${profile.provider === 'neuro' ? '프로필 그림 · 소리 설정' : '닉네임 · 프로필 그림 · 소리 설정'}<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
+      <a href="/games/block-flow#settings">${profile.provider === 'neuro' || profile.provider === 'world' ? '프로필 그림 · 소리 설정' : '닉네임 · 프로필 그림 · 소리 설정'}<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
     </div>
-    <p class="note">${profile.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '뉴로메트릭 앱 &gt; 더보기 &gt; 트레이닝센터로 들어오면 회원 닉네임으로 순위에 참여해요.'}<br>크레딧은 아직 시험용이에요. 게임 기록은 생활 속 두뇌 운동 기록이며 의학적 지표가 아니에요.</p>`
+    <p class="note">${profile.provider === 'world' ? '닉네임은 원브레인월드 닉네임으로 표시돼요.' : profile.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '원브레인월드 허브에서 트레이닝센터로 들어오면 회원 닉네임으로 순위에 참여해요.'}<br>${profile.provider === 'world' ? '트레이닝센터에서 받은 크레딧은 원브레인월드 지갑에 들어가요(하루 최대 1,500).' : '크레딧은 아직 시험용이에요.'} 게임 기록은 생활 속 두뇌 운동 기록이며 의학적 지표가 아니에요.</p>`
 }
 
 function setInitial() {

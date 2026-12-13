@@ -6,6 +6,7 @@
  * - On submit the server replays every tap through the shared engine against the
  *   scene data bundled into the Worker; the client score is never trusted.
  */
+import { NOT_HIDDEN, NOT_HIDDEN_S } from './world'
 import { Hono } from 'hono'
 import type { Env, AuthUser } from './auth'
 import { loadSettings } from './config'
@@ -188,7 +189,7 @@ hiddenApi.get('/rankings', async (c) => {
   const u = c.get('user')!
   const period = c.req.query('period') || 'week'
   const now = Date.now()
-  let where = "s.status='verified'"
+  let where = `s.status='verified' AND ${NOT_HIDDEN_S}`
   const binds: any[] = []
   let key: string | null = null
   if (period === 'day') (key = kstDate(now)), (where += ' AND s.day=?'), binds.push(key)

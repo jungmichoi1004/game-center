@@ -2,14 +2,15 @@
  * REST API (Hono on Cloudflare Workers/Pages + D1).
  * See docs/API.md for the full specification.
  */
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { resolveUser, type Env, type AuthUser } from './auth'
 import { loadSettings, validateSettingsPatch, type ServerSettings } from './config'
 import { stroopApi } from './stroop-api'
 import { memoryApi } from './memory-api'
 import { bubbleApi } from './bubble-api'
 import { hiddenApi } from './hidden-api'
-import { linkMember, verifyTicket } from './member-link'
+import { linkMember, ticketKind, verifyTicket } from './member-link'
+import { checkStatuses, flushGrants, purgeDue, membersOnly, scheduleJobs, sendWorldGrant, worldApiOn, worldBalance, worldSubOf, NOT_HIDDEN_S, type WorldGrantOutcome } from './world'
 import { cleanNickname, randomToken, randomU32, rateLimit, safeEqual, sha256Hex } from './util'
 import { ENGINE_VERSION, replay, type Move } from '../engine/game'
 import {
@@ -32,8 +33,13 @@ type RankedMode = (typeof RANKED_MODES)[number]
 export const api = new Hono<Env>()
 
 api.use('*', async (c, next) => {
-  c.set('user', await resolveUser(c))
+  const u = await resolveUser(c)
   c.header('Cache-Control', 'no-store')
+  // 원브레인월드 회원만 이용 (MEMBERS_ONLY=1): 손님 토큰은 막되 지우지 않게 401 이 아닌 403 으로 알림
+  if (u && u.provider === 'guest' && membersOnly(c.env) && !/^\/api\/(health|access|auth\/)/.test(c.req.path)) {
+    return c.json({ error: 'members_only' }, 403)
+  }
+  c.set('user', u)
   await next()
 })
 
@@ -90,6 +96,14 @@ async function grantCredits(
   return { granted: inserted ? amt : 0, duplicate: !inserted }
 }
 
+/** 로컬 지급 뒤 월드 회원이면 월드 지갑에도 보낸다 (스위치 켜졌을 때만). */
+async function grantBoth(c: any, settings: ServerSettings, u: AuthUser, amount: number, reason: string, ref: string, now: number): Promise<{ granted: number; duplicate: boolean; world: WorldGrantOutcome | null }> {
+  const g = await grantCredits(c.env.DB, settings, u.id, amount, reason, ref, now)
+  if (!g.granted || !worldSubOf(u)) return { ...g, world: null }
+  return { ...g, world: await sendWorldGrant(c.env, u, g.granted, reason, ref) }
+}
+const worldNote = (w: WorldGrantOutcome | null) => (w ? { state: w.state, granted: w.granted, limited: w.limited } : null)
+
 function publicUser(u: AuthUser, credits: number) {
   const lv = levelFromXp(u.xp)
   return {
@@ -105,6 +119,8 @@ function publicUser(u: AuthUser, credits: number) {
     bestScore: u.best_score,
     credits,
     creditsAreTest: true,
+    /** 원브레인월드 지갑 연결 (월드 회원 + 지급 스위치 켜짐) */
+    worldWallet: u.provider === 'world',
   }
 }
 
@@ -116,8 +132,12 @@ api.route('/hidden', hiddenApi)
 /* ------------------------------------------------------------------ health */
 api.get('/health', (c) => c.json({ ok: true, engineVersion: ENGINE_VERSION, supported: SUPPORTED_ENGINE_VERSIONS, time: Date.now() }))
 
+/* ------------------------------------------------------------ access info */
+api.get('/access', (c) => c.json({ membersOnly: membersOnly(c.env), worldLogin: 'https://world.ilovebrain.kr/hub', worldWallet: worldApiOn(c.env) }))
+
 /* -------------------------------------------------------------------- auth */
 api.post('/auth/guest', async (c) => {
+  if (membersOnly(c.env)) return err(c, 403, 'members_only')
   if (await limited(c, null)) return err(c, 429, 'rate_limited')
   const body = await c.req.json().catch(() => ({}))
   const nickname = cleanNickname(body?.nickname) || `플레이어${Math.floor(1000 + Math.random() * 9000)}`
@@ -135,29 +155,48 @@ api.post('/auth/guest', async (c) => {
 /* --------------------------------------------- 뉴로메트릭 멤버십 앱 회원 연결 */
 // The app signs a short-lived ticket (see src/server/member-link.ts). The browser
 // sends it here once with its current guest token (if any) and gets a member token.
-api.post('/auth/neuro', async (c) => {
+// 원브레인월드 회원 입장권(sub "w…")도 같은 주소로 받는다 — sub 첫 글자로 서명 키를 고르고, 그 키로 검증한다.
+async function memberAuth(c: Context<Env>) {
   if (await limited(c, null)) return err(c, 429, 'rate_limited')
-  const secret = c.env.TRAINING_TOKEN_SECRET
-  if (!secret || secret.length < 32) return err(c, 503, 'not_configured')
   const body = await c.req.json().catch(() => null)
+  const kind = ticketKind(body?.ticket)
+  const secret = kind === 'world' ? c.env.TRAINING_TOKEN_SECRET_WORLD : c.env.TRAINING_TOKEN_SECRET
+  if (!secret || secret.length < 32) return err(c, 503, 'not_configured')
   const v = await verifyTicket(body?.ticket, secret)
   if (!v.ok) return err(c, 401, v.error)
+  if ((v.payload.sub[0] === 'w') !== (kind === 'world')) return err(c, 401, 'invalid_ticket')
   // each ticket works once (the browser strips it from the address right away)
   const now = Date.now()
   await c.env.DB.prepare('DELETE FROM used_tickets WHERE exp < ?').bind(now).run()
   const used = await c.env.DB.prepare('INSERT OR IGNORE INTO used_tickets (hash, exp) VALUES (?, ?)').bind(await sha256Hex(body.ticket), v.payload.exp).run()
   if ((used.meta?.changes ?? 0) === 0) return err(c, 401, 'ticket_used')
-  const r = await linkMember(c, requireUser(c), v.payload)
-  const u = await c.env.DB.prepare('SELECT id, nickname, avatar, xp, best_score, provider FROM users WHERE id = ?').bind(r.userId).first<AuthUser>()
+  const cur = requireUser(c)
+  const r = await linkMember(c, cur, v.payload, kind)
+  if ('error' in r) return err(c, 403, r.error)
+  const u = await c.env.DB.prepare('SELECT id, nickname, avatar, xp, best_score, provider, external_id FROM users WHERE id = ?').bind(r.userId).first<AuthUser>()
   return c.json({ token: r.token, user: publicUser(u!, await creditBalance(c.env.DB, r.userId)), created: r.created, upgraded: r.upgraded })
-})
+}
+api.post('/auth/neuro', memberAuth)
+api.post('/auth/member', memberAuth)
 
 /* ---------------------------------------------------------------------- me */
 api.get('/me', async (c) => {
   const u = requireUser(c)
   if (!u) return err(c, 401, 'unauthorized')
   await c.env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), u.id).run()
+  scheduleJobs(c)
   return c.json({ user: publicUser(u, await creditBalance(c.env.DB, u.id)) })
+})
+
+/** 원브레인월드 지갑 잔액 (월드 회원 + 스위치 켜짐일 때만, 화면 표시용) */
+api.get('/world/balance', async (c) => {
+  const u = requireUser(c)
+  if (!u) return err(c, 401, 'unauthorized')
+  if (!worldSubOf(u)) return c.json({ linked: false })
+  if (!worldApiOn(c.env)) return c.json({ linked: true, on: false })
+  const b = await worldBalance(c.env, u)
+  if (!b || 'error' in b) return c.json({ linked: true, on: true, error: (b as any)?.error || 'error' })
+  return c.json({ linked: true, on: true, ...b })
 })
 
 api.patch('/me', async (c) => {
@@ -165,8 +204,8 @@ api.patch('/me', async (c) => {
   if (!u) return err(c, 401, 'unauthorized')
   if (await limited(c, u)) return err(c, 429, 'rate_limited')
   const body = await c.req.json().catch(() => null)
-  // members use the 대화명 from the 뉴로메트릭 app (refreshed on every entry) — not editable here
-  if (u.provider === 'neuro' && body?.nickname !== undefined && body.nickname !== u.nickname) return err(c, 403, 'nickname_managed')
+  // members use the nickname from the 뉴로메트릭 app / 원브레인월드 (refreshed on every entry) — not editable here
+  if ((u.provider === 'neuro' || u.provider === 'world') && body?.nickname !== undefined && body.nickname !== u.nickname) return err(c, 403, 'nickname_managed')
   const nickname = body?.nickname !== undefined ? cleanNickname(body.nickname) : u.nickname
   if (!nickname) return err(c, 400, 'invalid_nickname')
   const avatar = body?.avatar !== undefined ? body.avatar : u.avatar
@@ -270,12 +309,12 @@ api.post('/sessions/:id/submit', async (c) => {
 
   const rewards: { reason: string; amount: number }[] = []
   for (let lv = before.level + 1; lv <= after.level; lv++) {
-    const g = await grantCredits(c.env.DB, settings, u.id, settings.levelUpReward, 'level_up', `levelup:${u.id}:${lv}`, now)
-    if (g.granted) rewards.push({ reason: `레벨 ${lv} 달성`, amount: g.granted })
+    const g = await grantBoth(c, settings, u, settings.levelUpReward, 'level_up', `levelup:${u.id}:${lv}`, now)
+    if (g.granted) rewards.push({ reason: `레벨 ${lv} 달성`, amount: g.granted, world: worldNote(g.world) } as any)
   }
   if (isBest && u.best_score > 0) {
-    const g = await grantCredits(c.env.DB, settings, u.id, settings.bestRecordReward, 'best_record', `best:${u.id}:${day}`, now)
-    if (g.granted) rewards.push({ reason: '최고 기록 갱신', amount: g.granted })
+    const g = await grantBoth(c, settings, u, settings.bestRecordReward, 'best_record', `best:${u.id}:${day}`, now)
+    if (g.granted) rewards.push({ reason: '최고 기록 갱신', amount: g.granted, world: worldNote(g.world) } as any)
   }
 
   return c.json({
@@ -297,7 +336,7 @@ api.get('/rankings', async (c) => {
   const period = c.req.query('period') || 'day'
   const mode: RankedMode = c.req.query('mode') === 'daily' ? 'daily' : 'flow'
   const now = Date.now()
-  let where = "s.status='verified' AND s.mode=?"
+  let where = `s.status='verified' AND s.mode=? AND ${NOT_HIDDEN_S}`
   const binds: any[] = [mode]
   let key: string | null = null
   if (mode === 'daily') {
@@ -332,6 +371,7 @@ api.get('/rankings', async (c) => {
     )
     SELECT r.rank, r.user_id, r.score, r.submitted_at, u.nickname, u.avatar, u.xp
     FROM ranked r JOIN users u ON u.id = r.user_id`
+  scheduleJobs(c)
   const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
   let me = null
   if (u) {
@@ -413,9 +453,9 @@ api.post('/missions/:id/claim', async (c) => {
   if (!m) return err(c, 404, 'mission_not_today')
   if (!m.done) return err(c, 400, 'mission_not_completed')
   if (m.claimed) return err(c, 409, 'already_claimed')
-  const g = await grantCredits(c.env.DB, settings, u.id, m.reward, 'mission', `mission:${u.id}:${list.day}:${m.id}`, Date.now())
+  const g = await grantBoth(c, settings, u, m.reward, 'mission', `mission:${u.id}:${list.day}:${m.id}`, Date.now())
   if (g.duplicate) return err(c, 409, 'already_claimed')
-  return c.json({ granted: g.granted, capped: g.granted < m.reward, credits: await creditBalance(c.env.DB, u.id) })
+  return c.json({ granted: g.granted, capped: g.granted < m.reward, credits: await creditBalance(c.env.DB, u.id), world: worldNote(g.world) })
 })
 
 /* ------------------------------------------------------------ weekly reward */
@@ -468,9 +508,9 @@ api.post('/rewards/weekly/claim', async (c) => {
   const week = previousWeekKey(now)
   const rank = await weeklyRankOf(c.env.DB, u.id, week)
   if (!rank || rank > settings.weeklyRankRewards.length) return err(c, 400, 'not_eligible')
-  const g = await grantCredits(c.env.DB, settings, u.id, settings.weeklyRankRewards[rank - 1], 'weekly_rank', `weekly:${u.id}:${week}`, now)
+  const g = await grantBoth(c, settings, u, settings.weeklyRankRewards[rank - 1], 'weekly_rank', `weekly:${u.id}:${week}`, now)
   if (g.duplicate) return err(c, 409, 'already_claimed')
-  return c.json({ granted: g.granted, rank, week, credits: await creditBalance(c.env.DB, u.id) })
+  return c.json({ granted: g.granted, rank, week, credits: await creditBalance(c.env.DB, u.id), world: worldNote(g.world) })
 })
 
 /* ------------------------------------------------------------------- stats */
@@ -519,6 +559,18 @@ function adminOk(c: any): boolean {
   const given = c.req.header('x-admin-key') || ''
   return !!key && key.length >= 16 && safeEqual(given, key)
 }
+
+/** 원브레인월드 정리 작업을 바로 실행 (관리자 · 시험/운영 점검용): 못 보낸 지급 재전송 → 회원 상태 확인 → 30일 지난 기록 삭제 */
+api.post('/admin/world/run', async (c) => {
+  if (!adminOk(c)) return err(c, 403, 'forbidden')
+  const now = Date.now()
+  const flushed = await flushGrants(c.env)
+  const status = await checkStatuses(c.env, now)
+  const purged = await purgeDue(c.env.DB, now)
+  const pending = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM world_grants WHERE status='pending'").first<{ n: number }>()
+  const failed = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM world_grants WHERE status='failed'").first<{ n: number }>()
+  return c.json({ on: worldApiOn(c.env), membersOnly: membersOnly(c.env), flushed, status, purged, pending: pending?.n ?? 0, failed: failed?.n ?? 0 })
+})
 
 api.get('/admin/settings', async (c) => {
   if (!adminOk(c)) return err(c, 403, 'forbidden')

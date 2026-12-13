@@ -7,6 +7,7 @@
  *   reaches its pass target  → 점수 미달 시 다음 단계 진입 불가.
  * - Unlimited plays; replaying cleared stages (별 3개 다시 따기) is allowed.
  */
+import { NOT_HIDDEN, NOT_HIDDEN_S } from './world'
 import { Hono } from 'hono'
 import type { Env, AuthUser } from './auth'
 import { loadSettings } from './config'
@@ -308,7 +309,7 @@ stroopApi.get('/rankings', async (c) => {
   const u = c.get('user')!
   const period = c.req.query('period') || 'week'
   const now = Date.now()
-  let where = "s.status='verified'"
+  let where = `s.status='verified' AND ${NOT_HIDDEN_S}`
   const binds: any[] = []
   let key: string | null = null
   if (period === 'day') (key = kstDate(now)), (where += ' AND s.day=?'), binds.push(key)

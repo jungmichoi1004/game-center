@@ -256,7 +256,7 @@ function openSettings() {
     <label class="sw">효과음<input type="checkbox" id="set-sound" ${S.settings.sound ? 'checked' : ''}></label>
     <label class="sw">진동<input type="checkbox" id="set-haptic" ${S.settings.haptic ? 'checked' : ''}></label>
     <label class="sw">큰 글씨<input type="checkbox" id="set-big" ${S.settings.big ? 'checked' : ''}></label>
-    <p class="note">그림은 두 손가락으로 벌리거나 돋보기 버튼으로 크게 볼 수 있어요.<br>${S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 트레이닝센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}</p>
+    <p class="note">그림은 두 손가락으로 벌리거나 돋보기 버튼으로 크게 볼 수 있어요.<br>${S.profile?.provider === 'world' ? '닉네임은 원브레인월드 닉네임으로 표시돼요.' : S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 트레이닝센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}</p>
   </div>`, { bottom: true })
   back.querySelector<HTMLInputElement>('#set-sound')!.addEventListener('change', (e) => {
     S.settings.sound = (e.target as HTMLInputElement).checked

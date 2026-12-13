@@ -824,14 +824,14 @@ async function renderMissions(body: HTMLElement) {
           ${m.claimed ? '완료' : `<span class="coin sm"></span>${m.reward}`}
         </button>
       </li>`).join('')}</ul>
-    <p class="sheet-foot">크레딧은 테스트용이며 실제 원브레인월드 자산과 구분됩니다. 서버에서 검증된 게임만 미션에 반영됩니다.</p>`
+    <p class="sheet-foot">${profile?.provider === 'world' ? '받은 크레딧은 원브레인월드 지갑에 들어가요(하루 최대 1,500).' : '크레딧은 테스트용이며 실제 원브레인월드 자산과 구분됩니다.'} 서버에서 검증된 게임만 미션에 반영됩니다.</p>`
   body.querySelectorAll<HTMLButtonElement>('[data-claim]').forEach((b) =>
     b.addEventListener('click', async () => {
       b.disabled = true
       try {
         const r = await api<any>(`/missions/${b.dataset.claim}/claim`, { body: {} })
         audio.levelUp()
-        toast(r.capped ? `+${r.granted} 크레딧 (일일 한도 적용)` : `+${r.granted} 크레딧 획득!`)
+        toast(r.world?.limited ? (r.world.granted ? `+${r.world.granted} 크레딧 · 오늘은 여기까지 받았어요` : '오늘은 여기까지 받았어요') : r.world?.state === 'pending' ? `+${r.granted} 크레딧 (월드 지갑에는 잠시 후 반영)` : r.capped ? `+${r.granted} 크레딧 (일일 한도 적용)` : `+${r.granted} 크레딧 획득!`)
         if (profile) setProfile({ ...profile, credits: r.credits })
       } catch (e) {
         toast(e instanceof ApiError && e.code === 'already_claimed' ? '이미 받은 보상입니다' : '보상 수령에 실패했습니다')
@@ -964,12 +964,12 @@ async function renderRewards(body: HTMLElement) {
     ${d.ledger.length ? `<ul class="ledger">${d.ledger.map((l: any) => `
       <li><span>${reasonLabel[l.reason] || esc(l.reason)}</span><small>${new Date(l.created_at).toLocaleDateString('ko-KR')}</small><b>+${l.amount}</b></li>`).join('')}</ul>`
       : '<p class="empty small">아직 내역이 없습니다.</p>'}
-    <p class="sheet-foot">실제 원브레인월드 크레딧 API 연동 전까지 모든 크레딧은 테스트용입니다.</p>`
+    <p class="sheet-foot">${profile?.provider === 'world' ? '원브레인월드 회원은 받은 크레딧이 원브레인월드 지갑에 들어가요(하루 최대 1,500, 연결이 열린 뒤부터).' : '실제 원브레인월드 크레딧 API 연동 전까지 모든 크레딧은 테스트용입니다.'}</p>`
   $('weekly-claim')?.addEventListener('click', async () => {
     try {
       const r = await api<any>('/rewards/weekly/claim', { body: {} })
       audio.levelUp()
-      toast(`+${r.granted} 크레딧 획득!`)
+      toast(r.world?.limited ? (r.world.granted ? `+${r.world.granted} 크레딧 · 오늘은 여기까지 받았어요` : '오늘은 여기까지 받았어요') : `+${r.granted} 크레딧 획득!`)
     } catch {
       toast('보상을 받을 수 없습니다')
     }
@@ -1023,7 +1023,9 @@ function renderSettings(body: HTMLElement) {
     <h3 class="sheet-h">프로필</h3>
     <div class="set-row col">
       <span>닉네임</span>
-      ${profile?.provider === 'neuro'
+      ${profile?.provider === 'world'
+        ? `<div class="nick-row"><input id="nick-input" value="${esc(profile.nickname)}" disabled><button class="btn-secondary small" id="nick-save" disabled>월드 닉네임</button></div><p class="set-hint">원브레인월드 닉네임을 사용해요. 바꾸려면 원브레인월드 &gt; 내 정보에서 바꿔 주세요.</p>`
+        : profile?.provider === 'neuro'
         ? `<div class="nick-row"><input id="nick-input" value="${esc(profile.nickname)}" disabled><button class="btn-secondary small" id="nick-save" disabled>앱 대화명</button></div><p class="set-hint">뉴로메트릭 앱의 대화명을 사용해요. 바꾸려면 앱 &gt; 마이페이지에서 바꿔 주세요.</p>`
         : `<div class="nick-row"><input id="nick-input" maxlength="12" value="${esc(profile?.nickname || '')}" placeholder="2~12자"><button class="btn-secondary small" id="nick-save">저장</button></div>`}
     </div>
@@ -1034,7 +1036,7 @@ function renderSettings(body: HTMLElement) {
     <div class="about">
       <p>BRAIN TOUCH : BLOCK FLOW · 엔진 v${ENGINE_VERSION}</p>
       <p>모든 효과음과 배경음악은 Web Audio API로 실시간 합성한 자체 제작 사운드입니다.</p>
-      <p>회원: ${profile ? (profile.provider === 'neuro' ? `뉴로메트릭 회원 #${profile.id}` : `게스트 #${profile.id}`) : '오프라인'} · 크레딧: 테스트용</p>
+      <p>회원: ${profile ? (profile.provider === 'world' ? `원브레인월드 회원 #${profile.id}` : profile.provider === 'neuro' ? `뉴로메트릭 회원 #${profile.id}` : `게스트 #${profile.id}`) : '오프라인'} · 크레딧: ${profile?.provider === 'world' ? '원브레인월드 지갑 연결' : '테스트용'}</p>
     </div>`
   body.querySelectorAll<HTMLInputElement>('[data-set]').forEach((el) =>
     el.addEventListener('change', () => {
@@ -1079,7 +1081,7 @@ function renderSettings(body: HTMLElement) {
       setProfile(r.user)
       toast('닉네임이 변경되었습니다')
     } catch (e) {
-      toast(e instanceof ApiError && e.code === 'nickname_managed' ? '닉네임은 뉴로메트릭 앱의 대화명을 사용해요' : e instanceof ApiError && e.code === 'invalid_nickname' ? '닉네임은 2~12자의 한글/영문/숫자로 입력해 주세요' : '온라인에서 변경할 수 있습니다')
+      toast(e instanceof ApiError && e.code === 'nickname_managed' ? (profile?.provider === 'world' ? '닉네임은 원브레인월드 닉네임을 사용해요' : '닉네임은 뉴로메트릭 앱의 대화명을 사용해요') : e instanceof ApiError && e.code === 'invalid_nickname' ? '닉네임은 2~12자의 한글/영문/숫자로 입력해 주세요' : '온라인에서 변경할 수 있습니다')
     }
   })
   body.querySelectorAll<HTMLButtonElement>('[data-avatar]').forEach((b) =>

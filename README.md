@@ -292,3 +292,13 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 게임 안 「원브레인센터 메인으로」 → 「트레이닝센터 메인으로」 (나가기 창·결과 화면·뒤로 버튼·안내 문구)
 - 원브레인월드 통합 회신·요청서: `docs/world-training-request.md` (1부 허브 열기 적용 회신, 2부 회원·크레딧 연동 요청)
 - 테스트(샌드박스): member-browser 16/16(허브 iframe 4개 추가), exit-e2e 48/48, portal-e2e 61/61. 실기기·실제 허브 미검증
+
+## 원브레인월드 회원·크레딧 연동 — 트레이닝센터 쪽 준비 완료 (2026-12-13, 스위치 꺼짐)
+- 근거: 월드 「회원·크레딧 연동 확정 지시문」(2026-12-13). 회신서: `docs/world-training-ready.md`
+- 입장권: `POST /api/auth/member` (`/api/auth/neuro` 도 같음) — `sub` 첫 글자 `w` → `TRAINING_TOKEN_SECRET_WORLD` 로 검증, `provider='world'`, `external_id='world:<sub>'`. 월드 회원은 손님 기록을 옮기지 않음. 닉네임 변경 불가(월드 것)
+- 손님 입장 금지: env `MEMBERS_ONLY=1` → 손님 API 403 `members_only`, 화면은 안내(`client/member.ts` `showMembersGate`). 뉴로메트릭(`n`) 경로는 그대로
+- 월드 지갑 지급: env `WORLD_API_ON=1` + `TRAINING_CREDIT_KEY` → `POST {WORLD_PAY_BASE}/internal/training/grant` (`x-service-key`). 보관함 `world_grants`, 실패 시 같은 ref 재전송. 잔액 `GET /api/world/balance`
+- 탈퇴: 24시간마다(요청 시 `waitUntil`) `/internal/training/status` → withdrawn 이면 순위·로그인에서 숨김(`users.hidden_at`), `purge_after` 지나면 기록 삭제. 점검 `POST /api/admin/world/run`(관리자 키)
+- 코드: `src/server/world.ts`, `src/server/member-link.ts`, `src/server/api.ts`, `migrations/0008_world.sql`(원격 적용 완료, 적용 전 백업 `~/backup-private/brain-touch-games-db_2026-12-13_pre0008.sql`)
+- 시험(샌드박스, 가짜 월드 서버 `tests/world-mock.mjs`): `tests/world.int.test.ts` 12/12, `tests/world-browser.mjs` 9/9 + `GATE=1` 12/12. 기존 회귀 단위 70·통합 64·회원 16·메인 61·나가기 48 통과. 실제 월드 서버와는 미시험
+- 운영 env 현재: `TRAINING_TOKEN_SECRET` 만 있음 (월드 키 2개 미등록, `MEMBERS_ONLY`·`WORLD_API_ON` 꺼짐)

@@ -298,7 +298,7 @@ function openSettings() {
     <label class="sw">효과음<input type="checkbox" id="set-sound" ${S.settings.sound ? 'checked' : ''}></label>
     <label class="sw">진동<input type="checkbox" id="set-haptic" ${S.settings.haptic ? 'checked' : ''}></label>
     <button class="sw" type="button" id="set-rules" style="width:100%">규칙 안내 다시 보기 <span style="color:var(--t3);font-size:14px">초기화</span></button>
-    <p class="note">${S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 트레이닝센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}</p>
+    <p class="note">${S.profile?.provider === 'world' ? '닉네임은 원브레인월드 닉네임으로 표시돼요.' : S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 트레이닝센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}</p>
   </div>`, { bottom: true })
   back.querySelector<HTMLInputElement>('#set-sound')!.addEventListener('change', (e) => {
     S.settings.sound = (e.target as HTMLInputElement).checked

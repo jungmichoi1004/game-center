@@ -1,0 +1,247 @@
+/**
+ * 원브레인월드 회원·크레딧 연동 (2026-12-13 확정 지시문) — 실서버 + 가짜 월드 지급 서버(tests/world-mock.mjs)
+ *   pm2 start tests/world-mock.mjs --name world-mock ; .dev.vars: WORLD_API_ON=1, WORLD_PAY_BASE=http://127.0.0.1:8899
+ *   npx vitest run tests/world.int.test.ts
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { createHmac } from 'node:crypto'
+import { newGame, applyMove, previewLines, type GameState, type Move } from '../src/engine/game'
+import { SHAPES } from '../src/engine/shapes'
+import { canPlace, masksFromCells } from '../src/engine/board'
+import { worldRef } from '../src/server/world'
+
+const BASE = process.env.BASE || 'http://localhost:3000'
+const MOCK = process.env.WORLD_MOCK || 'http://127.0.0.1:8899'
+const vars = readFileSync('.dev.vars', 'utf8')
+const v = (k: string) => new RegExp('^' + k + '=(\\S+)', 'm').exec(vars)![1]
+const ADMIN = v('ADMIN_KEY')
+const W_SECRET = v('TRAINING_TOKEN_SECRET_WORLD')
+const N_SECRET = v('TRAINING_TOKEN_SECRET')
+
+const b64u = (b: Buffer | string) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const sign = (payload: object, secret: string) => {
+  const p = b64u(JSON.stringify(payload))
+  return p + '.' + b64u(createHmac('sha256', secret).update(p).digest())
+}
+/** 월드 쪽 계산 그대로: "w" + HMAC(secret, "training-sub:" + 회원번호) 앞 16바이트 */
+const wSub = (memberNo: string) => 'w' + createHmac('sha256', W_SECRET).update('training-sub:' + memberNo).digest('hex').slice(0, 32)
+const wTicket = (memberNo: string, nick: string, extra: object = {}) => sign({ sub: wSub(memberNo), nick, role: 'member', aud: 'training', exp: Date.now() + 600000, ...extra }, W_SECRET)
+
+async function call(path: string, opts: { method?: string; body?: unknown; token?: string; admin?: boolean } = {}) {
+  const res = await fetch(BASE + '/api' + path, {
+    method: opts.method || (opts.body !== undefined ? 'POST' : 'GET'),
+    headers: { 'content-type': 'application/json', ...(opts.token ? { authorization: 'Bearer ' + opts.token } : {}), ...(opts.admin ? { 'x-admin-key': ADMIN } : {}) },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  })
+  return { status: res.status, data: (await res.json().catch(() => ({}))) as any }
+}
+const ctl = (b: object) => fetch(MOCK + '/__ctl', { method: 'POST', body: JSON.stringify(b) })
+const mockLog = async () => (await (await fetch(MOCK + '/__log')).json()) as any
+
+function bot(s: GameState): Move | null {
+  let best: Move | null = null
+  let bs = -1
+  for (let k = 0; k < 3; k++) {
+    const p = s.tray[k]
+    if (!p) continue
+    const sh = SHAPES[p.shape]
+    const m = masksFromCells(s.cells)
+    for (let r = 0; r <= 8 - sh.h; r++)
+      for (let c = 0; c <= 8 - sh.w; c++) {
+        if (!canPlace(m, sh, r, c)) continue
+        const l = previewLines(s, k, r, c)!
+        const sc = (l.rows.length + l.cols.length) * 100 + sh.size + (r * 8 + c) * 0.001
+        if (sc > bs) { bs = sc; best = [k, r, c] }
+      }
+  }
+  return best
+}
+async function playGame(token: string) {
+  const s = await call('/sessions', { token, body: { mode: 'flow' } })
+  expect(s.status).toBe(200)
+  const st = newGame(s.data.seed, 'flow')
+  const moves: Move[] = []
+  while (!st.over) { const mv = bot(st)!; applyMove(st, mv); moves.push(mv) }
+  const r = await call(`/sessions/${s.data.sessionId}/submit`, { token, body: { moves, score: st.score, engineVersion: s.data.engineVersion } })
+  expect(r.status).toBe(200)
+  return r.data
+}
+const rnd = () => Math.random().toString(36).slice(2, 10)
+
+let prevSettings: any = null
+beforeAll(async () => {
+  const h = await fetch(MOCK + '/__log').catch(() => null)
+  expect(h?.ok, 'world mock must be running').toBe(true)
+  await ctl({ reset: true })
+  prevSettings = (await call('/admin/settings', { admin: true })).data
+  await call('/admin/settings', { method: 'PUT', admin: true, body: { minMsPerMove: 0, rateLimitPerMin: 1000 } })
+})
+afterAll(async () => {
+  if (prevSettings) await call('/admin/settings', { method: 'PUT', admin: true, body: { minMsPerMove: prevSettings.minMsPerMove, rateLimitPerMin: prevSettings.rateLimitPerMin } })
+})
+
+describe('월드 ref 변환 (unit)', () => {
+  it('회원 번호 대신 sub, 월드 표의 접두어', () => {
+    const sub = 'w' + 'a'.repeat(32)
+    expect(worldRef('mission:12:2026-12-13:first_game', sub)).toBe(`mission:${sub}:2026-12-13:first_game`)
+    expect(worldRef('levelup:12:3', sub)).toBe(`level:${sub}:3`)
+    expect(worldRef('best:12:2026-12-13', sub)).toBe(`best:${sub}:2026-12-13`)
+    expect(worldRef('weekly:12:2026-W50', sub)).toBe(`weekly:${sub}:2026-W50`)
+    expect(worldRef('admin:12:x', sub)).toBeNull()
+  })
+})
+
+describe('w 입장권 (provider world)', () => {
+  it('월드 회원으로 로그인 · 손님 기록은 옮기지 않음 · 닉네임은 월드 것', async () => {
+    const guest = (await call('/auth/guest', { body: {} })).data
+    const r = await call('/auth/member', { body: { ticket: wTicket('m-' + rnd(), '김월드') }, token: guest.token })
+    expect(r.status).toBe(200)
+    expect(r.data.user.provider).toBe('world')
+    expect(r.data.user.nickname).toBe('김월드')
+    expect(r.data.upgraded).toBe(false)
+    expect(r.data.user.id).not.toBe(guest.user.id) // 손님 계정은 그대로 남음
+    expect((await call('/me', { token: guest.token })).status).toBe(200) // 손님 기록 지우지 않음
+    expect((await call('/me', { method: 'PATCH', token: r.data.token, body: { nickname: '바꿔요' } })).data.error).toBe('nickname_managed')
+  })
+  it('예전 주소(/auth/neuro)로 보내도 w 입장권을 받음 · 한 번만 · 서명/용도/만료 검사', async () => {
+    const no = 'm-' + rnd()
+    const t = wTicket(no, '박월드')
+    expect((await call('/auth/neuro', { body: { ticket: t } })).status).toBe(200)
+    expect((await call('/auth/member', { body: { ticket: t } })).data.error).toBe('ticket_used')
+    // 뉴로메트릭 키로 서명한 w 입장권 → 거절 (키 섞임 방지)
+    expect((await call('/auth/member', { body: { ticket: sign({ sub: wSub(no), nick: 'x', role: 'member', aud: 'training', exp: Date.now() + 60000 }, N_SECRET) } })).data.error).toBe('invalid_ticket')
+    // 월드 키로 서명한 n 입장권 → 거절
+    expect((await call('/auth/member', { body: { ticket: sign({ sub: 'n' + 'b'.repeat(32), nick: 'x', role: 'member', aud: 'training', exp: Date.now() + 60000 }, W_SECRET) } })).status).toBe(401)
+    expect((await call('/auth/member', { body: { ticket: wTicket(no, 'x', { aud: 'hitel' }) } })).data.error).toBe('wrong_audience')
+    expect((await call('/auth/member', { body: { ticket: wTicket(no, 'x', { exp: Date.now() - 1 }) } })).data.error).toBe('ticket_expired')
+  })
+  it('같은 월드 회원 → 다른 기기에서도 같은 계정, 닉네임 갱신', async () => {
+    const no = 'm-' + rnd()
+    const a = await call('/auth/member', { body: { ticket: wTicket(no, '최월드') } })
+    const b = await call('/auth/member', { body: { ticket: wTicket(no, '최월드짱') } })
+    expect(b.data.user.id).toBe(a.data.user.id)
+    expect(b.data.user.nickname).toBe('최월드짱')
+  })
+})
+
+describe('월드 지갑 지급 (x-service-key, 같은 ref 한 번만, 하루 한도)', () => {
+  let tok = ''
+  let sub = ''
+  beforeAll(async () => {
+    const no = 'm-' + rnd()
+    sub = wSub(no)
+    const r = await call('/auth/member', { body: { ticket: wTicket(no, '지급시험') } })
+    tok = r.data.token
+    await ctl({ register: [sub] }) // 월드가 입장권 발급 때 sub 짝을 저장한 것과 같음
+  })
+
+  it('한도 0 → 레벨 업 보상은 로컬에만, 월드는 limited (게임은 정상)', async () => {
+    await ctl({ cap: 0 })
+    const g = await playGame(tok)
+    expect(g.status).toBe('verified')
+    const lv = (g.rewards || []).find((x: any) => String(x.reason).includes('레벨'))
+    expect(lv, 'first game should level up').toBeTruthy()
+    expect(lv.world).toMatchObject({ state: 'done', granted: 0, limited: true })
+    const log = await mockLog()
+    const call1 = log.log.find((x: any) => x.path === '/internal/training/grant' && x.body?.ref?.startsWith('level:'))
+    expect(call1.keyOk).toBe(true)
+    expect(call1.body.ref).toContain(sub)
+    expect(call1.body.reason).toBe('level_up')
+  })
+
+  it('월드가 잠시 busy → 보관했다가 같은 ref 로 다시 보내 한 번만 반영', async () => {
+    await ctl({ cap: 1500, failNext: { error: 'busy', status: 503, count: 1 } })
+    const before = (await mockLog()).wallets[sub]
+    const m = await call('/missions', { token: tok })
+    const done = m.data.missions.find((x: any) => x.done && !x.claimed)
+    expect(done, 'a finished mission after one game').toBeTruthy()
+    const c = await call(`/missions/${done.id}/claim`, { token: tok, body: {} })
+    expect(c.status).toBe(200)
+    expect(c.data.world.state).toBe('pending')
+    const run = await call('/admin/world/run', { method: 'POST', admin: true })
+    expect(run.data.flushed).toBeGreaterThanOrEqual(1)
+    const log = await mockLog()
+    const sent = log.log.filter((x: any) => x.body?.ref?.startsWith('mission:' + sub))
+    expect(sent.length).toBe(2) // 실패 1번 + 재전송 1번, 같은 ref
+    expect(new Set(sent.map((x: any) => x.body.ref)).size).toBe(1)
+    expect(log.wallets[sub]).toBe(before + c.data.granted)
+    expect((await call(`/missions/${done.id}/claim`, { token: tok, body: {} })).data.error).toBe('already_claimed')
+    const run2 = await call('/admin/world/run', { method: 'POST', admin: true })
+    expect(run2.data.pending).toBe(0)
+    expect((await mockLog()).wallets[sub]).toBe(before + c.data.granted) // 두 번 들어가지 않음
+  })
+
+  it('잔액 조회 (화면 표시용)', async () => {
+    const b = await call('/world/balance', { token: tok })
+    expect(b.data).toMatchObject({ linked: true, on: true })
+    expect(b.data.balance).toBe((await mockLog()).wallets[sub])
+    expect(typeof b.data.dayLeft).toBe('number')
+  })
+
+  it('입장권 짝이 없는 sub(unknown_sub) → 다시 보내지 않음, 게임은 정상', async () => {
+    const r = await call('/auth/member', { body: { ticket: wTicket('m-' + rnd(), '미등록') } })
+    const g = await playGame(r.data.token)
+    const lv = (g.rewards || []).find((x: any) => String(x.reason).includes('레벨'))
+    expect(lv.world.state).toBe('failed')
+  })
+
+  it('뉴로메트릭(n) · 손님은 월드로 보내지 않음', async () => {
+    const before = (await mockLog()).log.length
+    const guest = (await call('/auth/guest', { body: {} })).data.token
+    const g = await playGame(guest)
+    expect((g.rewards || []).every((x: any) => !x.world)).toBe(true)
+    expect((await mockLog()).log.filter((x: any) => x.path === '/internal/training/grant').length).toBe((await mockLog()).log.slice(0, before).filter((x: any) => x.path === '/internal/training/grant').length)
+  })
+})
+
+describe('탈퇴 확인 → 바로 숨김, 30일 뒤 삭제', () => {
+  it('withdrawn: 순위에서 숨김 · 로그인 막힘 · 재입장 거절 · purge_after 지나면 기록 삭제', async () => {
+    const noA = 'm-' + rnd()
+    const noB = 'm-' + rnd()
+    const A = (await call('/auth/member', { body: { ticket: wTicket(noA, '탈퇴예정') } })).data
+    const B = (await call('/auth/member', { body: { ticket: wTicket(noB, '탈퇴완료') } })).data
+    await ctl({ register: [wSub(noA), wSub(noB)] })
+    await playGame(A.token)
+    await playGame(B.token)
+    const viewer = (await call('/auth/guest', { body: {} })).data.token
+    let rk = await call('/rankings?period=day', { token: viewer })
+    expect(rk.data.top.some((r: any) => r.userId === A.user.id)).toBe(true)
+
+    const now = Date.now()
+    await ctl({
+      statuses: {
+        [wSub(noA)]: { status: 'withdrawn', withdrawn_at: new Date(now - 86400000).toISOString(), purge_after: new Date(now + 29 * 86400000).toISOString() },
+        [wSub(noB)]: { status: 'withdrawn', withdrawn_at: new Date(now - 31 * 86400000).toISOString(), purge_after: new Date(now - 86400000).toISOString() },
+      },
+    })
+    const run = await call('/admin/world/run', { method: 'POST', admin: true })
+    expect(run.data.status.withdrawn).toBeGreaterThanOrEqual(2)
+    expect(run.data.purged).toBeGreaterThanOrEqual(1)
+
+    rk = await call('/rankings?period=day', { token: viewer })
+    expect(rk.data.top.some((r: any) => r.userId === A.user.id || r.userId === B.user.id)).toBe(false)
+    for (const g of ['memory', 'bubble', 'hidden', 'stroop']) expect((await call(`/${g}/rankings?period=week`, { token: viewer })).status).toBe(200)
+    expect((await call('/me', { token: A.token })).status).toBe(401)
+    expect((await call('/auth/member', { body: { ticket: wTicket(noA, '다시') } })).data.error).toBe('member_inactive')
+    // B 는 purge_after 가 지나 기록이 지워짐 → 같은 회원이 다시 오면 새 계정
+    const B2 = await call('/auth/member', { body: { ticket: wTicket(noB, '새로') } })
+    expect(B2.status).toBe(200)
+    expect(B2.data.user.id).not.toBe(B.user.id)
+    expect(B2.data.created).toBe(true)
+  })
+
+  it('suspended: 기록 유지, 지급만 거절 (member_inactive)', async () => {
+    const no = 'm-' + rnd()
+    const r = (await call('/auth/member', { body: { ticket: wTicket(no, '정지시험') } })).data
+    await ctl({ register: [wSub(no)], statuses: { [wSub(no)]: { status: 'suspended' } } })
+    const g = await playGame(r.token)
+    const lv = (g.rewards || []).find((x: any) => String(x.reason).includes('레벨'))
+    expect(lv.world.state).toBe('failed')
+    expect((await call('/me', { token: r.token })).status).toBe(200)
+  })
+
+  it('관리자 실행 주소는 관리자 키 없이는 403', async () => {
+    expect((await call('/admin/world/run', { method: 'POST' })).status).toBe(403)
+  })
+})

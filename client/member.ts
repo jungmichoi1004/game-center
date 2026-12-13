@@ -4,7 +4,7 @@
  * for this site's own device token (POST /api/auth/neuro), keep the guest records by upgrading
  * the current guest account, and remove the ticket from the address bar right away.
  */
-import { api, setToken } from './net'
+import { api, setToken, setMembersOnlyHandler } from './net'
 import { kvGet, kvSet } from './storage'
 
 const TICKET_RE = /(?:^|[#&])t=([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)/
@@ -50,7 +50,8 @@ export function consumeMemberTicket(): Promise<any | null> {
     const prev = await kvGet<string>('token')
     if (prev) setToken(prev)
     try {
-      const r = await api<{ token: string; user: any }>('/auth/neuro', { body: { ticket }, timeout: 12000 })
+      // 뉴로메트릭(sub "n…")·원브레인월드(sub "w…") 입장권 모두 같은 주소 — 서버가 sub 로 키를 고름
+      const r = await api<{ token: string; user: any }>('/auth/member', { body: { ticket }, timeout: 12000 })
       await kvSet('token', r.token)
       setToken(r.token)
       return r.user
@@ -88,3 +89,50 @@ export function notifyApp(type: string) {
   }
   try { window.parent.postMessage({ type }, o) } catch { /* ignore */ }
 }
+
+/* ---------------------------------------------------------------- 회원만 이용 안내 */
+export const WORLD_LOGIN_URL = 'https://world.ilovebrain.kr/hub'
+let gateShown = false
+/**
+ * 원브레인월드 회원만 이용할 수 있을 때(서버 MEMBERS_ONLY) 게임 대신 보여 주는 안내 화면.
+ * 손님 기록은 지우지 않는다(토큰도 그대로 둠).
+ */
+export function showMembersGate() {
+  if (gateShown || typeof document === 'undefined') return
+  gateShown = true
+  const inWorld = hostKind() === 'world'
+  const el = document.createElement('div')
+  el.id = 'members-gate'
+  el.setAttribute('role', 'dialog')
+  el.setAttribute('aria-modal', 'true')
+  el.setAttribute('aria-labelledby', 'mg-title')
+  el.innerHTML = `
+    <style>
+      #members-gate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;
+        background:radial-gradient(120% 60% at 50% -10%,#1F3A78 0%,#0F1D40 45%,#0B1530 100%),#0B1530;color:#F2F5FB;
+        font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;word-break:keep-all;text-align:center}
+      #members-gate .mg-box{width:100%;max-width:420px}
+      #members-gate .mg-ic{width:84px;height:84px;margin:0 auto 18px;border-radius:24px;display:grid;place-items:center;background:rgba(255,214,107,.16);border:1.5px solid rgba(255,214,107,.4)}
+      #members-gate .mg-ic svg{width:44px;height:44px;fill:none;stroke:#FFD66B;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      #members-gate h1{font-size:26px;font-weight:900;line-height:1.35;letter-spacing:-.03em}
+      #members-gate p{font-size:18px;line-height:1.6;color:#C3CFE6;margin-top:12px}
+      #members-gate a,#members-gate button{display:flex;align-items:center;justify-content:center;width:100%;min-height:62px;margin-top:26px;border:0;border-radius:20px;
+        background:#FFD66B;color:#1A1300;font:inherit;font-size:21px;font-weight:900;text-decoration:none;cursor:pointer}
+      #members-gate small{display:block;margin-top:16px;font-size:15px;color:#8FA2C8;line-height:1.55}
+    </style>
+    <div class="mg-box">
+      <div class="mg-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2.5"/></svg></div>
+      <h1 id="mg-title">트레이닝센터는<br>원브레인월드 회원만<br>이용할 수 있어요</h1>
+      <p>원브레인월드에 로그인한 뒤<br>허브에서 「트레이닝센터」를 눌러 주세요.</p>
+      ${inWorld ? '<button type="button" id="mg-go">원브레인월드 허브로</button>' : `<a id="mg-go" href="${WORLD_LOGIN_URL}" target="_top" rel="noopener">원브레인월드에서 로그인</a>`}
+      <small>회원이 되시면 게임 기록과 순위가 저장되고<br>크레딧도 받을 수 있어요.</small>
+    </div>`
+  document.body.appendChild(el)
+  document.documentElement.style.overflow = 'hidden'
+  if (inWorld) el.querySelector('#mg-go')!.addEventListener('click', () => notifyApp('training-close'))
+  ;(el.querySelector('#mg-go') as HTMLElement).focus({ preventScroll: true })
+}
+setMembersOnlyHandler(showMembersGate)
+
+/** 회원 종류 이름 (화면 문구용) */
+export const memberLabel = (provider?: string) => (provider === 'world' ? '원브레인월드' : provider === 'neuro' ? '뉴로메트릭' : '')
