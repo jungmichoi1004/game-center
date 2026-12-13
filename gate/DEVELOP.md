@@ -1,0 +1,186 @@
+# 불사의 문(GATE OF WISDOM) — 개발 지시문 (이어서 개발하기)
+
+> **사용법:** 대표님이 「**불사의문 개발합니다**」(또는 「불사의 문 개발 이어서」)라고 하면, 개발 담당 AI는 이 문서를 처음부터 끝까지 읽고 **§2 시작 절차**대로 바로 개발을 이어간다.
+> 마지막 갱신: 2026-12-13 (v7 배포 직후) · 이 문서는 버전이 올라갈 때마다 **§6 현재 상태**와 **§7 다음 할 일**을 반드시 고친다.
+
+---
+
+## 1. 반드시 지킬 규칙 (대표님 지시 — 어기지 말 것)
+
+1. **답변은 항상 한국어.** 쉬운 말, 표·목록으로 짧게.
+2. **확인하지 않은 것은 PASS 라고 하지 않는다.** 보고할 때 **샌드박스 에뮬레이터 결과**와 **실제 휴대폰 확인(대표님 몫)**을 항상 나눠서 쓴다.
+3. **배포는 BYOK만:** `setup_cloudflare_api_key` → `source ~/.bashrc` → `wrangler pages deploy`. `wrangler login` 금지.
+   - Cloudflare 프로젝트 이름: **`gate-of-wisdom`** (meta_info 키 `cloudflare_project_name_gate`).
+   - ⚠️ `meta_info` 의 `cloudflare_project_name` 은 **brain-touch-games** 용이다. 바꾸지 말 것.
+4. **절대 건드리지 않는 것:** Cloudflare `webapp` 프로젝트, `webapp-production` DB, 뉴로메트릭·하이텔·함께성장·원브레인월드 코드.
+5. **비밀값(토큰·키)은 화면·로그·파일에 출력하지 않는다.**
+6. 불사의 문은 brain-touch-games 와 **완전히 별개**다(코드 `gate/` 폴더, CF 프로젝트, 앞으로 DB도 별도 `gate-of-wisdom` 계열). 로그인은 나중에 **원브레인월드 로그인을 연동**한다.
+7. 그림·영상·소리는 **Genspark 생성 도구**로 만든다(GPT 이미지, Kling 영상, ElevenLabs 효과음 등 사용 가능). **품질과 소리가 가장 중요.** 대표님이 크레딧 사용을 승인했다(큰 작업 전 간단히 알리고 진행).
+8. Workers **유료 플랜** 사용 중.
+9. 문제(퀴즈)는 **AI 검증 후 바로 출시**, 나중에 고칠 수 있는 구조를 유지한다(§5-4).
+10. brain-touch-games 관련 규칙(혹시 같이 다룰 때): D1 `brain-touch-games-db`, 공동 테스트는 계정 1·10만(8번 금지, 닉네임 변경 금지), 보상 금액 올리기 전 World 에 먼저 알림.
+
+---
+
+## 2. 시작 절차 (「불사의문 개발합니다」를 들으면)
+
+### 2-1. 샌드박스에 코드가 그대로 있을 때 (`/home/user/webapp/gate` 존재)
+```bash
+cd /home/user/webapp && git log --oneline -5          # 마지막 버전 확인 (v7 = d5ad4e5 이후)
+cd /home/user/webapp/gate && npm run build             # content-check 자동 실행 → dist/
+pm2 start ecosystem.config.cjs 2>/dev/null || pm2 restart gate   # 미리보기 서버 :3100 (pm2 이름 gate)
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3100/
+```
+- pm2 `webapp`(:3000)은 **brain-touch-games** 이다. 끄지 말 것.
+
+### 2-2. 새 샌드박스일 때 (코드가 없음)
+1. GitHub 저장소(대표님이 GitHub 탭에서 연결한 저장소)를 `/home/user/webapp` 으로 받는다. `setup_github_environment` 먼저 호출.
+   - GitHub 가 아직 연결 안 됐으면 SB-Git(프로젝트 기본 저장소)에서 받는다.
+2. 의존성: `cd /home/user/webapp && npm install` (상위 폴더에 esbuild·typescript·wrangler·playwright 가 있어야 함) → `cd gate && npm install` (three).
+3. **원본 자원(raw)** 은 저장소에 없다(155MB). AI Drive 의 `/mnt/aidrive/gate_of_wisdom/gate_src_raw_<날짜>.tar.gz` 를 `/home/user/` 에 풀면 `/home/user/gate-src/` 가 생긴다. (게임 실행에는 필요 없고, **자원을 다시 가공할 때만** 필요. 결과물 `gate/public/assets/` 는 저장소에 있다.)
+4. 2-1 과 같이 빌드·미리보기.
+
+### 2-3. 그다음 할 일
+1. 대표님께 **§6 현재 상태**와 **§7 다음 할 일 후보**를 3~5줄로 보여 주고, 지난번에 부탁드린 확인 결과(휴대폰 체감, fps 숫자 등)를 여쭌다.
+2. 대표님이 고른 일부터 진행. 진행 순서는 §4 작업 방식대로.
+
+---
+
+## 3. 프로젝트 구조
+
+| 경로 | 내용 |
+|---|---|
+| `gate/client/` | 게임 소스(TypeScript, Three.js) |
+| ├ `main.ts` | 화면·버튼·설정 연결, 시작 흐름 |
+| ├ `world.ts` | 3D 장면 전체(땅·강·다리·나무·일주문·연꽃·카메라·안개·소리 섞기) |
+| ├ `track.ts` | **산길 모양**: 굽이(TURNS)·오르막(GRADE)·양옆 비탈(SIDES)·강(RIVER)·다리(BRIDGE), 지형 격자, 길 따라 휘는 띠 |
+| ├ `course.ts` | 구역(ZONES)·멈춤 지점(STOP_D=114)·일주문(GATE_D=133)·나무/풀/석등/연꽃 배치(고정 시드 20261213) |
+| ├ `player.ts` | 수행자 스프라이트(walk/hapjang/sit) |
+| ├ `keeper.ts` | 도인(문지기) 스프라이트 — 합장 답례 |
+| ├ `gateui.ts` · `quiz.ts` | 관문 물음 화면 · 문제 고르기/섞기/신고/기록 |
+| ├ `billboard.ts` | 그림판 수백 개를 한 번에 그리는 셰이더(원통형 빌보드) |
+| ├ `audio.ts` | Web Audio(음악/자연/효과 3채널, 장소별 섞기) |
+| ├ `quality.ts` | 화질 단계(low/mid/high) + 자동 낮춤 |
+| └ `assets.ts` | 받을 그림·소리 목록(새 자원 추가 시 여기 등록) |
+| `gate/content/w1.json` | 제1세계 문제 20개(§5-4) · `content/README.md` 구조 설명 |
+| `gate/assets-src/` | 자원 가공 파이썬(`build_sprites.py`·`build_images.py`·`build_audio.py`) + `SOURCES.md`(모든 원본 다운로드 주소) |
+| `gate/public/assets/` | 가공된 결과(webp·mp3) — 저장소에 포함 |
+| `gate/tests/` | `e2e.mjs`(3기기 78항목), `content-check.mjs`(빌드 때 자동), `_fpshots.mjs`(1인칭 구역 사진), `_bob.mjs` |
+| `gate/scripts/` | `build.mjs`(esbuild, 버전 문자열·파일 크기 주입), `serve.mjs`(미리보기 정적 서버 :3100) |
+| `gate/docs/SPEC_원본지시서.md` | **대표님 원본 기획서 전체(64장)** — 세계관·모드·인연 시스템·개발 단계 |
+| `gate/README.md` | 버전별 변경 기록(v0~v7) |
+
+---
+
+## 4. 작업 방식 (매번 이 순서)
+
+1. **TodoWrite** 로 할 일 나누기.
+2. 자원이 필요하면 생성 → `/home/user/gate-src/raw/` 에 저장 → 가공 스크립트에 추가 → `npm run assets`(또는 해당 스크립트만) → `client/assets.ts` 등록 → `assets-src/SOURCES.md` 에 원본 주소 기록.
+   - 캐릭터 동작 영상: Kling v3, **녹색 배경(#00B140) 고정 카메라 전신**으로 생성 → `build_sprites.py` 의 `CLIPS` 에 (영상, 시작, 끝, 간격, 열, fps) 추가.
+   - 배경 제거가 필요한 그림도 녹색 배경으로 생성(`chroma()` 사용).
+3. 코드 수정 → `npm run typecheck` → `npm run build`.
+4. 미리보기 재시작 `pm2 restart gate` → **스크린샷으로 직접 눈으로 확인**(Playwright, `window.__gow.world` 로 위치 이동. 예: `w.d = 53` 다리 위, `w.view='first'; w.fp=1` 1인칭, 자동 1인칭 막기는 시작 전 `window.__noAutoFp = true`).
+5. `tests/e2e.mjs` 에 새 기능 검사 추가 → 실행(약 7분, **백그라운드로**):
+   `setsid -f bash -c 'cd /home/user/webapp/gate && node tests/e2e.mjs > /tmp/e2e.log 2>&1; echo EXIT=$? >> /tmp/e2e.log' < /dev/null`
+6. **배포(BYOK)** — 상위 폴더 `wrangler.jsonc`(brain-touch-games D1)를 읽지 않도록 **/tmp 로 복사해서** 배포:
+   ```bash
+   source ~/.bashrc && cd /home/user/webapp/gate && npm run build && rm -rf /tmp/gate-deploy && mkdir -p /tmp/gate-deploy && cp -r dist /tmp/gate-deploy/ \
+   && cd /tmp/gate-deploy && npx --prefix /home/user/webapp wrangler pages deploy dist --project-name gate-of-wisdom --branch main --commit-dirty=true
+   ```
+   배포 후 `https://gate-of-wisdom.pages.dev/` 의 `game.js?v=` 값이 `dist/index.html` 과 같은지 확인(반영까지 수십 초 걸릴 수 있음).
+7. `gate/README.md` 에 버전 기록 추가, **이 문서 §6·§7 갱신**, `git commit`.
+8. 대표님께 한국어 보고: 바뀐 점 / 에뮬레이터 결과 / **휴대폰으로 확인할 것** / 다음 후보.
+
+---
+
+## 5. 핵심 설계 메모
+
+### 5-1. 걷기와 화면 속도 일치
+- 걷기 영상 18프레임 12fps = 1.5초에 두 걸음 = **1.5m** → `WALK_SPEED = 1.0 m/s`. 영상 재생 속도와 이동 속도에 **같은 배율**을 쓴다(1인칭 1.15배, 오르막 최대 약 19% 감속). 이 규칙을 깨면 발이 미끄러져 보인다(v0 때 지적받음).
+
+### 5-2. 시점
+- 기본은 **1인칭**(대표님 선호, 출발 5.2초 뒤 자동 전환). 합장·도착 때는 잠시 뒷모습(3인칭)으로 빠져 동작을 보여 준다(`bowPending`).
+- 1인칭 흔들림: 발 닿는 순간 가장 낮은 부드러운 곡선(진폭 1.6cm), 설정에서 끌 수 있음(`gow.bob`).
+
+### 5-3. 산길(v6~v7)
+- 길은 `d`(걸어온 거리)로 정의. 위치는 `toWorld(d, x)`, 땅 높이 `groundAt(X,Z)`, 수행자 발 높이 `walkY(d)`(다리 위면 널판 높이).
+- 거리값은 **`course.ts`(구역·멈춤·연꽃·석등)와 `track.ts`(굽이·오르막·강·다리)** 두 곳에서만 고친다.
+- 현재 코스(114m, 1인칭 약 1분 50초): 입구 0 → 벚꽃길 16 → 계곡 40(다리 45~62, 강 48.5~58.5) → 대나무 숲 66 → 쉼터 88 → 일주문 길 104 → 도착 114 → 도인 117.4 → 일주문 133. 오르막 약 6m.
+
+### 5-4. 문제(퀴즈) 구조
+- 파일: `content/w<세계번호>.json`. 문제마다 `id, concept, field, level(1~3), q, choices[4], answer, hints[2], explain, refs, status, version, review[]`.
+- **원본은 정답이 항상 0번** → 게임이 매번 섞는다(`quiz.ts present()`).
+- `status`: `ai_draft` → `ai_verified` → `expert_reviewed` → `retired`. 게임에는 `ai_verified`·`expert_reviewed` 만 나온다.
+- 고칠 때: JSON 수정 → `version` +1 → `review[]` 에 기록 추가 → 빌드(검사 자동) → 배포.
+- 신고(「이 문제가 이상해요」)는 지금 기기 localStorage(`gow.reports`)에만 저장 → **서버(D1) 생기면 전송하도록** 바꿀 것.
+- ⚠️ GPT 교차 검증은 `~/.genspark_llm.yaml` 이 401 이라 아직 못 함. 다시 시도해 볼 것.
+
+### 5-5. 성능
+- 조명 계산 없음(MeshBasic), 그림판 묶음 그리기, draw call 약 20. 화질 자동: 메모리·코어로 시작 단계 결정(아이폰은 low 로 시작), fps < 26 이면 한 단계 낮춤.
+- 대표님 실기기: v2 때 375×627 low 에서 **60fps**. 「높음」 fps 는 아직 못 들음.
+- 받을 파일 약 9.2MB(v7).
+
+### 5-6. 저장 키(localStorage)
+`gow.quality`, `gow.view`, `gow.bob`, `gow.vol`, `gow.muted`, `gow.seen`(본 문제), `gow.qstats`, `gow.reports`.
+
+---
+
+## 6. 현재 상태 (v7, 2026-12-13)
+
+**배포:** https://gate-of-wisdom.pages.dev (최근 https://3154f899.gate-of-wisdom.pages.dev) · 커밋 `d5ad4e5`
+
+| 버전 | 내용 | 대표님 반응 |
+|---|---|---|
+| v0 | 첫 시제품(직선 숲길) | 속도 불일치·버튼 조잡·나무 부자연 → 다시 |
+| v2 | 걸음-화면 속도 일치, 1인칭, 고정 코스, 새 버튼, 설정 fps | **확인·만족**(1인칭 유지) |
+| v3 | 대나무/계곡 하얗게 뜨는 것 수정, 1인칭 흔들림 부드럽게 | 의견 없음 |
+| v4 | 일주문 문지기 물음(합장→물음→정답 문 열림/오답 앉아 숨 고르기, 등불 힌트, 신고, 20문항) | 의견 없음 |
+| v5 | 코스 339m → 114m 압축 | 「앞으로만 가서 이상」 → v6 |
+| v6 | 굽이 6곳·오르막·양옆 비탈 산길 | 「강 건너기·도인 합장 필요」 → v7 |
+| v7 | 강 + 무지개 나무다리(나무 발소리), 도인과 서로 합장(도인 답례 영상) | **휴대폰 확인 기다리는 중** |
+
+**에뮬레이터:** e2e 78/78 PASS(v7). **휴대폰 확인 안 된 것:** v3~v7 전부(소리, 다리, 도인 인사, 굽이 어지러움, fps, 첫 로딩).
+
+**대표님께 여쭤 놓은 것(답 기다림):**
+1. 휴대폰으로 다리 건너기·도인 인사가 자연스러운지
+2. 강을 더 넓힐지 / 다리 위에서 잠시 멈춰 강을 보는 장면 넣을지
+3. 화질 「낮음」「높음」 fps 숫자 (50 이상이면 기본 화질 올리기)
+4. (v6 때 제안) 돌계단·징검다리 / 갈림길(계곡길·대숲길) / 길 위의 작은 일(쓰러진 나무 앞 합장 등) 중 무엇부터
+
+---
+
+## 7. 다음 할 일 (원본 지시서 §56 「1단계 — 아름다운 여행 게임」 기준)
+
+| 항목(§56) | 상태 | 메모 |
+|---|---|---|
+| 모바일 세로형 메인 화면 | 일부 | 타이틀·HUD 있음. §48 메인 화면(세계 지도 등) 없음 |
+| 실제 공간 이동 | ✅ | 굽은 산길·오르막·다리 |
+| 걷기와 **달리기** | 걷기만 | 달리기 영상·버튼 필요 |
+| 좌우 이동과 **점프** | 좌우만 | 점프 영상 + 장애물과 함께 |
+| 아름다운 숲길 / 움직이는 자연 | 일부 | 꽃잎·물 흐름. 나무 흔들림·햇살·안개 움직임 더 필요 |
+| **동물과 새** | 흰 사슴 1 | 다람쥐·새·나비·학(§11 이벤트) |
+| 자연음 | ✅ | 숲·계곡·대숲·다리 발소리 |
+| **장애물** | ❌ | 나뭇가지·돌·쓰러진 나무·웅덩이(§5 제1세계) |
+| 아이템 발견 | 연꽃만 | §12 아이템 목록 |
+| **소량의 크레딧** | ❌ | §13. 서버(D1)·원브레인월드 연동 필요 |
+| 산사 도착 / 합장과 절 / 기본 문지기 | ✅ | 도인 서로 합장(v7). **절(큰절)** 동작은 없음 |
+| 문제 풀이 / 오답 명상 / 관문 개방 | ✅ | v4 |
+| **다음 구간 이동** | ❌ | 문 통과 후 경내(2구간)·제2세계 연결 |
+| 문지기 음성(§47) | ❌ | TTS 로 도인 목소리 |
+
+**추천 순서(대표님 승인 후):**
+1. v7 휴대폰 피드백 반영
+2. 문 통과 → **일주문 안쪽 다음 구간**(경내 길, 천왕문 등) — 게임이 이어지는 느낌
+3. **장애물 + 점프/달리기**(게임성) — 쓰러진 나무 앞에서 합장하면 길이 열리는 식의 「명상형 장애물」 포함
+4. 동물·새·학 이벤트, 숨겨진 암자
+5. 도인 음성(TTS), 문제 해설 낭독
+6. 서버(D1 `gate-of-wisdom` 계열 별도 DB): 진행 저장, 신고 수집, 크레딧 → 원브레인월드 로그인 연동
+7. 2단계(§57): 실제 접속자·인연
+
+---
+
+## 8. 자원 원본 백업 위치
+
+- 저장소: 가공 결과(`gate/public/assets/`), 가공 스크립트, 원본 다운로드 주소(`gate/assets-src/SOURCES.md`).
+- AI Drive: `/mnt/aidrive/gate_of_wisdom/` — 원본 그림·영상·소리 묶음(tar.gz) + 이 문서 사본.
+- 지난 대화 기록: 허브 「단호 코딩」 세션 기록(`hub_session_tool` 로 「불사의 문」 검색).

@@ -400,3 +400,5 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 위치: `gate/` (자체 package.json·빌드·README). brain-touch-games 코드/DB/배포에는 영향 없음.
 - 배포: https://gate-of-wisdom.pages.dev (CF Pages `gate-of-wisdom`, BYOK)
 - 자세한 내용: `gate/README.md`
+- **이어서 개발하기: `gate/DEVELOP.md`** — 「불사의문 개발합니다」라고 하면 이 문서대로 바로 이어서 개발 (규칙·시작 절차·구조·현재 상태 v7·다음 할 일)
+- 원본 기획서 전체: `gate/docs/SPEC_원본지시서.md`
