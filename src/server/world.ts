@@ -138,7 +138,7 @@ async function due(db: D1Database, name: string, every: number, now: number): Pr
   return (r.meta?.changes ?? 0) > 0
 }
 
-const parseTime = (v: unknown): number | null => {
+export const parseTime = (v: unknown): number | null => {
   if (typeof v === 'number' && Number.isFinite(v)) return v < 1e12 ? v * 1000 : v
   if (typeof v === 'string' && v) {
     const t = Date.parse(v.includes('T') || v.includes('Z') ? v : v.replace(' ', 'T') + 'Z')

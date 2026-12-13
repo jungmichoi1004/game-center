@@ -76,15 +76,17 @@ export function hostKind(): 'neuro' | 'world' | null {
 /**
  * Tells the host (when it shows us in an iframe) about the page.
  *  - 뉴로메트릭 app: training-ready / training-close
- *  - 원브레인월드 hub: training-close → { type: 'obw:home' } (허브 홈으로), others are not sent
+ *  - 원브레인월드 hub: training-close → { type: 'obw:home' } (허브 홈으로)
+ *                      training-login → { type: 'obw:login' } (월드 로그인 화면 → 로그인 뒤 이 앱으로 돌아옴), others are not sent
  */
 export function notifyApp(type: string) {
   if (!isFramed) return
   const o = parentOrigin()
   if (!o) return // never post to an unknown parent ('*' is not used)
   if (o === WORLD_ORIGIN) {
-    if (type !== 'training-close') return
-    try { window.parent.postMessage({ type: 'obw:home' }, o) } catch { /* ignore */ }
+    const t = type === 'training-close' ? 'obw:home' : type === 'training-login' ? 'obw:login' : ''
+    if (!t) return
+    try { window.parent.postMessage({ type: t }, o) } catch { /* ignore */ }
     return
   }
   try { window.parent.postMessage({ type }, o) } catch { /* ignore */ }
@@ -124,15 +126,22 @@ export function showMembersGate() {
       <div class="mg-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2.5"/></svg></div>
       <h1 id="mg-title">트레이닝센터는<br>원브레인월드 회원만<br>이용할 수 있어요</h1>
       <p>원브레인월드에 로그인한 뒤<br>허브에서 「트레이닝센터」를 눌러 주세요.</p>
-      ${inWorld ? '<button type="button" id="mg-go">원브레인월드 허브로</button>' : `<a id="mg-go" href="${WORLD_LOGIN_URL}" target="_top" rel="noopener">원브레인월드에서 로그인</a>`}
+      ${inWorld ? '<button type="button" id="mg-go">원브레인월드 로그인</button>' : `<a id="mg-go" href="${WORLD_LOGIN_URL}" target="_top" rel="noopener">원브레인월드에서 로그인</a>`}
       <small>회원이 되시면 게임 기록과 순위가 저장되고<br>크레딧도 받을 수 있어요.</small>
     </div>`
   document.body.appendChild(el)
   document.documentElement.style.overflow = 'hidden'
-  if (inWorld) el.querySelector('#mg-go')!.addEventListener('click', () => notifyApp('training-close'))
+  // 허브 안: 새 창을 열지 않고 월드에 로그인을 부탁 → 월드가 로그인 뒤 이 앱으로 돌려보냄 (월드 지시 2026-12-13)
+  if (inWorld) el.querySelector('#mg-go')!.addEventListener('click', () => notifyApp('training-login'))
   ;(el.querySelector('#mg-go') as HTMLElement).focus({ preventScroll: true })
 }
 setMembersOnlyHandler(showMembersGate)
 
 /** 회원 종류 이름 (화면 문구용) */
 export const memberLabel = (provider?: string) => (provider === 'world' ? '원브레인월드' : provider === 'neuro' ? '뉴로메트릭' : '')
+
+/** 손님용 「원브레인월드 로그인」 버튼 동작: 허브 안이면 obw:login, 아니면 월드 허브로 이동 */
+export function worldLogin() {
+  if (hostKind() === 'world') notifyApp('training-login')
+  else window.top!.location.href = WORLD_LOGIN_URL
+}

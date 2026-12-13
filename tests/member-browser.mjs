@@ -80,6 +80,14 @@ if (wf) {
   await p.waitForTimeout(300)
   const msgs = await p.evaluate(() => window.msgs)
   check('hub iframe → obw:home sent to world.ilovebrain.kr only', msgs.some((m) => m.t === 'obw:home') && !msgs.some((m) => m.t === 'training-close'), JSON.stringify(msgs))
+  // 손님일 때 「원브레인월드 로그인」 → 새 창 없이 obw:login (월드가 로그인 뒤 이 앱으로 돌려보냄)
+  await wf.evaluate(() => window.__portal.showTab('me'))
+  await wf.waitForSelector('#btn-world-login', { timeout: 10000 }).catch(() => {})
+  const pagesBefore = ctx.pages().length
+  await wf.locator('#btn-world-login').click()
+  await p.waitForTimeout(400)
+  const msgs2 = await p.evaluate(() => window.msgs)
+  check('hub iframe 손님 로그인 버튼 → obw:login, 새 창 없음, 주소 그대로', msgs2.some((m) => m.t === 'obw:login') && ctx.pages().length === pagesBefore && p.url() === 'https://world.ilovebrain.kr/hub-stub', JSON.stringify(msgs2))
 }
 await ctx.close()
 check('no JS errors', errors.length === 0, errors.slice(0, 2).join(' | '))

@@ -9,7 +9,7 @@ import { createHmac } from 'node:crypto'
 import { newGame, applyMove, previewLines, type GameState, type Move } from '../src/engine/game'
 import { SHAPES } from '../src/engine/shapes'
 import { canPlace, masksFromCells } from '../src/engine/board'
-import { worldRef } from '../src/server/world'
+import { worldRef, parseTime } from '../src/server/world'
 
 const BASE = process.env.BASE || 'http://localhost:3000'
 const MOCK = process.env.WORLD_MOCK || 'http://127.0.0.1:8899'
@@ -79,6 +79,13 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   if (prevSettings) await call('/admin/settings', { method: 'PUT', admin: true, body: { minMsPerMove: prevSettings.minMsPerMove, rateLimitPerMin: prevSettings.rateLimitPerMin } })
+})
+
+describe('월드 회신 형식 (2026-12-13 확정)', () => {
+  it('withdrawn_at · purge_after 는 ISO 8601 UTC 문자열', () => {
+    expect(parseTime('2026-12-13T05:21:00Z')).toBe(Date.UTC(2026, 11, 13, 5, 21, 0))
+    expect(parseTime('2027-01-12T05:21:00Z')! - parseTime('2026-12-13T05:21:00Z')!).toBe(30 * 86400000)
+  })
 })
 
 describe('월드 ref 변환 (unit)', () => {

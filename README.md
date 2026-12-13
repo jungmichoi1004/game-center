@@ -302,3 +302,5 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 코드: `src/server/world.ts`, `src/server/member-link.ts`, `src/server/api.ts`, `migrations/0008_world.sql`(원격 적용 완료, 적용 전 백업 `~/backup-private/brain-touch-games-db_2026-12-13_pre0008.sql`)
 - 시험(샌드박스, 가짜 월드 서버 `tests/world-mock.mjs`): `tests/world.int.test.ts` 12/12, `tests/world-browser.mjs` 9/9 + `GATE=1` 12/12. 기존 회귀 단위 70·통합 64·회원 16·메인 61·나가기 48 통과. 실제 월드 서버와는 미시험
 - 운영 env 현재: `TRAINING_TOKEN_SECRET` 만 있음 (월드 키 2개 미등록, `MEMBERS_ONLY`·`WORLD_API_ON` 꺼짐)
+
+- (2026-12-13 추가) 월드 답변 반영: `granted:0`도 `ok:true`·`limited:true`(완료), `withdrawn_at`·`purge_after` ISO 8601 UTC, `resets_at` 초·다음 KST 06:00. 허브 안 손님 「원브레인월드 로그인」 → `obw:login`(새 창 없음), 허브 밖 → world.ilovebrain.kr/hub
