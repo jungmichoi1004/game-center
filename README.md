@@ -310,3 +310,7 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 원인: 서비스워커가 `/static/portal.css?v=<새 빌드>` 를 처음 볼 때 **주소만 같은 옛 portal.css(시안 A 이전)** 를 먼저 내줌 → 새 HTML + 옛 CSS 로 아이콘이 가로로 커지고 글자가 뭉침. 한 번 이상 들어온 기기(월드 앱 WebView 포함)에서만 생김
 - 수정: `public/sw.js` v16 — `?v=` 붙은 요청은 정확히 그 버전만 사용(옛 파일은 오프라인 비상용), 설치 시 `cache:'reload'`. 모든 페이지 머리에 옛 서비스워커 감지 스크립트(`src/inapp.ts`, 버전 응답 없으면 캐시·옛 워커 지우고 한 번 새로고침, 세션당 1번)
 - 시험(운영 대상, 모의 기기): `tests/sw-stale.mjs` PASS(아이콘 64px·가로 줄), `tests/sw-upgrade.mjs` 옛 v14 워커가 깔린 상태 → 자동 복구 PASS. 회귀 portal-e2e 61/61, member-browser 17/17
+
+## 2026-12-13 합동 시험 ② · 시험 지급 주소 제거
+- 월드 요청으로 `POST /api/admin/world/grant-test` 를 코드에서 뺐다 (커밋 4b8eac5 되돌림). 운영 ADMIN_KEY 는 등록하지 않는다.
+- ⑥ 은 일반 미션 보상 1건 + 같은 ref 재전송(보관함 행을 pending 으로 돌려 다음 정리 작업이 같은 ref 로 다시 보내게 함)으로만 확인한다.
