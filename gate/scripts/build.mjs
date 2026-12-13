@@ -5,6 +5,8 @@ import path from 'node:path'
 import { execSync } from 'node:child_process'
 
 const root = path.dirname(path.dirname(new URL(import.meta.url).pathname))
+// 문제 파일 검사(형식·길이·정답 누설 등) — 실패하면 빌드 중단
+execSync('node tests/content-check.mjs', { cwd: root, stdio: 'inherit' })
 const dist = path.join(root, 'dist')
 fs.rmSync(dist, { recursive: true, force: true })
 fs.mkdirSync(path.join(dist, 'assets'), { recursive: true })

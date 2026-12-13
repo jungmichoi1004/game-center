@@ -19,6 +19,10 @@ export class Player {
   onBow: (() => void) | null = null
   private hapjangDone: (() => void) | null = null
   private bowFired = false
+  /** 앉기: 1 = 앉는 중/앉아 있음, -1 = 일어나는 중 */
+  private sitDir = 0
+  private sitHold = 0
+  private standDone: (() => void) | null = null
   private mats: THREE.MeshBasicMaterial[] = []
   private blobMat: THREE.MeshBasicMaterial
 
@@ -78,9 +82,36 @@ export class Player {
     return new Promise(res => { this.hapjangDone = res })
   }
 
+  /** 그 자리에 앉아 명상(앉은 뒤에는 마지막 몇 프레임을 천천히 오가며 숨 쉬는 느낌) */
+  sit() { if (this.cur === 'sit' && this.sitDir > 0) return; this.use('sit'); this.sitDir = 1; this.sitHold = 0 }
+  /** 일어서기(앉는 동작을 거꾸로) → 끝나면 걷기 자세로 */
+  stand(): Promise<void> {
+    if (this.cur !== 'sit') return Promise.resolve()
+    this.sitDir = -1
+    return new Promise(res => { this.standDone = res })
+  }
+
   /** speed: 걸음 빠르기(1 = 영상 원래 속도). 화면 이동 속도와 같은 값을 넣어야 발이 미끄러지지 않는다 */
   update(dt: number, speed: number) {
     const c = this.clips[this.cur]
+    if (this.cur === 'sit') {
+      const N = c.cfg.frames, HOLD = 5
+      if (this.sitDir > 0) {
+        if (this.t < N - 1) { this.t = Math.min(N - 1, this.t + dt * c.cfg.fps) }
+        else {
+          // 앉은 뒤: 마지막 HOLD 프레임을 느리게 왕복(초당 2.5프레임)
+          this.sitHold += dt * 2.5
+          const k = this.sitHold % (HOLD * 2 - 2)
+          this.t = N - 1 - (k < HOLD - 1 ? k : HOLD * 2 - 2 - k)
+        }
+      } else {
+        this.t -= dt * c.cfg.fps * 1.5
+        if (this.t <= 0) { this.sitDir = 0; this.use('walk'); const d = this.standDone; this.standDone = null; d?.(); return }
+      }
+      const f = Math.max(0, Math.min(N - 1, Math.floor(this.t)))
+      if (f !== this.frame) this.setFrame(f)
+      return
+    }
     if (this.cur === 'hapjang') {
       this.t += dt * c.cfg.fps * 1.35
       const f = Math.floor(this.t)

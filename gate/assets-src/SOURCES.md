@@ -36,3 +36,12 @@
 | amb_stream.mp3 (계곡 물소리) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/3RtWtmj0 |
 | amb_bamboo.mp3 (댓잎 바람) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/cLCeu5qu |
 | sfx_bell.mp3 (범종) | ElevenLabs SFX | https://www.genspark.ai/api/files/s/HqvG2p3w |
+
+## v4 — 일주문 문지기 물음 (2026-12-13)
+| 자원 | 원본 | 가공 |
+|---|---|---|
+| keeper.webp (문지기) | https://www.genspark.ai/api/files/s/ipe5XDL5 | build_images.py (maxh 900) |
+| gate_open.webp (열린 일주문) | https://www.genspark.ai/api/files/s/gZ1uRHKQ | build_images.py (maxw 1280) |
+| sit.webp (앉아 명상, Kling v3 그린스크린) | https://www.genspark.ai/api/files/s/eJGiE5Fq | build_sprites.py (26프레임 8fps) |
+| sfx_gate_open.mp3 | https://www.genspark.ai/api/files/s/r2VKG1aT | build_audio.py |
+| sfx_moktak.mp3 | https://www.genspark.ai/api/files/s/MHZggU1r | build_audio.py (peak 0.8) |

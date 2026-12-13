@@ -28,6 +28,8 @@ const SKY_IMG_ASPECT = 1080 / 1920, SKY_HORIZON_IMG = 0.62
 const FOG = new THREE.Color('#c9d3d2')
 const FOG_STREAM = new THREE.Color('#b4c8c3')
 const FOG_BAMBOO = new THREE.Color('#9fb197')
+/** 문지기 자리: 멈추는 곳(339m)보다 조금 앞, 길 오른쪽 */
+export const KEEPER = { x: 1.75, d: 344.5, h: 1.86 }
 const CAM3 = { y: 2.75, back: 5.4, lookY: 1.25, ahead: 8 }
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
@@ -106,6 +108,9 @@ export class World {
   private batches: Batch[] = []
   private waterTex: THREE.Texture
   private gateGlow: THREE.Sprite
+  private gateOpenMat: THREE.MeshBasicMaterial
+  private gateOpenT = -1                       // -1 = 닫힘, 0~1 = 열리는 중/열림
+  gateOpened = false
   private lotus: Lotus[] = []
   private deer = { d: 104, shown: false }
   private petals: THREE.Points
@@ -175,6 +180,8 @@ export class World {
       new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 5.7, 304, 6.2 / atlas.single.pavilion, atlas.single.pavilion), 6),
       new Batch(this.scene, tex(img.pagoda), one(img.pagoda, -3.5, 296, 4.2, atlas.single.pagoda), 6),
       new Batch(this.scene, tex(img.deer), one(img.deer, 3.3, this.deer.d, 1.5, atlas.single.deer), 7),
+      // 일주문 문지기(길 오른쪽, 문 조금 앞)
+      new Batch(this.scene, tex(img.keeper), one(img.keeper, KEEPER.x, KEEPER.d, KEEPER.h, atlas.single.keeper), 7),
       new Batch(this.scene, tex(img.stream_rocks), course.rocks, 7),
       new Batch(this.scene, tex(img.lantern), course.lanterns, 7),
       new Batch(this.scene, tex(img.smalls), course.smalls, 8),
@@ -188,7 +195,12 @@ export class World {
       map: mkTex(radial(128, [[0, 'rgba(255,236,170,1)'], [0.3, 'rgba(255,210,120,0.55)'], [1, 'rgba(255,200,120,0)']])),
       blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.4 }))
     this.gateGlow.scale.set(2.6, gh * 0.62, 1); this.gateGlow.position.set(0, gh * 0.3, -GATE_D + 0.08); this.gateGlow.renderOrder = 9
-    this.scene.add(gate, this.gateGlow)
+    // 열린 문(같은 자리, 처음에는 투명 → 정답이면 서서히 나타남)
+    const ow = gw, oh = ow / atlas.single.gate_open
+    this.gateOpenMat = new THREE.MeshBasicMaterial({ map: tex(img.gate_open), transparent: true, opacity: 0, depthWrite: false })
+    const gateOpen = new THREE.Mesh(new THREE.PlaneGeometry(ow, oh), this.gateOpenMat)
+    gateOpen.position.set(0, oh / 2 - 0.05, -GATE_D + 0.02); gateOpen.renderOrder = 5
+    this.scene.add(gate, gateOpen, this.gateGlow)
 
     // 연꽃(정해진 10곳)
     const glowTex = mkTex(radial(128, [[0, 'rgba(255,240,200,0.95)'], [0.35, 'rgba(255,200,215,0.45)'], [1, 'rgba(255,200,215,0)']]))
@@ -217,7 +229,7 @@ export class World {
     this.scene.add(this.petals)
 
     // 수행자
-    this.player = new Player({ walk: img.walk, hapjang: img.hapjang }, aniso)
+    this.player = new Player({ walk: img.walk, hapjang: img.hapjang, sit: img.sit }, aniso)
     this.scene.add(this.player.group)
 
     this.applyTier(tier)
@@ -257,7 +269,15 @@ export class World {
     return new Promise(res => { this.bowPending = res })
   }
 
+  /** 오답 뒤 잠시 앉아 명상 / 다시 일어서기 */
+  sit() { this.player.sit() }
+  stand() { return this.player.stand() }
+  /** 정답: 문이 열린다(약 1.8초에 걸쳐 열린 문 그림이 나타나고 빛이 밝아짐) */
+  openGate() { if (this.gateOpenT < 0) { this.gateOpenT = 0; this.gateOpened = true } }
+
   restart() {
+    this.gateOpenT = -1; this.gateOpened = false; this.gateOpenMat.opacity = 0
+    if (this.player.clip === 'sit') void this.player.stand()
     this.d = 0; this.x = 0; this.targetX = 0; this.speed = 0; this.fp = 0
     this.arrived = false; this.zone = -1; this.deer.shown = false; this.lotusCount = 0
     for (const l of this.lotus) { l.state = 0; l.f = 0; l.g.visible = true; l.flower.material.opacity = 1; l.glow.scale.setScalar(1.3) }
@@ -265,7 +285,7 @@ export class World {
 
   update(dt: number) {
     this.time += dt
-    const busy = this.player.clip === 'hapjang' || !!this.bowPending
+    const busy = this.player.clip === 'hapjang' || this.player.clip === 'sit' || !!this.bowPending
     if (this.bowPending && this.fp < 0.3) { const done = this.bowPending; this.bowPending = null; this.player.hapjang().then(done) }
     // 걷기 속도(부드럽게 출발/정지)
     const target = this.walking && !busy && !this.arrived ? 1 : 0
@@ -310,6 +330,15 @@ export class World {
     this.waterTex.offset.y = (this.waterTex.offset.y + dt * 0.09) % 1
     const near = smooth((this.d - (GATE_D - 60)) / 40)
     this.gateGlow.material.opacity = this.arrived ? 0.95 + Math.sin(this.time * 1.6) * 0.05 : near * (0.6 + Math.sin(this.time * 1.6) * 0.08)
+    if (this.gateOpenT >= 0 && this.gateOpenT < 1) {
+      this.gateOpenT = Math.min(1, this.gateOpenT + dt / 1.8)
+      this.gateOpenMat.opacity = smooth(this.gateOpenT)
+    }
+    if (this.gateOpenT > 0) {
+      const o = smooth(this.gateOpenT)
+      this.gateGlow.material.opacity = Math.max(this.gateGlow.material.opacity, o * (1 + Math.sin(this.time * 1.2) * 0.04))
+      this.gateGlow.scale.x = 2.6 + o * 1.4
+    } else this.gateGlow.scale.x = 2.6
 
     // 연꽃
     for (const l of this.lotus) {

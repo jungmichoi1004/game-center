@@ -133,12 +133,12 @@ single = {'lantern': ('props', 0, 512), 'deer': ('props', 1, 512), 'lotus': ('pr
 for n, (src, idx, mh) in single.items():
     c = cut(props.crop(((idx % 3) * pw, (idx // 3) * ph, (idx % 3 + 1) * pw, (idx // 3 + 1) * ph)))
     im = save(bleed(c), f'{n}.webp', q=84, maxh=mh); meta.setdefault('single', {})[n] = round(im.width / im.height, 4)
-for n, mw, mh in (('pavilion', 1200, None), ('pagoda', None, 900), ('gate', 1280, None), ('stream_rocks', 900, None)):
+for n, mw, mh in (('pavilion', 1200, None), ('pagoda', None, 900), ('gate', 1280, None), ('gate_open', 1280, None), ('keeper', None, 900), ('stream_rocks', 900, None)):
     im = save(bleed(cut(Image.open(f'{RAW}/{n}.png').convert('RGBA'))), f'{n}.webp', q=84, maxw=mw, maxh=mh)
     meta['single'][n] = round(im.width / im.height, 4)
 
 # 7) 동작 스프라이트(build_sprites.py 결과)
-for n in ('walk', 'hapjang'):
+for n in ('walk', 'hapjang', 'sit'):
     save(bleed(Image.open(f'/home/user/gate-src/{n}_atlas.png')), f'{n}.webp', q=86)
 
 json.dump(meta, open(os.path.join(CLIENT, 'atlas.json'), 'w'), indent=1)

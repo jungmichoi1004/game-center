@@ -24,5 +24,18 @@
   "charH": 0.9016,
   "atlasW": 1456,
   "atlasH": 2440
+ },
+ "sit": {
+  "fw": 332,
+  "fh": 528,
+  "cols": 7,
+  "rows": 4,
+  "frames": 26,
+  "fps": 8.0,
+  "anchorX": 0.3958,
+  "feetY": 0.0189,
+  "charH": 0.8333,
+  "atlasW": 2324,
+  "atlasH": 2112
  }
 }

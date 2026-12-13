@@ -149,6 +149,8 @@
   "pavilion": 1.3172,
   "pagoda": 0.4778,
   "gate": 1.4254,
+  "gate_open": 1.4318,
+  "keeper": 0.4067,
   "stream_rocks": 2.2785
  }
 }

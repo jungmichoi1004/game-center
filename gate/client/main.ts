@@ -1,9 +1,10 @@
-// 불사의 문 0단계(v2) — 타이틀 → 알아차림의 숲 1구간(약 340m, 6구역) → 일주문 도착
+// 불사의 문 v4 — 타이틀 → 알아차림의 숲 1구간(약 340m, 6구역) → 일주문 문지기의 물음
 import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
 import { World, LANE } from './world'
 import { ZONES } from './course'
 import { ICON } from './icons'
+import { createGateUi, type Phase } from './gateui'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -75,7 +76,7 @@ function startWorld(l: Loaded) {
   world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
   world.onZone = i => { zoneCard(i); if (i === 4 || i === 5) sound?.chime() }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
-  world.onArrive = () => { sound?.bell(); setWalkUi(); setTimeout(() => $('arrive').classList.remove('hide'), 2400) }
+  world.onArrive = () => { sound?.bell(); setWalkUi(); void gate.arrive() }
   world.onLost = () => { cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
   world.player.onStep = () => { if (world && world.fp < 0.9) sound?.step(); else if (world && world.speed > 0.3) sound?.step() }
   world.player.onBow = () => sound?.chime()
@@ -151,19 +152,34 @@ stage.addEventListener('pointerup', e => {
   else { world.walking = dy < 0; setWalkUi() }
 })
 window.addEventListener('keydown', e => {
-  if (!world) return
+  if (!world || gate.phase !== 'idle') return
   if (e.key === 'ArrowLeft') nudge(-1)
   else if (e.key === 'ArrowRight') nudge(1)
   else if (e.key === ' ') { $('btn-walk').click(); e.preventDefault() }
   else if (e.key === 'h') $('btn-hapjang').click()
   else if (e.key === 'v') $('btn-view').click()
 })
-$('btn-again').addEventListener('click', () => {
-  if (!world) return
-  $('arrive').classList.add('hide')
-  world.restart(); world.walking = true; setWalkUi(); syncViewUi()
+// ── 제1관문(일주문) ──
+const gate = createGateUi({
+  world: () => world,
+  sound: () => sound,
+  toast,
+  onPhase: syncAsk,
+  onAgain: () => {
+    if (!world) return
+    gate.reset(); world.restart(); world.walking = true
+    if (viewPref === 'first') setTimeout(() => { if (world && !world.arrived) { world.view = 'first'; syncViewUi() } }, 2500)
+    else world.view = 'third'
+    setWalkUi(); syncViewUi()
+  },
 })
-$('btn-stay').addEventListener('click', () => $('arrive').classList.add('hide'))
+function syncAsk(p: Phase) {
+  const b = $('btn-ask')
+  const show = (p === 'asking' || p === 'done') && !gate.sheetOpen
+  b.classList.toggle('hide', !show)
+  b.textContent = p === 'done' ? '풀이 보기 · 다시 걷기' : '물음 다시 보기'
+}
+$('btn-ask').addEventListener('click', () => { gate.reopen(); syncAsk(gate.phase) })
 
 // ── 설정(소리·화질) ──
 $('btn-settings').addEventListener('click', () => { syncSoundUi(); syncQualityUi(); $('perf-now').textContent = '지금: 측정 중…'; $('settings').classList.remove('hide') })

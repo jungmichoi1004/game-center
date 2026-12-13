@@ -79,6 +79,18 @@ export class Sound {
   chime() { this.play('sfx_chime', this.gains.sfx, { gain: 0.8 }) }
   bell() { this.play('sfx_bell', this.gains.sfx, { gain: 0.9 }) }
   lotus() { this.play('sfx_lotus', this.gains.sfx, { gain: 0.8 }) }
+  /** 보기를 고를 때 목탁 한 번 */
+  moktak() { this.play('sfx_moktak', this.gains.sfx, { gain: 0.75, rate: 0.97 + Math.random() * 0.06 }) }
+  /** 문이 열릴 때: 음악을 잠시 낮추고 문 소리 */
+  gateOpen() {
+    this.play('sfx_gate_open', this.gains.sfx, { gain: 0.95 })
+    const ctx = this.ctx, g = this.gains.music
+    if (!ctx || !g) return
+    const t = ctx.currentTime
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t)
+    g.gain.linearRampToValueAtTime(this.vol.music * 0.35, t + 0.4)
+    g.gain.linearRampToValueAtTime(this.vol.music, t + 5.5)
+  }
   step() {
     const m = meta.steps
     this.stepIdx = (this.stepIdx + 1 + Math.floor(Math.random() * (m.count - 1))) % m.count

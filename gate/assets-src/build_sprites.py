@@ -10,6 +10,7 @@ CLIPS = {
   # name: (video, first frame, last frame, step, cols, fps)
   'walk':    ('walk_back.mp4', 85, 119, 2, 6, 24/2),
   'hapjang': ('hapjang_back.mp4', 8, 120, 4, 7, 24/4),
+  'sit':     ('sit_back.mp4', 44, 120, 3, 7, 24/3),
 }
 def key(rgb):
     a = rgb.astype(np.float32); r, g, b = a[..., 0], a[..., 1], a[..., 2]
@@ -31,7 +32,7 @@ for name, (vid, f0, f1, step, cols, fps) in CLIPS.items():
         band = m[:, 380:700]; rows = np.nonzero(band.sum(1) >= 20)[0]; tops.append(rows.min())
         hr = m[rows.min():rows.min() + 60, 380:700]; cx.append(380 + np.nonzero(hr)[1].mean())
     h_med = float(np.median(np.array(feet) - np.array(tops)))
-    if name == 'hapjang': h_med = float(np.median((np.array(feet) - np.array(tops))[:6]))  # 숙이기 전 선 자세 기준
+    if name in ('hapjang', 'sit'): h_med = float(np.median((np.array(feet) - np.array(tops))[:6]))  # 숙이기 전 선 자세 기준
     s = CHAR_H / h_med
     allm = np.zeros(imgs[0].shape[:2], bool)
     for a in imgs: allm |= a[..., 3] > 16

@@ -1,0 +1,58 @@
+// 관문 물음: 문제 고르기(같은 문제 반복 피하기·쉬운 문제 우선) + 보기 섞기 + 신고 저장.
+// 문제 파일은 content/w*.json — 정답은 파일 안에서 항상 0번이므로 반드시 섞어서 보여준다.
+import w1 from '../content/w1.json'
+
+export interface Ref { t: string; check?: boolean }
+export interface Question {
+  id: string; concept: string; field: string; level: number; q: string
+  choices: string[]; answer: number; hints: string[]; explain: string; refs: Ref[]
+  status: string; version: number
+}
+export interface Shown { q: Question; choices: string[]; answer: number; order: number[] }
+
+const SEEN = 'gow.seen', REPORTS = 'gow.reports', STATS = 'gow.qstats'
+const LIVE = new Set(['ai_verified', 'expert_reviewed'])
+export const BANK: Question[] = (w1.questions as Question[]).filter(q => LIVE.has(q.status))
+export const WORLD1 = { name: w1.name, gate: w1.gate }
+
+const load = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) || '') as T } catch { return d } }
+const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 저장 공간 부족 등 무시 */ } }
+
+/** 안 본 문제 중에서, 처음 몇 번은 쉬운 문제(1단계)가 더 자주 나오게 고른다 */
+export function pickQuestion(exclude?: string, rnd = Math.random): Question {
+  let seen = load<string[]>(SEEN, [])
+  let pool = BANK.filter(q => !seen.includes(q.id) && q.id !== exclude)
+  if (!pool.length) { seen = exclude ? [exclude] : []; save(SEEN, seen); pool = BANK.filter(q => q.id !== exclude) }
+  const early = seen.length < 4
+  const weight = (q: Question) => early ? [0, 4, 1.5, 0.4][q.level] ?? 1 : [0, 2, 2, 1.2][q.level] ?? 1
+  const total = pool.reduce((s, q) => s + weight(q), 0)
+  let r = rnd() * total
+  for (const q of pool) { r -= weight(q); if (r <= 0) return q }
+  return pool[pool.length - 1]
+}
+export function markSeen(id: string) {
+  const seen = load<string[]>(SEEN, [])
+  if (!seen.includes(id)) { seen.push(id); save(SEEN, seen) }
+}
+
+/** 보기 순서 섞기(Fisher–Yates). 정답 위치가 늘 같은 자리에 오지 않게 한다. */
+export function present(q: Question, rnd = Math.random): Shown {
+  const order = q.choices.map((_, i) => i)
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
+  return { q, order, choices: order.map(i => q.choices[i]), answer: order.indexOf(q.answer) }
+}
+
+/** 문제별 기록(정답률 살피기용, 지금은 이 기기에만 저장) */
+export function record(id: string, correct: boolean, tries: number, hints: number) {
+  const s = load<Record<string, { n: number; ok: number; tries: number; hints: number }>>(STATS, {})
+  const r = s[id] ?? { n: 0, ok: 0, tries: 0, hints: 0 }
+  r.n++; if (correct) r.ok++; r.tries += tries; r.hints += hints
+  s[id] = r; save(STATS, s)
+}
+
+/** 「이 문제가 이상해요」 — 서버가 생기면 그대로 올려 보낼 수 있게 이 기기에 모아 둔다 */
+export function report(sh: Shown, reason: string) {
+  const list = load<unknown[]>(REPORTS, [])
+  list.push({ id: sh.q.id, version: sh.q.version, reason, order: sh.order, at: new Date().toISOString() })
+  save(REPORTS, list.slice(-100))
+}

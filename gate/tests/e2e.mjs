@@ -2,9 +2,11 @@
 // 실기기 fps 와 다르다. 화면 구성·흐름·오류·속도 일치(계산)만 확인한다.
 import { chromium, devices } from '../../node_modules/playwright/index.mjs'
 import fs from 'node:fs'
+const BANK = JSON.parse(fs.readFileSync(new URL('../content/w1.json', import.meta.url))).questions
 const BASE = process.env.BASE || 'http://localhost:3100/'
 const OUT = '/home/user/gate-src/shots2'; fs.mkdirSync(OUT, { recursive: true })
 let pass = 0, fail = 0
+const answerPos = []
 const ok = (c, m) => { if (c) { pass++; console.log('PASS', m) } else { fail++; console.log('FAIL', m) } }
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
 for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devices['Galaxy S9+']], ['small360', { ...devices['Galaxy S9+'], viewport: { width: 360, height: 640 } }]]) {
@@ -70,11 +72,55 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.screenshot({ path: `${OUT}/${name}_8_gate.png` })
   await page.evaluate(() => { window.__gow.world.d = 338.5 })
   await page.waitForFunction(() => window.__gow.world.arrived, null, { timeout: 8000 })
-  await page.waitForSelector('#arrive:not(.hide)', { timeout: 6000 })
-  ok(true, `${name}: 일주문 도착 카드 표시`)
-  await page.screenshot({ path: `${OUT}/${name}_9_arrive.png` })
+  // ── 제1관문: 도착 → 합장(뒷모습) → 문지기 물음 ──
+  await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 8000 })
+  ok(true, `${name}: 도착하면 자동 합장`)
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: `${OUT}/${name}_9_keeper.png` })
+  await page.waitForSelector('#gate-quiz.show', { timeout: 15000 })
+  await page.waitForTimeout(600)
+  const q = await page.evaluate(() => ({ text: document.getElementById('q-text').textContent, n: document.querySelectorAll('.qchoice').length, body: document.body.dataset.gate,
+    ctrl: getComputedStyle(document.getElementById('controls')).display }))
+  ok(q.text.length > 10 && q.n === 4, `${name}: 문지기 물음 + 보기 4개 「${q.text.slice(0, 24)}…」`)
+  ok(q.ctrl === 'none', `${name}: 물음 중에는 걷기 버튼 숨김`)
+  await page.screenshot({ path: `${OUT}/${name}_10_quiz.png` })
+  // 정답 위치 찾기(테스트 전용: 화면 문구로 원문과 대조)
+  const qq = BANK.find(x => x.q === q.text)
+  const shownChoices = await page.evaluate(() => [...document.querySelectorAll('.qchoice span')].map(e => e.textContent))
+  const idx = qq ? shownChoices.indexOf(qq.choices[qq.answer]) : -1
+  answerPos.push(idx)
+  ok(typeof idx === 'number' && idx >= 0 && idx < 4, `${name}: 정답 위치 ${idx}`)
+  // 등불(힌트) 1개
+  await page.tap('#btn-lamp'); await page.waitForTimeout(400)
+  ok(await page.evaluate(() => document.querySelectorAll('#q-hint p').length === 1 && document.getElementById('lamp-n').textContent === '1'), `${name}: 지혜의 등불 → 힌트 1개, 남은 등불 1`)
+  // 오답 → 앉아서 숨 고르기
+  const wrongI = (idx + 1) % 4
+  await page.tap(`.qchoice[data-i="${wrongI}"]`)
+  await page.waitForFunction(() => window.__gow.world.player.clip === 'sit', null, { timeout: 6000 })
+  await page.waitForSelector('#sit-panel:not(.hide)', { timeout: 4000 })
+  ok(true, `${name}: 오답 → 꾸짖지 않고 앉아 숨 고르기(sit) + 바로 다시 답하기 가능`)
+  await page.waitForTimeout(2600)
+  await page.screenshot({ path: `${OUT}/${name}_11_sit.png` })
+  await page.tap('#btn-sit-lamp')
+  await page.waitForSelector('#gate-quiz.show', { timeout: 8000 })
+  await page.waitForTimeout(500)
+  const re = await page.evaluate((w) => ({ hints: document.querySelectorAll('#q-hint p').length, tried: document.querySelector(`.qchoice[data-i="${w}"]`).disabled, clip: window.__gow.world.player.clip }), wrongI)
+  ok(re.hints === 2 && re.tried && re.clip === 'walk', `${name}: 일어나서 같은 물음 다시(힌트 ${re.hints}개, 고른 오답은 흐리게)`)
+  // 신고
+  await page.tap('#btn-report'); await page.waitForTimeout(200)
+  await page.tap('#report-sheet button[data-reason="unclear"]'); await page.waitForTimeout(200)
+  ok(await page.evaluate(() => JSON.parse(localStorage.getItem('gow.reports') || '[]').length >= 1), `${name}: 「이 문제가 이상해요」 저장`)
+  // 정답 → 문이 열림
+  await page.tap(`.qchoice[data-i="${idx}"]`)
+  await page.waitForFunction(() => window.__gow.world.gateOpened, null, { timeout: 6000 })
+  await page.waitForTimeout(1800)
+  await page.screenshot({ path: `${OUT}/${name}_12_open.png` })
+  await page.waitForSelector('#gate-quiz.show #q-result:not(.hide)', { timeout: 8000 })
+  await page.waitForTimeout(500)
+  ok(await page.evaluate(() => document.getElementById('q-explain').textContent.length > 20), `${name}: 정답 → 문이 열리고 풀이 표시`)
+  await page.screenshot({ path: `${OUT}/${name}_13_explain.png` })
   await page.tap('#btn-again'); await page.waitForTimeout(500)
-  ok(await page.evaluate(() => window.__gow.world.d < 2 && !window.__gow.world.arrived), `${name}: 처음부터 다시 걷기`)
+  ok(await page.evaluate(() => window.__gow.world.d < 2 && !window.__gow.world.arrived && !window.__gow.world.gateOpened && document.body.dataset.gate === 'idle'), `${name}: 다시 걷기 → 처음부터, 문 닫힘`)
   // 설정: fps 표시
   await page.tap('#btn-settings'); await page.waitForTimeout(2600)
   const perf = await page.evaluate(() => document.getElementById('perf-now').textContent)
@@ -96,5 +142,6 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await ctx.close()
 }
 await browser.close()
+console.log('정답 위치(섞기 확인):', answerPos.join(','))
 console.log(`\n${pass} PASS / ${fail} FAIL`)
 process.exit(fail ? 1 : 0)

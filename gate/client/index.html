@@ -46,12 +46,60 @@
   </nav>
 </section>
 
-<section id="arrive" class="sheet-bg center hide">
-  <div class="card">
-    <div class="kicker">제1관문</div>
-    <h2>일주문에 도착했습니다</h2>
-    <p>문 앞에서 잠시 숨을 고릅니다.<br>문지기의 물음은 다음 단계에서 열립니다.</p>
-    <div class="btns"><button id="btn-stay" class="ghost">머물기</button><button id="btn-again" class="gold">다시 걷기</button></div>
+<!-- 제1관문 · 일주문 -->
+<div id="glow-burst" aria-hidden="true"></div>
+<div id="keeper-say" class="hide" role="status"><b>문지기</b><span id="keeper-say-text"></span></div>
+<button id="btn-skip" class="hide">건너뛰기</button>
+<button id="btn-ask" class="hide">물음 다시 보기</button>
+
+<section id="gate-quiz" class="hide" aria-label="문지기의 물음">
+  <div class="hanji" role="dialog" aria-labelledby="q-text">
+    <header class="qhead">
+      <div><div class="qkicker">제1관문 · 일주문</div><div id="q-meta"></div></div>
+      <button id="btn-q-close" data-icon="close" aria-label="물음 창 내리기"></button>
+    </header>
+    <h2 id="q-text"></h2>
+    <div id="q-hint" class="hide"></div>
+    <ol id="q-choices"></ol>
+    <div id="q-result" class="hide">
+      <div id="q-res-title" class="qres-title"></div>
+      <div class="qanswer" data-icon="check"><span id="q-answer"></span></div>
+      <p id="q-explain"></p>
+      <details><summary>더 읽을거리</summary><ul id="q-refs"></ul></details>
+    </div>
+    <footer id="q-foot">
+      <button id="btn-lamp" class="qtool lamp" data-icon="lamp"><span>지혜의 등불 <em id="lamp-n">2</em></span></button>
+      <button id="btn-friend" class="qtool" data-icon="friends"><span>친구에게 묻기</span></button>
+      <button id="btn-report" class="qtool small" data-icon="flag" aria-label="이 문제가 이상해요"></button>
+    </footer>
+    <div id="q-after" class="btns hide">
+      <button id="btn-stay" class="ghost">머물기</button><button id="btn-again" class="gold">다시 걷기</button>
+    </div>
+  </div>
+</section>
+
+<section id="sit-panel" class="hide" aria-label="잠시 숨 고르기">
+  <div id="breath" aria-hidden="true"><i></i><span>숨</span></div>
+  <div class="sitbtns">
+    <button id="btn-sit-again" class="gold">다시 답하기</button>
+    <div class="pair">
+      <button id="btn-sit-lamp" class="ghost" data-icon="lamp"><span>등불 켜고</span></button>
+      <button id="btn-sit-new" class="ghost">다른 물음</button>
+    </div>
+  </div>
+</section>
+
+<section id="report-sheet" class="sheet-bg hide">
+  <div class="sheet" role="dialog" aria-label="이 문제가 이상해요">
+    <h2>이 문제가 이상해요</h2>
+    <div class="reasons">
+      <button data-reason="answer">정답이 틀린 것 같아요</button>
+      <button data-reason="multi">정답이 두 개 이상이에요</button>
+      <button data-reason="unclear">문제가 이해되지 않아요</button>
+      <button data-reason="fact">설명 내용이 사실과 달라요</button>
+      <button data-reason="typo">맞춤법·글자 오류</button>
+    </div>
+    <button id="btn-report-cancel" class="ghost wide">닫기</button>
   </div>
 </section>
 
