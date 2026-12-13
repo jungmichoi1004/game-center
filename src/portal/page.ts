@@ -67,7 +67,6 @@ function tile(g: GameInfo, k: number): string {
     ${appIcon(g, 'hm' + k)}
     <span class="t-body">
       <b>${s.name}${s.badge ? `<span class="badge">${s.badge}</span>` : ''}${isLive ? '' : '<span class="badge soon">준비 중</span>'}</b>
-      <span class="t-line">${s.line}</span>
       <span class="t-meta">${s.good ? `<span class="chip-s">${s.good}</span>` : ''}<span class="chip-s">${ic('clock')}${g.time}</span></span>
     </span>
     <span class="t-resume" data-resume="${g.id}" hidden></span>
