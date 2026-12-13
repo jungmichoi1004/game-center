@@ -3,6 +3,7 @@
 // 좌표: 길은 x=0 을 따라 앞으로(-z) 뻗고, d = 출발점에서 걸어온 거리(= -z).
 import atlas from './atlas.json'
 import type { BB } from './billboard'
+import { toWorld, groundAt, locate } from './track'
 
 /** 일주문 앞에 멈추는 곳 / 일주문 자리(멈춘 곳에서 19m 앞에 보임) */
 export const STOP_D = 114
@@ -40,7 +41,7 @@ const SMALL_H: Record<SmallKind, [number, number]> = {
 
 export interface Course {
   trees: BB[]; smalls: BB[]; bamboo: BB[]; forest: BB[]; rocks: BB[]; lanterns: BB[]
-  shadows: { x: number; z: number; w: number }[]
+  shadows: { x: number; z: number; w: number; y?: number }[]
   lotus: { d: number; x: number }[]
   deer: { d: number; x: number }
 }
@@ -138,5 +139,21 @@ export function buildCourse(): Course {
   }
   // 연꽃 6송이(좌·가운데·우 세 줄 중 하나)
   for (const d of LOTUS_D) c.lotus.push({ d, x: LOTUS_LANES[Math.floor(R() * 3)] })
+  // 굽은 산길로 옮기기
+  c.trees = place(c.trees); c.smalls = place(c.smalls); c.bamboo = place(c.bamboo)
+  c.forest = place(c.forest); c.rocks = place(c.rocks); c.lanterns = place(c.lanterns)
+  c.shadows = c.shadows.flatMap(sh => { const q = place([{ x: sh.x, z: sh.z, w: sh.w, h: 1, uv: [], lod: 0, tint: 1 }]); return q.map(b => ({ x: b.x, z: b.z, y: b.y, w: sh.w })) })
   return c
+}
+
+/** (옆거리 x, z = -d) 로 놓인 것들을 굽은 길 위 실제 좌표로. 굽이 안쪽에서 다른 구간의 길 위로 들어가 버린 것은 뺀다 */
+export function place(list: BB[]): BB[] {
+  const out: BB[] = []
+  for (const b of list) {
+    const p = toWorld(-b.z, b.x)
+    const loc = locate(p.X, p.Z)
+    if (Math.abs(loc.x) < Math.abs(b.x) * 0.75 - 0.6) continue   // 굽이 안쪽에서 다른 구간 길에 너무 가까워진 것
+    out.push({ ...b, x: p.X, z: p.Z, y: groundAt(p.X, p.Z) })
+  }
+  return out
 }

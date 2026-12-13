@@ -8,12 +8,11 @@ import { Batch } from './billboard'
 import { buildCourse, STOP_D, GATE_D, STREAM, BAMBOO, ZONES, zoneIndex, REST, DEER_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
+import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, D_MIN } from './track'
 import { MAX_PETALS, TIERS, type Tier, type TierCfg } from './quality'
 
 const GW = 9                                   // 가운데 땅(길 포함) 폭
 const GL = GW * 939 / 1024                     // 땅 그림 한 장의 길이
-const SIDE_N = 8, SIDE_W = GW * 500 / 1536 * SIDE_N
-const G_FROM = 30, G_TO = GATE_D + 110          // 땅: z=+30 ~ 일주문 너머 110m
 export const LANE = 1.2
 /** 걷기 영상 1주기(18프레임 ÷ 12fps = 1.5초) 동안 두 걸음 = 1.5m → 초당 1.0m */
 export const STRIDE = 1.5
@@ -68,7 +67,7 @@ function edgeMask(w: number, h: number, ex: number, ey: number) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h
   const g = cv.getContext('2d')!; const id = g.createImageData(w, h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const fx = smooth(Math.min(x, w - 1 - x) / (w * ex)), fy = smooth(Math.min(y, h - 1 - y) / (h * ey))
+    const fx = ex > 0 ? smooth(Math.min(x, w - 1 - x) / (w * ex)) : 1, fy = ey > 0 ? smooth(Math.min(y, h - 1 - y) / (h * ey)) : 1
     const v = Math.round(255 * fx * fy), i = (y * w + x) * 4
     id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255
   }
@@ -104,7 +103,7 @@ export class World {
   private time = 0
   private sky: THREE.Mesh
   private skyTex: THREE.Texture
-  private skyW = 1; private skyH = 1
+  private skyW = 1; private skyH = 1; private hfov = 0.6
   private batches: Batch[] = []
   private waterTex: THREE.Texture
   private gateGlow: THREE.Sprite
@@ -132,47 +131,46 @@ export class World {
     this.scene.add(this.camera)
 
     // 하늘(카메라에 붙인 판 — 지평선 위치는 매 프레임 카메라 기울기에 맞춘다)
-    this.skyTex = mkTex(img.sky)
+    this.skyTex = mkTex(img.sky, { wrapS: THREE.MirroredRepeatWrapping })
     this.sky = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.skyTex, depthTest: false, depthWrite: false, fog: false }))
     this.sky.renderOrder = -10
     this.camera.add(this.sky)
 
     // 땅: 가운데 흙길 + 양옆 풀밭(거울 반복). 코스가 정해져 있으므로 움직이지 않는 판 하나씩.
-    const L = G_FROM + G_TO
-    const mkGround = (image: HTMLImageElement, w: number, x: number, wrapS: THREE.Wrapping, rx: number, ox: number) => {
-      const tex = mkTex(image, { wrapS, wrapT: THREE.RepeatWrapping, aniso })
-      tex.repeat.set(rx, L / GL); tex.offset.x = ox
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, L), new THREE.MeshBasicMaterial({ map: tex }))
-      mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, 0, G_FROM - L / 2)
-      this.scene.add(mesh)
-    }
-    mkGround(img.path, GW, 0, THREE.ClampToEdgeWrapping, 1, 0)
-    mkGround(img.grass_l, SIDE_W, -GW / 2 - SIDE_W / 2, THREE.MirroredRepeatWrapping, SIDE_N, 0)
-    mkGround(img.grass_r, SIDE_W, GW / 2 + SIDE_W / 2, THREE.MirroredRepeatWrapping, SIDE_N, 1)
+    // v6: 굽이치며 오르는 산길 — 땅은 언덕·비탈이 있는 격자, 흙길은 길을 따라 휘는 띠
+    this.scene.add(buildTerrain(mkTex(img.grass_l, { wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, aniso }), 2))
+    const pd0 = D_MIN, pd1 = GATE_D + 60
+    const pathTex = mkTex(img.path, { wrapT: THREE.RepeatWrapping, aniso })
+    pathTex.repeat.set(1, (pd1 - pd0) / GL)
+    const road = new THREE.Mesh(ribbon(pd0, pd1, -GW / 2, GW / 2, 0.02, 0.5), new THREE.MeshBasicMaterial({
+      map: pathTex, transparent: true, alphaMap: edgeMask(128, 4, 0.2, 0), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
+    road.renderOrder = 0
+    this.scene.add(road)
 
     // 계곡: 젖은 물가(어두운 띠) + 흐르는 물
-    const sl = STREAM.d1 - STREAM.d0 + 8, sz = -(STREAM.d0 + STREAM.d1) / 2
-    const bank = new THREE.Mesh(new THREE.PlaneGeometry(STREAM.w + 2.6, sl + 4), new THREE.MeshBasicMaterial({
+    const sd0 = STREAM.d0 - 4, sd1 = STREAM.d1 + 4, sl = sd1 - sd0
+    const bw = (STREAM.w + 2.6) / 2
+    const bank = new THREE.Mesh(ribbon(sd0 - 2, sd1 + 2, STREAM.x - bw, STREAM.x + bw, 0.03, 0.5), new THREE.MeshBasicMaterial({
       color: '#46532f', transparent: true, opacity: 0.6, alphaMap: edgeMask(64, 256, 0.35, 0.08), depthWrite: false }))
-    bank.rotation.x = -Math.PI / 2; bank.position.set(STREAM.x, 0.01, sz); bank.renderOrder = 1
+    bank.renderOrder = 1
     this.waterTex = mkTex(img.water, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
     this.waterTex.repeat.set(STREAM.w / 2.4, sl / 2.4)
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(STREAM.w, sl), new THREE.MeshBasicMaterial({
+    const water = new THREE.Mesh(ribbon(sd0, sd1, STREAM.x - STREAM.w / 2, STREAM.x + STREAM.w / 2, 0.04, 0.5), new THREE.MeshBasicMaterial({
       map: this.waterTex, color: '#d9efec', transparent: true, alphaMap: edgeMask(64, 256, 0.2, 0.05), depthWrite: false }))
-    water.rotation.x = -Math.PI / 2; water.position.set(STREAM.x, 0.02, sz); water.renderOrder = 2
+    water.renderOrder = 2
     this.scene.add(bank, water)
 
     // 코스 배치(고정 시드 → 매번 같은 숲)
     const course = buildCourse()
     // 나무 발밑 그림자
     const sg = new THREE.PlaneGeometry(1, 0.6); sg.rotateX(-Math.PI / 2)
-    const shadows = new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.42 }), course.shadows.length)
+    const shadows = new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.42, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), course.shadows.length)
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3()
-    course.shadows.forEach((s, i) => { m4.compose(v3.set(s.x, 0.015, s.z), q, s3.set(s.w, 1, s.w)); shadows.setMatrixAt(i, m4) })
+    course.shadows.forEach((s, i) => { m4.compose(v3.set(s.x, (s.y ?? 0) + 0.05, s.z), q, s3.set(s.w, 1, s.w)); shadows.setMatrixAt(i, m4) })
     shadows.renderOrder = 3; this.scene.add(shadows)
 
     const tex = (im: HTMLImageElement) => mkTex(im, { aniso: 2 })
-    const one = (im: HTMLImageElement, x: number, d: number, h: number, aspect: number) => [{ x, z: -d, w: h * aspect, h, uv: [0, 0, 1, 1], lod: 0, tint: 1 }]
+    const one = (_im: HTMLImageElement, x: number, d: number, h: number, aspect: number) => { const p = toWorld(d, x); return [{ x: p.X, z: p.Z, y: groundAt(p.X, p.Z), w: h * aspect, h, uv: [0, 0, 1, 1], lod: 0, tint: 1 }] }
     this.batches.push(
       new Batch(this.scene, tex(img.forest_far), course.forest, 5),
       new Batch(this.scene, tex(img.trees), course.trees, 6),
@@ -190,16 +188,17 @@ export class World {
     // 일주문(정면 판) + 문틈 빛
     const gw = 9.6, gh = gw / atlas.single.gate
     const gate = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), new THREE.MeshBasicMaterial({ map: tex(img.gate), transparent: true, alphaTest: 0.04 }))
-    gate.position.set(0, gh / 2 - 0.05, -GATE_D); gate.renderOrder = 4
+    const gp = frame(GATE_D), gnx = -Math.sin(gp.th), gnz = Math.cos(gp.th)   // 문 앞쪽(걸어오는 쪽) 방향
+    gate.position.set(gp.x, gp.y + gh / 2 - 0.05, gp.z); gate.rotation.y = -gp.th; gate.renderOrder = 4
     this.gateGlow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: mkTex(radial(128, [[0, 'rgba(255,236,170,1)'], [0.3, 'rgba(255,210,120,0.55)'], [1, 'rgba(255,200,120,0)']])),
       blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.4 }))
-    this.gateGlow.scale.set(2.6, gh * 0.62, 1); this.gateGlow.position.set(0, gh * 0.3, -GATE_D + 0.08); this.gateGlow.renderOrder = 9
+    this.gateGlow.scale.set(2.6, gh * 0.62, 1); this.gateGlow.position.set(gp.x + gnx * 0.08, gp.y + gh * 0.3, gp.z + gnz * 0.08); this.gateGlow.renderOrder = 9
     // 열린 문(같은 자리, 처음에는 투명 → 정답이면 서서히 나타남)
     const ow = gw, oh = ow / atlas.single.gate_open
     this.gateOpenMat = new THREE.MeshBasicMaterial({ map: tex(img.gate_open), transparent: true, opacity: 0, depthWrite: false })
     const gateOpen = new THREE.Mesh(new THREE.PlaneGeometry(ow, oh), this.gateOpenMat)
-    gateOpen.position.set(0, oh / 2 - 0.05, -GATE_D + 0.02); gateOpen.renderOrder = 5
+    gateOpen.position.set(gp.x + gnx * 0.02, gp.y + oh / 2 - 0.05, gp.z + gnz * 0.02); gateOpen.rotation.y = -gp.th; gateOpen.renderOrder = 5
     this.scene.add(gate, gateOpen, this.gateGlow)
 
     // 연꽃(정해진 10곳)
@@ -211,7 +210,7 @@ export class World {
       flower.center.set(0.5, 0); flower.scale.set(0.42 * atlas.single.lotus, 0.42, 1)
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }))
       glow.scale.set(1.3, 1.3, 1); glow.position.y = 0.2
-      g.add(glow, flower); g.position.set(p.x, 0, -p.d); g.renderOrder = 9
+      g.add(glow, flower); { const lp = toWorld(p.d, p.x); g.position.set(lp.X, heightAt(p.d), lp.Z) } g.renderOrder = 9
       this.scene.add(g)
       this.lotus.push({ g, flower, glow, d: p.d, x: p.x, state: 0, f: 0 })
     }
@@ -249,18 +248,20 @@ export class World {
     this.camera.updateProjectionMatrix()
     const dist = 200
     this.skyH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(FOV / 2)); this.skyW = this.skyH * this.camera.aspect
+    this.hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * this.camera.aspect)
     this.sky.scale.set(this.skyW, this.skyH, 1); this.sky.position.set(0, 0, -dist)
   }
 
   /** 그림 속 산 아래 안개선이 실제 지평선(카메라 기울기에 따라 달라짐)에 오도록 하늘 그림을 맞춘다 */
-  private placeSky(pitch: number) {
+  private placeSky(pitch: number, yaw: number) {
     const horizon = (1 - Math.tan(pitch) / Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / 2
     const Wi = this.skyW * 1.1
     const hiFrac = (Wi / SKY_IMG_ASPECT) / this.skyH
     const top = horizon - SKY_HORIZON_IMG * hiFrac
     const base = (1 - this.skyW / Wi) / 2
     this.skyTex.repeat.set(this.skyW / Wi, 1 / hiFrac)
-    this.skyTex.offset.set(base + THREE.MathUtils.clamp(this.x / LANE, -1, 1) * base * 0.8, 1 - (1 - top) / hiFrac)
+    // 길이 굽으면(고개를 돌리면) 먼 산도 그만큼 옆으로 흘러간다
+    this.skyTex.offset.set(base + THREE.MathUtils.clamp(this.x / LANE, -1, 1) * base * 0.8 + yaw / this.hfov * (this.skyW / Wi), 1 - (1 - top) / hiFrac)
   }
 
   /** 합장: 1인칭이면 먼저 뒷모습으로 물러난 뒤 동작을 재생한다 */
@@ -296,13 +297,15 @@ export class World {
     const rate = fpTarget < this.fp ? 1 / 0.9 : 1 / 2.6
     this.fp += Math.sign(fpTarget - this.fp) * Math.min(Math.abs(fpTarget - this.fp), dt * rate)
     const k = smooth(this.fp)
-    const mul = lerp(1, FP_SPEED_MUL, k)
+    // 오르막에서는 걸음이 조금 느려진다(영상 재생 속도도 같이 줄어 발은 미끄러지지 않음)
+    const mul = lerp(1, FP_SPEED_MUL, k) * (1 - Math.min(0.15, Math.max(0, gradeAt(this.d))) * 1.6)
     // 이동: 화면 이동량 = 걸음 영상 재생 속도 × 보폭 (같은 값 사용)
     this.d = Math.min(STOP_D, this.d + this.speed * WALK_SPEED * mul * dt)
     if (this.d >= STOP_D && !this.arrived) { this.arrived = true; this.walking = false; this.onArrive?.() }
     this.x += (this.targetX - this.x) * Math.min(1, dt * 5)
-    const z = -this.d
-    this.player.group.position.set(this.x, 0, z)
+    const pw = toWorld(this.d, this.x)
+    this.player.group.position.set(pw.X, pw.f.y, pw.Z)
+    this.player.group.rotation.y = -pw.f.th
     this.player.update(dt, this.speed * mul)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
 
@@ -314,12 +317,18 @@ export class World {
     const amp = this.speed * k * this.bobScale
     const bob = -Math.cos(ph * 2) * BOB_Y * amp
     const sway = Math.sin(ph) * BOB_X * amp
-    const camY = lerp(CAM3.y, CAM1.y, k) + bob
-    const lookY = lerp(CAM3.lookY, CAM1.lookY, k) + bob
+    // 카메라는 길을 따라 뒤(back)에 서서 길 앞쪽(ahead)을 본다 → 굽이에서는 자연스럽게 돌아가고,
+    // 오르막에서는 앞쪽 땅이 높아져 시선이 언덕 위로 들린다.
     const ahead = lerp(CAM3.ahead, CAM1.ahead, k), back = lerp(CAM3.back, CAM1.back, k)
-    this.camera.position.set(lerp(this.x * 0.55, this.x, k) + sway, camY, z + back)
-    this.camera.lookAt(lerp(this.x * 0.7, this.x, k) + sway, lookY, z - ahead)
-    this.placeSky(Math.atan2(camY - lookY, back + ahead))
+    const cp = toWorld(this.d - back, lerp(this.x * 0.55, this.x, k) + sway)
+    const lp = toWorld(this.d + ahead, lerp(this.x * 0.7, this.x, k) + sway)
+    const hy = pw.f.y
+    const camY = hy + lerp(CAM3.y, CAM1.y, k) + bob
+    const lookY = lerp(hy, lp.f.y, 0.75) + lerp(CAM3.lookY, CAM1.lookY, k) + bob
+    this.camera.position.set(cp.X, camY, cp.Z)
+    this.camera.lookAt(lp.X, lookY, lp.Z)
+    const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
+    this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))
 
     // 구역
     const zi = zoneIndex(this.d)
@@ -364,15 +373,15 @@ export class World {
     this.petals.geometry.setDrawRange(0, n)
     this.petals.visible = n > 0
     if (n > 0) {
-      const P = this.petalPos
+      const P = this.petalPos, pc = toWorld(this.d + 7, this.x)
       for (let i = 0; i < n; i++) {
         const p = this.petalPh[i], j = i * 3
         P[j] += (Math.sin(this.time * 0.9 + p * 6.28) * 0.35 + 0.18) * dt
         P[j + 1] -= (0.32 + p * 0.25) * dt
         P[j + 2] += 0.12 * dt
-        if (P[j + 1] < 0) P[j + 1] += 6
-        const rx = P[j] - this.x; if (rx > 6) P[j] -= 12; else if (rx < -6) P[j] += 12
-        const rz = P[j + 2] - z; if (rz > 4) P[j + 2] -= 26; else if (rz < -22) P[j + 2] += 26
+        if (P[j + 1] < pc.f.y - 0.5) P[j + 1] += 7; else if (P[j + 1] > pc.f.y + 6.5) P[j + 1] -= 7
+        const rx = P[j] - pc.X; if (rx > 10) P[j] -= 20; else if (rx < -10) P[j] += 20
+        const rz = P[j + 2] - pc.Z; if (rz > 10) P[j + 2] -= 20; else if (rz < -10) P[j + 2] += 20
       }
       ;(this.petals.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true
     }

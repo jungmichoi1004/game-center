@@ -12,8 +12,9 @@ uniform float uDensity; uniform float uFar;
 varying vec2 vUv; varying float vTint;
 #include <fog_pars_vertex>
 void main() {
-  float dz = cameraPosition.z - iPos.z;
-  if (iMisc.x > uDensity || dz < -14.0 || dz > uFar) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vUv = vec2(0.0); vTint = 0.0; return; }
+  float dist = length(cameraPosition.xz - iPos.xz);
+  float behind = (viewMatrix * vec4(iPos, 1.0)).z;          // 카메라 뒤쪽(+z) 14m 넘으면 그리지 않음
+  if (iMisc.x > uDensity || dist > uFar || behind > 14.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vUv = vec2(0.0); vTint = 0.0; return; }
   vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 right = normalize(vec3(r.x, 0.0, r.z) + vec3(1e-5, 0.0, 0.0));
   vec3 wp = iPos + right * (position.x * iSize.x) + vec3(0.0, position.y * iSize.y, 0.0);

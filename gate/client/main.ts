@@ -66,7 +66,7 @@ $('btn-start').addEventListener('click', async () => {
   $('hud').classList.remove('hide')
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
   setTimeout(() => { sound?.chime(); bubble('알아차림의 숲으로 들어갑니다') }, 900)
-  setTimeout(() => { if (world && viewPref === 'first') { world.view = 'first'; syncViewUi() } }, 5200)
+  setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
 })
 
 function startWorld(l: Loaded) {
