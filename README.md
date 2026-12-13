@@ -342,3 +342,7 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 ## 2026-12-13 char_id 실제 그림 확인 (월드 반영 16:50:28 KST 이후)
 - 샌드박스에서 실제 월드 그림 `char_monk_m2.webp`(200, 160x224) → 얼굴 표시, `char_nope_zz.webp`(404) → 기본 표시(첫 글자). JS 오류 없음 (`tests/_charid-real.mjs`)
 - 운영 1번 계정(id 71)은 17:09 KST 현재 char_id 미저장 — 마지막 입장 16:25 (월드 반영 전 입장권). 허브에서 트레이닝센터를 다시 열면 저장됨
+
+## 2026-12-13 합동 시험 ⑥ 진행 기록
+- 17:30:56 KST 대표님 블록 맞추기 한 판 완료 (스위치 꺼짐) → 레벨 5 보상 20 은 센터 장부에만 (`levelup:71:5`, reason `level_up`), world_grants 0
+- 17:32:23 KST `WORLD_API_ON=1` (배포 a5704872, 월드 "켜도 됨" 회신 후). 17:32:25 상태 확인 1회 → 1번 `active`. world_grants 0 유지
