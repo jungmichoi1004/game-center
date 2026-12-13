@@ -6,7 +6,7 @@
 import { kvGet, kvSet, kvDel } from './storage'
 import { api, ApiError, setToken } from './net'
 import { consumeMemberTicket, hostKind, notifyApp, worldLogin } from './member'
-import { avatarHtml, esc } from './avatar'
+import { avatarHtml, esc, faceHtml } from './avatar'
 import { levelFromXp, tierFor } from '../src/engine/progression'
 import { gameArt } from '../src/portal/art'
 import { type GameInfo } from '../src/portal/games'
@@ -228,11 +228,11 @@ async function loadRanking() {
     if (currentTab !== 'ranking') return
     const top3 = d.top.slice(0, 3)
     const order = [top3[1], top3[0], top3[2]]
-    const row = (r: any) => `<li class="rank-row ${profile && r.userId === profile.id ? 'me' : ''}"><span class="rk-no">${r.rank}</span>${avatarHtml(r.avatar, 'avatar sm')}<span class="rk-name">${esc(r.nickname)}<small>Lv.${r.level}</small></span><b>${fmt(r.score)}</b></li>`
+    const row = (r: any) => `<li class="rank-row ${profile && r.userId === profile.id ? 'me' : ''}"><span class="rk-no">${r.rank}</span>${avatarHtml(r.avatar, 'avatar sm', r.charId)}<span class="rk-name">${esc(r.nickname)}<small>Lv.${r.level}</small></span><b>${fmt(r.score)}</b></li>`
     body.innerHTML = `
       <p class="rank-note">${rankPeriod === 'challenge' ? `${esc(d.key)} ${memory ? '오늘의 기억' : bubble ? '오늘의 바다' : '데일리 챌린지'} · ` : ''}${fmt(d.participants)}명 참여 · ${(stroop || daily || hidden) && rankPeriod !== 'challenge' ? '단계별 최고 점수의 합' : '한 게임 최고 점수'}</p>
       ${d.top.length === 0 ? '<p class="empty">아직 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p>' : `
-      <div class="podium">${order.map((r: any, i: number) => r ? `<div class="pd p${[2, 1, 3][i]}">${avatarHtml(r.avatar, 'avatar lg')}<span class="pd-name">${esc(r.nickname)}</span><b>${fmt(r.score)}</b><div class="pd-base">${[2, 1, 3][i]}</div></div>` : '<div class="pd"></div>').join('')}</div>
+      <div class="podium">${order.map((r: any, i: number) => r ? `<div class="pd p${[2, 1, 3][i]}">${avatarHtml(r.avatar, 'avatar lg', r.charId)}<span class="pd-name">${esc(r.nickname)}</span><b>${fmt(r.score)}</b><div class="pd-base">${[2, 1, 3][i]}</div></div>` : '<div class="pd"></div>').join('')}</div>
       <ol class="rank-list">${d.top.slice(3).map(row).join('')}</ol>`}
       <div class="my-rank">${d.me ? `<span>내 순위</span><b>${d.me.rank}위</b><span>${fmt(d.me.score)}점</span>` : `<span>이 기간 내 기록이 없어요</span><a href="${stroop ? '/games/stroop' : hidden ? '/games/hidden' : memory ? '/games/memory' : bubble ? '/games/bubble' : '/games/block-flow'}">시작하기</a>`}</div>`
   } catch {
@@ -289,7 +289,7 @@ async function loadMe() {
   }).join('')
   body.innerHTML = `
     <div class="me-card">
-      ${avatarHtml(profile.avatar, 'avatar xl')}
+      ${avatarHtml(profile.avatar, 'avatar xl', profile.charId)}
       <div class="me-info">
         <p class="me-name">${esc(profile.nickname)}</p>
         <p class="me-tier"><b>Lv.${lv.level}</b> ${tierFor(lv.level)}</p>
@@ -320,6 +320,9 @@ function bindMeButtons() {
 function setInitial() {
   const n = (profile?.nickname || '').trim()
   if (n) $('me-initial').textContent = [...n][0]
+  const btn = $('btn-me')
+  btn.querySelector('.cf-wrap')?.remove()
+  btn.insertAdjacentHTML('beforeend', faceHtml(profile?.charId))
 }
 
 /* ----------------------------------------------------------------- wiring */

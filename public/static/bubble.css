@@ -375,3 +375,5 @@ html.big .rrow .mid small,html.big .chlab small{font-size:14px}
 .bt-exit{--btx-w:62px;--btx-h:52px;--btx-fg:var(--ink);--btx-bd:3px solid var(--ink);--btx-bg:linear-gradient(180deg,#E8FBFF 0 48%,#BDEFFF 52%);--btx-sh:inset 0 -5px 0 #7CCDEB,0 4px 0 var(--ink)}
 .bt-exitrow{width:100%}
 @media (max-width:360px){#scr-play .hud{grid-template-columns:56px 1fr 76px}.bt-exit{--btx-w:56px;--btx-h:48px;font-size:12px}}
+/* 원브레인월드 캐릭터 얼굴(.cf-wrap) 덮개 기준 */
+.who .av,.rankrow .av,.rrow .av{position:relative}

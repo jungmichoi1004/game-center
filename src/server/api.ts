@@ -110,6 +110,7 @@ function publicUser(u: AuthUser, credits: number) {
     id: u.id,
     nickname: u.nickname,
     avatar: u.avatar,
+    charId: u.char_id ?? null,
     provider: u.provider,
     xp: u.xp,
     level: lv.level,
@@ -173,7 +174,7 @@ async function memberAuth(c: Context<Env>) {
   const cur = requireUser(c)
   const r = await linkMember(c, cur, v.payload, kind)
   if ('error' in r) return err(c, 403, r.error)
-  const u = await c.env.DB.prepare('SELECT id, nickname, avatar, xp, best_score, provider, external_id FROM users WHERE id = ?').bind(r.userId).first<AuthUser>()
+  const u = await c.env.DB.prepare('SELECT id, nickname, avatar, xp, best_score, provider, external_id, char_id FROM users WHERE id = ?').bind(r.userId).first<AuthUser>()
   return c.json({ token: r.token, user: publicUser(u!, await creditBalance(c.env.DB, r.userId)), created: r.created, upgraded: r.upgraded })
 }
 api.post('/auth/neuro', memberAuth)
@@ -369,7 +370,7 @@ api.get('/rankings', async (c) => {
              ROW_NUMBER() OVER (ORDER BY b.score DESC, b.submitted_at ASC, b.id ASC) AS rank
       FROM best b WHERE b.rn = 1
     )
-    SELECT r.rank, r.user_id, r.score, r.submitted_at, u.nickname, u.avatar, u.xp
+    SELECT r.rank, r.user_id, r.score, r.submitted_at, u.nickname, u.avatar, u.char_id, u.xp
     FROM ranked r JOIN users u ON u.id = r.user_id`
   scheduleJobs(c)
   const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
@@ -383,6 +384,7 @@ api.get('/rankings', async (c) => {
     userId: r.user_id,
     nickname: r.nickname,
     avatar: r.avatar,
+    charId: r.char_id ?? null,
     level: levelFromXp(r.xp).level,
     score: r.score,
     at: r.submitted_at,

@@ -590,3 +590,5 @@ button.cur{width:44px;height:44px;padding:0;justify-content:center}
   .evbig{padding:8px 16px;font-size:20px}
   .ask{gap:10px}
 }
+/* 원브레인월드 캐릭터 얼굴(.cf-wrap) 덮개 기준 */
+.av{position:relative}

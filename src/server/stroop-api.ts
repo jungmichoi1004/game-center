@@ -325,10 +325,10 @@ stroopApi.get('/rankings', async (c) => {
     ), ranked AS (
       SELECT t.*, ROW_NUMBER() OVER (ORDER BY t.total DESC, t.stars DESC, t.at ASC, t.user_id ASC) AS rank FROM tot t
     )
-    SELECT r.rank, r.user_id, r.total, r.stars, r.top_stage, u.nickname, u.avatar, u.xp FROM ranked r JOIN users u ON u.id = r.user_id`
+    SELECT r.rank, r.user_id, r.total, r.stars, r.top_stage, u.nickname, u.avatar, u.char_id, u.xp FROM ranked r JOIN users u ON u.id = r.user_id`
   const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
   const me = await c.env.DB.prepare(sql + ' WHERE r.user_id = ?').bind(...binds, u.id).first<any>()
   const n = await c.env.DB.prepare(`SELECT COUNT(DISTINCT s.user_id) AS n FROM stroop_sessions s WHERE ${where}`).bind(...binds).first<{ n: number }>()
-  const map = (x: any) => ({ rank: x.rank, userId: x.user_id, nickname: x.nickname, avatar: x.avatar, level: levelFromXp(x.xp).level, score: x.total, stars: x.stars, topStage: x.top_stage })
+  const map = (x: any) => ({ rank: x.rank, userId: x.user_id, nickname: x.nickname, avatar: x.avatar, charId: x.char_id ?? null, level: levelFromXp(x.xp).level, score: x.total, stars: x.stars, topStage: x.top_stage })
   return c.json({ period, key, participants: n?.n ?? 0, top: (top.results || []).map(map), me: me ? map(me) : null })
 })

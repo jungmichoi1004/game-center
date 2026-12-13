@@ -15,6 +15,7 @@ import type { Env, AuthUser } from './auth'
 import { randomToken, sha256Hex } from './util'
 
 export const TICKET_AUD = 'training'
+export const CHAR_ID_RE = /^[a-z0-9_]{1,24}$/
 const MAX_TICKET_LEN = 2048
 const MAX_FUTURE_MS = 24 * 3600 * 1000
 const MAX_TOKENS_PER_MEMBER = 10
@@ -25,6 +26,8 @@ export interface TicketPayload {
   role?: string
   aud: string
   exp: number
+  /** 원브레인월드 캐릭터 종류 (없거나 형식이 다르면 null) */
+  charId?: string | null
 }
 
 const enc = new TextEncoder()
@@ -69,7 +72,9 @@ export async function verifyTicket(ticket: unknown, secret: string, now = Date.n
   if (pl.exp <= now) return { ok: false, error: 'ticket_expired' }
   if (pl.exp - now > MAX_FUTURE_MS) return { ok: false, error: 'invalid_ticket' }
   if (pl.role !== undefined && pl.role !== 'member') return { ok: false, error: 'invalid_ticket' }
-  return { ok: true, payload: { sub: pl.sub, nick: typeof pl.nick === 'string' ? pl.nick : '', role: pl.role, aud: pl.aud, exp: pl.exp } }
+  // 모르는 항목은 무시한다. char_id 는 형식이 맞을 때만 쓴다.
+  const charId = typeof pl.char_id === 'string' && CHAR_ID_RE.test(pl.char_id) ? pl.char_id : null
+  return { ok: true, payload: { sub: pl.sub, nick: typeof pl.nick === 'string' ? pl.nick : '', role: pl.role, aud: pl.aud, exp: pl.exp, charId } }
 }
 
 /** Reads the (unverified) sub prefix to pick the right secret: 'w' = 원브레인월드, anything else = 뉴로메트릭. */
@@ -114,6 +119,7 @@ export async function linkMember(
   if (user?.hidden_at) return { error: 'member_inactive' }
   if (user) {
     await db.prepare('UPDATE users SET nickname = ?, provider = ?, last_seen = ? WHERE id = ?').bind(nick, kind, now, user.id).run()
+    if (kind === 'world') await db.prepare('UPDATE users SET char_id = ? WHERE id = ?').bind(p.charId ?? null, user.id).run()
   } else if (kind === 'neuro' && current && current.provider === 'guest') {
     // 뉴로메트릭: 그 기기의 손님 기록을 회원 계정으로 옮김 (기존 동작 유지)
     // 원브레인월드: 손님 기록은 옮기지 않음 (2026-12-13 결정 — 기존 손님 기록은 그대로 둠)
@@ -128,8 +134,8 @@ export async function linkMember(
   }
   if (!user) {
     const r = await db
-      .prepare('INSERT INTO users (token_hash, external_id, provider, nickname, avatar, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
-      .bind('member-' + randomToken(16), ext, kind, nick, Math.floor(Math.random() * 12), now, now)
+      .prepare('INSERT INTO users (token_hash, external_id, provider, nickname, avatar, char_id, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind('member-' + randomToken(16), ext, kind, nick, Math.floor(Math.random() * 12), kind === 'world' ? (p.charId ?? null) : null, now, now)
       .first<{ id: number }>()
     user = { id: r!.id, hidden_at: null }
     created = true

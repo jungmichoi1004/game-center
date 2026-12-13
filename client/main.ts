@@ -40,6 +40,8 @@ interface Settings extends AudioSettings {
 }
 interface Profile {
   id: number
+  /** 원브레인월드 캐릭터 종류 (얼굴 표시용) */
+  charId?: string | null
   nickname: string
   provider?: string
   avatar: number
@@ -272,7 +274,7 @@ function renderProfile() {
   $('profile-level').textContent = 'Lv.' + lvl
   $('profile-tier').textContent = p?.tier || tierFor(lvl)
   $('profile-xp').style.width = p ? Math.round((p.levelXp / p.levelNeed) * 100) + '%' : '0%'
-  $('profile-avatar').outerHTML = avatarHtml(p?.avatar ?? 0, 'avatar" id="profile-avatar')
+  $('profile-avatar').outerHTML = avatarHtml(p?.avatar ?? 0, 'avatar" id="profile-avatar', p?.charId)
   $('credit-value').textContent = fmt(p?.credits ?? 0)
   renderHomeBest()
 }
@@ -779,7 +781,7 @@ async function renderRanking(body: HTMLElement) {
   const podiumOrder = [top3[1], top3[0], top3[2]]
   const row = (r: any) => `
     <li class="rank-row ${profile && r.userId === profile.id ? 'is-me' : ''}">
-      <span class="rank-no">${r.rank}</span>${avatarHtml(r.avatar, 'avatar sm')}
+      <span class="rank-no">${r.rank}</span>${avatarHtml(r.avatar, 'avatar sm', r.charId)}
       <span class="rank-name">${esc(r.nickname)}<small>Lv.${r.level}</small></span>
       <b class="rank-score">${fmt(r.score)}</b>
     </li>`
@@ -789,7 +791,7 @@ async function renderRanking(body: HTMLElement) {
     ${d.top.length === 0 ? '<p class="empty">아직 기록이 없습니다. 첫 번째 주인공이 되어 보세요!</p>' : `
     <div class="podium">${podiumOrder.map((r: any, i: number) => r ? `
       <div class="podium-col p${[2, 1, 3][i]}">
-        ${avatarHtml(r.avatar, 'avatar lg')}
+        ${avatarHtml(r.avatar, 'avatar lg', r.charId)}
         <span class="podium-name">${esc(r.nickname)}</span>
         <b>${fmt(r.score)}</b>
         <div class="podium-base">${[2, 1, 3][i]}</div>
@@ -862,7 +864,7 @@ async function renderRecords(body: HTMLElement) {
   const card = (label: string, v: string) => `<div class="stat"><dt>${label}</dt><dd>${v}</dd></div>`
   body.innerHTML = `
     <div class="level-card">
-      ${avatarHtml(profile?.avatar ?? 0, 'avatar lg')}
+      ${avatarHtml(profile?.avatar ?? 0, 'avatar lg', profile?.charId)}
       <div>
         <p class="level-name">${esc(profile?.nickname || '게스트')}</p>
         <p class="level-tier"><b>Lv.${lv.level}</b> ${tierFor(lv.level)}</p>

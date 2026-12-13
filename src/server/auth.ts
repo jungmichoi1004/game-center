@@ -21,6 +21,8 @@ export interface AuthUser {
   provider: string
   /** 'neuro:<sub>' | 'world:<sub>' for members, null for guests */
   external_id?: string | null
+  /** 원브레인월드 캐릭터 종류 (월드 회원만) */
+  char_id?: string | null
 }
 
 export type Env = {
@@ -50,9 +52,9 @@ export async function resolveUser(c: Context<Env>): Promise<AuthUser | null> {
   const hash = await sha256Hex(m[1].toLowerCase())
   // guest device token (users.token_hash) or a member device token (user_tokens)
   const u = await c.env.DB.prepare(
-    `SELECT id, nickname, avatar, xp, best_score, provider, external_id FROM users WHERE token_hash = ?1 AND hidden_at IS NULL
+    `SELECT id, nickname, avatar, xp, best_score, provider, external_id, char_id FROM users WHERE token_hash = ?1 AND hidden_at IS NULL
      UNION ALL
-     SELECT u.id, u.nickname, u.avatar, u.xp, u.best_score, u.provider, u.external_id FROM user_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?1 AND u.hidden_at IS NULL
+     SELECT u.id, u.nickname, u.avatar, u.xp, u.best_score, u.provider, u.external_id, u.char_id FROM user_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?1 AND u.hidden_at IS NULL
      LIMIT 1`
   )
     .bind(hash)

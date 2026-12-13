@@ -5,7 +5,7 @@
 import { api, ApiError, setToken } from '../net'
 import { consumeMemberTicket } from '../member'
 import { kvDel, kvGet, kvSet } from '../storage'
-import { AVATAR_COLORS, AVATAR_GLYPHS } from '../avatar'
+import { AVATAR_COLORS, AVATAR_GLYPHS, faceHtml } from '../avatar'
 import { CHAPTERS, STAGES, chapterOf, stageDef } from '../../src/bubble/engine'
 import { bubbleTargets } from '../../src/bubble/targets'
 import { INK, bubbleSvg, pearlIcon, puffer, seaFloor, starIcon, starsRow } from './art'
@@ -107,7 +107,7 @@ function renderHome() {
     <div class="bg-floor">${seaFloor()}</div>
     <div class="topbar">
       <a class="icb" href="/" aria-label="트레이닝센터 메인으로">${BACK_ICON}</a>
-      <div class="who"><span class="av" style="--av:${avColor(p?.avatar ?? 0)}">${esc((p?.nickname || '나').charAt(0))}</span><span class="nm">${p ? esc(p.nickname) : '게스트'}<small>Lv.${p?.level ?? 1}</small></span></div>
+      <div class="who"><span class="av" style="--av:${avColor(p?.avatar ?? 0)}">${esc((p?.nickname || '나').charAt(0))}${faceHtml(p?.charId)}</span><span class="nm">${p ? esc(p.nickname) : '게스트'}<small>Lv.${p?.level ?? 1}</small></span></div>
       <div class="chips">${chips()}</div>
     </div>
     <div class="scroll home-scroll">
@@ -274,7 +274,7 @@ async function renderRanking() {
     if (tab !== 'ranking') return
     const daily = rankPeriod === 'daily'
     const row = (r: any) => `<div class="rrow panel ${S.profile && r.userId === S.profile.id ? 'me' : ''}"><span class="no ${r.rank <= 3 ? 'top' : ''}">${r.rank}</span>
-      <span class="av" style="--av:${avColor(r.avatar)}">${AVATAR_GLYPHS[((r.avatar % 12) + 12) % 12]}</span>
+      <span class="av" style="--av:${avColor(r.avatar)}">${AVATAR_GLYPHS[((r.avatar % 12) + 12) % 12]}${faceHtml(r.charId)}</span>
       <div class="mid"><b>${esc(r.nickname)}</b><small>Lv.${r.level}${daily ? '' : r.topStage ? ` · 최고 ${chapterOf(r.topStage).n}-${stageDef(r.topStage).idx}` : ''}</small></div>
       <div class="sc">${fmt(r.score)}${daily ? '' : `<small>★ ${r.stars}</small>`}</div></div>`
     body.innerHTML = `<p class="note light top">${fmt(d.participants)}명 참여 · ${daily ? `${esc(d.key)} 오늘의 바다 최고 점수` : '단계별 최고 점수의 합'} · KST</p>

@@ -5,7 +5,7 @@
 import { api, ApiError, setToken } from '../net'
 import { consumeMemberTicket } from '../member'
 import { kvDel, kvGet, kvSet } from '../storage'
-import { AVATAR_COLORS, AVATAR_GLYPHS } from '../avatar'
+import { AVATAR_COLORS, AVATAR_GLYPHS, faceHtml } from '../avatar'
 import { CHAPTERS, STAGES, STAGE_COUNT, chapterOf, stageDef, targetsFor } from '../../src/stroop/engine'
 import { $, S, esc, fmt, ico, initial, openOverlay, pct, saveSettings, sec, sfx, show, stageOf, starsHtml, toast, type Progress } from './state'
 import { debugState, flushStroopQueue, openStage, handleBack } from './play'
@@ -83,7 +83,7 @@ function hudHtml() {
   const pctXp = p ? Math.round((p.levelXp / p.levelNeed) * 100) : 0
   return `<div class="hud">
     <a class="rb glass" href="/" aria-label="트레이닝센터 메인으로" id="btn-portal">${ico('i-back')}</a>
-    <div class="ava" style="--av:${avColor(p?.avatar ?? 0)}">${initial(p?.nickname)}<span class="lv">Lv.${p?.level ?? 1}</span></div>
+    <div class="ava" style="--av:${avColor(p?.avatar ?? 0)}">${initial(p?.nickname)}${faceHtml(p?.charId)}<span class="lv">Lv.${p?.level ?? 1}</span></div>
     <div class="xp"><small>${p ? `${esc(p.nickname)} · 다음 레벨까지 ${fmt(p.levelNeed - p.levelXp)} XP` : '게스트'}</small><div class="bar"><i style="width:${pctXp}%"></i></div></div>
     <button class="cur" type="button" id="btn-settings" aria-label="설정">${ico('i-gear')}</button>
   </div>`
@@ -194,7 +194,7 @@ function renderWorld() {
     if (p.s.boss) inner += `<svg class="crown"><use href="#i-crown"/></svg>`
     if (info?.stars) inner += `<span class="ns">${starsHtml(info.stars, 17)}</span>`
     else inner += `<span class="bl">${unlocked ? `목표 ${fmt(targetsFor(p.s.n).pass)}` : `${p.s.n}단계`}</span>`
-    if (isNow) inner += `<span class="pin ${p.x < W / 2 ? 'r' : 'l'}" style="--av:${avColor(S.profile?.avatar ?? 0)}">${initial(S.profile?.nickname)}</span>`
+    if (isNow) inner += `<span class="pin ${p.x < W / 2 ? 'r' : 'l'}" style="--av:${avColor(S.profile?.avatar ?? 0)}">${initial(S.profile?.nickname)}${faceHtml(S.profile?.charId)}</span>`
     html += `<button type="button" class="${cls}" style="${style}" data-stage="${p.s.n}" aria-label="${p.s.n}단계${unlocked ? '' : ' 잠김'}">${inner}</button>`
   }
   const w = $('world')
@@ -279,7 +279,7 @@ async function renderRanking() {
     const d = await api<any>(`/stroop/rankings?period=${rankPeriod}`)
     if (tab !== 'ranking') return
     const row = (r: any) => `<div class="rrow glass ${S.profile && r.userId === S.profile.id ? 'me' : ''}"><span class="no">${r.rank}</span>
-      <span class="av" style="--av:${avColor(r.avatar)}">${AVATAR_GLYPHS[((r.avatar % 12) + 12) % 12]}</span>
+      <span class="av" style="--av:${avColor(r.avatar)}">${AVATAR_GLYPHS[((r.avatar % 12) + 12) % 12]}${faceHtml(r.charId)}</span>
       <div class="mid"><b>${esc(r.nickname)}</b><small>Lv.${r.level} · 최고 ${r.topStage}단계</small></div>
       <div class="sc">${fmt(r.score)}<small>★ ${r.stars}</small></div></div>`
     body.innerHTML = `<p class="note" style="margin:0 0 10px">${fmt(d.participants)}명 참여 · 단계별 최고 점수의 합 · KST</p>

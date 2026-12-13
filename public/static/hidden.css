@@ -225,3 +225,5 @@ html.big .rule{font-size:17.5px}
 html.big .ptop .plabel b{font-size:20px}
 @media (max-width:360px){.logo h1{font-size:40px}.scenes{gap:8px}.sbtn{font-size:12.5px}.it img{width:40px;height:40px}}
 @media (min-aspect-ratio:4/3){.items{grid-template-columns:repeat(8,1fr)}}
+/* 원브레인월드 캐릭터 얼굴(.cf-wrap) 덮개 기준 */
+.av{position:relative}

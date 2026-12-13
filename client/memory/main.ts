@@ -5,7 +5,7 @@
 import { api, ApiError, setToken } from '../net'
 import { consumeMemberTicket } from '../member'
 import { kvDel, kvGet, kvSet } from '../storage'
-import { AVATAR_COLORS, AVATAR_GLYPHS } from '../avatar'
+import { AVATAR_COLORS, AVATAR_GLYPHS, faceHtml } from '../avatar'
 import { CHAPTERS, KIND_INFO, STAGES, chapterOf, stageDef, type Kind } from '../../src/memory/engine'
 import { memTargets } from '../../src/memory/targets'
 import { $, S, closeOverlay, esc, fmt, ico, initial, openOverlay, pct, saveSettings, sfx, show, stageOf, starsHtml, toast, type Progress, type Tab } from './state'
@@ -81,7 +81,7 @@ function hudHtml() {
   const pctXp = p ? Math.round((p.levelXp / p.levelNeed) * 100) : 0
   return `<div class="hud">
     <a class="rb glass" href="/" aria-label="트레이닝센터 메인으로" id="btn-portal">${ico('i-back')}</a>
-    <div class="ava" style="--av:${avColor(p?.avatar ?? 0)}">${initial(p?.nickname)}<span class="lv">Lv.${p?.level ?? 1}</span></div>
+    <div class="ava" style="--av:${avColor(p?.avatar ?? 0)}">${initial(p?.nickname)}${faceHtml(p?.charId)}<span class="lv">Lv.${p?.level ?? 1}</span></div>
     <div class="xp"><small>${p ? `${esc(p.nickname)} · 다음 레벨까지 ${fmt(p.levelNeed - p.levelXp)} XP` : '게스트'}</small><div class="bar"><i style="width:${pctXp}%"></i></div></div>
     <button class="cur" type="button" id="btn-settings" aria-label="설정">${ico('i-gear')}</button>
   </div>`
@@ -206,7 +206,7 @@ function renderMap() {
     const sub = !c.available ? '<small><span class="soonb">2차 업데이트</span></small>' : `<small>${starsHtml(Math.min(3, Math.round(chStars(c.n) / 3)), 14)} ${chStars(c.n)}/9</small>`
     html += `<button type="button" class="${cls}" data-ch="${c.n}" style="left:${p.x}px;top:${p.y}px" aria-label="${c.n}장 ${c.place}${c.available ? '' : ' 준비 중'}">
         ${c.kind === 'boss' ? `<svg class="cr"><use href="#i-crown"/></svg>` : ''}${ico(c.icon)}<span class="no">${c.n}</span>
-        ${now ? `<span class="pin ${right ? 'l' : 'r'}" style="--av:${avColor(S.profile?.avatar ?? 0)}">${initial(S.profile?.nickname)}</span>` : ''}</button>
+        ${now ? `<span class="pin ${right ? 'l' : 'r'}" style="--av:${avColor(S.profile?.avatar ?? 0)}">${initial(S.profile?.nickname)}${faceHtml(S.profile?.charId)}</span>` : ''}</button>
       <div class="lab ${right ? '' : 'r'} ${c.available ? '' : 'lk'}" style="${right ? `left:${p.x + 44}px` : `right:${W - p.x + 44}px`};top:${p.y}px"><b>${c.place}</b><small>${c.game}</small>${sub}</div>`
   }
   const m = $('map')
@@ -332,7 +332,7 @@ async function renderRanking() {
     if (tab !== 'ranking') return
     const daily = rankPeriod === 'daily'
     const row = (r: any) => `<div class="rrow glass ${S.profile && r.userId === S.profile.id ? 'me' : ''}"><span class="no">${r.rank}</span>
-      <span class="av" style="--av:${avColor(r.avatar)}">${AVATAR_GLYPHS[((r.avatar % 12) + 12) % 12]}</span>
+      <span class="av" style="--av:${avColor(r.avatar)}">${AVATAR_GLYPHS[((r.avatar % 12) + 12) % 12]}${faceHtml(r.charId)}</span>
       <div class="mid"><b>${esc(r.nickname)}</b><small>Lv.${r.level}${daily ? '' : r.topStage ? ` · 최고 ${chapterOf(r.topStage).place}` : ''}</small></div>
       <div class="sc">${fmt(r.score)}${daily ? '' : `<small>★ ${r.stars}</small>`}</div></div>`
     body.innerHTML = `<p class="note top">${fmt(d.participants)}명 참여 · ${daily ? `${esc(d.key)} 오늘의 기억 최고 점수` : '단계별 최고 점수의 합'} · KST</p>

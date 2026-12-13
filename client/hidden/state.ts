@@ -12,7 +12,7 @@ export interface Progress {
   stages: StageInfo[]
   summary: { cleared: number; total: number; stars: number; maxStars: number; kk: number; recommended: number; days: number; games: number }
 }
-export interface Profile { id: number; nickname: string; provider?: string; avatar: number; xp: number; level: number }
+export interface Profile { id: number; charId?: string | null; nickname: string; provider?: string; avatar: number; xp: number; level: number }
 export interface Settings { sound: boolean; haptic: boolean; big: boolean; seenRules: string[] }
 
 export type Tab = 'home' | 'map' | 'records' | 'ranking'

@@ -314,3 +314,5 @@ ol, ul { list-style: none; }
   .seg button { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition-duration: .01ms !important; } }
+/* 원브레인월드 캐릭터 얼굴(.cf-wrap) 덮개 기준 */
+.avatar, .me-btn { position: relative; }

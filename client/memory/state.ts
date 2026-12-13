@@ -26,6 +26,8 @@ export interface Progress {
 }
 export interface Profile {
   id: number
+  /** 원브레인월드 캐릭터 종류 (얼굴 표시용) */
+  charId?: string | null
   nickname: string
   provider?: string
   avatar: number

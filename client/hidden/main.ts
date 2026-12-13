@@ -5,7 +5,7 @@
 import { api, ApiError, setToken } from '../net'
 import { consumeMemberTicket } from '../member'
 import { kvDel, kvGet, kvSet } from '../storage'
-import { AVATAR_COLORS } from '../avatar'
+import { AVATAR_COLORS, faceHtml } from '../avatar'
 import { installShell } from '../shell'
 import { CHAPTERS, MODE_KO, STAGE_COUNT, modeOf, sceneNoOf, type ScenesFile } from '../../src/hidden/engine'
 import { I, magnifier, puffer, star, stars } from './art'
@@ -101,7 +101,7 @@ function renderHome() {
   $('scr-home').innerHTML = `
     <div class="topbar">
       <a class="icb" href="/" aria-label="트레이닝센터 메인으로">${I.back}</a>
-      <div class="who"><span class="av" style="--av:${avColor(p?.avatar ?? 0)}">${esc((p?.nickname || '나').charAt(0))}</span><span class="nm">${p ? esc(p.nickname) : '게스트'}<small>Lv.${p?.level ?? 1}</small></span></div>
+      <div class="who"><span class="av" style="--av:${avColor(p?.avatar ?? 0)}">${esc((p?.nickname || '나').charAt(0))}${faceHtml(p?.charId)}</span><span class="nm">${p ? esc(p.nickname) : '게스트'}<small>Lv.${p?.level ?? 1}</small></span></div>
       ${chips()}
     </div>
     <div class="scroll home-scroll">
@@ -239,7 +239,7 @@ async function renderRanking() {
   try {
     const d = await api<any>('/hidden/rankings?period=' + rankPeriod)
     if (tab !== 'ranking') return
-    const row = (r: any) => `<div class="rrow ${S.profile && r.userId === S.profile.id ? 'me' : ''}"><span class="rk">${r.rank}</span><span class="av" style="--av:${avColor(r.avatar)};width:36px;height:36px;font-size:15px">${esc(String(r.nickname).charAt(0))}</span><span class="nm2">${esc(r.nickname)}<small>Lv.${r.level} · 별 ${r.stars}</small></span><b>${fmt(r.score)}</b></div>`
+    const row = (r: any) => `<div class="rrow ${S.profile && r.userId === S.profile.id ? 'me' : ''}"><span class="rk">${r.rank}</span><span class="av" style="--av:${avColor(r.avatar)};width:36px;height:36px;font-size:15px">${esc(String(r.nickname).charAt(0))}${faceHtml(r.charId)}</span><span class="nm2">${esc(r.nickname)}<small>Lv.${r.level} · 별 ${r.stars}</small></span><b>${fmt(r.score)}</b></div>`
     body.innerHTML = `<p class="note" style="margin:0 0 4px">${fmt(d.participants)}명 참여 · 단계별 최고 점수의 합 · KST</p>
       ${d.top.length ? d.top.map(row).join('') : `<div class="emptybox">${puffer(80, 'wink')}<p>아직 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p></div>`}
       <div class="card myrank">${d.me ? `<span>나의 순위</span><b>${d.me.rank}위</b><span>${fmt(d.me.score)}점</span>` : '<span>이 기간 기록이 없어요</span>'}</div>`
