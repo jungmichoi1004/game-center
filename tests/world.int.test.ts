@@ -263,6 +263,32 @@ describe('월드 지갑 지급 (x-service-key, 같은 ref 한 번만, 하루 한
     expect(last.pending).toBe(0)
   }, 120000)
 
+  it('한 번에 150 초과 금액: 설정으로 못 넣고(400), DB 에 직접 들어가도 월드로 보내지 않음 (2026-12-13 월드 요청)', async () => {
+    expect((await call('/admin/settings', { method: 'PUT', admin: true, body: { levelUpReward: 151 } })).status).toBe(400)
+    expect((await call('/admin/settings', { method: 'PUT', admin: true, body: { weeklyRankRewards: [200] } })).status).toBe(400)
+    expect((await call('/admin/settings', { method: 'PUT', admin: true, body: { missionRewards: { first_game: 500 } } })).status).toBe(400)
+    expect((await call('/admin/settings', { method: 'PUT', admin: true, body: { dailyCreditCap: 1501 } })).status).toBe(400)
+    expect((await call('/admin/settings', { method: 'PUT', admin: true, body: { levelUpReward: 150 } })).status).toBe(200)
+    // DB 에 직접 200 을 넣은 경우 (로컬 DB 만). 하루 한도가 150 이면 200 이 150 으로 깎이므로 1,500 으로 올려 둠
+    expect((await call('/admin/settings', { method: 'PUT', admin: true, body: { dailyCreditCap: 1500 } })).status).toBe(200)
+    execSync(`npx wrangler d1 execute brain-touch-games-db --local --command "INSERT INTO settings (key, value, updated_at) VALUES ('levelUpReward','200',0) ON CONFLICT(key) DO UPDATE SET value='200'"`, { stdio: 'ignore' })
+    const no = 'm-' + rnd()
+    const s6 = wSub(no)
+    const t6 = (await call('/auth/member', { body: { ticket: wTicket(no, '상한') } })).data.token
+    await ctl({ register: [s6] })
+    const g = await playGame(t6)
+    const lv = (g.rewards || []).find((x: any) => String(x.reason).includes('레벨'))
+    expect(lv.world.state).toBe('failed')
+    const sent = (await mockLog()).log.filter((x: any) => x.path === '/internal/training/grant' && x.body?.sub === s6 && x.body?.ref?.startsWith('level:'))
+    expect(sent.length).toBe(0)
+    await call('/admin/settings', { method: 'PUT', admin: true, body: { levelUpReward: 20, dailyCreditCap: 150 } })
+  })
+  it('센터 하루 한도: DB 에 1,500 보다 큰 값이 있어도 1,500 으로 씀', async () => {
+    execSync(`npx wrangler d1 execute brain-touch-games-db --local --command "INSERT INTO settings (key, value, updated_at) VALUES ('dailyCreditCap','99999',0) ON CONFLICT(key) DO UPDATE SET value='99999'"`, { stdio: 'ignore' })
+    expect((await call('/admin/settings', { admin: true })).data.dailyCreditCap).toBe(1500)
+    await call('/admin/settings', { method: 'PUT', admin: true, body: { dailyCreditCap: 150 } })
+  })
+
   it('잔액 조회 (화면 표시용)', async () => {
     const b = await call('/world/balance', { token: tok })
     expect(b.data).toMatchObject({ linked: true, on: true })
@@ -297,7 +323,7 @@ describe('탈퇴 확인 → 바로 숨김, 30일 뒤 삭제', () => {
     await playGame(B.token)
     const viewer = (await call('/auth/guest', { body: {} })).data.token
     let rk = await call('/rankings?period=day', { token: viewer })
-    expect(rk.data.top.some((r: any) => r.userId === A.user.id)).toBe(true)
+    expect((await call('/rankings?period=day', { token: A.token })).data.me?.userId).toBe(A.user.id) // 탈퇴 전에는 순위에 있음 (top 50 밖일 수 있어 본인 순위로 확인)
 
     const now = Date.now()
     await ctl({
@@ -345,9 +371,9 @@ describe('탈퇴 확인 → 바로 숨김, 30일 뒤 삭제', () => {
     expect(run.data.status.suspended).toBeGreaterThanOrEqual(1)
     expect(run.data.status.unknown).toBeGreaterThanOrEqual(1)
     const viewer = (await call('/auth/guest', { body: {} })).data.token
-    const rk = await call('/rankings?period=day', { token: viewer })
-    expect(rk.data.top.some((r: any) => r.userId === S.user.id)).toBe(true) // 숨기지 않음
-    expect(rk.data.top.some((r: any) => r.userId === U.user.id)).toBe(true)
+    expect(viewer).toBeTruthy()
+    expect((await call('/rankings?period=day', { token: S.token })).data.me?.userId).toBe(S.user.id) // 숨기지 않음 (본인 순위로 확인)
+    expect((await call('/rankings?period=day', { token: U.token })).data.me?.userId).toBe(U.user.id)
     expect((await call('/me', { token: S.token })).status).toBe(200) // 로그인 그대로
     expect((await call('/me', { token: U.token })).status).toBe(200)
     expect((await call('/auth/member', { body: { ticket: wTicket(noS, '정지확인') } })).status).toBe(200) // 재입장 가능

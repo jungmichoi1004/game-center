@@ -814,7 +814,7 @@ async function renderMissions(body: HTMLElement) {
   const d = await api<any>('/missions')
   if (sheetOpen !== 'missions') return
   body.innerHTML = `
-    <p class="sheet-note">${esc(d.day)} · 매일 00:00(KST) 갱신 · 오늘 획득 ${d.earnedToday}/${d.dailyCap} 크레딧</p>
+    <p class="sheet-note">${esc(d.day)} · 매일 00:00(KST) 갱신 · 오늘 획득 ${fmt(d.earnedToday)}/${fmt(d.dailyCap)} 크레딧</p>
     <ul class="mission-list">${d.missions.map((m: any) => `
       <li class="mission ${m.done ? 'done' : ''}">
         <div class="mission-main">
@@ -954,7 +954,7 @@ async function renderRewards(body: HTMLElement) {
         ${w.claimed ? '수령 완료' : w.amount > 0 ? `${w.amount} 크레딧 받기` : '보상 없음'}
       </button>
     </div>
-    <p class="sheet-note">상위 ${w.rewardTable.length}위까지 보상 · 1위 ${w.rewardTable[0]} 크레딧 · 레벨 상승 ${d.policy.levelUpReward} · 최고 기록 갱신 ${d.policy.bestRecordReward} (하루 1회) · 일일 한도 ${d.policy.dailyCap}</p>
+    <p class="sheet-note">상위 ${w.rewardTable.length}위까지 보상 · 1위 ${w.rewardTable[0]} 크레딧 · 레벨 상승 ${d.policy.levelUpReward} · 최고 기록 갱신 ${d.policy.bestRecordReward} (하루 1회) · 일일 한도 ${fmt(d.policy.dailyCap)}</p>
     <h3 class="sheet-h">테마 <small>레벨에 따라 해제 · 점수와 무관</small></h3>
     <div class="theme-grid">${THEMES.map((t) => `
       <button class="theme-card ${t.id === settings.theme ? 'is-active' : ''}" data-theme="${t.id}" ${lvl >= t.unlockLevel ? '' : 'disabled'}>

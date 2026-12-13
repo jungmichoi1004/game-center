@@ -41,8 +41,15 @@ export async function loadSettings(db: D1Database): Promise<ServerSettings> {
       }
     }
   }
+  // DB 에 직접 큰 값이 들어가도 넘지 않게 (센터 하루 한도 ≤ 월드 회원 하루 한도)
+  if (!(s.dailyCreditCap >= 0) || s.dailyCreditCap > MAX_DAILY_CREDIT_CAP) s.dailyCreditCap = Math.min(MAX_DAILY_CREDIT_CAP, Math.max(0, Number(s.dailyCreditCap) || 0))
   return s
 }
+
+/** 한 번에 지급하는 금액의 상한 (2026-12-13 월드 권장: 회원 하루 한도 1,500 의 10분의 1). 이보다 큰 보상은 설정할 수 없고 월드로 보내지 않는다. */
+export const MAX_REWARD_PER_GRANT = 150
+/** 센터 하루 한도의 상한 = 월드 회원 하루 한도 */
+export const MAX_DAILY_CREDIT_CAP = 1500
 
 export function validateSettingsPatch(patch: any): Partial<ServerSettings> | string {
   if (!patch || typeof patch !== 'object') return 'invalid body'
@@ -52,10 +59,12 @@ export function validateSettingsPatch(patch: any): Partial<ServerSettings> | str
     if (!(k in DEFAULT_SETTINGS)) return `unknown key ${k}`
     if (nums.includes(k as any)) {
       if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1e9) return `bad value for ${k}`
+      if ((k === 'levelUpReward' || k === 'bestRecordReward') && v > MAX_REWARD_PER_GRANT) return `${k} must be <= ${MAX_REWARD_PER_GRANT}`
+      if (k === 'dailyCreditCap' && v > MAX_DAILY_CREDIT_CAP) return `dailyCreditCap must be <= ${MAX_DAILY_CREDIT_CAP}`
     } else if (k === 'weeklyRankRewards') {
-      if (!Array.isArray(v) || v.length > 100 || v.some((x) => typeof x !== 'number' || x < 0 || x > 1e6)) return 'bad weeklyRankRewards'
+      if (!Array.isArray(v) || v.length > 100 || v.some((x) => typeof x !== 'number' || x < 0 || x > MAX_REWARD_PER_GRANT)) return `weeklyRankRewards: each must be 0..${MAX_REWARD_PER_GRANT}`
     } else if (k === 'missionRewards') {
-      if (typeof v !== 'object' || v === null || Object.values(v).some((x) => typeof x !== 'number' || x < 0 || x > 1e6)) return 'bad missionRewards'
+      if (typeof v !== 'object' || v === null || Object.values(v).some((x) => typeof x !== 'number' || x < 0 || x > MAX_REWARD_PER_GRANT)) return `missionRewards: each must be 0..${MAX_REWARD_PER_GRANT}`
     }
     out[k] = v
   }

@@ -374,3 +374,9 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 캐릭터 얼굴: `<img>` 확대 대신 배경 그림(background-size 551.72%, 위치 5.344% 1.026%)으로 바꿔 iOS 에서도 동그랗게 잘림. 404 감지는 숨은 1px img 가 덮개를 지움
 - 메인 「모든 게임」: 능력·시간 칩은 항상 한 줄 (블록 맞추기만 3줄이던 문제). 좁은 화면(≤400px, ≤350px)에서 간격·버튼 폭 줄임
 - 시험: tests/_design-check.mjs 18/18 (320·360·375·390·414px, 긴 닉네임 포함, 실제 월드 그림 monk_m2), 회귀 e2e 55 · bf-layout 71 · charid 11 · member 17 · portal 61
+
+## 2026-12-13 한도 1,500 · 한 번 지급 상한 150 (월드·대표님 결정)
+- 센터 하루 한도(dailyCreditCap): 150 → 1,500 (운영 D1 settings). 설정 상한 1,500 (DB 에 더 큰 값이 있어도 1,500 으로 씀)
+- 한 번 지급 상한 `MAX_REWARD_PER_GRANT = 150` (src/server/config.ts): levelUpReward·bestRecordReward·missionRewards·weeklyRankRewards 는 150 초과로 설정 불가(400), 월드로 보내기 직전에도 150 초과·정수 아님이면 보내지 않음(world_grants failed, last_error over_cap, 경고 로그)
+- 크레딧 보상은 블록 맞추기에만 있음 (다른 게임은 크레딧 없음)
+- 시험: tests/world.int.test.ts 23/23, api.int 18/18 (샌드박스)

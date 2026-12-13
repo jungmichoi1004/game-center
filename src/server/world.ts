@@ -14,6 +14,7 @@
  */
 import type { Context } from 'hono'
 import type { AuthUser, Env } from './auth'
+import { MAX_REWARD_PER_GRANT } from './config'
 
 export const WORLD_PAY_DEFAULT = 'https://haa-pay.danhobeats.workers.dev'
 const CALL_TIMEOUT_MS = 4000
@@ -95,6 +96,16 @@ export async function sendWorldGrant(env: Bindings, user: AuthUser, amount: numb
   const ref = worldRef(localRef, sub)
   if (!ref) return { granted: null, limited: false, state: 'failed' }
   const now = Date.now()
+  // 한 번에 150 을 넘는 금액은 월드로 보내지 않는다 (설정 검사로 막지만, 혹시 들어와도 여기서 한 번 더 막음)
+  if (!Number.isInteger(amount) || amount > MAX_REWARD_PER_GRANT) {
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO world_grants (ref, local_ref, user_id, sub, amount, reason, status, attempts, last_error, created_at, updated_at) VALUES (?,?,?,?,?,?,'failed',0,'over_cap',?,?)`
+    )
+      .bind(ref, localRef, user.id, sub, amount, reason, now, now)
+      .run()
+    console.warn('[world] grant blocked ' + JSON.stringify({ ref: ref.split(':')[0] + ':…', amount, max: MAX_REWARD_PER_GRANT }))
+    return { granted: null, limited: false, state: 'failed' }
+  }
   await env.DB.prepare(
     `INSERT OR IGNORE INTO world_grants (ref, local_ref, user_id, sub, amount, reason, status, attempts, created_at, updated_at) VALUES (?,?,?,?,?,?,'pending',0,?,?)`
   )
