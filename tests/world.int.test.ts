@@ -179,6 +179,57 @@ describe('월드 지갑 지급 (x-service-key, 같은 ref 한 번만, 하루 한
     expect((await mockLog()).wallets[sub]).toBe(before + c.data.granted) // 두 번 들어가지 않음
   })
 
+  /** 전송 실패(거절 아님) → 보관했다가 같은 sub·amount·reason·ref 로 다시 보냄, 월드에는 한 번만 (2026-12-13 월드 질문) */
+  async function sendFailCase(label: string, fail: object, opts: { slow?: boolean } = {}) {
+    const no = 'm-' + rnd()
+    const s2 = wSub(no)
+    const t2 = (await call('/auth/member', { body: { ticket: wTicket(no, label) } })).data.token
+    await ctl({ register: [s2] })
+    await playGame(t2) // 레벨 보상은 정상 전송 (실패 설정 전)
+    const before = (await mockLog()).wallets[s2]
+    if (opts.slow) await ctl({ slowNext: { count: 1, ms: 6000 } })
+    else await ctl({ failNext: { count: 1, ...fail } })
+    const c = await call('/missions/first_game/claim', { token: t2, body: {} })
+    expect(c.status, label + ': 게임 쪽 보상은 정상').toBe(200)
+    expect(c.data.world.state, label + ': 결과를 모르니 보관(pending)').toBe('pending')
+    if (opts.slow) await new Promise((r) => setTimeout(r, 2500)) // 늦은 응답이 끝날 때까지
+    const run = await call('/admin/world/run', { method: 'POST', admin: true })
+    expect(run.data.pending, label + ': 재전송 뒤 보관 0').toBe(0)
+    const log = await mockLog()
+    const sent = log.log.filter((x: any) => x.path === '/internal/training/grant' && x.body?.ref?.startsWith('mission:' + s2))
+    expect(sent.length, label + ': 처음 1번 + 재전송 1번').toBe(2)
+    const keyOf = (b: any) => JSON.stringify([b.sub, b.amount, b.reason, b.ref])
+    expect(new Set(sent.map((x: any) => keyOf(x.body))).size, label + ': sub·amount·reason·ref 똑같음').toBe(1)
+    expect(sent[0].body.reason).toBe('mission')
+    expect(log.wallets[s2], label + ': 월드에는 한 번만').toBe(before + 10)
+    return sent
+  }
+  it('전송 실패: 5xx(JSON 아닌 화면) → 같은 ref 로 다시 보내 한 번만', async () => {
+    await sendFailCase('오류502', { mode: 'raw', status: 502 })
+  })
+  it('전송 실패: 연결 끊김(응답 없음) → 같은 ref 로 다시 보내 한 번만', async () => {
+    await sendFailCase('끊김', { mode: 'drop' })
+  })
+  it('전송 실패: 월드는 처리했지만 응답이 늦어 시간 초과(4초) → 재전송은 duplicate, 한 번만', async () => {
+    const sent = await sendFailCase('늦음', {}, { slow: true })
+    expect(sent[0].slow).toBe(true)
+  }, 30000)
+  it('전송 실패가 30번 이어지면 더 보내지 않음 (failed)', async () => {
+    const no = 'm-' + rnd()
+    const s3 = wSub(no)
+    const t3 = (await call('/auth/member', { body: { ticket: wTicket(no, '계속실패') } })).data.token
+    await ctl({ register: [s3] })
+    await playGame(t3)
+    await ctl({ failNext: { count: 100, mode: 'raw', status: 503 } })
+    expect((await call('/missions/first_game/claim', { token: t3, body: {} })).data.world.state).toBe('pending')
+    let last: any = null
+    for (let i = 0; i < 31; i++) last = (await call('/admin/world/run', { method: 'POST', admin: true })).data
+    await ctl({ failNext: { count: 0 } })
+    expect(last.pending).toBe(0)
+    const sent = (await mockLog()).log.filter((x: any) => x.path === '/internal/training/grant' && x.body?.ref?.startsWith('mission:' + s3))
+    expect(sent.length).toBe(30)
+  }, 60000)
+
   it('잔액 조회 (화면 표시용)', async () => {
     const b = await call('/world/balance', { token: tok })
     expect(b.data).toMatchObject({ linked: true, on: true })

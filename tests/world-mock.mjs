@@ -1,7 +1,8 @@
 // 가짜 원브레인월드 지급 서버 (haa-pay /internal/training/*) — 시험 전용
 //   node tests/world-mock.mjs   (PORT 기본 8899, 키는 .dev.vars TRAINING_CREDIT_KEY)
 // 월드 확정 지시문(2026-12-13) 3장 규격을 흉내 낸다: x-service-key, 같은 ref 한 번만, 하루 한도, 오류 코드.
-// 시험 조정용: POST /__ctl  { cap, statuses:{sub:{status,withdrawn_at,purge_after}}, failNext:{error,status,count}, reset }
+// 시험 조정용: POST /__ctl  { cap, statuses:{sub:{status,withdrawn_at,purge_after}}, failNext:{error,status,count, mode?:'raw'|'drop'}, slowNext:{count,ms}, reset }
+//   mode raw = JSON 아닌 5xx 화면, drop = 연결 끊김(응답 없음), slowNext = 지급은 처리하고 응답만 늦게(센터 시간 초과)
 //              GET  /__log  (받은 호출 목록 — 키 값은 남기지 않음)
 import http from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -12,7 +13,7 @@ if (!KEY) throw new Error('TRAINING_CREDIT_KEY missing in .dev.vars')
 
 let st
 function reset() {
-  st = { cap: 1500, refs: new Map(), wallets: new Map(), dayUsed: new Map(), statuses: new Map(), fail: null, log: [] }
+  st = { cap: 1500, refs: new Map(), wallets: new Map(), dayUsed: new Map(), statuses: new Map(), fail: null, slow: null, log: [] }
 }
 reset()
 const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)) }
@@ -29,6 +30,7 @@ http.createServer(async (req, res) => {
     if (b.statuses) for (const [k, v] of Object.entries(b.statuses)) st.statuses.set(k, v)
     if (b.register) for (const s of b.register) { if (!st.wallets.has(s)) st.wallets.set(s, 1000); if (!st.statuses.has(s)) st.statuses.set(s, { status: 'active' }) }
     if (b.failNext) st.fail = { ...b.failNext }
+    if (b.slowNext) st.slow = { ...b.slowNext }
     return send(res, 200, { ok: true })
   }
   if (url.pathname === '/__log') return send(res, 200, { log: st.log, wallets: Object.fromEntries(st.wallets), dayUsed: Object.fromEntries(st.dayUsed) })
@@ -42,7 +44,9 @@ http.createServer(async (req, res) => {
   if (pre && url.pathname.endsWith('/grant')) entry.body = pre
   if (st.fail && st.fail.count > 0) {
     st.fail.count--
-    entry.failed = st.fail.error
+    entry.failed = st.fail.error || st.fail.mode
+    if (st.fail.mode === 'drop') return req.socket.destroy()
+    if (st.fail.mode === 'raw') { res.writeHead(st.fail.status || 502, { 'content-type': 'text/html' }); return res.end('<html><body>502 Bad Gateway</body></html>') }
     return send(res, st.fail.status || 503, { ok: false, error: st.fail.error })
   }
 
@@ -63,6 +67,7 @@ http.createServer(async (req, res) => {
     st.wallets.set(b.sub, (st.wallets.get(b.sub) || 0) + granted)
     const result = { ok: true, duplicate: false, granted, limited: granted < b.amount, balance: st.wallets.get(b.sub), day_used: used + granted, day_left: st.cap - used - granted, resets_at: 1796937600 }
     st.refs.set(b.ref, { sub: b.sub, amount: b.amount, reason: b.reason, result })
+    if (st.slow && st.slow.count > 0) { st.slow.count--; entry.slow = true; return setTimeout(() => send(res, 200, result), st.slow.ms || 6000) }
     return send(res, 200, result)
   }
   if (url.pathname === '/internal/training/status' && req.method === 'POST') {

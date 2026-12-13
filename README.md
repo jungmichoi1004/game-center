@@ -359,3 +359,8 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
   - unknown: world_status='unknown' 저장 + 경고 로그(회원 번호만, sub 없음), 기록·순위·로그인 유지, 지급은 unknown_sub → 다시 보내지 않음
   - withdrawn 만 바로 숨김 + purge_after 뒤 삭제
   - 시험: tests/world.int.test.ts 14/14 (샌드박스 + 가짜 월드)
+- 월드 질문 (전송 실패 시 재전송 여부): 코드 변경 없이 이미 재전송함을 시험으로 확인
+  - 대상: 연결 끊김·응답 없음(network), 4초 시간 초과(timeout), 5xx(JSON 아닌 화면 포함), busy·rate_limited·grant_off, 경로 404
+  - 방법: 처음 보낼 때 world_grants 에 sub·amount·reason·ref 를 먼저 저장 → 실패하면 pending → 정리 작업(요청이 올 때 10분마다)이 저장된 값 그대로 다시 보냄
+  - 30번 실패하면 failed 로 멈춤 (자동 재전송 끝). 거절(unknown_sub·member_inactive·bad_input·ref_conflict)은 다시 보내지 않음
+  - 시험: tests/world.int.test.ts 18/18 (가짜 월드에 5xx 화면·연결 끊김·늦은 응답·30번 연속 실패 추가)
