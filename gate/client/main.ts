@@ -74,11 +74,18 @@ function startWorld(l: Loaded) {
   world = new World($<HTMLCanvasElement>('scene'), l, tier)
   world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다'); bump($('lotus-chip')) }
   world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
-  world.onZone = i => { zoneCard(i); if (i === 4 || i === 5) sound?.chime() }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
   world.onArrive = () => { sound?.bell(); setWalkUi(); void gate.arrive() }
   world.onLost = () => { cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
-  world.player.onStep = () => { if (world && world.fp < 0.9) sound?.step(); else if (world && world.speed > 0.3) sound?.step() }
+  world.player.onStep = () => {
+    if (!world || (world.fp >= 0.9 && world.speed <= 0.3)) return
+    if (world.onBridge) sound?.stepWood(); else sound?.step()
+  }
+  let bridgeSaid = false
+  world.onZone = i => { zoneCard(i); if (i === 4 || i === 5) sound?.chime(); if (i === 0) bridgeSaid = false }
+  world.onBridgeEnter = () => { if (!bridgeSaid) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
+  world.onKeeperSeen = () => toast('일주문 앞에 도인이 서 있습니다', 3000)
+  world.keeper.onDeepest = () => sound?.chime()
   world.player.onBow = () => sound?.chime()
   world.bobScale = localStorage.getItem(BKEY) === '0' ? 0 : 1
   $('lotus-n').textContent = `0/${world.lotusTotal}`

@@ -37,5 +37,18 @@
   "charH": 0.8333,
   "atlasW": 2324,
   "atlasH": 2112
+ },
+ "keeper_bow": {
+  "fw": 240,
+  "fh": 464,
+  "cols": 7,
+  "rows": 6,
+  "frames": 41,
+  "fps": 8.0,
+  "anchorX": 0.4972,
+  "feetY": 0.0216,
+  "charH": 0.9483,
+  "atlasW": 1680,
+  "atlasH": 2784
  }
 }

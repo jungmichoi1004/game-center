@@ -3,7 +3,7 @@
 // 좌표: 길은 x=0 을 따라 앞으로(-z) 뻗고, d = 출발점에서 걸어온 거리(= -z).
 import atlas from './atlas.json'
 import type { BB } from './billboard'
-import { toWorld, groundAt, locate } from './track'
+import { toWorld, groundAt, locate, heightAt, RIVER, BRIDGE } from './track'
 
 /** 일주문 앞에 멈추는 곳 / 일주문 자리(멈춘 곳에서 19m 앞에 보임) */
 export const STOP_D = 114
@@ -13,13 +13,12 @@ export interface Zone { from: number; name: string; sub: string; petals: number 
 export const ZONES: Zone[] = [
   { from: 0, name: '숲길 입구', sub: '소나무 향기가 나는 길', petals: 0.4 },
   { from: 16, name: '벚꽃길', sub: '꽃잎이 바람에 흩날립니다', petals: 1.6 },
-  { from: 40, name: '맑은 계곡', sub: '물소리에 귀 기울여 보세요', petals: 0.35 },
+  { from: 40, name: '맑은 계곡', sub: '나무다리를 건너 강을 지납니다', petals: 0.35 },
   { from: 66, name: '대나무 숲', sub: '바람이 댓잎을 스칩니다', petals: 0.15 },
   { from: 88, name: '고요한 쉼터', sub: '정자와 석탑이 있는 곳', petals: 0.5 },
   { from: 104, name: '일주문 가는 길', sub: '저 앞에 첫 번째 문이 보입니다', petals: 0.3 },
 ]
 export const zoneIndex = (d: number) => { let i = 0; for (let k = 0; k < ZONES.length; k++) if (d >= ZONES[k].from) i = k; return i }
-export const STREAM = { d0: 42, d1: 64, x: -3.55, w: 2.5 }
 export const BAMBOO = { d0: 67, d1: 87 }
 /** 쉼터의 정자·석탑, 흰 사슴, 석등, 연꽃 자리 */
 export const REST = { pavilion: 97, pagoda: 92 }
@@ -55,7 +54,10 @@ export function buildCourse(): Course {
     return e[e.length - 1][0]
   }
   const c: Course = { trees: [], smalls: [], bamboo: [], forest: [], rocks: [], lanterns: [], shadows: [], lotus: [], deer: { d: DEER_D, x: 4.6 } }
-  const inStream = (d: number, x: number) => d > STREAM.d0 - 4 && d < STREAM.d1 + 4 && x < -2.05 && x > -6.4
+  // 강(협곡) 안에는 나무·풀을 두지 않는다
+  const inStream = (d: number, _x?: number) => d > RIVER.d0 - 2.2 && d < RIVER.d1 + 2.2
+  // 강가는 큰 나무를 비워서 강이 시원하게 트여 보이게(다리 앞 6m, 뒤 5m)
+  const riverOpen = (d: number, x: number) => d > RIVER.d0 - 6 - Math.max(0, Math.abs(x) - 6) * 0.3 && d < RIVER.d1 + 5
   const P = REST.pavilion, Q = REST.pagoda
   const inRest = (d: number, x: number) => (d > P - 10 && d < P + 10 && x > 2.4 && x < 10) || (d > Q - 6 && d < Q + 6 && x < -2.2 && x > -5.4) || (d > GATE_D - 11 && d < GATE_D + 10 && Math.abs(x) < 5.4)
   const inBamboo = (d: number) => d > BAMBOO.d0 && d < BAMBOO.d1
@@ -88,23 +90,23 @@ export function buildCourse(): Course {
     // 가까운 나무 줄
     for (let d = -14; d < GATE_D + 60; d += r(3.6, 5.6)) {
       if (inBamboo(d)) continue
-      const x = side * r(3.4, 6.6); if (blocked(d, x)) continue
+      const x = side * r(3.4, 6.6); if (blocked(d, x) || riverOpen(d, x)) continue
       tree(pick(zoneTrees(d)), x, d, true)
     }
     // 뒤쪽 나무 줄
     for (let d = -14; d < GATE_D + 60; d += r(3.5, 6)) {
-      const x = side * r(7.2, 13); if (blocked(d, x) && !inStream(d, x)) continue
-      if (inStream(d, x)) continue
+      const x = side * r(7.2, 13); if (blocked(d, x) || riverOpen(d, x)) continue
       tree(pick(zoneTrees(d)), x, d, false)
     }
     // 먼 숲 띠(벽처럼 둘러싸기)
     for (let d = -24; d < GATE_D + 100; d += r(8, 11)) {
+      if (inStream(d)) continue
       const h = r(8, 11.5)
       c.forest.push({ x: side * r(14, 19), z: -d, w: h * atlas.bands.forest_far, h, uv: [0, 0, 1, 1], lod: R() * 0.3, tint: r(0.9, 1.02) })
     }
     // 길 가장자리 꽃·풀
     for (let d = -10; d < GATE_D + 7; d += r(0.55, 1.4)) {
-      const x = side * r(1.45, 2.25); if (inStream(d, x + side * 0.4) && R() < 0.75) continue
+      const x = side * r(1.45, 2.25); if (d > BRIDGE.d0 - 0.5 && d < BRIDGE.d1 + 0.5) continue
       small(pick(edgeKinds(d)), x, d, 0.7)
     }
     // 들판 작은 것들
@@ -122,16 +124,17 @@ export function buildCourse(): Course {
       }
     }
   }
-  // 계곡: 물가 바위와 고사리
-  for (let d = STREAM.d0 - 2; d < STREAM.d1 + 2; d += r(4.5, 7.5)) {
-    const h = r(0.45, 0.7); c.rocks.push({ x: STREAM.x + STREAM.w / 2 + r(0.1, 0.4), z: -d, w: h * atlas.single.stream_rocks, h, uv: [0, 0, 1, 1], lod: 0, tint: r(0.9, 1.03) })
+  // 강: 양쪽 물가 바위·고사리, 물속 바위(다리 밑은 비움)
+  for (const [bd, dir] of [[RIVER.d0 - 0.1, -1], [RIVER.d1 + 0.1, 1]] as const) for (const side of [-1, 1]) {
+    for (let x = r(2.3, 3.2); x < RIVER.half - 4; x += r(1.6, 3.6)) {
+      const h = r(0.55, 1.15)
+      c.rocks.push({ x: side * x, z: -(bd + dir * r(0, 0.6)), w: h * atlas.single.stream_rocks, h, uv: [0, 0, 1, 1], lod: x > 12 ? R() * 0.8 : 0, tint: r(0.86, 1.02) })
+      if (R() < 0.55) small(R() < 0.5 ? 'fern' : 'fern2', side * (x + r(-0.6, 0.6)), bd + dir * r(0.9, 1.8), 1, 1.1)
+    }
   }
-  for (let d = STREAM.d0 - 3; d < STREAM.d1 + 3; d += r(3.5, 5.5)) {
-    const h = r(0.8, 1.35); c.rocks.push({ x: STREAM.x - STREAM.w / 2 - r(0.1, 0.5), z: -d, w: h * atlas.single.stream_rocks, h, uv: [0, 0, 1, 1], lod: R() * 0.5, tint: r(0.9, 1.03) })
-    small(R() < 0.5 ? 'fern' : 'fern2', STREAM.x - STREAM.w / 2 - r(0.6, 1.4), d + r(-1, 1))
-  }
-  for (const d of [STREAM.d0 - 1, STREAM.d1 + 1]) {
-    for (let k = 0; k < 3; k++) { const h = r(0.7, 1.1); c.rocks.push({ x: STREAM.x + r(-1.2, 1.2), z: -(d + (d < (STREAM.d0 + STREAM.d1) / 2 ? -k * 0.6 : k * 0.6)), w: h * atlas.single.stream_rocks, h, uv: [0, 0, 1, 1], lod: 0, tint: 1 }) }
+  for (let k = 0; k < 9; k++) {
+    const side = R() < 0.5 ? -1 : 1, x = side * r(2.6, 16), d = r(RIVER.d0 + 1.2, RIVER.d1 - 1.2), h = r(0.35, 0.7)
+    c.rocks.push({ x, z: -d, y: heightAt(d) - RIVER.water - 0.18, w: h * atlas.single.stream_rocks, h, uv: [0, 0, 1, 1], lod: 0, tint: r(0.82, 0.95) })
   }
   // 석등: 입구, 쉼터, 일주문 앞
   for (const d of LANTERNS) for (const side of [-1, 1]) {
@@ -153,7 +156,7 @@ export function place(list: BB[]): BB[] {
     const p = toWorld(-b.z, b.x)
     const loc = locate(p.X, p.Z)
     if (Math.abs(loc.x) < Math.abs(b.x) * 0.75 - 0.6) continue   // 굽이 안쪽에서 다른 구간 길에 너무 가까워진 것
-    out.push({ ...b, x: p.X, z: p.Z, y: groundAt(p.X, p.Z) })
+    out.push({ ...b, x: p.X, z: p.Z, y: b.y ?? groundAt(p.X, p.Z) })
   }
   return out
 }

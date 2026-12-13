@@ -41,5 +41,15 @@ for i, o in enumerate(on):
     s *= env[:, None]; s = norm(s, 0.85)
     out[i * slot:i * slot + seg] = s
 save(out, 'sfx_steps.mp3', '96k')
-json.dump({'steps': {'slot': 0.5, 'len': 0.32, 'count': len(on)}},
+# 나무 다리 발소리(v7): 같은 방식으로 8개
+stw = load('sfx_steps_wood.mp3')
+onw = [0.364, 1.023, 1.676, 2.38, 3.003, 3.722, 4.44, 5.034]
+outw = np.zeros((slot * len(onw), 2), np.float32)
+for i, o in enumerate(onw):
+    a = int((o - 0.03) * SR); s = stw[a:a + seg].copy()
+    env = np.ones(seg); f = int(0.01 * SR); env[:f] = np.linspace(0, 1, f); env[-int(0.08*SR):] = np.linspace(1, 0, int(0.08*SR))
+    s *= env[:, None]; s = norm(s, 0.85)
+    outw[i * slot:i * slot + seg] = s
+save(outw, 'sfx_steps_wood.mp3', '96k')
+json.dump({'steps': {'slot': 0.5, 'len': 0.32, 'count': len(on)}, 'steps_wood': {'slot': 0.5, 'len': 0.32, 'count': len(onw)}},
           open(os.path.join(os.path.dirname(__file__), '..', 'client', 'audio.json'), 'w'))

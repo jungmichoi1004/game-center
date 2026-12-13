@@ -48,6 +48,16 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   }
   const zone = await page.evaluate(() => document.getElementById('place').textContent)
   ok(zone === '고요한 쉼터', `${name}: 구역 이름 표시 (${zone})`)
+  // 강 건너기: 다리 위에서는 널판 높이로 올라서고(가운데가 솟은 무지개 다리) 다리 구간 판정이 켜짐
+  const br = await page.evaluate(async () => {
+    const w = window.__gow.world
+    w.d = 40; await new Promise(r => setTimeout(r, 400)); const y0 = w.player.group.position.y, on0 = w.onBridge
+    w.d = 53.5; await new Promise(r => setTimeout(r, 400)); const y1 = w.player.group.position.y, on1 = w.onBridge
+    return { on0, on1, rise: y1 - y0 }
+  })
+  ok(!br.on0 && br.on1 && br.rise > 0.2, `${name}: 강 위 나무다리 건너기 (다리 위 판정 ${br.on1}, 솟음 ${br.rise.toFixed(2)}m)`)
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 93 })
+  await page.waitForTimeout(400)
   // 합장: 1인칭이면 잠시 뒷모습으로 빠져서 동작 보여주기
   await page.tap('#btn-hapjang')
   await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 8000 })
@@ -74,10 +84,11 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.waitForFunction(() => window.__gow.world.arrived, null, { timeout: 8000 })
   // ── 제1관문: 도착 → 합장(뒷모습) → 문지기 물음 ──
   await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 8000 })
-  ok(true, `${name}: 도착하면 자동 합장`)
+  ok(await page.evaluate(() => window.__gow.world.keeper.bowing), `${name}: 도착하면 수행자 합장 + 도인도 함께 합장 답례`)
   await page.waitForTimeout(900)
   await page.screenshot({ path: `${OUT}/${name}_9_keeper.png` })
   await page.waitForSelector('#gate-quiz.show', { timeout: 15000 })
+  ok(await page.evaluate(() => window.__gow.world.keeper.greeted && !window.__gow.world.keeper.bowing), `${name}: 서로 인사가 끝난 뒤 물음 시작`)
   await page.waitForTimeout(600)
   const q = await page.evaluate(() => ({ text: document.getElementById('q-text').textContent, n: document.querySelectorAll('.qchoice').length, body: document.body.dataset.gate,
     ctrl: getComputedStyle(document.getElementById('controls')).display }))

@@ -45,3 +45,11 @@
 | sit.webp (앉아 명상, Kling v3 그린스크린) | https://www.genspark.ai/api/files/s/eJGiE5Fq | build_sprites.py (26프레임 8fps) |
 | sfx_gate_open.mp3 | https://www.genspark.ai/api/files/s/r2VKG1aT | build_audio.py |
 | sfx_moktak.mp3 | https://www.genspark.ai/api/files/s/MHZggU1r | build_audio.py (peak 0.8) |
+
+## v7 — 강 건너기 · 도인 합장 (2026-12-13)
+| 자원 | 원본 | 가공 |
+|---|---|---|
+| keeper_bow.webp (도인 합장·답례, Kling v3 pro 그린스크린, 시작 그림 keeper_green.png) | https://www.genspark.ai/api/files/s/osXITTWD (시작 그림 https://www.genspark.ai/api/files/s/lDRRDLAz) | build_sprites.py (41프레임 8fps) |
+| bridge_deck.webp (다리 널판) | https://www.genspark.ai/api/files/s/g6nWvpxd | build_images.py |
+| bridge_rail.webp (다리 난간, 그린스크린) | https://www.genspark.ai/api/files/s/4v1MTgkx | build_images.py (기둥 가운데에서 잘라 반복) |
+| sfx_steps_wood.mp3 (나무다리 발소리) | https://www.genspark.ai/api/files/s/2OT0RshN | build_audio.py (8개 샘플) |

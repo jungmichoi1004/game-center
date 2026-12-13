@@ -6,6 +6,10 @@ import * as THREE from 'three'
 
 export const D_MIN = -40, D_MAX = 240
 const STEP = 0.25
+/** 길을 가로지르는 강(v7): d0~d1 사이가 물. 양옆 산을 깎아 협곡처럼 흐른다 */
+export const RIVER = { d0: 48.5, d1: 58.5, depth: 1.5, water: 0.8, half: 34 }
+/** 나무 다리: 강보다 양쪽으로 길게, 가운데가 살짝 솟은 무지개 모양 */
+export const BRIDGE = { d0: 45, d1: 62, w: 3.2, arch: 0.5 }
 /** 길 양옆 평평한 폭(이 바깥부터 비탈) */
 export const FLAT_W = 5.4
 
@@ -13,18 +17,18 @@ export const FLAT_W = 5.4
 const TURNS = [
   { s: 12, len: 14, deg: -34 },   // 벚꽃길 들머리: 왼쪽으로
   { s: 27, len: 12, deg: 42 },    // 벚꽃 사이로 오른쪽
-  { s: 44, len: 18, deg: 24 },    // 계곡을 따라 완만하게 오른쪽
+  { s: 39, len: 6, deg: 14 },     // 계곡 들머리(다리 앞뒤 46~62m 는 곧게)
   { s: 66, len: 20, deg: -64 },   // 대나무 숲 안에서 크게 왼쪽(앞이 가려졌다가 열림)
   { s: 88, len: 10, deg: 12 },    // 쉼터
   { s: 99, len: 12, deg: 32 },    // 모퉁이를 돌면 언덕 위 일주문이 나타남
 ]
 /** 오르막 기울기(높이/거리) — 사이는 부드럽게 이어짐 */
 const GRADE: [number, number][] = [
-  [-40, 0], [0, 0.02], [14, 0.05], [40, 0.03], [62, 0.07], [86, 0.09], [90, 0.01], [102, 0.02], [108, 0.12], [126, 0.12], [131, 0], [999, 0],
+  [-40, 0], [0, 0.02], [14, 0.05], [40, 0.02], [44, 0], [63, 0], [67, 0.07], [86, 0.09], [90, 0.01], [102, 0.02], [108, 0.12], [126, 0.12], [131, 0], [999, 0],
 ]
 /** 양옆 비탈 높이 [d, 왼쪽, 오른쪽] (+ 솟은 산, - 내려가는 골짜기) */
 const SIDES: [number, number, number][] = [
-  [-40, 1.5, 1.5], [12, 1.5, 1.5], [20, -1.5, 4.5], [38, -1.5, 4.5], [46, -3.5, 6.5], [62, -3.5, 6.5],
+  [-40, 1.5, 1.5], [12, 1.5, 1.5], [20, -1.5, 4.5], [36, -1.5, 4.5], [45, 3, 5], [62, 3, 5],
   [70, 5.5, 3.5], [86, 5.5, 3.5], [92, 1, 2], [102, 1, 2], [111, 6.5, 6.5], [999, 6.5, 6.5],
 ]
 
@@ -69,6 +73,14 @@ export function frame(d: number): Frame {
   return { x: TX[i] + (TX[i + 1] - TX[i]) * t, z: TZ[i] + (TZ[i + 1] - TZ[i]) * t, y: TY[i] + (TY[i + 1] - TY[i]) * t, th: TH[i] + (TH[i + 1] - TH[i]) * t }
 }
 export const heightAt = (d: number) => frame(d).y
+/** 다리 위 솟음(다리 밖은 0) */
+export const archAt = (d: number) => d <= BRIDGE.d0 || d >= BRIDGE.d1 ? 0 : BRIDGE.arch * Math.sin(Math.PI * (d - BRIDGE.d0) / (BRIDGE.d1 - BRIDGE.d0))
+export const onBridge = (d: number) => d > BRIDGE.d0 && d < BRIDGE.d1
+/** 수행자가 밟는 높이(땅 또는 다리 널판 위) */
+export const walkY = (d: number) => heightAt(d) + (onBridge(d) ? archAt(d) + 0.07 : 0)
+/** 강바닥이 파인 정도(0~1) */
+export const riverMask = (d: number) => sstep(RIVER.d0 - 1.6, RIVER.d0 + 0.8, d) * (1 - sstep(RIVER.d1 - 0.8, RIVER.d1 + 1.6, d))
+export const riverDist = (d: number) => Math.max(0, RIVER.d0 - d, d - RIVER.d1)
 /** (d, x) → 실제 좌표(X, Z). 오른쪽 방향 = (cos th, sin th) */
 export function toWorld(d: number, x: number) {
   const f = frame(d)
@@ -97,7 +109,10 @@ const bumps = (X: number, Z: number) => 0.55 * Math.sin(X * 0.21 + 1.3) * Math.s
 /** 그 자리 땅 높이(지형 격자와 나무·풀 배치가 같은 값을 쓴다) */
 export function groundAt(X: number, Z: number) {
   const { d, x } = locate(X, Z)
-  return heightAt(d) + sideProfile(d, x) + bumps(X, Z) * sstep(FLAT_W, FLAT_W + 5, Math.abs(x))
+  const hy = heightAt(d), bp = bumps(X, Z)
+  const base = hy + sideProfile(d, x) + bp * sstep(FLAT_W, FLAT_W + 5, Math.abs(x))
+  const m = riverMask(d) * (1 - sstep(RIVER.half - 6, RIVER.half, Math.abs(x)))
+  return m > 0 ? base + (hy - RIVER.depth + bp * 0.12 - base) * m : base
 }
 
 /** 지형 격자(길 주변 전체). 풀 그림은 실제 좌표 기준으로 반복해서 굽이에서도 늘어나지 않게 한다 */
@@ -128,20 +143,43 @@ export function buildTerrain(tex: THREE.Texture, cell = 3, margin = 62) {
 }
 
 /** 길을 따라 휘는 띠(흙길·물·물가). uv 는 0~1(가로 xa→xb, 세로 d0→d1) */
-export function ribbon(d0: number, d1: number, xa: number, xb: number, lift: number, step = 1) {
+export function ribbon(d0: number, d1: number, xa: number, xb: number, lift: number | ((d: number) => number), step = 1) {
   const rows = Math.ceil((d1 - d0) / step) + 1
   const pos = new Float32Array(rows * 2 * 3), uv = new Float32Array(rows * 2 * 2)
   for (let r = 0; r < rows; r++) {
     const d = Math.min(d1, d0 + r * step), f = frame(d)
     const c = Math.cos(f.th), s = Math.sin(f.th), v = (d - d0) / (d1 - d0)
+    const ly = typeof lift === 'number' ? lift : lift(d)
     for (let k = 0; k < 2; k++) {
       const x = k ? xb : xa, o = (r * 2 + k)
-      pos[o * 3] = f.x + c * x; pos[o * 3 + 1] = f.y + lift; pos[o * 3 + 2] = f.z + s * x
+      pos[o * 3] = f.x + c * x; pos[o * 3 + 1] = f.y + ly; pos[o * 3 + 2] = f.z + s * x
       uv[o * 2] = k; uv[o * 2 + 1] = v
     }
   }
   const idx: number[] = []
   for (let r = 0; r < rows - 1; r++) { const a = r * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }   // 위에서 볼 때 반시계(앞면)
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  return g
+}
+
+/** 길을 따라 세운 벽 띠(다리 난간·옆판). x = 옆 거리, y0·y1 = 길 높이에서 아래·위(d 의 함수 가능), u = 길이(m) */
+export function wallStrip(d0: number, d1: number, x: number, y0: (d: number) => number, y1: (d: number) => number, step = 0.5) {
+  const rows = Math.ceil((d1 - d0) / step) + 1
+  const pos = new Float32Array(rows * 2 * 3), uv = new Float32Array(rows * 2 * 2)
+  for (let r = 0; r < rows; r++) {
+    const d = Math.min(d1, d0 + r * step), f = frame(d)
+    const X = f.x + Math.cos(f.th) * x, Z = f.z + Math.sin(f.th) * x
+    for (let k = 0; k < 2; k++) {
+      const o = r * 2 + k
+      pos[o * 3] = X; pos[o * 3 + 1] = f.y + (k ? y1(d) : y0(d)); pos[o * 3 + 2] = Z
+      uv[o * 2] = d - d0; uv[o * 2 + 1] = k
+    }
+  }
+  const idx: number[] = []
+  for (let r = 0; r < rows - 1; r++) { const a = r * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))

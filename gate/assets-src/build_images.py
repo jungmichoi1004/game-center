@@ -137,8 +137,27 @@ for n, mw, mh in (('pavilion', 1200, None), ('pagoda', None, 900), ('gate', 1280
     im = save(bleed(cut(Image.open(f'{RAW}/{n}.png').convert('RGBA'))), f'{n}.webp', q=84, maxw=mw, maxh=mh)
     meta['single'][n] = round(im.width / im.height, 4)
 
+# 6-2) 나무 다리(v7): 바닥 널판(반복 무늬), 난간(녹색 배경 제거 → 기둥 가운데에서 잘라 끊김 없이 반복)
+deck = Image.open(f'{RAW}/bridge_deck.png').convert('RGB')
+save(deck, 'bridge_deck.webp', q=80, maxw=768)
+def chroma(im):
+    a = np.array(im.convert('RGB')).astype(np.float32); r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    d = g - np.maximum(r, b); al = np.clip(1 - (d - 22) / (60 - 22), 0, 1)
+    mx = np.maximum(r, b); g2 = np.where(g > mx, mx + (g - mx) * 0.12, g)
+    return Image.fromarray(np.dstack([r, g2, b, al * 255]).astype('uint8'), 'RGBA')
+rail = cut(chroma(Image.open(f'{RAW}/bridge_rail.png')), thr=60)
+ra = np.array(rail)[..., 3].astype(np.float32) / 255
+mid = ra[int(rail.height * 0.42):int(rail.height * 0.52)].mean(0)        # 난간대 사이 = 기둥만 불투명
+cols = np.nonzero(mid > 0.6)[0]
+runs = np.split(cols, np.nonzero(np.diff(cols) > 3)[0] + 1)
+c0 = int(runs[0].mean()); c1 = int(runs[-1].mean())
+rail = rail.crop((c0, 0, c1, rail.height))
+im = save(bleed(rail), 'bridge_rail.webp', q=84, maxw=1200)
+meta.setdefault('single', {})['bridge_rail'] = round(im.width / im.height, 4)
+print('rail posts', len(runs), 'crop', c0, c1)
+
 # 7) 동작 스프라이트(build_sprites.py 결과)
-for n in ('walk', 'hapjang', 'sit'):
+for n in ('walk', 'hapjang', 'sit', 'keeper_bow'):
     save(bleed(Image.open(f'/home/user/gate-src/{n}_atlas.png')), f'{n}.webp', q=86)
 
 json.dump(meta, open(os.path.join(CLIENT, 'atlas.json'), 'w'), indent=1)

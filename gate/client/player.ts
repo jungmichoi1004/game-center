@@ -2,7 +2,9 @@
 import * as THREE from 'three'
 import sprites from './sprites.json'
 
-type ClipName = keyof typeof sprites
+/** 수행자 동작만(도인 동작 keeper_bow 는 keeper.ts 에서 따로 씀) */
+const CLIPS = ['walk', 'hapjang', 'sit'] as const
+type ClipName = typeof CLIPS[number]
 export const CHAR_HEIGHT = 1.7       // 월드 단위(미터 느낌)
 
 interface Clip { mesh: THREE.Mesh; tex: THREE.Texture; cfg: typeof sprites[ClipName] }
@@ -27,7 +29,7 @@ export class Player {
   private blobMat: THREE.MeshBasicMaterial
 
   constructor(images: Record<ClipName, HTMLImageElement>, aniso: number) {
-    for (const name of Object.keys(sprites) as ClipName[]) {
+    for (const name of CLIPS) {
       const cfg = sprites[name]
       const tex = new THREE.Texture(images[name])
       tex.colorSpace = THREE.SRGBColorSpace

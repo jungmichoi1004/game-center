@@ -203,8 +203,13 @@ export function createGateUi(deps: GateDeps) {
       $('btn-skip').classList.remove('hide')
       await sleep(900); if (tok !== introToken) return
       const w = deps.world()
-      say('먼 길 오셨습니다.', 2400)
-      if (w) await w.hapjang()
+      // 도인과 마주 서서 서로 합장(수행자 합장 + 도인 답례)
+      say('도인을 만났습니다. 두 손 모아 예를 올립니다.', 2600)
+      if (w) {
+        const both = w.greet()
+        setTimeout(() => { if (tok === introToken) say('먼 길 오셨습니다.', 2600) }, 2800)
+        await both
+      }
       if (tok !== introToken) return
       await sleep(400); if (tok !== introToken) return
       finishIntro()

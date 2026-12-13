@@ -17,6 +17,7 @@ export class Sound {
   vol: Record<Channel, number>
   muted = false
   private stepIdx = 0
+  private woodIdx = 0
 
   constructor(private raw: Record<SoundName, ArrayBuffer>) {
     let saved: Partial<Record<Channel, number>> = {}
@@ -90,6 +91,12 @@ export class Sound {
     g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t)
     g.gain.linearRampToValueAtTime(this.vol.music * 0.35, t + 0.4)
     g.gain.linearRampToValueAtTime(this.vol.music, t + 5.5)
+  }
+  /** 나무 다리 위 발소리 */
+  stepWood() {
+    const m = meta.steps_wood
+    this.woodIdx = (this.woodIdx + 1 + Math.floor(Math.random() * (m.count - 1))) % m.count
+    this.play('sfx_steps_wood', this.gains.sfx, { offset: this.woodIdx * m.slot, dur: m.len, rate: 0.95 + Math.random() * 0.1, gain: 0.6 })
   }
   step() {
     const m = meta.steps
