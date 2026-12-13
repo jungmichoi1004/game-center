@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createHmac } from 'node:crypto'
+import { execSync } from 'node:child_process'
 import { newGame, applyMove, previewLines, type GameState, type Move } from '../src/engine/game'
 import { SHAPES } from '../src/engine/shapes'
 import { canPlace, masksFromCells } from '../src/engine/board'
@@ -214,7 +215,37 @@ describe('월드 지갑 지급 (x-service-key, 같은 ref 한 번만, 하루 한
     const sent = await sendFailCase('늦음', {}, { slow: true })
     expect(sent[0].slow).toBe(true)
   }, 30000)
-  it('전송 실패가 30번 이어지면 더 보내지 않음 (failed)', async () => {
+  it('월드 TRAINING_API 닫힘(404 not_found) · 서비스 키 틀림(401 unauthorized) → 거절이 아니라 다시 보냄, 같은 ref 로 한 번만', async () => {
+    await sendFailCase('월드닫힘', { error: 'not_found', status: 404 })
+    await sendFailCase('키틀림', { error: 'unauthorized', status: 401 })
+  })
+  it('404 라도 unknown_sub 는 거절 → 다시 보내지 않음 (이름으로 구분)', async () => {
+    const no = 'm-' + rnd()
+    const t4 = (await call('/auth/member', { body: { ticket: wTicket(no, '미등록2') } })).data.token // 월드에 sub 등록 안 함
+    await playGame(t4)
+    const c = await call('/missions/first_game/claim', { token: t4, body: {} })
+    expect(c.data.world.state).toBe('failed')
+    const run = await call('/admin/world/run', { method: 'POST', admin: true })
+    expect(run.data.pending).toBe(0)
+  })
+  it('limited:true 로 일부만(또는 0) 들어가면 그 건은 끝 — 부족분을 새 ref 로 보내지 않음', async () => {
+    const no = 'm-' + rnd()
+    const s5 = wSub(no)
+    const t5 = (await call('/auth/member', { body: { ticket: wTicket(no, '한도') } })).data.token
+    await ctl({ register: [s5] })
+    await playGame(t5)
+    const used = (await mockLog()).dayUsed[s5] || 0
+    await ctl({ cap: used + 4 }) // 남은 한도 4 → 미션 10 중 4만
+    const c = await call('/missions/first_game/claim', { token: t5, body: {} })
+    expect(c.data.world).toMatchObject({ state: 'done', granted: 4, limited: true })
+    const run = await call('/admin/world/run', { method: 'POST', admin: true })
+    expect(run.data.pending).toBe(0)
+    await ctl({ cap: 1500 })
+    await call('/admin/world/run', { method: 'POST', admin: true })
+    const sent = (await mockLog()).log.filter((x: any) => x.path === '/internal/training/grant' && x.body?.sub === s5 && x.body?.ref?.startsWith('mission:'))
+    expect(sent.length).toBe(1) // 다시 보내지도, 새 ref 로 보내지도 않음
+  })
+  it('전송 실패는 7일 동안 다시 보내고, 7일이 지나면 멈춤 (failed)', async () => {
     const no = 'm-' + rnd()
     const s3 = wSub(no)
     const t3 = (await call('/auth/member', { body: { ticket: wTicket(no, '계속실패') } })).data.token
@@ -223,12 +254,14 @@ describe('월드 지갑 지급 (x-service-key, 같은 ref 한 번만, 하루 한
     await ctl({ failNext: { count: 100, mode: 'raw', status: 503 } })
     expect((await call('/missions/first_game/claim', { token: t3, body: {} })).data.world.state).toBe('pending')
     let last: any = null
-    for (let i = 0; i < 31; i++) last = (await call('/admin/world/run', { method: 'POST', admin: true })).data
+    for (let i = 0; i < 35; i++) last = (await call('/admin/world/run', { method: 'POST', admin: true })).data
+    expect(last.pending).toBeGreaterThanOrEqual(1) // 35번 실패해도 7일 안이면 계속 기다림
+    // 7일 지난 것으로 만들기 (로컬 DB 만)
+    execSync(`npx wrangler d1 execute brain-touch-games-db --local --command "UPDATE world_grants SET created_at = created_at - 8*86400000 WHERE sub='${s3}'"`, { stdio: 'ignore' })
+    last = (await call('/admin/world/run', { method: 'POST', admin: true })).data
     await ctl({ failNext: { count: 0 } })
     expect(last.pending).toBe(0)
-    const sent = (await mockLog()).log.filter((x: any) => x.path === '/internal/training/grant' && x.body?.ref?.startsWith('mission:' + s3))
-    expect(sent.length).toBe(30)
-  }, 60000)
+  }, 120000)
 
   it('잔액 조회 (화면 표시용)', async () => {
     const b = await call('/world/balance', { token: tok })

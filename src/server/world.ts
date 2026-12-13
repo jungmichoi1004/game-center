@@ -20,8 +20,16 @@ const CALL_TIMEOUT_MS = 4000
 const STATUS_EVERY_MS = 24 * 3600 * 1000
 const FLUSH_EVERY_MS = 10 * 60 * 1000
 const PURGE_EVERY_MS = 6 * 3600 * 1000
-const MAX_ATTEMPTS = 30
-const RETRYABLE = new Set(['network', 'timeout', 'busy', 'rate_limited', 'grant_off', 'http_5xx', 'not_found_path'])
+/** 전송 실패는 이 기간 동안 같은 ref 로 계속 다시 보낸다 (월드가 스위치를 닫거나 키를 바꾸는 동안 보상이 사라지지 않게) */
+const RETRY_FOR_MS = 7 * 24 * 3600 * 1000
+/**
+ * 다시 보내는 오류 (2026-12-13 월드 회신):
+ *  - 전송 실패: network · timeout · 5xx · busy · rate_limited · grant_off
+ *  - 월드 TRAINING_API 스위치 닫힘: 404 not_found (unknown_sub 와 이름으로 구분) · 경로 404(JSON 아님)
+ *  - 서비스 키 틀림: 401 unauthorized
+ * 거절(다시 보내지 않음): unknown_sub · member_inactive · bad_input · ref_conflict 그리고 그 밖의 처음 보는 오류
+ */
+const RETRYABLE = new Set(['network', 'timeout', 'busy', 'rate_limited', 'grant_off', 'http_5xx', 'not_found', 'not_found_path', 'unauthorized', 'http_401'])
 
 type Bindings = Env['Bindings']
 export const worldApiOn = (env: Bindings) => env.WORLD_API_ON === '1' && !!env.TRAINING_CREDIT_KEY && env.TRAINING_CREDIT_KEY.length >= 16
@@ -112,8 +120,10 @@ async function deliver(env: Bindings, ref: string): Promise<WorldGrantOutcome> {
     console.log('[world] grant ' + JSON.stringify({ ref: ref.split(':')[0] + ':…:' + ref.split(':').slice(2).join(':'), attempt: row.attempts + 1, duplicate: !!r.data.duplicate, granted, limited: !!r.data.limited, day_used: r.data.day_used, day_left: r.data.day_left }))
     return { granted, limited: !!r.data.limited, state: 'done' }
   }
-  const retry = RETRYABLE.has(r.error || '') && row.attempts + 1 < MAX_ATTEMPTS
-  // unknown_sub / member_inactive / bad_input / ref_conflict / 권한 오류 → 다시 보내지 않음
+  const retry = RETRYABLE.has(r.error || '') && now - row.created_at < RETRY_FOR_MS
+  // unknown_sub / member_inactive / bad_input / ref_conflict → 다시 보내지 않음
+  // limited:true(granted < amount, 0 포함)는 위 r.ok 쪽에서 done 으로 끝남 — 부족분을 새 ref 로 보내지 않는다
+  if (!retry) console.warn('[world] grant stopped ' + JSON.stringify({ ref: ref.split(':')[0] + ':…', error: r.error, http: r.status, attempt: row.attempts + 1 }))
   await env.DB.prepare('UPDATE world_grants SET status=?, attempts=attempts+1, last_error=?, updated_at=? WHERE ref=?')
     .bind(retry ? 'pending' : 'failed', String(r.error || 'error').slice(0, 40), now, ref)
     .run()

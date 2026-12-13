@@ -364,3 +364,7 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
   - 방법: 처음 보낼 때 world_grants 에 sub·amount·reason·ref 를 먼저 저장 → 실패하면 pending → 정리 작업(요청이 올 때 10분마다)이 저장된 값 그대로 다시 보냄
   - 30번 실패하면 failed 로 멈춤 (자동 재전송 끝). 거절(unknown_sub·member_inactive·bad_input·ref_conflict)은 다시 보내지 않음
   - 시험: tests/world.int.test.ts 18/18 (가짜 월드에 5xx 화면·연결 끊김·늦은 응답·30번 연속 실패 추가)
+- 월드 회신 반영 (2026-12-13 18시대): 404 `not_found`(월드 TRAINING_API 닫힘)·401 `unauthorized`(서비스 키 틀림)도 다시 보냄. 404 는 `unknown_sub`(거절)와 오류 이름으로 구분
+  - 재전송 한도: 30회 → 처음 저장 뒤 7일 (월드가 스위치를 닫은 동안 보상이 사라지지 않게). 7일 지나면 failed + 경고 로그
+  - limited:true(granted < amount, 0 포함)는 done 으로 끝 — 부족분을 새 ref 로 보내지 않음 (원래 동작, 시험 추가)
+  - 시험: tests/world.int.test.ts 21/21 (샌드박스 + 가짜 월드)
