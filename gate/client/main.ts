@@ -7,7 +7,7 @@ import { ICON } from './icons'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const QKEY = 'gow.quality', VKEY = 'gow.view'
+const QKEY = 'gow.quality', VKEY = 'gow.view', BKEY = 'gow.bob'
 
 let loaded: Loaded | null = null
 let world: World | null = null
@@ -79,6 +79,7 @@ function startWorld(l: Loaded) {
   world.onLost = () => { cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
   world.player.onStep = () => { if (world && world.fp < 0.9) sound?.step(); else if (world && world.speed > 0.3) sound?.step() }
   world.player.onBow = () => sound?.chime()
+  world.bobScale = localStorage.getItem(BKEY) === '0' ? 0 : 1
   $('lotus-n').textContent = `0/${world.lotusTotal}`
   const resize = () => world?.resize(window.innerWidth, window.innerHeight)
   window.addEventListener('resize', resize); resize()
@@ -187,4 +188,9 @@ document.querySelectorAll<HTMLButtonElement>('#quality button').forEach(b => b.a
 function syncQualityUi() {
   document.querySelectorAll<HTMLButtonElement>('#quality button').forEach(b => b.classList.toggle('on', b.dataset.q === mode))
 }
+$<HTMLInputElement>('opt-bob').checked = localStorage.getItem(BKEY) !== '0'
+$<HTMLInputElement>('opt-bob').addEventListener('change', e => {
+  const on = (e.target as HTMLInputElement).checked
+  localStorage.setItem(BKEY, on ? '1' : '0'); if (world) world.bobScale = on ? 1 : 0
+})
 $('btn-reload').addEventListener('click', () => location.reload())

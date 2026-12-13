@@ -16,7 +16,7 @@ export const ZONES: Zone[] = [
   { from: 322, name: '일주문 가는 길', sub: '저 앞에 첫 번째 문이 보입니다', petals: 0.3 },
 ]
 export const zoneIndex = (d: number) => { let i = 0; for (let k = 0; k < ZONES.length; k++) if (d >= ZONES[k].from) i = k; return i }
-export const STREAM = { d0: 144, d1: 208, x: -5.3, w: 2.8 }
+export const STREAM = { d0: 144, d1: 208, x: -3.55, w: 2.5 }
 export const BAMBOO = { d0: 214, d1: 270 }
 export const LOTUS_LANES = [-1.2, 0, 1.2]
 
@@ -47,7 +47,7 @@ export function buildCourse(): Course {
     return e[e.length - 1][0]
   }
   const c: Course = { trees: [], smalls: [], bamboo: [], forest: [], rocks: [], lanterns: [], shadows: [], lotus: [], deer: { d: 120, x: 4.6 } }
-  const inStream = (d: number, x: number) => d > STREAM.d0 - 4 && d < STREAM.d1 + 4 && x < -2.9 && x > -8.2
+  const inStream = (d: number, x: number) => d > STREAM.d0 - 4 && d < STREAM.d1 + 4 && x < -2.05 && x > -6.4
   const inRest = (d: number, x: number) => (d > 294 && d < 314 && x > 2.4 && x < 10) || (d > 290 && d < 302 && x < -2.2 && x > -5.4) || (d > 347 && d < 368 && Math.abs(x) < 5.4)
   const inBamboo = (d: number) => d > BAMBOO.d0 && d < BAMBOO.d1
   const blocked = (d: number, x: number) => inStream(d, x) || inRest(d, x)
@@ -84,7 +84,7 @@ export function buildCourse(): Course {
     // 뒤쪽 나무 줄
     for (let d = -14; d < 420; d += r(3.5, 6)) {
       const x = side * r(7.2, 13); if (blocked(d, x) && !inStream(d, x)) continue
-      if (inStream(d, x) && Math.abs(x) < 8.2) continue
+      if (inStream(d, x)) continue
       tree(pick(zoneTrees(d)), x, d, false)
     }
     // 먼 숲 띠(벽처럼 둘러싸기)
@@ -94,7 +94,7 @@ export function buildCourse(): Course {
     }
     // 길 가장자리 꽃·풀
     for (let d = -10; d < 365; d += r(0.55, 1.4)) {
-      const x = side * r(1.45, 2.25); if (inStream(d, x) && R() < 0.6) continue
+      const x = side * r(1.45, 2.25); if (inStream(d, x + side * 0.4) && R() < 0.75) continue
       small(pick(edgeKinds(d)), x, d, 0.7)
     }
     // 들판 작은 것들
@@ -108,7 +108,7 @@ export function buildCourse(): Course {
       if (edge < 4 && R() > edge / 4) continue
       for (const [x0, x1] of [[2.6, 3.4], [3.6, 5.6]] as const) {
         const i = Math.floor(R() * atlas.bamboo.length); const u = atlas.bamboo[i]; const h = r(7, 9.8)
-        c.bamboo.push({ x: side * r(x0, x1), z: -(d + r(-0.3, 0.3)), w: h * u[4], h, uv: u, lod: x0 < 3 ? R() * 0.5 : R(), tint: r(0.82, 1.05) })
+        c.bamboo.push({ x: side * r(x0, x1), z: -(d + r(-0.3, 0.3)), w: h * u[4], h, uv: u, lod: x0 < 3 ? R() * 0.5 : R(), tint: x0 < 3 ? r(0.86, 1.0) : r(0.7, 0.86) })
       }
     }
   }

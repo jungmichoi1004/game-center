@@ -19,10 +19,15 @@ export const LANE = 1.2
 export const STRIDE = 1.5
 export const CYCLE_SEC = sprites.walk.frames / sprites.walk.fps
 export const WALK_SPEED = STRIDE / CYCLE_SEC
-const FP_SPEED_MUL = 1.15                      // 1인칭(다리가 안 보임)에서는 조금 더 경쾌하게
+const FP_SPEED_MUL = 1.15
+const BOB_Y = 0.016, BOB_X = 0.012            // 1인칭 흔들림 크기(m)
+const CONTACT = 4 / 18                         // 걷기 영상에서 첫 발이 닿는 위치                      // 1인칭(다리가 안 보임)에서는 조금 더 경쾌하게
 const FOV = 55
 const SKY_IMG_ASPECT = 1080 / 1920, SKY_HORIZON_IMG = 0.62
-const FOG = new THREE.Color('#dfe4ee')
+// 안개: 흰색이 아니라 숲의 푸른 회색. 장소에 따라 색이 바뀐다(계곡은 물빛, 대나무 숲은 초록).
+const FOG = new THREE.Color('#c9d3d2')
+const FOG_STREAM = new THREE.Color('#b4c8c3')
+const FOG_BAMBOO = new THREE.Color('#9fb197')
 const CAM3 = { y: 2.75, back: 5.4, lookY: 1.25, ahead: 8 }
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
@@ -81,6 +86,7 @@ export class World {
   arrived = false
   view: 'first' | 'third' = 'third'
   fp = 0                                       // 0 = 뒷모습(3인칭) … 1 = 1인칭
+  bobScale = 1                                 // 걸음 흔들림(설정에서 끌 수 있음)
   lotusCount = 0
   readonly lotusTotal: number
   zone = -1
@@ -117,7 +123,7 @@ export class World {
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
 
     this.scene.background = FOG
-    this.scene.fog = new THREE.Fog(FOG, 14, 90)
+    this.scene.fog = new THREE.Fog(FOG.clone(), 26, 100)
     this.scene.add(this.camera)
 
     // 하늘(카메라에 붙인 판 — 지평선 위치는 매 프레임 카메라 기울기에 맞춘다)
@@ -222,7 +228,7 @@ export class World {
     this.tier = t; this.cfg = TIERS[t]
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.cfg.pr))
     for (const b of this.batches) { b.setDensity(this.cfg.density); b.setFar(this.cfg.far); b.setSoft(t !== 'low') }
-    const fog = this.scene.fog as THREE.Fog; fog.far = this.cfg.far - 4
+    const fog = this.scene.fog as THREE.Fog; fog.near = this.cfg.far * 0.3; fog.far = this.cfg.far + 12
   }
 
   resize(w: number, h: number) {
@@ -281,14 +287,18 @@ export class World {
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
 
     // 카메라
-    const ph = this.player.phase * Math.PI * 2
-    const bob = Math.abs(Math.sin(ph * 2)) * 0.045 * this.speed * k
-    const sway = Math.sin(ph) * 0.025 * this.speed * k
+    // 1인칭 걸음 흔들림: 발이 땅에 닿는 순간(걷기 영상 4·13프레임) 가장 낮고, 걸음 사이에 가장 높은
+    // 부드러운 사인 곡선(걸음마다 1번 = 1주기에 2번). 좌우는 그 절반 빠르기로 아주 작게.
+    // 시선 목표도 같이 올라가고 내려가서 화면이 '끄덕이지' 않고 몸 전체가 오르내리는 느낌만 남는다.
+    const ph = (this.player.phase - CONTACT) * Math.PI * 2
+    const amp = this.speed * k * this.bobScale
+    const bob = -Math.cos(ph * 2) * BOB_Y * amp
+    const sway = Math.sin(ph) * BOB_X * amp
     const camY = lerp(CAM3.y, CAM1.y, k) + bob
-    const lookY = lerp(CAM3.lookY, CAM1.lookY, k) + bob * 0.5
+    const lookY = lerp(CAM3.lookY, CAM1.lookY, k) + bob
     const ahead = lerp(CAM3.ahead, CAM1.ahead, k), back = lerp(CAM3.back, CAM1.back, k)
     this.camera.position.set(lerp(this.x * 0.55, this.x, k) + sway, camY, z + back)
-    this.camera.lookAt(lerp(this.x * 0.7, this.x, k), lookY, z - ahead)
+    this.camera.lookAt(lerp(this.x * 0.7, this.x, k) + sway, lookY, z - ahead)
     this.placeSky(Math.atan2(camY - lookY, back + ahead))
 
     // 구역
@@ -299,7 +309,7 @@ export class World {
     // 계곡 물 흐름, 일주문 빛
     this.waterTex.offset.y = (this.waterTex.offset.y + dt * 0.09) % 1
     const near = smooth((this.d - (GATE_D - 60)) / 40)
-    this.gateGlow.material.opacity = (this.arrived ? 0.95 : 0.25 + near * 0.35) + Math.sin(this.time * 1.6) * 0.08
+    this.gateGlow.material.opacity = this.arrived ? 0.95 + Math.sin(this.time * 1.6) * 0.05 : near * (0.6 + Math.sin(this.time * 1.6) * 0.08)
 
     // 연꽃
     for (const l of this.lotus) {
@@ -338,6 +348,13 @@ export class World {
       ;(this.petals.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true
     }
 
+    // 안개 색: 장소에 맞게 부드럽게
+    {
+      const sD = Math.max(0, STREAM.d0 - this.d, this.d - STREAM.d1), bD = Math.max(0, BAMBOO.d0 - this.d, this.d - BAMBOO.d1)
+      const st = 1 - smooth(sD / 24), bt = 1 - smooth(bD / 14)
+      const fc = (this.scene.fog as THREE.Fog).color
+      fc.copy(FOG).lerp(FOG_STREAM, st).lerp(FOG_BAMBOO, bt)
+    }
     // 주변 소리(0.25초마다): 계곡에 가까울수록 물소리, 대나무 숲 안에서는 댓잎 소리
     this.ambT -= dt
     if (this.ambT <= 0) {

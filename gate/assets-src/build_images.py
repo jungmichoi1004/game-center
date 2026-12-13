@@ -9,8 +9,9 @@ OUT = os.path.join(HERE, '..', 'public', 'assets')
 CLIENT = os.path.join(HERE, '..', 'client')
 os.makedirs(OUT, exist_ok=True)
 
-def bleed(im):
-    """투명 픽셀의 RGB 를 주변 색으로 채워 밉맵 시 테두리 번짐(halo)을 막는다."""
+def bleed(im, keep=0.02):
+    """투명 픽셀의 RGB 를 주변 색으로 채워 밉맵 시 테두리 번짐(halo)을 막는다.
+    keep: 이 알파 이상인 픽셀만 원래 색 유지(테두리가 하얗게 뜬 그림은 0.85 처럼 높여 흰 테두리를 지운다)."""
     a = np.array(im.convert('RGBA')).astype(np.float32)
     al = a[..., 3:4] / 255.0
     pre = a[..., :3] * al
@@ -20,7 +21,7 @@ def bleed(im):
         w = np.array(Image.fromarray((al[..., 0] * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))).astype(np.float32)[..., None] / 255.0
         m = (wacc < 1e-3) & (w > 1e-3)
         acc = np.where(m, p / np.maximum(w, 1e-3), acc); wacc = np.where(m, 1.0, wacc)
-    rgb = np.where(al > 0.02, a[..., :3], acc)
+    rgb = np.where(al > keep, a[..., :3], acc)
     return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), a[..., 3]]).astype('uint8'), 'RGBA')
 
 def tighten(im, lo, hi):
@@ -102,7 +103,16 @@ meta['smalls'] = smalls
 
 # 5) 띠 그림: 대나무 벽(번짐 제거), 먼 숲(안쪽 가장자리 투명하게)
 b = cut(tighten(Image.open(f'{RAW}/bamboo_band.png'), 90, 230))
-save(bleed(b), 'bamboo.webp', q=80, maxw=1600)
+# 대나무 그림은 줄기 사이에 '역광 안개'가 뿌옇게 칠해져 있어 게임 안에서 하얗게 뜬다.
+# 밝고(>150) 채도가 낮은(<70) 픽셀은 배경 안개로 보고 투명하게, 나머지도 살짝 어둡고 진하게.
+ba = np.array(b).astype(np.float32); rgb = ba[..., :3]
+lum = rgb.mean(-1); sat = rgb.max(-1) - rgb.min(-1)
+haze = np.clip((lum - 150) / 50, 0, 1) * np.clip((70 - sat) / 40, 0, 1)
+ba[..., 3] *= (1 - haze)
+g = rgb.mean(-1, keepdims=True); rgb = g + (rgb - g) * 1.12        # 채도 +12%
+ba[..., :3] = np.clip(rgb * 0.9, 0, 255)                            # 밝기 -10%
+b = Image.fromarray(ba.astype('uint8'), 'RGBA')
+save(bleed(b, keep=0.88), 'bamboo.webp', q=80, maxw=1600)
 # 대나무 띠를 줄기 사이 빈틈(알파가 가장 작은 열)에서 5조각으로 잘라 개별 덤불처럼 쓴다
 colA = np.array(b.getchannel('A')).astype(np.float32).sum(0)
 cuts = [0]

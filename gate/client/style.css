@@ -1,6 +1,6 @@
 :root { --ink:#2f261c; --paper:#f6efe0; --gold:#c9a45c; --gold2:#e9cf94; --glass:rgba(28,24,18,.34); --line:rgba(255,246,225,.45); }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-html,body { margin:0; height:100%; overflow:hidden; background:#dfe4ee; color:var(--ink);
+html,body { margin:0; height:100%; overflow:hidden; background:#c9d3d2; color:var(--ink);
   font-family:'Noto Serif KR','Noto Sans KR','Apple SD Gothic Neo',system-ui,sans-serif; overscroll-behavior:none; -webkit-user-select:none; user-select:none; }
 button { font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; }
 button:disabled { opacity:.5; cursor:default; }
@@ -114,3 +114,9 @@ svg { width:24px; height:24px; display:block; }
 .gold { border:0; color:#3b2410; background:linear-gradient(180deg,#f8e6b4,#d6aa58); }
 #lost { position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:rgba(30,25,15,.7); color:#fff8e8; font-size:18px; text-align:center; padding:24px; }
 #lost button { min-height:56px; padding:0 28px; border:0; border-radius:28px; background:#f0d9a2; color:#3b2410; font-weight:800; font-size:18px; }
+
+.row.toggle { justify-content:space-between; margin-top:6px; cursor:pointer; }
+.row.toggle input { width:52px; height:30px; appearance:none; -webkit-appearance:none; border-radius:15px; background:#d8ccb4; position:relative; transition:background .2s; cursor:pointer; }
+.row.toggle input::after { content:''; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.25); transition:left .2s; }
+.row.toggle input:checked { background:#a8803a; }
+.row.toggle input:checked::after { left:25px; }
