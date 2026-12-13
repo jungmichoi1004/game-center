@@ -27,7 +27,7 @@ async function call(path: string, o: { method?: string; body?: unknown; token?: 
   return { status: r.status, data: (await r.json().catch(() => ({}))) as any }
 }
 const local = (sql: string) => JSON.parse(execSync(`npx wrangler d1 execute brain-touch-games-db --local --json --command "${sql.replace(/"/g, '\\"')}"`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString())[0].results as any[]
-const mockGrants = async (sub: string) => ((await (await fetch(MOCK + '/__log')).json()) as any).log.filter((e) => e.path === '/internal/training/grant' && e.body?.sub === sub)
+const mockGrants = async (sub: string) => ((await (await fetch(MOCK + '/__log')).json()) as any).log.filter((e: any) => e.path === '/internal/training/grant' && e.body?.sub === sub)
 function bot(s: GameState): Move | null {
   let best: Move | null = null, bs = -1
   for (let k = 0; k < 3; k++) { const p = s.tray[k]; if (!p) continue; const sh = SHAPES[p.shape]; const m = masksFromCells(s.cells)
@@ -79,7 +79,7 @@ if (phase === 'A') {
   const c = await call('/missions/first_game/claim', { token: tok, body: {} })
   check('첫 게임 미션 보상 받기 → 월드 done, granted 10', c.status === 200 && c.data.granted === 10 && c.data.world?.state === 'done' && c.data.world?.granted === 10, c.data)
   let g = await mockGrants(sub)
-  check('월드로 간 지급 1건 (mission, 10)', g.length === 1 && g[0].body.amount === 10 && g[0].body.ref === `mission:${sub}:${g[0].body.ref.split(':')[2]}:first_game`, g.map((x) => ({ ...x.body, sub: '<sub>', ref: x.body.ref.replace(sub, '<sub>') })))
+  check('월드로 간 지급 1건 (mission, 10)', g.length === 1 && g[0].body.amount === 10 && g[0].body.ref === `mission:${sub}:${g[0].body.ref.split(':')[2]}:first_game`, g.map((x: any) => ({ ...x.body, sub: '<sub>', ref: x.body.ref.replace(sub, '<sub>') })))
   const first = g[0].body
   const row = local(`SELECT status, granted, limited, reason, amount FROM world_grants WHERE user_id=${uid}`)
   check('센터 보낼 목록: 1건 done', row.length === 1 && row[0].status === 'done' && row[0].granted === 10, row)

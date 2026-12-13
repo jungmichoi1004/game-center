@@ -158,6 +158,8 @@ export async function checkStatuses(env: Bindings, now = Date.now()): Promise<{ 
   for (let i = 0; i < list.length; i += 100) {
     const chunk = list.slice(i, i + 100)
     const r = await callWorld(env, 'POST', '/internal/training/status', { subs: chunk.map((x) => x.sub) })
+    // 운영 확인용 한 줄 (sub 는 남기지 않음): 응답 모양 — 항목 이름·상태·시각 형식
+    console.log('[world] status ' + JSON.stringify({ http: r.status, ok: r.ok, error: r.error ?? null, topKeys: r.data ? Object.keys(r.data) : [], items: Array.isArray(r.data?.items) ? r.data.items.map((it: any) => ({ keys: Object.keys(it || {}), status: it?.status, subMatch: chunk.some((x) => x.sub === it?.sub), withdrawn_at: it?.withdrawn_at ?? null, purge_after: it?.purge_after ?? null })) : null }))
     if (!r.ok || !Array.isArray(r.data.items)) return { ...out, error: r.error || 'bad_response' }
     const stmts: D1PreparedStatement[] = []
     for (const it of r.data.items) {
