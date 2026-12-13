@@ -350,3 +350,6 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 17:40:04 KST 월드 D1 확인: training_grants 1, 장부 +10 1건, 1번 칸 10, 249행·131,390 (기대값 일치)
 - 17:42:32 KST 같은 ref 재전송 1회 (보관함 행을 pending 으로 → 정리 작업이 같은 sub·amount 10·reason mission·ref 로 다시 보냄)
   → 17:42:33 응답 `duplicate:true`, granted 10, limited false, day_used 10, day_left 1490 (운영 로그 `[world] grant` attempt 2). 센터 보관함 1건 done·attempts 2, 센터 장부 그대로
+- 17:45:06 KST 월드 D1 재확인: 재전송 뒤 새 행 0, 기대값 일치 → ⑥ 월드 통과 판정
+- ⑦ 17:49:21 KST 상태 확인 응답 모양 로그 배포(7a40cb76, sub 남기지 않음). 17:49:59 상태 확인 1회 (월드 회원 1명 = 1번)
+  → HTTP 200, 최상위 `{ok, items}`, 항목 `{sub, status}`, status `active`, 보낸 sub 와 일치, withdrawn_at·purge_after 없음. 센터 users.world_status=active, 숨김 없음
