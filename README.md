@@ -314,3 +314,8 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 ## 2026-12-13 합동 시험 ② · 시험 지급 주소 제거
 - 월드 요청으로 `POST /api/admin/world/grant-test` 를 코드에서 뺐다 (커밋 4b8eac5 되돌림). 운영 ADMIN_KEY 는 등록하지 않는다.
 - ⑥ 은 일반 미션 보상 1건 + 같은 ref 재전송(보관함 행을 pending 으로 돌려 다음 정리 작업이 같은 ref 로 다시 보내게 함)으로만 확인한다.
+
+## 2026-12-13 합동 시험 ② MEMBERS_ONLY 켬 · ⑥ 확인용 로그
+- 15:28:01 KST `MEMBERS_ONLY=1` (배포 3bed0bda). 손님 → `/api/auth/guest` 403 `members_only` + 안내 화면 (에뮬레이터 확인)
+- 월드 지급 성공 시 한 줄 로그 `[world] grant {ref(sub 가림), attempt, duplicate, granted, limited, day_used, day_left}` — 운영은 `wrangler pages deployment tail` 로 본다
+- ⑥ 같은 ref 재전송 방법: `world_grants` 해당 행을 `status='pending'` 으로, `world_jobs` flush 의 `last_run=0` 으로 바꾼 뒤 `/api/rankings` 한 번 호출 → 정리 작업이 같은 ref 로 다시 보냄

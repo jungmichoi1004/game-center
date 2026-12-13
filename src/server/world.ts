@@ -108,6 +108,8 @@ async function deliver(env: Bindings, ref: string): Promise<WorldGrantOutcome> {
     await env.DB.prepare("UPDATE world_grants SET status='done', granted=?, limited=?, attempts=attempts+1, last_error=NULL, updated_at=? WHERE ref=?")
       .bind(granted, r.data.limited ? 1 : 0, now, ref)
       .run()
+    // 운영 확인용 한 줄 (sub·키·잔액은 남기지 않음): 같은 ref 재전송이면 duplicate:true
+    console.log('[world] grant ' + JSON.stringify({ ref: ref.split(':')[0] + ':…:' + ref.split(':').slice(2).join(':'), attempt: row.attempts + 1, duplicate: !!r.data.duplicate, granted, limited: !!r.data.limited, day_used: r.data.day_used, day_left: r.data.day_left }))
     return { granted, limited: !!r.data.limited, state: 'done' }
   }
   const retry = RETRYABLE.has(r.error || '') && row.attempts + 1 < MAX_ATTEMPTS
