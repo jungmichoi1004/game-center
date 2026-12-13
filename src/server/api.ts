@@ -10,7 +10,7 @@ import { memoryApi } from './memory-api'
 import { bubbleApi } from './bubble-api'
 import { hiddenApi } from './hidden-api'
 import { linkMember, ticketKind, verifyTicket } from './member-link'
-import { checkStatuses, flushGrants, purgeDue, membersOnly, scheduleJobs, sendWorldGrant, worldApiOn, worldBalance, worldSubOf, NOT_HIDDEN_S, type WorldGrantOutcome } from './world'
+import { checkStatuses, flushGrants, testGrant, purgeDue, membersOnly, scheduleJobs, sendWorldGrant, worldApiOn, worldBalance, worldSubOf, NOT_HIDDEN_S, type WorldGrantOutcome } from './world'
 import { cleanNickname, randomToken, randomU32, rateLimit, safeEqual, sha256Hex } from './util'
 import { ENGINE_VERSION, replay, type Move } from '../engine/game'
 import {
@@ -570,6 +570,26 @@ api.post('/admin/world/run', async (c) => {
   const pending = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM world_grants WHERE status='pending'").first<{ n: number }>()
   const failed = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM world_grants WHERE status='failed'").first<{ n: number }>()
   return c.json({ on: worldApiOn(c.env), membersOnly: membersOnly(c.env), flushed, status, purged, pending: pending?.n ?? 0, failed: failed?.n ?? 0 })
+})
+
+/** 합동 시험용 지급 (관리자 키 + 월드 지급 스위치 켜짐 + 월드 회원만). 센터 설정·로컬 크레딧은 건드리지 않는다. */
+api.post('/admin/world/grant-test', async (c) => {
+  if (!adminOk(c)) return err(c, 403, 'forbidden')
+  if (!worldApiOn(c.env)) return err(c, 409, 'world_api_off')
+  const b = await c.req.json().catch(() => null)
+  const userId = Number(b?.userId)
+  const amount = Number(b?.amount)
+  const reason = typeof b?.reason === 'string' ? b.reason : 'mission'
+  const tag = typeof b?.tag === 'string' ? b.tag : ''
+  if (!Number.isInteger(userId) || !Number.isInteger(amount) || amount < 1 || amount > 100) return err(c, 400, 'bad_input')
+  if (!/^[a-z_]{1,40}$/.test(reason) || !/^[A-Za-z0-9_-]{1,20}$/.test(tag)) return err(c, 400, 'bad_input')
+  const u = await c.env.DB.prepare('SELECT id, provider, external_id FROM users WHERE id = ? AND hidden_at IS NULL').bind(userId).first<any>()
+  const sub = u ? worldSubOf(u) : null
+  if (!sub) return err(c, 404, 'not_world_member')
+  // 월드 ref 표와 같은 꼴: mission:<sub>:<날짜>:<시험 표시>
+  const ref = `mission:${sub}:${kstDate(Date.now())}:${tag}`
+  const r = await testGrant(c.env, userId, sub, amount, reason, ref)
+  return c.json({ ref: ref.replace(sub, '<sub>'), httpStatus: r.status, ok: r.ok, error: r.error ?? null, world: r.data ?? null })
 })
 
 api.get('/admin/settings', async (c) => {
