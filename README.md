@@ -347,3 +347,6 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 17:30:56 KST 대표님 블록 맞추기 한 판 완료 (스위치 꺼짐) → 레벨 5 보상 20 은 센터 장부에만 (`levelup:71:5`, reason `level_up`), world_grants 0
 - 17:32:23 KST `WORLD_API_ON=1` (배포 a5704872, 월드 "켜도 됨" 회신 후). 17:32:25 상태 확인 1회 → 1번 `active`. world_grants 0 유지
 - 17:34:18 KST 대표님 「오늘 첫 게임 완료」(10) 수령 → 17:34:19 월드 지급 done, granted 10, limited 0, attempts 1 (`mission:<sub>:2026-12-13:first_game`, reason `mission`). world_grants 1건
+- 17:40:04 KST 월드 D1 확인: training_grants 1, 장부 +10 1건, 1번 칸 10, 249행·131,390 (기대값 일치)
+- 17:42:32 KST 같은 ref 재전송 1회 (보관함 행을 pending 으로 → 정리 작업이 같은 sub·amount 10·reason mission·ref 로 다시 보냄)
+  → 17:42:33 응답 `duplicate:true`, granted 10, limited false, day_used 10, day_left 1490 (운영 로그 `[world] grant` attempt 2). 센터 보관함 1건 done·attempts 2, 센터 장부 그대로
