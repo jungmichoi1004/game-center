@@ -329,14 +329,6 @@ function bind() {
   document.querySelectorAll<HTMLElement>('[data-filter]').forEach((b) => b.addEventListener('click', () => { filterAbility = b.dataset.filter!; applyFilter() }))
   $('game-search').addEventListener('input', applyFilter)
   $('btn-me').addEventListener('click', () => showTab('me'))
-  $('btn-help').addEventListener('click', () => {
-    if (currentTab !== 'home') showTab('home')
-    setTimeout(() => $('about').scrollIntoView({ behavior: 'smooth', block: 'start' }), 30)
-  })
-  $('btn-search').addEventListener('click', () => {
-    showTab('games')
-    setTimeout(() => $('game-search').focus(), 50)
-  })
   // open detail sheet from slides / tiles / rows (but let play links navigate)
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement
@@ -373,10 +365,10 @@ function bind() {
 
 async function boot() {
   bind()
-  const host = hostKind()
-  if (host) {
+  // 원브레인월드 허브 안에서는 허브 자체의 돌아가기 버튼과 겹쳐서 「허브로」를 두지 않는다 (2026-12-13 요청).
+  // 뉴로메트릭 앱 안에서만 「앱으로」 버튼을 보인다.
+  if (hostKind() === 'neuro') {
     const b = $('btn-app-close')
-    if (host === 'world') { b.textContent = '허브로'; b.setAttribute('aria-label', '원브레인월드 허브로 돌아가기') }
     b.hidden = false
     b.addEventListener('click', () => notifyApp('training-close'))
   }

@@ -129,8 +129,6 @@ ${INAPP_SCRIPT}
     <a class="brand" href="/" aria-label="트레이닝센터 홈"><span class="brand-mark">${logoArt('top')}</span><span class="brand-name"><b>트레이닝센터</b><small>매일 10분 두뇌 운동</small></span></a>
     <span class="top-r">
       <button id="btn-app-close" class="app-close" type="button" hidden aria-label="뉴로메트릭 앱으로 돌아가기">앱으로</button>
-      <button id="btn-search" class="icon-btn" type="button" aria-label="게임 찾기">${ic('search')}</button>
-      <button id="btn-help" class="icon-btn" type="button" aria-label="이용 방법">${ic('help')}</button>
       <button id="btn-me" class="me-btn" type="button" aria-label="내 기록"><span id="me-initial">${ic('user')}</span></button>
     </span>
   </header>

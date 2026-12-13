@@ -319,3 +319,9 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 15:28:01 KST `MEMBERS_ONLY=1` (배포 3bed0bda). 손님 → `/api/auth/guest` 403 `members_only` + 안내 화면 (에뮬레이터 확인)
 - 월드 지급 성공 시 한 줄 로그 `[world] grant {ref(sub 가림), attempt, duplicate, granted, limited, day_used, day_left}` — 운영은 `wrangler pages deployment tail` 로 본다
 - ⑥ 같은 ref 재전송 방법: `world_grants` 해당 행을 `status='pending'` 으로, `world_jobs` flush 의 `last_run=0` 으로 바꾼 뒤 `/api/rankings` 한 번 호출 → 정리 작업이 같은 ref 로 다시 보냄
+
+## 2026-12-13 메인 상단 버튼 정리
+- 대표님 요청: 메인 상단의 「허브로」·검색·? 삭제 (허브 자체 버튼과 겹침)
+- 상단 오른쪽에는 내 기록(닉네임 첫 글자) 버튼만 남김. 뉴로메트릭 앱 안에서만 「앱으로」 버튼 유지
+- 원브레인월드 허브 안에서는 더 이상 `obw:home` 을 보내지 않음 (허브의 돌아가기 버튼 사용). 손님 로그인 `obw:login` 은 그대로
+- 게임 찾기는 하단 「게임」 탭의 검색창, 이용 방법은 투데이 맨 아래 안내로 그대로 이용

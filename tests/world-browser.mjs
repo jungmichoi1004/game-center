@@ -54,7 +54,7 @@ if (!process.env.GATE) {
   await p.waitForTimeout(3500)
   const f = p.frames().find((x) => x.url().startsWith('https://training.ilovebrain.kr'))
   check('허브 iframe: 월드 회원 닉네임', (await f?.evaluate(() => window.__portal?.profile?.nickname)) === '허브회원')
-  check('허브 iframe: 「허브로」 버튼', (await f?.textContent('#btn-app-close')) === '허브로')
+  check('허브 iframe: 「허브로」 버튼 없음', (await f?.locator('#btn-app-close').isHidden()) === true)
   await ctx.close()
 } else {
   // 3) MEMBERS_ONLY=1: 입장권 없이 → 안내 화면, 게임 열지 않음 · 손님 기록 지우지 않음

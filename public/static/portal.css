@@ -35,7 +35,7 @@ ol, ul { list-style: none; }
 .me-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(145deg, #FFD66B, #F2A93B); color: #2A1C00; font-weight: 900; font-size: 18px; }
 .me-btn .ico { width: 22px; height: 22px; }
 .app-close { min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--y); color: var(--y-ink); font-size: 16px; font-weight: 800; }
-@media (max-width: 360px) { #btn-help { display: none; } .brand-name small { display: none; } .brand-name b { font-size: 21px; } }
+@media (max-width: 360px) { .brand-name small { display: none; } .brand-name b { font-size: 21px; } }
 
 /* ---------- 탭 패널 ---------- */
 .tab-panel { display: none; animation: fade .2s ease; }
