@@ -346,3 +346,4 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 ## 2026-12-13 합동 시험 ⑥ 진행 기록
 - 17:30:56 KST 대표님 블록 맞추기 한 판 완료 (스위치 꺼짐) → 레벨 5 보상 20 은 센터 장부에만 (`levelup:71:5`, reason `level_up`), world_grants 0
 - 17:32:23 KST `WORLD_API_ON=1` (배포 a5704872, 월드 "켜도 됨" 회신 후). 17:32:25 상태 확인 1회 → 1번 `active`. world_grants 0 유지
+- 17:34:18 KST 대표님 「오늘 첫 게임 완료」(10) 수령 → 17:34:19 월드 지급 done, granted 10, limited 0, attempts 1 (`mission:<sub>:2026-12-13:first_game`, reason `mission`). world_grants 1건
