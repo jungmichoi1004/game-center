@@ -139,12 +139,7 @@ function openSheet(id: string) {
         ? `${hasSave(id) ? `<a class="btn-primary" href="${g.path}?resume=1">${play}이어서 하기</a><a class="btn-secondary" href="${g.path}">게임 처음 화면으로</a>` : `<a class="btn-primary" href="${g.path}">${play}게임 시작</a>`}`
         : `<button class="btn-secondary" type="button" id="notify-btn">나오면 알려 주세요</button><p class="d-soon">준비 중인 게임이에요.</p>`}
     </div>`
-  $('notify-btn')?.addEventListener('click', () => {
-    const list = new Set<string>(JSON.parse(localStorage.getItem('bt:notify') || '[]'))
-    list.add(id)
-    localStorage.setItem('bt:notify', JSON.stringify([...list]))
-    toast('관심 게임으로 저장했어요. 나오면 메인에서 알려 드릴게요.')
-  })
+  $('notify-btn')?.addEventListener('click', () => saveNotify(id))
   $('sheet-backdrop').hidden = false
   $('game-sheet').hidden = false
   requestAnimationFrame(() => {
@@ -161,6 +156,14 @@ function closeSheet() {
     $('sheet-backdrop').hidden = true
     $('game-sheet').hidden = true
   }, 240)
+}
+
+/** 준비 중 게임 「나오면 알려 주세요」 */
+function saveNotify(id: string) {
+  const list = new Set<string>(JSON.parse(localStorage.getItem('bt:notify') || '[]'))
+  list.add(id)
+  localStorage.setItem('bt:notify', JSON.stringify([...list]))
+  toast(`${nameOf(id)} — 나오면 메인에서 알려 드릴게요.`)
 }
 
 /* --------------------------------------------------- continue (saved game) */
@@ -412,6 +415,8 @@ function bind() {
   // open detail sheet from slides / tiles / rows (but let play links navigate)
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement
+    const nb = t.closest<HTMLElement>('[data-notify]')
+    if (nb) { saveNotify(nb.dataset.notify!); return }
     if (t.closest('[data-play]') || t.closest('a')) return
     const card = t.closest<HTMLElement>('[data-game]')
     if (card) openSheet(card.dataset.game!)

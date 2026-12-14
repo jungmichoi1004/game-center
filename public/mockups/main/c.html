@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0F1F">
+<title>트레이닝센터 개선안 C · 게임 매거진</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:#05080F;color:#F2F5FB;font-family:Pretendard,-apple-system,sans-serif;font-size:18px;line-height:1.5;word-break:keep-all}
+.wrap{max-width:520px;margin:0 auto;min-height:100vh;background:#0A0F1F;padding-bottom:110px;position:relative}
+/* 풀 화면 배너 (상단 바가 배너 위에 떠 있음) */
+.top{position:absolute;z-index:5;left:0;right:0;top:0;display:flex;align-items:center;padding:14px 18px;background:linear-gradient(180deg,rgba(0,0,0,.55),transparent)}
+.top b{font-size:23px;font-weight:900;letter-spacing:-.03em}
+.me{margin-left:auto;width:44px;height:44px;border-radius:50%;background:linear-gradient(145deg,#FFD66B,#F2A93B);display:grid;place-items:center;color:#2A1C00;font-weight:900}
+.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.car::-webkit-scrollbar{display:none}
+.bn{position:relative;flex:0 0 100%;scroll-snap-align:center;height:min(78vh,620px);overflow:hidden;background:linear-gradient(170deg,var(--a),var(--b))}
+.bn img.full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
+.bn .ph{position:absolute;left:50%;top:72px;width:150px;height:300px;margin-left:-75px;border-radius:32px;overflow:hidden;border:6px solid rgba(255,255,255,.92);box-shadow:0 30px 60px -10px rgba(0,0,0,.7)}
+.bn .ph img{width:100%;height:100%;object-fit:cover;object-position:top}
+.bn .sh{position:absolute;inset:0;background:linear-gradient(0deg,#0A0F1F 2%,rgba(10,15,31,.7) 28%,transparent 55%)}
+.bn .tx{position:absolute;left:22px;right:22px;bottom:30px}
+.kick{display:inline-block;padding:4px 12px;border-radius:8px;background:rgba(255,255,255,.18);font-size:14px;font-weight:900;letter-spacing:.04em}
+.soon .kick{background:#FFD66B;color:#1A1300}
+.bn h3{font-size:42px;font-weight:900;letter-spacing:-.04em;line-height:1.1;margin-top:10px}
+.bn p{font-size:18px;color:#D9E1F2;font-weight:600;margin-top:6px}
+.row{display:flex;gap:10px;margin-top:16px}
+.btn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:58px;border-radius:16px;border:0;font-size:20px;font-weight:900;background:#FFD66B;color:#1A1300}
+.btn.g{flex:none;width:110px;background:rgba(255,255,255,.14);color:#fff;font-size:17px}
+.soon .btn{background:#fff;color:#2A1838}
+.dots{position:relative;z-index:2;display:flex;justify-content:center;gap:6px;margin-top:-8px}
+.dots i{width:7px;height:7px;border-radius:4px;background:rgba(255,255,255,.3);transition:.2s}
+.dots i.on{width:22px;background:#FFD66B}
+.sec{padding:30px 0 0}
+.sec h2{padding:0 18px;font-size:24px;font-weight:900;letter-spacing:-.03em}
+.sec .s{padding:0 18px;font-size:16px;color:#8FA2C8;font-weight:600;margin-bottom:12px}
+.shelf{display:flex;gap:12px;overflow-x:auto;padding:0 18px;scrollbar-width:none;scroll-snap-type:x mandatory}
+.shelf::-webkit-scrollbar{display:none}
+.cv{flex:none;width:150px;scroll-snap-align:start}
+.cv .im{position:relative;height:250px;border-radius:20px;overflow:hidden;background:linear-gradient(160deg,var(--a),var(--b))}
+.cv img{width:100%;height:100%;object-fit:cover;object-position:top}
+.cv.soon img{object-position:50% 40%}
+.cv b{display:block;font-size:19px;font-weight:900;margin-top:8px}
+.cv small{font-size:15px;color:#8FA2C8;font-weight:700}
+.cv .tg{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:7px;background:#FF5A5F;font-size:12px;font-weight:900}
+.cv.soon .tg{background:#FFD66B;color:#1A1300}
+/* 곧 만나요 */
+.teaser{margin:0 18px;position:relative;height:220px;border-radius:24px;overflow:hidden}
+.teaser img{width:100%;height:100%;object-fit:cover;object-position:50% 55%}
+.teaser::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(30,10,30,.85),transparent 80%)}
+.teaser div{position:absolute;z-index:1;left:20px;top:20px;bottom:20px;display:flex;flex-direction:column;justify-content:center;max-width:62%}
+.teaser b{font-size:28px;font-weight:900}
+.teaser p{font-size:16px;font-weight:600;color:#F3DCE6}
+.teaser button{margin-top:12px;align-self:flex-start;height:48px;padding:0 18px;border-radius:24px;border:1.5px solid #fff;background:rgba(255,255,255,.12);color:#fff;font-size:17px;font-weight:900;display:flex;align-items:center;gap:6px}
+.rk{margin:0 18px;border-radius:22px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+.rk div{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.06);font-size:18px;font-weight:700}
+.rk div:last-child{border:0}
+.rk i{font-style:normal;width:30px;font-weight:900;color:#FFD66B}
+.rk span{flex:1}
+.tab{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:520px;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(8,12,26,.96);border-top:1px solid rgba(255,255,255,.08);padding:14px 0 calc(env(safe-area-inset-bottom) + 14px)}
+.tab span{text-align:center;font-size:15px;font-weight:800;color:#7D8DB0}
+.tab span.on{color:#FFD66B}
+.label{position:fixed;top:8px;right:8px;z-index:9;background:#FF5A5F;color:#fff;font-size:12px;font-weight:900;padding:4px 8px;border-radius:8px}
+</style></head><body>
+<div class="label">개선안 C</div>
+<div class="wrap">
+  <header class="top"><b>트레이닝센터</b><div class="me">플</div></header>
+  <section><div class="car" id="car"></div><div class="dots" id="dots"></div></section>
+  <section class="sec"><h2>곧 만나요</h2><p class="s">지금 열심히 만들고 있어요</p>
+    <div class="teaser"><img src="/static/shots/gate-wide.webp" alt=""><div><b>불사의 문</b><p>벚꽃 숲과 계곡을 지나 일주문에 오르는 명상 여행</p><button>🔔 나오면 알려 주세요</button></div></div>
+  </section>
+  <section class="sec"><h2>기억력 · 관찰력</h2><p class="s">보고 기억하는 연습</p><div class="shelf" id="s1"></div></section>
+  <section class="sec"><h2>집중력 · 순발력 · 사고력</h2><p class="s">빠르게, 정확하게</p><div class="shelf" id="s2"></div></section>
+  <section class="sec"><h2>이번 주 순위</h2><p class="s">종합 점수</p>
+    <div class="rk"><div><i>1</i><span>지혜로운학</span><b>12,480</b></div><div><i>2</i><span>산책하는곰</span><b>11,020</b></div><div><i>3</i><span>플레이어</span><b>9,870</b></div></div>
+  </section>
+</div>
+<nav class="tab"><span class="on">투데이</span><span>게임</span><span>내 기록</span><span>순위</span></nav>
+<script src="common.js"></script>
+<script>
+const bn = (g) => `<article class="bn ${g.soon ? 'soon' : ''}" style="--a:${g.c[0]};--b:${g.c[1]}">
+  ${g.soon ? `<img class="full" src="${g.img}" alt="">` : `<span class="ph"><img src="${g.img}" alt=""></span>`}<span class="sh"></span>
+  <div class="tx"><span class="kick">${g.soon ? 'COMING SOON · 준비 중' : g.isNew ? 'NEW · 새 게임' : 'TODAY · 추천'}</span><h3>${g.name}</h3><p>${g.line}</p>
+  <div class="row"><button class="btn">${g.soon ? ICO.bell + '나오면 알림' : ICO.play + '바로 시작'}</button><button class="btn g">자세히</button></div></div></article>`
+document.getElementById('car').innerHTML = shuffle(MG).map(bn).join('')
+autoCarousel(document.getElementById('car'), document.getElementById('dots'))
+const cv = (g) => `<article class="cv ${g.soon ? 'soon' : ''}" style="--a:${g.c[0]};--b:${g.c[1]}"><div class="im"><img src="${g.img}" alt="">${g.isNew ? '<span class="tg">NEW</span>' : ''}${g.soon ? '<span class="tg">준비 중</span>' : ''}</div><b>${g.name}</b><small>${g.good} · ${g.time}</small></article>`
+const by = (ids) => ids.map(id => MG.find(g => g.id === id))
+document.getElementById('s1').innerHTML = by(['memory', 'hidden', 'gate']).map(cv).join('')
+document.getElementById('s2').innerHTML = by(['stroop', 'bubble', 'blockflow']).map(cv).join('')
+</script>
+</body></html>

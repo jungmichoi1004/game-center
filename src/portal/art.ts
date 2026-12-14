@@ -54,6 +54,9 @@ export function gameArt(id: string, uid: string): string {
         .map(([x, y, r, f, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${u(f)})" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="${x - r * 0.35}" cy="${y - r * 0.42}" rx="${r * 0.3}" ry="${r * 0.16}" fill="#fff" fill-opacity=".6"/>${sym(k, x, y + 1, r)}`)
         .join('')}${spikes}<circle cx="78" cy="92" r="18" fill="#FFD84D" stroke="#0B2E4F" stroke-width="2.2"/><circle cx="72" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="84" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="73" cy="90" r="2.2" fill="#0B2E4F"/><circle cx="85" cy="90" r="2.2" fill="#0B2E4F"/><path d="M74 97q4 4 8 0" fill="none" stroke="#0B2E4F" stroke-width="1.8" stroke-linecap="round"/>`)
     }
+    case 'gate':
+      // 불사의 문: 일주문 그림 (gate/public/assets/gate.webp 축소본)
+      return svg(`<circle cx="60" cy="40" r="26" fill="#FFD9A0" fill-opacity=".55"/><image href="/static/shots/gate-mark.webp" x="4" y="4" width="112" height="112"/>`)
     case 'merge':
       return svg(`<defs>${lg(u('a'), '#FFD27A', '#E09A2A')}${lg(u('b'), '#FF9F6E', '#E0603A')}</defs>
         <rect x="12" y="20" width="38" height="38" rx="10" fill="url(#${u('a')})"/><text x="31" y="47" font-size="22" font-weight="800" text-anchor="middle" fill="#fff" font-family="sans-serif">2</text>

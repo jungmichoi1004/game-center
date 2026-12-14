@@ -19,6 +19,8 @@ export interface StoreInfo {
   /** 미리보기 화면 4장의 설명 (파일은 <id>1~4.webp) */
   shots: string[]
   badge?: 'NEW'
+  /** 상단 배너를 꽉 채우는 그림 (미리보기 화면 대신) */
+  art?: string
 }
 
 export const STORE: Record<string, StoreInfo> = {
@@ -46,6 +48,10 @@ export const STORE: Record<string, StoreInfo> = {
     name: '블록 맞추기', sub: 'BLOCK FLOW 퍼즐', line: '블록을 판에 놓아 한 줄을 채워요', good: '사고력', stage: '끝없이',
     how: ['아래 블록을 끌어서 판에 놓아요', '한 줄을 채우면 사라져요', '시간 제한이 없어요'],
     shots: ['블록 놓기', '처음 화면', '내 점수 기록', '데일리 미션'],
+  },
+  gate: {
+    name: '불사의 문', sub: '명상 여행 · 준비 중', line: '꽃길과 산길을 걸어 일주문에 올라요', good: '사고력', stage: '준비 중',
+    how: [], shots: [], art: '/static/shots/gate-hero.webp',
   },
   merge: { name: '숫자 합치기', sub: 'MERGE · 준비 중', line: '같은 숫자를 합쳐 큰 수를 만들어요', good: '사고력', stage: '준비 중', how: [], shots: [] },
   rhythm: { name: '리듬 터치', sub: 'RHYTHM · 준비 중', line: '음악에 맞춰 화면을 톡톡 눌러요', good: '순발력', stage: '준비 중', how: [], shots: [] },

@@ -336,3 +336,17 @@ ol, ul { list-style: none; }
 .credit-info h4 .ico { width: 22px; height: 22px; }
 .credit-info ul { margin: 0; padding: 0 0 0 20px; display: grid; gap: 6px; }
 .credit-info li { font-size: 15px; line-height: 1.5; color: var(--t2); }
+
+/* 2026-12-14 상단 배너: 그림이 꽉 찬 배너(불사의 문 · 준비 중) + 배너 순서 무작위 */
+.hero.has-art { background: #2A1838; }
+.hero .h-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; display: block; animation: kenburns 18s ease-in-out infinite alternate; }
+@keyframes kenburns { from { transform: scale(1.02); } to { transform: scale(1.1) translateY(-2%); } }
+.hero.has-art .shade { background: linear-gradient(180deg, rgba(20,8,30,.62) 0%, rgba(20,8,30,.15) 38%, transparent 55%, rgba(10,6,20,.7) 100%); }
+.hero.has-art .h-tx { right: 22px; }
+.hero.has-art .h-tx h3 { font-size: 38px; text-shadow: 0 3px 16px rgba(60,10,40,.6); }
+.hero.has-art .h-tx p { text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+.hero.soon .kick { background: rgba(255,214,107,.95); color: var(--y-ink); }
+.get.soon-get { background: rgba(255,255,255,.16); color: #fff; border: 1.5px solid rgba(255,255,255,.5); }
+.get.soon-get .ico { width: 20px; height: 20px; }
+.appicon image { image-rendering: auto; }
+@media (max-width: 360px) { .hero.has-art .h-tx h3 { font-size: 32px; } }

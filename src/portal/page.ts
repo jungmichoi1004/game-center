@@ -50,14 +50,27 @@ const appIcon = (g: GameInfo, uid: string, cls = 'appicon') =>
 
 function hero(g: GameInfo, k: number): string {
   const s = S(g)
-  const kick = k === 0 ? '오늘의 게임' : s.badge === 'NEW' ? '새로 나왔어요' : '추천 게임'
-  return `<article class="slide hero" data-game="${g.id}" style="--s1:${g.bg[0]};--s2:${g.bg[1]}" tabindex="0" role="button" aria-label="${s.name} 자세히 보기">
-    ${s.shots.length ? `<span class="phone"><img src="${shotUrl(g.id, 1)}" alt="" ${k ? 'loading="lazy"' : 'fetchpriority="high"'} width="330" height="660"></span>` : ''}
+  const isLive = g.status === 'live'
+  const kick = !isLive ? '곧 만나요 · 준비 중' : s.badge === 'NEW' ? '새로 나왔어요' : '추천 게임'
+  const media = s.art
+    ? `<img class="h-art" src="${s.art}" alt="" loading="lazy" width="720" height="800">`
+    : s.shots.length ? `<span class="phone"><img src="${shotUrl(g.id, 1)}" alt="" loading="lazy" width="330" height="660"></span>` : ''
+  const action = isLive
+    ? `<a class="get" href="${g.path}" data-play="${g.id}" aria-label="${s.name} 시작">${ic('play')}시작</a>`
+    : `<button class="get soon-get" type="button" data-notify="${g.id}" aria-label="${s.name} 나오면 알림 받기">${ic('bell')}알림</button>`
+  return `<article class="slide hero ${s.art ? 'has-art' : ''} ${g.status}" data-game="${g.id}" style="--s1:${g.bg[0]};--s2:${g.bg[1]}" tabindex="0" role="button" aria-label="${s.name} 자세히 보기">
+    ${media}
     <span class="shade"></span>
     <span class="h-tx"><span class="kick">${kick}</span><h3>${s.name}</h3><p>${s.line}</p></span>
-    <span class="h-foot">${appIcon(g, 'h' + k)}<span class="h-meta"><b>${s.name}</b><small>${s.good} · ${g.time} · ${s.stage}</small></span><a class="get" href="${g.path}" data-play="${g.id}" aria-label="${s.name} 시작">${ic('play')}시작</a></span>
+    <span class="h-foot">${appIcon(g, 'h' + k)}<span class="h-meta"><b>${s.name}</b><small>${s.good} · ${g.time} · ${s.stage}</small></span>${action}</span>
   </article>`
 }
+
+/** 상단 배너에 올릴 게임: 출시 게임 + 배너 그림이 있는 준비 중 게임(불사의 문) */
+const banner = [...ordered, ...soon.filter((g) => S(g).art)]
+
+/** 배너 순서를 그리기 전에 섞는 아주 작은 인라인 스크립트 (첫 화면부터 무작위, 깜빡임 없음) */
+const SHUFFLE_SCRIPT = `<script>(function(){var c=document.getElementById('carousel');if(!c)return;var a=[].slice.call(c.children);for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}a.forEach(function(e,i){c.appendChild(e);var m=e.querySelector('img');if(m&&i===0){m.loading='eager';m.setAttribute('fetchpriority','high')}})})()</script>`
 
 /** 홈 '모든 게임' 줄 (+ 준비 중 게임) */
 function tile(g: GameInfo, k: number): string {
@@ -141,9 +154,10 @@ ${INAPP_SCRIPT}
       ${PORTAL_FILTERS.map((f) => `<button class="chip" type="button" data-ability="${f.id}">${f.label}</button>`).join('')}
     </nav>
 
-    <section id="featured" aria-label="오늘의 게임">
-      <div id="carousel" class="carousel">${ordered.map(hero).join('')}</div>
-      <div id="carousel-dots" class="dots">${ordered.map((_, i) => `<button type="button" aria-label="${i + 1}번째 게임" class="${i === 0 ? 'on' : ''}" data-dot="${i}"></button>`).join('')}</div>
+    <section id="featured" aria-label="추천 게임">
+      <div id="carousel" class="carousel">${banner.map(hero).join('')}</div>
+      ${SHUFFLE_SCRIPT}
+      <div id="carousel-dots" class="dots">${banner.map((_, i) => `<button type="button" aria-label="${i + 1}번째 게임" class="${i === 0 ? 'on' : ''}" data-dot="${i}"></button>`).join('')}</div>
     </section>
 
     <section id="continue-card" class="sec continue" hidden aria-label="이어서 하기"></section>
