@@ -210,7 +210,7 @@ ${INAPP_SCRIPT}
   <main id="tab-ranking" class="tab-panel" aria-label="순위">
     <section class="sec first">
       <h2 class="page-title">순위</h2>
-      <div class="game-pick">${ordered.map((g, i) => `<button class="pick ${i === 0 ? 'on' : ''}" type="button" data-rank-game="${g.id}">${appIcon(g, 'rk', 'pick-art')}${S(g).name}</button>`).join('')}</div>
+      <div class="game-pick"><button class="pick on" type="button" data-rank-game="overall"><span class="pick-art overall-art">${ic('trophy')}</span>종합</button>${ordered.map((g) => `<button class="pick" type="button" data-rank-game="${g.id}">${appIcon(g, 'rk', 'pick-art')}${S(g).name}</button>`).join('')}</div>
       <div class="seg" id="rank-period">
         <button class="on" type="button" data-period="day">오늘</button><button type="button" data-period="week">이번 주</button><button type="button" data-period="month">이번 달</button><button type="button" data-period="all">전체</button><button type="button" data-period="challenge">챌린지</button>
       </div>

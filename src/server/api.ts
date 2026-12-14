@@ -332,6 +332,68 @@ api.post('/sessions/:id/submit', async (c) => {
 })
 
 /* ---------------------------------------------------------------- rankings */
+/**
+ * 전체(종합) 순위 = 게임별 순위 점수의 합.
+ *  - 블록 맞추기: 기간 안 한 판 최고 점수 (FLOW)
+ *  - 색깔 맞히기·기억의 마을·버블바다·숨은그림: 기간 안 단계별 최고 점수의 합
+ * 챌린지(오늘의 기억 등)는 합산하지 않는다. 동점이면 먼저 도달한 사람이 위.
+ */
+const OVERALL_GAMES = ['blockflow', 'stroop', 'memory', 'bubble', 'hidden'] as const
+function overallSql(period: string, key: string) {
+  const col = period === 'day' ? 's.day=?' : period === 'week' ? 's.week=?' : period === 'month' ? 's.month=?' : ''
+  const w = (extra = '') => `s.status='verified' AND ${NOT_HIDDEN_S}${extra}${col ? ' AND ' + col : ''}`
+  const perStage = (game: string, table: string, extra = '') =>
+    `SELECT user_id, SUM(best) AS score, MAX(at) AS at, '${game}' AS game FROM (
+       SELECT s.user_id, s.stage, MAX(s.score) AS best, MAX(s.submitted_at) AS at FROM ${table} s WHERE ${w(extra)} GROUP BY s.user_id, s.stage
+     ) GROUP BY user_id`
+  const g = [
+    `SELECT s.user_id, MAX(s.score) AS score, MAX(s.submitted_at) AS at, 'blockflow' AS game FROM sessions s WHERE ${w(" AND s.mode='flow'")} GROUP BY s.user_id`,
+    perStage('stroop', 'stroop_sessions'),
+    perStage('memory', 'memory_sessions', ' AND s.stage > 0'),
+    perStage('bubble', 'bubble_sessions', ' AND s.stage > 0'),
+    perStage('hidden', 'hidden_sessions'),
+  ].join(' UNION ALL ')
+  return { cte: `g AS (${g})`, binds: col ? OVERALL_GAMES.map(() => key) : [] }
+}
+
+api.get('/rankings/overall', async (c) => {
+  const u = requireUser(c)
+  const period = c.req.query('period') || 'day'
+  if (!['day', 'week', 'month', 'all'].includes(period)) return err(c, 400, 'invalid_period')
+  const now = Date.now()
+  const key = period === 'day' ? kstDate(now) : period === 'week' ? kstWeek(now) : period === 'month' ? kstMonth(now) : null
+  const { cte, binds } = overallSql(period, key || '')
+  const rankedSql = `WITH ${cte},
+    tot AS (SELECT user_id, SUM(score) AS total, COUNT(*) AS games, MAX(at) AS at FROM g WHERE score > 0 GROUP BY user_id),
+    ranked AS (SELECT t.*, ROW_NUMBER() OVER (ORDER BY t.total DESC, t.at ASC, t.user_id ASC) AS rank FROM tot t)
+    SELECT r.rank, r.user_id, r.total, r.games, u.nickname, u.avatar, u.char_id, u.xp FROM ranked r JOIN users u ON u.id = r.user_id`
+  scheduleJobs(c)
+  const top = await c.env.DB.prepare(rankedSql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
+  const me = u ? await c.env.DB.prepare(rankedSql + ' WHERE r.user_id = ?').bind(...binds, u.id).first<any>() : null
+  const n = await c.env.DB.prepare(`WITH ${cte} SELECT COUNT(DISTINCT user_id) AS n FROM g WHERE score > 0`).bind(...binds).first<{ n: number }>()
+  const byGame = u ? await c.env.DB.prepare(`WITH ${cte} SELECT game, score FROM g WHERE user_id = ? AND score > 0`).bind(...binds, u.id).all<{ game: string; score: number }>() : null
+  const map = (r: any) => ({
+    rank: r.rank,
+    userId: r.user_id,
+    nickname: r.nickname,
+    avatar: r.avatar,
+    charId: r.char_id ?? null,
+    level: levelFromXp(r.xp).level,
+    score: r.total,
+    games: r.games,
+  })
+  const breakdown: Record<string, number> = {}
+  for (const r of byGame?.results || []) breakdown[r.game] = r.score
+  return c.json({
+    period,
+    mode: 'overall',
+    key,
+    participants: n?.n ?? 0,
+    top: (top.results || []).map(map),
+    me: me ? { ...map(me), breakdown } : null,
+  })
+})
+
 api.get('/rankings', async (c) => {
   const u = requireUser(c)
   const period = c.req.query('period') || 'day'

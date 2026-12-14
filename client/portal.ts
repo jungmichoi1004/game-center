@@ -203,7 +203,7 @@ async function renderContinue() {
 
 /* ---------------------------------------------------------------- ranking */
 let rankPeriod = 'day'
-let rankGame = document.querySelector<HTMLElement>('[data-rank-game].on')?.dataset.rankGame || 'blockflow'
+let rankGame = document.querySelector<HTMLElement>('[data-rank-game].on')?.dataset.rankGame || 'overall'
 async function loadRanking() {
   const body = $('rank-body')
   if (!token) {
@@ -216,28 +216,65 @@ async function loadRanking() {
     const memory = rankGame === 'memory'
     const bubble = rankGame === 'bubble'
     const hidden = rankGame === 'hidden'
+    const overall = rankGame === 'overall'
     const daily = memory || bubble
-    if ((stroop || hidden) && rankPeriod === 'challenge') rankPeriod = 'week'
+    if ((stroop || hidden || overall) && rankPeriod === 'challenge') rankPeriod = 'week'
     document.querySelectorAll<HTMLElement>('[data-period]').forEach((x) => {
       x.classList.toggle('on', x.dataset.period === rankPeriod)
-      x.hidden = (stroop || hidden) && x.dataset.period === 'challenge'
+      x.hidden = (stroop || hidden || overall) && x.dataset.period === 'challenge'
       if (x.dataset.period === 'challenge') x.textContent = memory ? '오늘의 기억' : bubble ? '오늘의 바다' : '챌린지'
     })
     const q = daily ? `?period=${rankPeriod === 'challenge' ? 'daily' : rankPeriod}` : rankPeriod === 'challenge' ? '?mode=daily' : `?period=${rankPeriod}`
-    const d = await api<any>((stroop ? '/stroop/rankings' : hidden ? '/hidden/rankings' : memory ? '/memory/rankings' : bubble ? '/bubble/rankings' : '/rankings') + q)
+    const d = await api<any>((overall ? '/rankings/overall' : stroop ? '/stroop/rankings' : hidden ? '/hidden/rankings' : memory ? '/memory/rankings' : bubble ? '/bubble/rankings' : '/rankings') + q)
     if (currentTab !== 'ranking') return
     const top3 = d.top.slice(0, 3)
     const order = [top3[1], top3[0], top3[2]]
     const row = (r: any) => `<li class="rank-row ${profile && r.userId === profile.id ? 'me' : ''}"><span class="rk-no">${r.rank}</span>${avatarHtml(r.avatar, 'avatar sm', r.charId)}<span class="rk-name">${esc(r.nickname)}<small>Lv.${r.level}</small></span><b>${fmt(r.score)}</b></li>`
     body.innerHTML = `
-      <p class="rank-note">${rankPeriod === 'challenge' ? `${esc(d.key)} ${memory ? '오늘의 기억' : bubble ? '오늘의 바다' : '데일리 챌린지'} · ` : ''}${fmt(d.participants)}명 참여 · ${(stroop || daily || hidden) && rankPeriod !== 'challenge' ? '단계별 최고 점수의 합' : '한 게임 최고 점수'}</p>
+      <p class="rank-note">${rankPeriod === 'challenge' ? `${esc(d.key)} ${memory ? '오늘의 기억' : bubble ? '오늘의 바다' : '데일리 챌린지'} · ` : ''}${fmt(d.participants)}명 참여 · ${overall ? '전체 게임 점수의 합' : (stroop || daily || hidden) && rankPeriod !== 'challenge' ? '단계별 최고 점수의 합' : '한 게임 최고 점수'}</p>
       ${d.top.length === 0 ? '<p class="empty">아직 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p>' : `
       <div class="podium">${order.map((r: any, i: number) => r ? `<div class="pd p${[2, 1, 3][i]}">${avatarHtml(r.avatar, 'avatar lg', r.charId)}<span class="pd-name">${esc(r.nickname)}</span><b>${fmt(r.score)}</b><div class="pd-base">${[2, 1, 3][i]}</div></div>` : '<div class="pd"></div>').join('')}</div>
       <ol class="rank-list">${d.top.slice(3).map(row).join('')}</ol>`}
-      <div class="my-rank">${d.me ? `<span>내 순위</span><b>${d.me.rank}위</b><span>${fmt(d.me.score)}점</span>` : `<span>이 기간 내 기록이 없어요</span><a href="${stroop ? '/games/stroop' : hidden ? '/games/hidden' : memory ? '/games/memory' : bubble ? '/games/bubble' : '/games/block-flow'}">시작하기</a>`}</div>`
+      ${overall && d.me?.breakdown ? breakdownHtml(d.me.breakdown) : ''}
+      <div class="my-rank">${d.me ? `<span>내 순위</span><b>${d.me.rank}위</b><span>${fmt(d.me.score)}점</span>` : `<span>이 기간 내 기록이 없어요</span><a href="${overall ? '/#games' : stroop ? '/games/stroop' : hidden ? '/games/hidden' : memory ? '/games/memory' : bubble ? '/games/bubble' : '/games/block-flow'}">시작하기</a>`}</div>
+      ${creditInfoHtml(rankGame)}`
   } catch {
     body.innerHTML = '<p class="empty">순위를 불러오지 못했어요. 잠시 후 다시 해 주세요.</p>'
   }
+}
+
+
+/** 종합 순위: 내 점수가 게임별로 얼마씩 합쳐졌는지 */
+function breakdownHtml(bd: Record<string, number>): string {
+  const ids = ['memory', 'hidden', 'bubble', 'stroop', 'blockflow']
+  return `<div class="rk-break"><h4>내 점수 구성</h4>${ids.map((id) => `<div class="${bd[id] ? '' : 'zero'}"><span>${esc(nameOf(id))}</span><b>${bd[id] ? fmt(bd[id]) : '-'}</b></div>`).join('')}</div>`
+}
+
+/** 게임별 크레딧을 받을 수 있는 경우 (서버 규칙: src/server/config.ts · src/engine/progression.ts) */
+const CREDIT_INFO: Record<string, { title: string; items: string[] }> = {
+  overall: {
+    title: '크레딧은 이렇게 받아요',
+    items: ['종합 순위는 게임별 점수를 더한 순위예요. 종합 순위 자체로는 크레딧을 주지 않아요.', '크레딧은 「블록 맞추기」에서만 받을 수 있어요. 다른 게임은 점수·별·경험치만 쌓여요.', '크레딧은 하루 최대 1,500까지 받을 수 있어요.'],
+  },
+  blockflow: {
+    title: '블록 맞추기 · 크레딧 받는 경우',
+    items: [
+      '레벨이 오를 때마다 20 크레딧',
+      '개인 최고 점수를 새로 넘으면 10 크레딧 (하루 한 번)',
+      '오늘의 미션 3개를 완료하고 받기를 누르면 미션마다 10~25 크레딧',
+      '지난주 한 판 최고 점수 순위 1~10위: 1위 100 · 2위 70 · 3위 50 · 4~5위 30 · 6~10위 20 크레딧 (이번 주에 「받기」)',
+      '같은 보상은 두 번 주지 않고, 레벨업·최고기록·미션은 하루 최대 1,500까지예요.',
+    ],
+  },
+  memory: { title: '기억의 마을 · 크레딧', items: ['이 게임에서는 크레딧을 주지 않아요.', '점수와 별, 경험치가 쌓이고 순위에 반영돼요.'] },
+  hidden: { title: '숨은그림 · 크레딧', items: ['이 게임에서는 크레딧을 주지 않아요.', '점수와 별, 경험치가 쌓이고 순위에 반영돼요.'] },
+  bubble: { title: '버블바다 · 크레딧', items: ['이 게임에서는 크레딧을 주지 않아요.', '게임에서 모으는 진주는 게임 안에서만 쓰는 보상이고 크레딧이 아니에요.'] },
+  stroop: { title: '색깔 맞히기 · 크레딧', items: ['이 게임에서는 크레딧을 주지 않아요.', '점수와 별, 경험치가 쌓이고 순위에 반영돼요.'] },
+}
+function creditInfoHtml(game: string): string {
+  const c = CREDIT_INFO[game]
+  if (!c) return ''
+  return `<section class="credit-info"><h4><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h4a1.7 1.7 0 0 1 0 3.5h-3a1.7 1.7 0 0 0 0 3.5h4.2"/></svg>${esc(c.title)}</h4><ul>${c.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>`
 }
 
 /* --------------------------------------------------------------------- me */

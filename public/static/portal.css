@@ -321,3 +321,18 @@ ol, ul { list-style: none; }
 .chip-s { white-space: nowrap; flex: none; }
 @media (max-width: 400px) { .row-store { gap: 11px; } .chip-s { padding: 0 8px; font-size: 13.5px; gap: 3px; } .chip-s .ico { width: 14px; height: 14px; } .row-store .get { min-width: 72px; padding: 0 13px; } }
 @media (max-width: 350px) { .row-store { gap: 9px; } .row-store .appicon { width: 54px; height: 54px; border-radius: 15px; } .t-meta { gap: 4px; } .chip-s { padding: 0 6px; font-size: 13px; gap: 2px; } .chip-s .ico { width: 13px; height: 13px; } .row-store .get { min-width: 62px; padding: 0 10px; font-size: 17px; } }
+
+/* 종합 순위 · 점수 구성 · 크레딧 안내 */
+.overall-art { background: linear-gradient(145deg, #FFD66B, #E0A52E); color: #3A2A00; }
+.overall-art .ico { width: 62%; height: 62%; stroke-width: 2.2; }
+.rk-break { margin: 14px 0 0; padding: 12px 16px; border-radius: 18px; background: var(--glass); border: 1px solid var(--line); }
+.rk-break h4 { margin: 0 0 6px; font-size: 16px; font-weight: 800; color: var(--t2); }
+.rk-break div { display: flex; justify-content: space-between; align-items: center; min-height: 36px; font-size: 16px; color: var(--t1); border-bottom: 1px solid var(--line); }
+.rk-break div:last-child { border-bottom: 0; }
+.rk-break div.zero { color: var(--t3); }
+.rk-break b { font-weight: 800; }
+.credit-info { margin: 16px 0 8px; padding: 14px 16px 12px; border-radius: 18px; background: rgba(255,214,107,.08); border: 1px solid rgba(255,214,107,.28); }
+.credit-info h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 17px; font-weight: 800; color: var(--y); }
+.credit-info h4 .ico { width: 22px; height: 22px; }
+.credit-info ul { margin: 0; padding: 0 0 0 20px; display: grid; gap: 6px; }
+.credit-info li { font-size: 15px; line-height: 1.5; color: var(--t2); }
