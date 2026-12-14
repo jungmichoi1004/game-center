@@ -19,6 +19,8 @@ const errors = []
 async function run(deviceName, viewport) {
   const ctx = await browser.newContext({ ...devices[deviceName], ...(viewport ? { viewport } : {}) })
   const page = await ctx.newPage()
+  // 크레딧 보상 알림창(큰 보상)은 확인을 눌러야 닫힘 → 실제 사용자처럼 뜨면 확인을 누른다
+  await page.addLocatorHandler(page.locator('#rwp-ok'), async (l) => { await l.click() })
   page.on('pageerror', (e) => errors.push(`${deviceName}: ${e.message}`))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${deviceName} console: ${m.text()}`) })
   const tag = deviceName.replace(/\W+/g, '_') + (viewport ? `_${viewport.width}x${viewport.height}` : '')

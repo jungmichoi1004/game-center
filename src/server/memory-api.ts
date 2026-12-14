@@ -11,6 +11,7 @@ import { NOT_HIDDEN, NOT_HIDDEN_S } from './world'
 import { Hono } from 'hono'
 import type { Env, AuthUser } from './auth'
 import { loadSettings } from './config'
+import { awardForSubmission } from './rewards'
 import { randomToken, randomU32, rateLimit } from './util'
 import { dailySeed, kstDate, kstMonth, kstWeek, levelFromXp } from '../engine/progression'
 import {
@@ -234,6 +235,7 @@ memoryApi.post('/sessions/:id/submit', async (c) => {
       .run()
   await c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id).run()
 
+  const award = await awardForSubmission(c, settings, u, { game: 'memory', stage: sess.stage, daily: daily, passed: passed, stars, xpGain: xp, now })
   const last = await c.env.DB.prepare("SELECT score FROM memory_sessions WHERE user_id=? AND stage=? AND status='verified' AND id<>? ORDER BY submitted_at DESC LIMIT 1")
     .bind(u.id, sess.stage, id)
     .first<{ score: number }>()
@@ -258,6 +260,8 @@ memoryApi.post('/sessions/:id/submit', async (c) => {
     levelAfter: levelFromXp(u.xp + xp).level,
     next,
     metrics: m,
+    rewards: award.rewards,
+    credits: award.credits,
   })
 })
 

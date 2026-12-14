@@ -117,6 +117,14 @@ async function run(deviceName) {
   check(`[${tag}] server unlocked stage 2`, true)
   check(`[${tag}] "2단계로" button available`, (await page.locator('#btn-next').count()) === 1)
 
+  // 크레딧 보상 알림창: 큰 보상은 확인을 눌러야 닫힘
+  await page.waitForSelector('#rwp-ok', { timeout: 5000 })
+  const rwTxt = await page.textContent('.rwp-card')
+  check(`[${tag}] 크레딧 알림창: 첫 클리어 (하루 첫 훈련은 앞선 실패 판에서 이미 지급)`, rwTxt.includes('1단계 첫 클리어') && !rwTxt.includes('오늘의 첫 훈련'), rwTxt.replace(/\s+/g, ' ').slice(0, 120))
+  await page.tap('#rwp-ok')
+  await page.waitForSelector('.rwp-wrap', { state: 'detached', timeout: 3000 })
+  check(`[${tag}] 확인을 누르면 알림창 닫힘`, true)
+
   // next stage goal modal opens (no tutorial for same chapter)
   await page.tap('#btn-next')
   await page.waitForSelector('#goal-modal')

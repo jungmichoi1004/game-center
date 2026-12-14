@@ -44,7 +44,7 @@ export function worldRef(localRef: string, sub: string): string | null {
   if (p.length < 3) return null
   const [kind, , ...rest] = p
   const head = kind === 'levelup' ? 'level' : kind
-  if (!['mission', 'level', 'best', 'weekly'].includes(head)) return null
+  if (!['mission', 'level', 'best', 'weekly', 'stage', 'star', 'miles', 'daily', 'dchal'].includes(head)) return null
   const ref = [head, sub, ...rest].join(':')
   return /^[A-Za-z0-9_.:-]{8,100}$/.test(ref) ? ref : null
 }

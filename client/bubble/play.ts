@@ -3,6 +3,7 @@
  * Every drag is applied through the shared engine; the server replays the same
  * moves on submit and decides stars / unlocks / pearls.
  */
+import { showRewards } from '../rewards'
 import {
   BOOSTERS,
   BUBBLE_ENGINE_VERSION,
@@ -658,6 +659,7 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
     </div>
     ${exitRow(daily ? [] : passed && next && nextOpen ? [{ id: 'btn-res-map', label: '바다 지도' }] : [{ id: 'btn-res-home', label: '처음 화면', icon: 'home' }])}`
   show('result')
+  if (server && server.status === 'verified' && !server.duplicate && server.rewards?.length) setTimeout(() => void showRewards(server.rewards), 1000)
   if (passed || daily) {
     sfx.clear()
     haptics.fire('best')

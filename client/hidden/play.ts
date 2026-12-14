@@ -5,6 +5,7 @@
  *  두 손가락 / + − 버튼으로 크게 보기, 끌어서 옮기기. 틀린 곳을 누르면 하트 1개.
  */
 import { api, ApiError } from '../net'
+import { showRewards } from '../rewards'
 import { kvGet, kvSet } from '../storage'
 import { exitButton, exitRow, openExitDialog, closeExitDialog, exitOpen } from '../shell'
 import {
@@ -557,6 +558,7 @@ function renderResult(c: Ctx, local: { score: number; stars: number; cleared: bo
   $('btn-next')?.addEventListener('click', () => openStage(next!))
   $('btn-res-map').addEventListener('click', () => S.nav('map'))
   show('result')
+  if (server && server.status === 'verified' && !server.duplicate && server.rewards?.length) setTimeout(() => void showRewards(server.rewards), 1000)
   for (let i = 0; i < st; i++) setTimeout(() => sfx.star(i), 250 + i * 200)
 }
 

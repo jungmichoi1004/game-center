@@ -21,6 +21,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ ...devices[DEV] })
 const page = await ctx.newPage()
+// 크레딧 보상 알림창(큰 보상)은 확인을 눌러야 닫힘 → 실제 사용자처럼 뜨면 확인을 누른다
+let rewardConfirms = 0
+await page.addLocatorHandler(page.locator('#rwp-ok'), async (l) => { rewardConfirms++; await l.click() })
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
 page.on('console', (m) => { if (m.type() === 'error' && !/favicon|ERR_|404/.test(m.text())) errors.push(m.text()) })

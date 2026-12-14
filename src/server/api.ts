@@ -9,8 +9,10 @@ import { stroopApi } from './stroop-api'
 import { memoryApi } from './memory-api'
 import { bubbleApi } from './bubble-api'
 import { hiddenApi } from './hidden-api'
+import { creditBalance, earnedToday, grantBoth, worldNote } from './credits'
+import { awardDailyFirst } from './rewards'
 import { linkMember, ticketKind, verifyTicket } from './member-link'
-import { checkStatuses, flushGrants, purgeDue, membersOnly, scheduleJobs, sendWorldGrant, worldApiOn, worldBalance, worldSubOf, NOT_HIDDEN_S, type WorldGrantOutcome } from './world'
+import { checkStatuses, flushGrants, purgeDue, membersOnly, scheduleJobs, worldApiOn, worldBalance, worldSubOf, NOT_HIDDEN_S } from './world'
 import { cleanNickname, randomToken, randomU32, rateLimit, safeEqual, sha256Hex } from './util'
 import { ENGINE_VERSION, replay, type Move } from '../engine/game'
 import {
@@ -54,55 +56,6 @@ async function limited(c: any, user: AuthUser | null, settings?: ServerSettings)
   const key = user ? `u:${user.id}` : `ip:${c.req.header('cf-connecting-ip') || 'local'}`
   return !(await rateLimit(c.env.DB, key, s.rateLimitPerMin))
 }
-
-async function creditBalance(db: D1Database, userId: number): Promise<number> {
-  const r = await db.prepare('SELECT COALESCE(SUM(amount),0) AS b FROM credit_ledger WHERE user_id = ?').bind(userId).first<{ b: number }>()
-  return r?.b ?? 0
-}
-
-async function earnedToday(db: D1Database, userId: number, day: string): Promise<number> {
-  const r = await db
-    .prepare(`SELECT COALESCE(SUM(amount),0) AS e FROM credit_ledger WHERE user_id = ? AND day = ? AND reason IN ('mission','level_up','best_record')`)
-    .bind(userId, day)
-    .first<{ e: number }>()
-  return r?.e ?? 0
-}
-
-/**
- * Idempotent credit grant. `ref` is unique, so repeated calls never pay twice.
- * Capped reasons are trimmed to the remaining daily allowance.
- * Returns the amount actually granted (0 if already granted / capped).
- */
-async function grantCredits(
-  db: D1Database,
-  settings: ServerSettings,
-  userId: number,
-  amount: number,
-  reason: string,
-  ref: string,
-  now: number
-): Promise<{ granted: number; duplicate: boolean }> {
-  const day = kstDate(now)
-  let amt = Math.max(0, Math.floor(amount))
-  if (['mission', 'level_up', 'best_record'].includes(reason)) {
-    const left = Math.max(0, settings.dailyCreditCap - (await earnedToday(db, userId, day)))
-    amt = Math.min(amt, left)
-  }
-  const r = await db
-    .prepare('INSERT OR IGNORE INTO credit_ledger (user_id, amount, reason, ref, day, is_test, created_at) VALUES (?,?,?,?,?,1,?)')
-    .bind(userId, amt, reason, ref, day, now)
-    .run()
-  const inserted = (r.meta?.changes ?? 0) > 0
-  return { granted: inserted ? amt : 0, duplicate: !inserted }
-}
-
-/** 로컬 지급 뒤 월드 회원이면 월드 지갑에도 보낸다 (스위치 켜졌을 때만). */
-async function grantBoth(c: any, settings: ServerSettings, u: AuthUser, amount: number, reason: string, ref: string, now: number): Promise<{ granted: number; duplicate: boolean; world: WorldGrantOutcome | null }> {
-  const g = await grantCredits(c.env.DB, settings, u.id, amount, reason, ref, now)
-  if (!g.granted || !worldSubOf(u)) return { ...g, world: null }
-  return { ...g, world: await sendWorldGrant(c.env, u, g.granted, reason, ref) }
-}
-const worldNote = (w: WorldGrantOutcome | null) => (w ? { state: w.state, granted: w.granted, limited: w.limited } : null)
 
 function publicUser(u: AuthUser, credits: number) {
   const lv = levelFromXp(u.xp)
@@ -317,6 +270,8 @@ api.post('/sessions/:id/submit', async (c) => {
     const g = await grantBoth(c, settings, u, settings.bestRecordReward, 'best_record', `best:${u.id}:${day}`, now)
     if (g.granted) rewards.push({ reason: '최고 기록 갱신', amount: g.granted, world: worldNote(g.world) } as any)
   }
+  const dailyFirst = await awardDailyFirst(c, settings, u, now)
+  if (dailyFirst) rewards.push(dailyFirst as any)
 
   return c.json({
     status: 'verified',

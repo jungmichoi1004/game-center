@@ -4,6 +4,7 @@
  * re-scores the same responses on submit and decides whether the next stage
  * unlocks.
  */
+import { showRewards } from '../rewards'
 import {
   COLORS,
   FEVER_COMBO,
@@ -695,6 +696,7 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
     ${foot}
     ${exitRow(passed && !practice ? [{ id: 'btn-res-map', label: '단계 지도' }] : [{ id: 'btn-res-home', label: '처음 화면', icon: 'home' }])}`
   show('result')
+  if (server && server.status === 'verified' && !server.duplicate && server.rewards?.length) setTimeout(() => void showRewards(server.rewards), 1000)
   if (passed && !practice) {
     sfx.clear()
     haptics.fire('best')

@@ -14,6 +14,7 @@ import { GameView, type FxLevel, type Quality } from './view'
 import { THEMES, themeById } from './theme'
 import { AVATAR_COLORS, avatarHtml, esc } from './avatar'
 import { stageDef, stageForLines, linesForStage } from './music'
+import { showRewards } from './rewards'
 import { closeExitDialog, exitOpen, exitRow, installShell, openExitDialog } from './shell'
 
 /* ------------------------------------------------------------------ types */
@@ -661,6 +662,7 @@ function onSubmitResult(sid: string, data: any) {
     if (data.xp) parts.push(`<span class="xp">+${data.xp} XP</span>`)
     for (const r of data.rewards || []) parts.push(`<span class="cr">+${r.amount} 크레딧 · ${esc(r.reason)}</span>`)
     box.innerHTML = parts.join('')
+    if (data.rewards?.length) setTimeout(() => void showRewards(data.rewards, { onShow: (big) => { if (big) audio.levelUp() } }), data.levelAfter > data.levelBefore ? 1400 : 600)
     if (data.levelAfter > data.levelBefore) {
       setTimeout(() => {
         audio.levelUp()
@@ -943,7 +945,7 @@ async function renderRewards(body: HTMLElement) {
   if (sheetOpen !== 'rewards') return
   if (profile) setProfile({ ...profile, credits: d.credits })
   const lvl = profile?.level ?? 1
-  const reasonLabel: Record<string, string> = { mission: '데일리 미션', level_up: '레벨 상승', best_record: '최고 기록', weekly_rank: '주간 랭킹', admin: '관리자' }
+  const reasonLabel: Record<string, string> = { mission: '데일리 미션', level_up: '레벨 상승', best_record: '최고 기록', weekly_rank: '주간 랭킹', admin: '관리자', stage_clear: '단계 첫 클리어', star_up: '별 승급', milestone: '돌파 기념', daily_first: '오늘의 첫 훈련', daily_challenge: '오늘의 도전' }
   const w = d.weekly
   body.innerHTML = `
     <div class="credit-hero"><span class="coin lg"></span><b>${fmt(d.credits)}</b>${profile?.provider === 'world' ? '' : '<small class="test-badge">TEST 크레딧</small>'}</div>

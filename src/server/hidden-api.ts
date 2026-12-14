@@ -10,6 +10,7 @@ import { NOT_HIDDEN, NOT_HIDDEN_S } from './world'
 import { Hono } from 'hono'
 import type { Env, AuthUser } from './auth'
 import { loadSettings } from './config'
+import { awardForSubmission } from './rewards'
 import { randomToken, rateLimit } from './util'
 import { kstDate, kstMonth, kstWeek, levelFromXp } from '../engine/progression'
 import { HIDDEN_ENGINE_VERSION, STAGE_COUNT, isStageUnlocked, modeOf, replayHidden, sceneNoOf, xpForHidden } from '../hidden/engine'
@@ -133,6 +134,7 @@ hiddenApi.post('/sessions/:id/submit', async (c) => {
     .bind(u.id, sess.stage, run.score, stars, m.kk ? 1 : 0, run.cleared ? m.sec : null, run.cleared ? now : null, now)
     .run()
   await c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id).run()
+  const award = await awardForSubmission(c, settings, u, { game: 'hidden', stage: sess.stage, daily: false, passed: run.cleared, stars, xpGain: xp, now })
   let next: { stage: number; unlocked: boolean; newlyUnlocked: boolean } | null = null
   if (sess.stage < STAGE_COUNT) next = { stage: sess.stage + 1, unlocked: isStageUnlocked(await progressMap(c.env.DB, u.id), sess.stage + 1), newlyUnlocked: firstClear }
   return c.json({
@@ -149,6 +151,8 @@ hiddenApi.post('/sessions/:id/submit', async (c) => {
     levelAfter: levelFromXp(u.xp + xp).level,
     next,
     metrics: m,
+    rewards: award.rewards,
+    credits: award.credits,
   })
 })
 

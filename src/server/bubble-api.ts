@@ -14,6 +14,7 @@ import { NOT_HIDDEN, NOT_HIDDEN_S } from './world'
 import { Hono } from 'hono'
 import type { Env, AuthUser } from './auth'
 import { loadSettings } from './config'
+import { awardForSubmission } from './rewards'
 import { randomToken, randomU32, rateLimit } from './util'
 import { dailySeed, kstDate, kstMonth, kstWeek, levelFromXp } from '../engine/progression'
 import {
@@ -264,6 +265,7 @@ bubbleApi.post('/sessions/:id/submit', async (c) => {
   await wallet(c.env.DB, u.id)
   await c.env.DB.prepare('UPDATE bubble_wallet SET pearls = MIN(99999, pearls + ?), updated_at = ? WHERE user_id = ?').bind(pearls, now, u.id).run()
 
+  const award = await awardForSubmission(c, settings, u, { game: 'bubble', stage: sess.stage, daily: daily, passed: passed, stars, xpGain: xp, now })
   const last = await c.env.DB.prepare("SELECT score FROM bubble_sessions WHERE user_id=? AND stage=? AND status='verified' AND id<>? ORDER BY submitted_at DESC LIMIT 1")
     .bind(u.id, sess.stage, id)
     .first<{ score: number }>()
@@ -295,6 +297,8 @@ bubbleApi.post('/sessions/:id/submit', async (c) => {
     next,
     todayRank: rk ? { rank: rk.rank, of: rk.n } : null,
     metrics: m,
+    rewards: award.rewards,
+    credits: award.credits,
   })
 })
 

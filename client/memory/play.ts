@@ -4,6 +4,7 @@
  * stage unlocks; the client only shows what the shared engine computed.
  */
 import { Rng } from '../../src/engine/rng'
+import { showRewards } from '../rewards'
 import {
   CHAPTERS,
   DAILY,
@@ -461,6 +462,7 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
     ${exitRow(daily ? [] : passed && next && nextOpen ? [{ id: 'btn-res-map', label: '마을 지도' }] : [{ id: 'btn-res-home', label: '처음 화면', icon: 'home' }])}`
   closeExitDialog()
   show('result')
+  if (server && server.status === 'verified' && !server.duplicate && server.rewards?.length) setTimeout(() => void showRewards(server.rewards), 1000)
   if (passed) {
     sfx.clear()
     haptics.fire('best')

@@ -11,6 +11,7 @@ import { NOT_HIDDEN, NOT_HIDDEN_S } from './world'
 import { Hono } from 'hono'
 import type { Env, AuthUser } from './auth'
 import { loadSettings } from './config'
+import { awardForSubmission } from './rewards'
 import { randomToken, randomU32, rateLimit } from './util'
 import { kstDate, kstMonth, kstWeek, levelFromXp } from '../engine/progression'
 import {
@@ -229,6 +230,7 @@ stroopApi.post('/sessions/:id/submit', async (c) => {
     .bind(u.id, id)
     .first<{ focus: number; interference_ms: number | null }>()
 
+  const award = await awardForSubmission(c, settings, u, { game: 'stroop', stage: sess.stage, daily: false, passed: passed, stars, xpGain: xp, now })
   const map = await progressMap(c.env.DB, u.id)
   const next = sess.stage < STAGE_COUNT ? sess.stage + 1 : null
   const lvB = levelFromXp(u.xp)
@@ -249,6 +251,8 @@ stroopApi.post('/sessions/:id/submit', async (c) => {
     next: next ? { stage: next, unlocked: isUnlocked(map, next), newlyUnlocked: firstClear } : null,
     metrics: m,
     prev: prevFocus ? { focus: prevFocus.focus, interferenceMs: prevFocus.interference_ms } : null,
+    rewards: award.rewards,
+    credits: award.credits,
   })
 })
 
