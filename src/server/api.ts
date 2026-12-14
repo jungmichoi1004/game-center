@@ -9,6 +9,7 @@ import { stroopApi } from './stroop-api'
 import { memoryApi } from './memory-api'
 import { bubbleApi } from './bubble-api'
 import { hiddenApi } from './hidden-api'
+import { meditationApi } from './meditation-api'
 import { creditBalance, earnedToday, grantBoth, worldNote } from './credits'
 import { awardDailyFirst } from './rewards'
 import { linkMember, ticketKind, verifyTicket } from './member-link'
@@ -82,6 +83,7 @@ api.route('/stroop', stroopApi)
 api.route('/memory', memoryApi)
 api.route('/bubble', bubbleApi)
 api.route('/hidden', hiddenApi)
+api.route('/meditation', meditationApi)
 
 /* ------------------------------------------------------------------ health */
 api.get('/health', (c) => c.json({ ok: true, engineVersion: ENGINE_VERSION, supported: SUPPORTED_ENGINE_VERSIONS, time: Date.now() }))

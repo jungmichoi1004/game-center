@@ -2,8 +2,8 @@
  * - App shell (/, css, js, icons): stale-while-revalidate → instant offline start
  * - /api/*: network only (never cached – rankings / credits must be live)
  */
-const CACHE = 'bt-portal-v18' // keep in sync with SW_VERSION in src/inapp.ts
-const SHELL = ['/', '/games/block-flow', '/static/portal.css', '/static/portal.js', '/static/app.css', '/static/game.js', '/games/stroop', '/static/stroop.css', '/static/stroop.js', '/games/memory', '/static/memory.css', '/static/memory.js', '/games/bubble', '/static/bubble.css', '/static/bubble.js', '/games/hidden', '/static/hidden.css', '/static/hidden.js', '/static/hidden/scenes.json', '/static/icons/logo.svg', '/static/icons/icon-192.png', '/manifest.webmanifest']
+const CACHE = 'bt-portal-v19' // keep in sync with SW_VERSION in src/inapp.ts
+const SHELL = ['/', '/games/block-flow', '/static/portal.css', '/static/portal.js', '/static/app.css', '/static/game.js', '/games/stroop', '/static/stroop.css', '/static/stroop.js', '/games/memory', '/static/memory.css', '/static/memory.js', '/games/bubble', '/static/bubble.css', '/static/bubble.js', '/games/hidden', '/static/hidden.css', '/static/hidden.js', '/static/hidden/scenes.json', '/games/meditation', '/static/meditation.css', '/static/meditation.js', '/static/icons/logo.svg', '/static/icons/icon-192.png', '/manifest.webmanifest']
 
 self.addEventListener('install', (e) => {
   // cache: 'reload' — 브라우저 HTTP 캐시(정적 파일 1년 보관)에 남은 옛 파일을 다시 담지 않도록 항상 서버에서 받음

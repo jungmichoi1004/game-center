@@ -7,6 +7,7 @@ import { renderStroopPage } from './stroop/page'
 import { renderMemoryPage } from './memory/page'
 import { renderBubblePage } from './bubble/page'
 import { renderHiddenPage } from './hidden/page'
+import { renderMeditationPage } from './meditation/page'
 
 const app = new Hono<Env>()
 
@@ -65,6 +66,14 @@ app.get('/games/hidden', (c) => {
 })
 app.get('/games/hidden/', (c) => c.redirect('/games/hidden', 301))
 app.get('/hidden', (c) => c.redirect('/games/hidden', 301))
+
+// 포켓명상 (함께 숨쉬기)
+app.get('/games/meditation', (c) => {
+  c.header('Cache-Control', 'no-cache')
+  return c.html(renderMeditationPage())
+})
+app.get('/games/meditation/', (c) => c.redirect('/games/meditation', 301))
+app.get('/meditation', (c) => c.redirect('/games/meditation', 301))
 
 app.notFound((c) => (c.req.path.startsWith('/api') ? c.json({ error: 'not_found' }, 404) : c.redirect('/')))
 
