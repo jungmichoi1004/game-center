@@ -31,3 +31,23 @@
 - 조명이 어둡거나 마스크·수염·옆얼굴이면 인식이 흔들림. 눈 감고 하는 명상 특성상 화면을 안 볼 수도 있음.
 - 얼굴 영상은 민감 정보 → 저장·전송 없음이 전제. 업로드 금지.
 - 오래 켜 두면 폰이 뜨거워지고 배터리 소모가 큼 → 호흡 구간에서만 낮은 프레임으로 돌린다.
+
+---
+
+## 추가 확인 (2026-12-14) — Emo-Zoom GitHub 와 실험 페이지
+
+### Emo-Zoom GitHub (`jungmichoi1004/Emo-Zoom`) 확인 결과
+- 브랜치 3개(`main`, `feature/host-mute-recording`, `feature/mobile-meeting-layout`) 모두 검색: **얼굴 인식 코드(FaceLandmarker·mediapipe·blendshape)가 없다.**
+- 그 저장소는 뇌파(EEG) + 화상 수업(LiveKit) 앱이다. 카메라는 LiveKit 이 켠다(`setCameraEnabled`) — 얼굴 읽기와 무관.
+- 얼굴 분석 코드는 허브 대화 기록에 있는 다른 작업 폴더(`public/mediapipe`, `src/analysis`)에 있었던 것으로 보이며 GitHub 에는 올라와 있지 않다.
+- 그래서 포켓명상은 **MediaPipe Tasks Vision 을 직접** 쓴다 (모델·WASM 주소만 참고).
+
+### 실험 페이지 `/games/meditation/lab`
+- 코드: `src/meditation/signals.ts`(순수 계산, 시험 18개), `client/meditation/lab/{engine,main}.ts`, `public/static/meditation-lab.css`
+- 읽는 신호: 입 모양(jawOpen·pucker), 머리 끄덕임(pitch)·위아래·얼굴 크기 변화(숨과 같이 가는지, 지연 시간 포함), 눈 깜빡임, 고요함, 측정 품질(얼굴·밝기·거리·움직임)
+- 화면 3가지: 거울 / 계기판 / 고요 (`?design=`). 호흡 3가지(`?program=`).
+- 모의 신호 `?mock=1[&auto=1]` 는 **화면 확인용**일 뿐, 실제 사람에게 맞는지의 증거가 아니다.
+- 기준값(깜빡임 0.5/0.3, 입 0.25/0.4, 고요 0.06/0.2, 품질 문턱)은 **임시**. 실제 사람 영상으로 정해야 한다.
+- 개인정보: 영상은 기기 안에서만, 저장·전송 없음. 바깥으로 나가는 요청은 도구 받기(jsdelivr, storage.googleapis.com) GET 두 곳뿐. 카메라 권한은 이 경로에서만 허용(`Permissions-Policy`).
+- 실제 출시 전에는 도구(약 4MB wasm+model)를 **우리 서버로 옮겨야** 한다(외부 CDN 의존 제거).
+
