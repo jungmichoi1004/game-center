@@ -77,7 +77,7 @@ Base: `/api` · JSON · 인증: `Authorization: Bearer <64-hex token>` · 모든
 | Method | Path | 설명 |
 |---|---|---|
 | GET | `/meditation/clock` | `{ now }` 서버 시각. 클라이언트가 5번 재서 왕복이 가장 짧은 값으로 시계를 맞춘다 |
-| GET | `/meditation/rooms` | `{ now, rooms: { box, breathing_478, bhramari, sigh } }` 방별 인원 (15초 안에 출석한 사람) |
+| GET | `/meditation/rooms` | `{ now, rooms: { box, breathing_478, bhramari } }` 방별 인원 (15초 안에 출석한 사람) |
 | POST | `/meditation/start` | body `{ program, anon }`. 없는 프로그램 400 `invalid_program`. 이전에 열려 있던 판은 닫는다(같은 사람은 나중 것만 출석). 응답 `{ sessionId, startAt, now, program }` — `startAt` 은 지금부터 3초 이상 남은 가장 가까운 「들이쉬기 시작」 시각 |
 | POST | `/meditation/beat` | body `{ sessionId, state: preparing\|breathing\|resting }`. 5초마다. 응답 `{ now, count, people: [{ uid, nick, charId, avatar, state, since, me }] }`. `uid` 는 세션마다 바뀌는 임시 번호(실제 회원 번호 아님), `anon` 인 사람은 `nick:'명상 친구'`·`charId:null`. 남의 세션 403, 없는 세션 404, 닫힌 세션 409 `session_closed` |
 | POST | `/meditation/leave` | body `{ sessionId }` (text/plain 도 받음, `sendBeacon` 용, 로그인 헤더 없이 가능 — 추측 불가한 128비트 sessionId 가 열쇠). 출석 즉시 삭제 + 판 닫기 |

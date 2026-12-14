@@ -37,7 +37,7 @@ const faces = (page) => page.evaluate(() => [...document.querySelectorAll('#pm-p
 const A = await newUser()
 const B = await newUser()
 await open(A.page)
-check('고르기: 카드 4장 (박스→한숨→벌→4-7-8 순서)', JSON.stringify(await A.page.$$eval('.pm-card', (c) => c.map((x) => x.dataset.p))) === JSON.stringify(['box', 'sigh', 'bhramari', 'breathing_478']))
+check('고르기: 카드 3장 (박스→벌→4-7-8 순서)', JSON.stringify(await A.page.$$eval('.pm-card', (c) => c.map((x) => x.dataset.p))) === JSON.stringify(['box', 'bhramari', 'breathing_478']))
 check('고르기: 4-7-8 카드에 「7분 42초」', (await A.page.textContent('#card-breathing_478')).includes('7분 42초'))
 check('고르기: 박스 카드에 「5분」과 인원 문구', /5분/.test(await A.page.textContent('#card-box')) && /먼저 시작해 보세요|함께 숨쉬고/.test(await A.page.textContent('#card-box')))
 check('고르기: 논문 근거 버튼', (await A.page.textContent('.pm-ev')).includes('Balban'))
@@ -103,7 +103,7 @@ await open(C.page)
 await C.page.waitForFunction(() => /지금 2명이 함께/.test(document.querySelector('#card-box .pm-room').textContent), null, { timeout: 8000 }).catch(() => {})
 const roomTxt = await C.page.textContent('#card-box .pm-room')
 check('고르기 인원: 박스 방 2명', /지금 2명이 함께 숨쉬고 있어요/.test(roomTxt), roomTxt)
-check('고르기 인원: 다른 방은 「먼저 시작해 보세요」', /먼저 시작해 보세요/.test(await C.page.textContent('#card-sigh .pm-room')))
+check('고르기 인원: 다른 방은 「먼저 시작해 보세요」', /먼저 시작해 보세요/.test(await C.page.textContent('#card-bhramari .pm-room')))
 await C.ctx.close()
 
 // B 가 나가면 A 에서 사라짐

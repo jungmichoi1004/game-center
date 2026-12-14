@@ -45,7 +45,7 @@ describe('포켓명상 API', { timeout: 60_000 }, () => {
   })
 
   it('시작: 다음 숨 처음(3초 이상 여유)에 맞춰 시작 시각을 준다', async () => {
-    for (const id of ['box', 'breathing_478', 'bhramari', 'sigh']) {
+    for (const id of ['box', 'breathing_478', 'bhramari']) {
       const p = programById(id)!
       const r = await call('/meditation/start', { token: A, body: { program: id } })
       expect(r.status).toBe(200)
@@ -59,7 +59,7 @@ describe('포켓명상 API', { timeout: 60_000 }, () => {
   it('같은 방의 두 사람은 서로 보이고, 다른 방은 안 보인다', async () => {
     const a = (await call('/meditation/start', { token: A, body: { program: 'box' } })).data
     const b = (await call('/meditation/start', { token: B, body: { program: 'box' } })).data
-    const c = (await call('/meditation/start', { token: C, body: { program: 'sigh' } })).data
+    const c = (await call('/meditation/start', { token: C, body: { program: 'bhramari' } })).data
     const ba = await call('/meditation/beat', { token: A, body: { sessionId: a.sessionId, state: 'preparing' } })
     const bb = await call('/meditation/beat', { token: B, body: { sessionId: b.sessionId, state: 'preparing' } })
     const bc = await call('/meditation/beat', { token: C, body: { sessionId: c.sessionId, state: 'preparing' } })
@@ -67,13 +67,13 @@ describe('포켓명상 API', { timeout: 60_000 }, () => {
     expect(bb.data.people.map((x: any) => x.nick)).toEqual(expect.arrayContaining([nickA, nickB]))
     expect(bb.data.people.find((x: any) => x.me).nick).toBe(nickB)
     expect(bb.data.count).toBeGreaterThanOrEqual(2)
-    // 다른 방(한숨) 사람 C 는 박스 방 목록에 없다
+    // 다른 방(벌) 사람 C 는 박스 방 목록에 없다
     expect(bb.data.people.some((x: any) => x.nick.startsWith('다솜'))).toBe(false)
     expect(bc.data.people.some((x: any) => x.nick === nickA)).toBe(false)
     const rooms = (await call('/meditation/rooms', { token: A })).data
     expect(rooms.rooms.box).toBeGreaterThanOrEqual(2)
-    expect(rooms.rooms.sigh).toBeGreaterThanOrEqual(1)
-    expect(Object.keys(rooms.rooms).sort()).toEqual(['bhramari', 'box', 'breathing_478', 'sigh'])
+    expect(rooms.rooms.bhramari).toBeGreaterThanOrEqual(1)
+    expect(Object.keys(rooms.rooms).sort()).toEqual(['bhramari', 'box', 'breathing_478'])
     await call('/meditation/leave', { raw: JSON.stringify({ sessionId: c.sessionId }) })
   })
 
@@ -113,8 +113,8 @@ describe('포켓명상 API', { timeout: 60_000 }, () => {
   })
 
   it('leave 는 즉시 사라지고, 15초 지나면 사라진다', async () => {
-    const a = (await call('/meditation/start', { token: A, body: { program: 'sigh' } })).data
-    const b = (await call('/meditation/start', { token: B, body: { program: 'sigh' } })).data
+    const a = (await call('/meditation/start', { token: A, body: { program: 'bhramari' } })).data
+    const b = (await call('/meditation/start', { token: B, body: { program: 'bhramari' } })).data
     await call('/meditation/beat', { token: A, body: { sessionId: a.sessionId } })
     let r = await call('/meditation/beat', { token: B, body: { sessionId: b.sessionId } })
     expect(r.data.people.length).toBe(2)
@@ -124,12 +124,12 @@ describe('포켓명상 API', { timeout: 60_000 }, () => {
     r = await call('/meditation/beat', { token: B, body: { sessionId: b.sessionId } })
     expect(r.data.people.map((x: any) => x.nick)).toEqual([nickB])
     // 15초 만료: A 를 다시 넣고 last_seen 을 옛날로
-    const a2 = (await call('/meditation/start', { token: A, body: { program: 'sigh' } })).data
+    const a2 = (await call('/meditation/start', { token: A, body: { program: 'bhramari' } })).data
     sql(`UPDATE meditation_presence SET last_seen = last_seen - 20000 WHERE session_id = '${a2.sessionId}'`)
     await sleep(1600)
     r = await call('/meditation/beat', { token: B, body: { sessionId: b.sessionId } })
     expect(r.data.people.some((x: any) => x.nick === nickA)).toBe(false)
-    expect((await call('/meditation/rooms', { token: B })).data.rooms.sigh).toBe(1)
+    expect((await call('/meditation/rooms', { token: B })).data.rooms.bhramari).toBe(1)
     await call('/meditation/leave', { raw: b.sessionId })
   })
 
@@ -188,7 +188,7 @@ describe('포켓명상 API', { timeout: 60_000 }, () => {
     expect(f3b.data.duplicate).toBe(true)
     expect(f3b.data.rewards).toEqual([])
     // 같은 날 두 번째 완료 판도 보상 없음 (하루 1번)
-    const s4 = (await call('/meditation/start', { token: who, body: { program: 'sigh' } })).data
+    const s4 = (await call('/meditation/start', { token: who, body: { program: 'bhramari' } })).data
     const n4 = Date.now()
     sql(`UPDATE meditation_sessions SET started_at = ${n4 - 310000}, last_beat = ${n4 - 1000}, beats = 62 WHERE id = '${s4.sessionId}'`)
     const f4 = await call('/meditation/finish', { token: who, body: { sessionId: s4.sessionId } })

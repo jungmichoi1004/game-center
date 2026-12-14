@@ -7,8 +7,8 @@ import { isCompleted, togetherSec, streakFromDays } from '../src/meditation/rule
 const P = (id: string) => programById(id)!
 
 describe('논문 값 불변 시험 (대표님 허락 없이 바꾸지 말 것)', () => {
-  it('프로그램은 4가지', () => {
-    expect(PROGRAMS.map((p) => p.id).sort()).toEqual(['bhramari', 'box', 'breathing_478', 'sigh'])
+  it('프로그램은 3가지', () => {
+    expect(PROGRAMS.map((p) => p.id).sort()).toEqual(['bhramari', 'box', 'breathing_478'])
   })
   it('박스 호흡 4·4·4·4 / 한 숨 16초 / 5분 (Balban 2023)', () => {
     const p = P('box')
@@ -33,12 +33,7 @@ describe('논문 값 불변 시험 (대표님 허락 없이 바꾸지 말 것)',
     expect(p.totalMs).toBe(300_000)
     expect(p.cycle.some((x) => x.kind === 'hum')).toBe(true)
   })
-  it('한숨 호흡: 두 번 들이쉬기(in, in2) + 내쉬기 / 5분 (Balban 2023)', () => {
-    const p = P('sigh')
-    expect(p.cycle.map((x) => x.kind)).toEqual(['in', 'in2', 'out'])
-    expect(p.totalMs).toBe(300_000)
-  })
-  it('네 프로그램 모두 1분 10번 미만의 느린 호흡', () => {
+  it('세 프로그램 모두 1분 10번 미만의 느린 호흡', () => {
     for (const p of PROGRAMS) expect(60_000 / cycleMs(p)).toBeLessThan(10)
   })
   it('고르기 카드 시간 문구', () => {
@@ -153,7 +148,7 @@ describe('4-7-8 세트 진행', () => {
 })
 
 describe('동그라미 크기', () => {
-  const box = P('box'), sigh = P('sigh')
+  const box = P('box')
   it('들이쉬면 커지고 멈추면 그대로, 내쉬면 작아진다', () => {
     expect(scaleOf(box, 'in', 0)).toBeCloseTo(0.55)
     expect(scaleOf(box, 'in', 1)).toBeCloseTo(1)
@@ -161,11 +156,6 @@ describe('동그라미 크기', () => {
     expect(scaleOf(box, 'out', 0)).toBeCloseTo(1)
     expect(scaleOf(box, 'out', 1)).toBeCloseTo(0.55)
     expect(scaleOf(box, 'hold2', 0.5)).toBeCloseTo(0.55)
-  })
-  it('한숨 호흡: 0.55→0.85, 한 번 더 0.85→1.0', () => {
-    expect(scaleOf(sigh, 'in', 1)).toBeCloseTo(0.85)
-    expect(scaleOf(sigh, 'in2', 0)).toBeCloseTo(0.85)
-    expect(scaleOf(sigh, 'in2', 1)).toBeCloseTo(1)
   })
 })
 

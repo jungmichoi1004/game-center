@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS meditation_sessions (
   id TEXT PRIMARY KEY,                 -- randomToken
   user_id INTEGER NOT NULL,
-  program TEXT NOT NULL,               -- box | breathing_478 | bhramari | sigh
+  program TEXT NOT NULL,               -- box | breathing_478 | bhramari
   started_at INTEGER NOT NULL,         -- 서버 시각(ms): 함께 시작한 숨의 처음
   last_beat INTEGER NOT NULL,
   beats INTEGER NOT NULL DEFAULT 0,

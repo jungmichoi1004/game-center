@@ -13,7 +13,7 @@
 |---|---|
 | 한 줄 정의 | 화면 가운데 동그라미를 보며 숨을 따라 하는 **단순한 호흡 훈련**. 혼자 하다가 **누군가 들어오면 그 사람이 화면에 나타나 같은 숨을 함께 쉰다** 【확정】 |
 | 느낌 | 게임이 아니라 **진짜로 사람들이 모여 함께 명상하는 방**. 점수·레벨·배지·정원·순위 없음 【확정】 |
-| 호흡법·초·단위 | **논문 그대로** 【확정】 — 박스 호흡, 4-7-8 호흡, 벌 호흡, 한숨 호흡 4가지 (§3) |
+| 호흡법·초·단위 | **논문 그대로** 【확정】 — 박스 호흡, 4-7-8 호흡, 벌 호흡 3가지 (§3). ※ 한숨 호흡은 대표님 지시(2026-12-14)로 **삭제** |
 | 함께하는 원리 | 모든 사람의 숨이 **서버 시계 하나**에 맞춰 돌아간다. 그래서 같은 호흡 방에 있는 사람은 따로 신호를 주고받지 않아도 **정확히 같은 순간에 들이쉬고 내쉰다** (§4) |
 | 사람 보이기 | 5초마다 「나 여기 있어요」를 서버에 보내고(D1), 같은 방 사람 목록을 받는다. 들어온 사람은 **다음 들숨 시작 순간**에 화면에 나타난다 (§5) |
 | 화면 | 3개뿐: ① 고르기(방마다 「지금 n명」) ② 함께 숨쉬기 ③ 마침 (§6) |
@@ -61,7 +61,7 @@ npm run db:migrate:local   # 0010 이 생기면 로컬에 적용
 
 ---
 
-## 3. 호흡 프로그램 4가지 【논문】
+## 3. 호흡 프로그램 3가지 【논문】
 
 > 원칙: **방법(코/입/허밍), 초, 한 판 길이, 세트 구성은 논문에 적힌 대로.** 논문에 초가 없는 경우만 【구현값】으로 정하고 이유를 적었다.
 > 기존 뉴로메트릭 포켓명상의 「긴급 이완(4·0·6·2)」「집중 호흡(4·2·6·2)」은 근거 논문이 없어 **넣지 않는다.** 바디스캔·수면 명상(음성 3분)도 넣지 않는다(단순하게).
@@ -73,13 +73,11 @@ npm run db:migrate:local   # 0010 이 생기면 로컬에 적용
 | `box` | 박스 호흡 | Balban 외, 2023 【논문】 | 들이쉬기 **4초** · 멈추기 **4초** · 내쉬기 **4초** · 멈추기 **4초** = **16초** | **5분** (끝까지 반복) | 가능하면 **모두 코로**(힘들면 입으로 바꿔도 됨) |
 | `breathing_478` | 4-7-8 호흡 | Vierra 외, 2022 【논문】 | 들이쉬기 **4초** · 멈추기 **7초** · 내쉬기 **8초** = **19초** | **6번 = 1세트, 3세트**, 세트 사이 **1분 평소 호흡** → 19×18 + 60×2 = **462초(7분 42초)** | 시작 전 **입으로 「후~」 끝까지 내쉬기** → **입 다물고 코로 조용히** 들이쉬기 → 멈추기 → **입으로 「후~」** 내쉬기 |
 | `bhramari` | 벌 호흡 | Nivethitha 외, 2017 【논문】 | **1분에 6번 = 10초**: 들이쉬기 4초 · 「흠~」 허밍 내쉬기 6초 (4:6 나누기는 【구현값】) | **5분** | **양쪽 콧구멍으로** 들이쉬고, 내쉴 때 **입을 다문 채 벌 소리「흠~」** |
-| `sigh` | 한숨 호흡 (사이클릭 한숨) | Balban 외, 2023 【논문】 | 코로 들이쉬기 2초 → **코로 한 번 더 짧게** 1초 → **입으로 천천히 끝까지** 내쉬기 6초 = 9초 (초는 【구현값】) | **5분** | 두 번 들이쉬기는 **코**, 내쉬기는 **입**(원하면 모두 코로) |
 
 ### 3-2. 논문 원문 요약 (개발자가 확인한 내용)
 
 **① Balban MY 외 (2023). Brief structured respiration practices enhance mood and reduce physiological arousal. *Cell Reports Medicine* 4(1):100895.** https://pmc.ncbi.nlm.nih.gov/articles/PMC9873947/
 - 원격 무작위 대조 시험. **하루 한 번 5분, 28일.** 의자에 앉거나 누워서, **5분 타이머**를 맞추고 한다.
-- **한숨 호흡(cyclic sighing):** 천천히 들이쉬고, 폐가 차면 **한 번 더 들이쉬어 끝까지 채운 뒤**(두 번째는 짧고 작아도 됨), **천천히 끝까지 내쉰다.** 들이쉬기는 코, 내쉬기는 입이 좋지만 모두 코로 해도 된다. → **논문은 초를 정하지 않았다(각자 속도).**
 - **박스 호흡:** 들이쉬기·멈추기·내쉬기·멈추기를 **같은 길이로.** 길이는 「한 번 깊이 들이쉬고 최대한 천천히 내쉬는 데 걸린 시간(CO₂ 배출 시간)」으로 정한다: 0~20초 → **3~4초**, 25~45초 → 5~6초, 50~75초 이상 → 8~10초. 예시로 **4초·4초·4초·4초**를 든다. **힘들면 길이를 줄인다.** 가능하면 코로.
 - 이 연구의 「빠른 과호흡(cyclic hyperventilation)」은 **넣지 않는다**(어르신 대상에 부적합).
 
@@ -92,15 +90,15 @@ npm run db:migrate:local   # 0010 이 생기면 로컬에 적용
 - 들이쉬기·내쉬기 각각의 초, 자세, 귀를 막는지는 **논문에 없다.** → 1분 6번(10초)은 지키고, 허밍 내쉬기를 길게 4:6 으로 나눈 것은 【구현값】. 귀 막기는 하지 않는다(단순하게).
 - 이 논문에서는 **하는 동안 심박이 올랐다.** 그러므로 화면에 「바로 진정돼요」 같은 효과 문구를 쓰지 않는다.
 
-**④ 배경(문구 근거용):** Zaccaro A 외 (2018). How Breath-Control Can Change Your Life: A Systematic Review on Psycho-Physiological Correlates of Slow Breathing. *Frontiers in Human Neuroscience* 12:353. — 「1분에 10번보다 느린 호흡」 연구 정리. 네 프로그램 모두 1분 10번 미만(박스 3.75번, 4-7-8 약 3.2번, 벌 6번, 한숨 약 6.7번).
+**④ 배경(문구 근거용):** Zaccaro A 외 (2018). How Breath-Control Can Change Your Life: A Systematic Review on Psycho-Physiological Correlates of Slow Breathing. *Frontiers in Human Neuroscience* 12:353. — 「1분에 10번보다 느린 호흡」 연구 정리. 세 프로그램 모두 1분 10번 미만(박스 3.75번, 4-7-8 약 3.2번, 벌 6번).
 
 ### 3-3. 코드로 옮길 정의 (`src/meditation/programs.ts`, 클라이언트·서버 공용)
 
 ```ts
-export type PhaseKind = 'in' | 'in2' | 'hold' | 'out' | 'hum' | 'hold2' | 'rest'
+export type PhaseKind = 'in' | 'hold' | 'out' | 'hum' | 'hold2' | 'rest'
 export interface Phase { kind: PhaseKind; ms: number; label: string; sub: string }
 export interface Program {
-  id: 'box' | 'breathing_478' | 'bhramari' | 'sigh'
+  id: 'box' | 'breathing_478' | 'bhramari'
   name: string; short: string
   cycle: Phase[]                 // 한 숨
   cyclesPerSet: number           // 세트 안 숨 수 (세트가 없으면 Infinity 대신 총 시간으로 끝)
@@ -137,26 +135,18 @@ export const PROGRAMS: Program[] = [
     ],
     cyclesPerSet: 0, sets: 1, restBetweenSetsMs: 0, totalMs: 5 * 60_000,
     source: 'Nivethitha 외, International Journal of Yoga, 2017' },
-  { id: 'sigh', name: '한숨 호흡', short: '두 번 들이쉬고 길게 내쉬기',
-    cycle: [
-      { kind: 'in',  ms: 2000, label: '들이쉬기',     sub: '코로' },               // 구현값
-      { kind: 'in2', ms: 1000, label: '한 번 더',     sub: '코로 짧게 끝까지' },     // 구현값
-      { kind: 'out', ms: 6000, label: '길게 내쉬기',  sub: '입으로 천천히 끝까지' }, // 구현값
-    ],
-    cyclesPerSet: 0, sets: 1, restBetweenSetsMs: 0, totalMs: 5 * 60_000,
-    source: 'Balban 외, Cell Reports Medicine, 2023' },
 ]
 export const cycleMs = (p: Program) => p.cycle.reduce((a, x) => a + x.ms, 0)
 ```
 
-> 순서(고르기 화면): 박스 → 한숨 → 벌 → 4-7-8. 처음 하는 분은 박스부터 권한다(멈춤 4초로 가장 고름).
+> 순서(고르기 화면): 박스 → 벌 → 4-7-8. 처음 하는 분은 박스부터 권한다(멈춤 4초로 가장 고름).
 
 ---
 
 ## 4. 「함께」의 원리 — 서버 시계 하나로 모두 같은 숨
 
 ### 4-1. 방
-- **호흡 프로그램 하나 = 방 하나.** (방 4개: `box`, `breathing_478`, `bhramari`, `sigh`)
+- **호흡 프로그램 하나 = 방 하나.** (방 3개: `box`, `breathing_478`, `bhramari`)
 - 방의 숨은 **끊임없이** 돌아간다. 아무도 없을 때도 시계상으로는 돌고 있다.
 
 ### 4-2. 지금 어느 숨인지 계산 (모든 기기 같은 공식)
@@ -222,7 +212,7 @@ export function phaseAt(p: Program, serverNow: number) {
 ## 6. 화면 (3개)
 
 ### 6-1. 공통
-- 주소: `/games/meditation` (딥링크 `?program=box|breathing_478|bhramari|sigh` 는 고르기 없이 준비 화면으로).
+- 주소: `/games/meditation` (딥링크 `?program=box|breathing_478|bhramari` 는 고르기 없이 준비 화면으로).
 - 색: 깊은 밤 남색~청록(`#0B1A2E` → `#12344A`), 동그라미는 부드러운 하늘·연노랑 빛. 트레이닝센터 메인과 같은 Pretendard, **글자 최소 18px, 단계 글 40px 이상, 버튼 높이 56px 이상**(어르신용).
 - 상단 왼쪽 「‹ 트레이닝센터」(기존 나가기 창 `client/shell.ts` 규칙 따름), 하단 탭 없음.
 
@@ -250,7 +240,7 @@ export function phaseAt(p: Program, serverNow: number) {
 │  [ 소리 켜짐 ]                  │
 └─────────────────────────────┘
 ```
-- **동그라미 크기:** 들이쉬기 0.55→1.0(편안한 곡선), 멈추기 그대로, 내쉬기 1.0→0.55. 한숨 호흡은 들이쉬기 0.55→0.85, 한 번 더 0.85→1.0(빠르게), 내쉬기 →0.55. 벌 호흡 「흠~」 동안 동그라미 둘레에 **물결 원**이 퍼짐.
+- **동그라미 크기:** 들이쉬기 0.55→1.0(편안한 곡선), 멈추기 그대로, 내쉬기 1.0→0.55. 벌 호흡 「흠~」 동안 동그라미 둘레에 **물결 원**이 퍼짐.
 - **함께하는 사람 얼굴**도 같은 값으로 아주 조금(1.0~1.08) 커졌다 작아지고 빛남 — 컨테이너에 CSS 변수 `--breath` 하나를 매 프레임 넣고 모두 따라가게(성능).
 - 4-7-8: 아래에 「2세트 · 4번째 숨」. 세트 사이: 동그라미 멈추고 「평소처럼 편하게 숨쉬세요 · 0:42」, 내 얼굴은 「쉬는 중」.
 - **일시정지 버튼은 없다**(함께하는 방이라). 「그만하기」를 누르면 「지금 그만할까요?」 → 예: 마침 화면(완료 아님 표시).
@@ -293,7 +283,7 @@ export function phaseAt(p: Program, serverNow: number) {
 CREATE TABLE IF NOT EXISTS meditation_sessions (
   id TEXT PRIMARY KEY,                 -- randomToken
   user_id INTEGER NOT NULL,
-  program TEXT NOT NULL,               -- box | breathing_478 | bhramari | sigh
+  program TEXT NOT NULL,               -- box | breathing_478 | bhramari
   started_at INTEGER NOT NULL,         -- 서버 시각(ms): 함께 시작한 숨의 처음
   last_beat INTEGER NOT NULL,
   beats INTEGER NOT NULL DEFAULT 0,
@@ -326,7 +316,7 @@ CREATE INDEX IF NOT EXISTS idx_mp_room ON meditation_presence(program, last_seen
 | 요청 | 하는 일 | 응답 |
 |---|---|---|
 | `GET /api/meditation/clock` | 서버 시각 | `{ now }` |
-| `GET /api/meditation/rooms` | 방별 인원(15초 안 출석) | `{ now, rooms: { box: 3, breathing_478: 0, bhramari: 1, sigh: 0 } }` |
+| `GET /api/meditation/rooms` | 방별 인원(15초 안 출석) | `{ now, rooms: { box: 3, breathing_478: 0, bhramari: 1 } }` |
 | `POST /api/meditation/start` `{ program, anon }` | 프로그램 확인 → 다음 숨 처음 시각 계산(3초 미만이면 그다음) → 세션·출석 행 만듦(이전 열린 세션은 `left`) | `{ sessionId, startAt, now, program }` |
 | `POST /api/meditation/beat` `{ sessionId, state }` | 출석 갱신, `beats+1`, 방 사람 목록, `max_together`·`together_ids` 갱신. 가끔(1/50) 1시간 지난 출석 행 지우기 | `{ now, people: [{ uid, nick, charId, avatar, state, since, me }], count }` (`uid` 는 화면용 임시 번호 — 세션마다 바뀌는 해시, 실제 회원 번호 아님) |
 | `POST /api/meditation/leave` `{ sessionId }` | 출석 행 지우기(`sendBeacon` 용, 본문 text/plain 도 받기) | `{ ok: true }` |
@@ -374,7 +364,7 @@ CREATE INDEX IF NOT EXISTS idx_mp_room ON meditation_presence(program, last_seen
 ## 9. 시험
 
 ### 9-1. 단위 시험 `tests/meditation.test.ts` (vitest)
-- **논문 값 불변 시험**: 박스 4·4·4·4 / 5분, 4-7-8 4·7·8 / 6번×3세트 / 쉼 60초 / 462,000ms, 벌 한 숨 10,000ms(1분 6번) / 5분, 한숨 두 번 들이쉬기(코)+내쉬기(입) / 5분. 값이 바뀌면 실패.
+- **논문 값 불변 시험**: 박스 4·4·4·4 / 5분, 4-7-8 4·7·8 / 6번×3세트 / 쉼 60초 / 462,000ms, 벌 한 숨 10,000ms(1분 6번) / 5분. 값이 바뀌면 실패.
 - `phaseAt`: 경계값(0, 단계 끝 −1ms, 한 숨 끝), 음수 시간, 아주 큰 시간.
 - `nextCycleStart`: 3초 미만 남았을 때 그다음 숨.
 - 4-7-8 세트 진행 계산(6번째 숨 뒤 60초 쉼 → 다음 숨 처음에 다시 들어감, 숨 수 18번 보장).
@@ -405,7 +395,7 @@ CREATE INDEX IF NOT EXISTS idx_mp_room ON meditation_presence(program, last_seen
 
 | 단계 | 내용 | 끝났다는 기준 |
 |---|---|---|
-| **1** | `programs.ts` + 단위 시험, 혼자 숨쉬기 화면(서버 시계만), 고르기·마침 화면 뼈대 | 미리보기에서 4가지 따라 하기 가능, 단위 시험 통과 |
+| **1** | `programs.ts` + 단위 시험, 혼자 숨쉬기 화면(서버 시계만), 고르기·마침 화면 뼈대 | 미리보기에서 3가지 따라 하기 가능, 단위 시험 통과 |
 | **2** | 마이그레이션·API·출석, 함께 보이기·들어옴 연출, API 통합 시험, 두 사람 화면 시험 | 두 사람 시험 통과(샌드박스) |
 | **3** | 소리(종 다듬기), 음성·배너 그림 생성(**대표님께 먼저 알림**), 기록(오늘·연속), 메인 등록·배너 인원 | 메인에서 들어가 끝까지 됨, 회귀 시험 통과 |
 | **4** | 대표님 미리보기 확인 → **승인 후** `db:migrate:prod` + 운영 배포 → 운영 확인 | 운영 주소 확인 + 대표님 실기기 2대 확인 |
@@ -417,7 +407,7 @@ CREATE INDEX IF NOT EXISTS idx_mp_room ON meditation_presence(program, last_seen
 
 | 번호 | 질문 | 【기본값】 |
 |---|---|---|
-| 1 | 한숨 호흡(2초+1초+6초)·벌 호흡(4초+6초 나누기)은 논문에 초가 없어 정한 값인데 괜찮은지. 안 되면 **두 가지는 빼고** 박스·4-7-8 만 | 정한 값으로 넣음 |
+| 1 | 벌 호흡(4초+6초 나누기)은 논문에 초가 없어 정한 값인데 괜찮은지. (한숨 호흡은 대표님 지시로 삭제됨) | 정한 값으로 넣음 |
 | 2 | 보상 | 기존 「오늘의 첫 훈련」만(새 금액 없음) |
 | 3 | 다른 사람에게 이름 보이기 | 보임(「이름 없이 함께하기」 선택 가능) |
 | 4 | 음성 안내 | 처음 2번의 숨만 음성, 그 뒤 종소리 |
@@ -433,6 +423,7 @@ CREATE INDEX IF NOT EXISTS idx_mp_room ON meditation_presence(program, last_seen
 | 2026-12-14 | 1 | `programs.ts`(호흡 4가지·`phaseAt`·`nextCycleStart`·세트 일정)·`rules.ts`, 단위 시험 29개(논문 값 불변 포함), 고르기·숨쉬기·마침 화면 | 단위 29/29 통과 | 미확인 |
 | 2026-12-14 | 2 | `0010_meditation.sql`, `meditation-api.ts`(clock·rooms·start·beat·leave·finish·me), 출석·함께 보이기·합류 연출(다음 들숨), API 통합 시험 11개, 두 사람 화면 시험 | API 11/11, 화면 시험 iPhone 13·SE·Pixel 7 각 38/38 (모의 기기) | 미확인 |
 | 2026-12-14 | 3(일부) | 종소리 4종(불사의 문 소리 다듬음), 오늘·연속 기록, 메인 등록(목록·배너·배너 인원)·순위 제외, 서비스워커 v19, 회귀 시험 | portal-e2e 61/61(게임 수 8→9), 기존 단위 시험 통과 | 미확인 |
+| 2026-12-14 | 변경 | **한숨 호흡 삭제**(대표님 지시) — 프로그램 3가지(박스·벌·4-7-8), 코드·문구·시험·문서 정리, MiniMax 음성 `more.mp3` 삭제 | 아래 시험 결과 참고 | 미확인 |
 
 **현재 운영 메인 상태(2026-12-14):** 게임 5개 + 불사의 문(준비 중) 배너, 배너는 열 때·열린 동안 5초마다 무작위, 서비스워커 `bt-portal-v18`, 운영 배포 `a848dd05`. 메인 개선안 A·B·C 는 채택 안 함(기존 디자인 유지).
 

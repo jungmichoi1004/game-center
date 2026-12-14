@@ -5,9 +5,9 @@
  *   바꾸면 tests/meditation.test.ts 「논문 값 불변 시험」이 실패한다.
  *   【구현값】 표시가 있는 것만 논문에 초가 없어 개발에서 정한 값이다.
  */
-export type PhaseKind = 'in' | 'in2' | 'hold' | 'out' | 'hum' | 'hold2' | 'rest'
+export type PhaseKind = 'in' | 'hold' | 'out' | 'hum' | 'hold2' | 'rest'
 export interface Phase { kind: PhaseKind; ms: number; label: string; sub: string }
-export type ProgramId = 'box' | 'breathing_478' | 'bhramari' | 'sigh'
+export type ProgramId = 'box' | 'breathing_478' | 'bhramari'
 export interface Program {
   id: ProgramId
   name: string
@@ -68,25 +68,10 @@ export const PROGRAMS: Program[] = [
     totalMs: 5 * 60_000,
     source: 'Nivethitha 외, International Journal of Yoga, 2017',
   },
-  {
-    id: 'sigh',
-    name: '한숨 호흡',
-    short: '두 번 들이쉬고 길게 내쉬기',
-    cycle: [
-      { kind: 'in', ms: 2000, label: '들이쉬기', sub: '코로' }, // 구현값
-      { kind: 'in2', ms: 1000, label: '한 번 더', sub: '코로 짧게 끝까지' }, // 구현값
-      { kind: 'out', ms: 6000, label: '길게 내쉬기', sub: '입으로 천천히 끝까지' }, // 구현값
-    ],
-    cyclesPerSet: 0,
-    sets: 1,
-    restBetweenSetsMs: 0,
-    totalMs: 5 * 60_000,
-    source: 'Balban 외, Cell Reports Medicine, 2023',
-  },
 ]
 
-/** 고르기 화면 순서: 박스 → 한숨 → 벌 → 4-7-8 (처음 하는 분은 박스부터) */
-export const PROGRAM_ORDER: ProgramId[] = ['box', 'sigh', 'bhramari', 'breathing_478']
+/** 고르기 화면 순서: 박스 → 벌 → 4-7-8 (처음 하는 분은 박스부터) */
+export const PROGRAM_ORDER: ProgramId[] = ['box', 'bhramari', 'breathing_478']
 export const programById = (id: unknown): Program | undefined => PROGRAMS.find((p) => p.id === id)
 export const cycleMs = (p: Program) => p.cycle.reduce((a, x) => a + x.ms, 0)
 
@@ -195,17 +180,13 @@ export function stateAt(p: Program, tl: Timeline, startAt: number, now: number):
 /* ---------------------------------------------------------------- 동그라미 크기 */
 export const SCALE_MIN = 0.55
 export const SCALE_MAX = 1.0
-export const SCALE_SIGH_FIRST = 0.85
 const ease = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, x)))
 
 /** 한 단계 안에서의 동그라미 크기 (0.55~1.0). 들이쉬면 커지고, 멈추면 그대로, 내쉬면 작아진다. */
 export function scaleOf(p: Program, kind: PhaseKind, frac: number): number {
-  const twoStep = p.cycle.some((x) => x.kind === 'in2')
   switch (kind) {
     case 'in':
-      return SCALE_MIN + ((twoStep ? SCALE_SIGH_FIRST : SCALE_MAX) - SCALE_MIN) * ease(frac)
-    case 'in2':
-      return SCALE_SIGH_FIRST + (SCALE_MAX - SCALE_SIGH_FIRST) * ease(frac)
+      return SCALE_MIN + (SCALE_MAX - SCALE_MIN) * ease(frac)
     case 'hold':
       return SCALE_MAX
     case 'out':
