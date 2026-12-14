@@ -57,6 +57,14 @@ export function gameArt(id: string, uid: string): string {
     case 'gate':
       // 불사의 문: 일주문 그림 (gate/public/assets/gate.webp 축소본)
       return svg(`<circle cx="60" cy="40" r="26" fill="#FFD9A0" fill-opacity=".55"/><image href="/static/shots/gate-mark.webp" x="4" y="4" width="112" height="112"/>`)
+    case 'meditation': {
+      // 포켓명상: 숨 따라 커지는 동그라미 + 함께 앉은 사람들
+      return svg(`<defs><radialGradient id="${u('o')}" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#FFFDF0"/><stop offset=".35" stop-color="#DDF1F8"/><stop offset="1" stop-color="#6FB1D3"/></radialGradient></defs>
+        <circle cx="60" cy="52" r="40" fill="none" stroke="#BFE6F5" stroke-opacity=".28" stroke-width="2.5"/><circle cx="60" cy="52" r="31" fill="none" stroke="#BFE6F5" stroke-opacity=".5" stroke-width="2.5"/>
+        <circle cx="60" cy="52" r="22" fill="url(#${u('o')})"/>
+        <g fill="#0B1A2E" fill-opacity=".9"><circle cx="24" cy="88" r="7"/><path d="M12 108q1-14 12-15t12 15z"/><circle cx="60" cy="92" r="8"/><path d="M47 112q1-16 13-17t13 17z"/><circle cx="96" cy="88" r="7"/><path d="M84 108q1-14 12-15t12 15z"/></g>
+        <g fill="#BFE6F5"><circle cx="24" cy="81" r="2.2"/><circle cx="60" cy="84" r="2.4"/><circle cx="96" cy="81" r="2.2"/></g>`)
+    }
     case 'merge':
       return svg(`<defs>${lg(u('a'), '#FFD27A', '#E09A2A')}${lg(u('b'), '#FF9F6E', '#E0603A')}</defs>
         <rect x="12" y="20" width="38" height="38" rx="10" fill="url(#${u('a')})"/><text x="31" y="47" font-size="22" font-weight="800" text-anchor="middle" fill="#fff" font-family="sans-serif">2</text>

@@ -509,6 +509,17 @@ function bind() {
   window.addEventListener('pageshow', () => renderContinue()) // back-forward cache returns
 }
 
+/** 포켓명상 배너: 「지금 n명이 함께 숨쉬고 있어요」 (0명이면 기본 문구). 로그인 뒤 불러오고, 실패하면 기본 문구 그대로. */
+async function paintMeditationBanner() {
+  const el = document.getElementById('pm-banner-line')
+  if (!el || !token) return
+  try {
+    const r = await api<{ rooms: Record<string, number> }>('/meditation/rooms', { timeout: 6000 })
+    const n = Object.values(r.rooms || {}).reduce((a, b) => a + b, 0)
+    el.textContent = n > 0 ? `지금 ${n}명이 함께 숨쉬고 있어요` : el.dataset.pmLine || '함께 숨쉬는 명상 방'
+  } catch { /* 기본 문구 유지 */ }
+}
+
 async function boot() {
   bind()
   // 원브레인월드 허브 안에서는 허브 자체의 돌아가기 버튼과 겹쳐서 「허브로」를 두지 않는다 (2026-12-13 요청).
@@ -525,6 +536,8 @@ async function boot() {
   await renderContinue()
   await ensureAuth()
   setInitial()
+  void paintMeditationBanner()
+  setInterval(() => { if (!document.hidden && currentTab === 'home') void paintMeditationBanner() }, 15_000)
   if (currentTab === 'ranking') loadRanking()
   if (currentTab === 'me') loadMe()
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {})

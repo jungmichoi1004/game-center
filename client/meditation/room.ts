@@ -146,7 +146,7 @@ export class Room {
     return `<div class="pm-people" id="pm-people"></div>
       <div class="pm-seats" aria-hidden="true"><i></i><i></i><i></i></div>
       <p class="pm-more" hidden></p>
-      <p class="pm-alone-note">지금은 혼자 숨쉬고 있어요<br>누군가 들어오면 여기 함께 보여요</p>`
+      <p class="pm-alone-note">지금은 혼자 숨쉬고 있어요<br><span class="pm-n2">누군가 들어오면 여기 함께 보여요</span></p>`
   }
 }
 

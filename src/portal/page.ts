@@ -61,7 +61,7 @@ function hero(g: GameInfo, k: number): string {
   return `<article class="slide hero ${s.art ? 'has-art' : ''} ${g.status}" data-game="${g.id}" style="--s1:${g.bg[0]};--s2:${g.bg[1]}" tabindex="0" role="button" aria-label="${s.name} 자세히 보기">
     ${media}
     <span class="shade"></span>
-    <span class="h-tx"><span class="kick">${kick}</span><h3>${s.name}</h3><p>${s.line}</p></span>
+    <span class="h-tx"><span class="kick">${kick}</span><h3>${s.name}</h3><p${g.id === 'meditation' ? ' id="pm-banner-line" data-pm-line="함께 숨쉬는 명상 방"' : ''}>${g.id === 'meditation' ? '함께 숨쉬는 명상 방' : s.line}</p></span>
     <span class="h-foot">${appIcon(g, 'h' + k)}<span class="h-meta"><b>${s.name}</b><small>${s.good} · ${g.time} · ${s.stage}</small></span>${action}</span>
   </article>`
 }
@@ -224,7 +224,7 @@ ${INAPP_SCRIPT}
   <main id="tab-ranking" class="tab-panel" aria-label="순위">
     <section class="sec first">
       <h2 class="page-title">순위</h2>
-      <div class="game-pick"><button class="pick on" type="button" data-rank-game="overall"><span class="pick-art overall-art">${ic('trophy')}</span>종합</button>${ordered.map((g) => `<button class="pick" type="button" data-rank-game="${g.id}">${appIcon(g, 'rk', 'pick-art')}${S(g).name}</button>`).join('')}</div>
+      <div class="game-pick"><button class="pick on" type="button" data-rank-game="overall"><span class="pick-art overall-art">${ic('trophy')}</span>종합</button>${ordered.filter((g) => g.id !== 'meditation').map((g) => `<button class="pick" type="button" data-rank-game="${g.id}">${appIcon(g, 'rk', 'pick-art')}${S(g).name}</button>`).join('')}</div>
       <div class="seg" id="rank-period">
         <button class="on" type="button" data-period="day">오늘</button><button type="button" data-period="week">이번 주</button><button type="button" data-period="month">이번 달</button><button type="button" data-period="all">전체</button><button type="button" data-period="challenge">챌린지</button>
       </div>

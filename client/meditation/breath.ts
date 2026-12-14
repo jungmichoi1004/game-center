@@ -25,7 +25,7 @@ export class Breather {
   private raf = 0
   private running = false
   private lastKind: MyKind | '' = ''
-  private lastCycle = -1
+  private lastCycleStart = 0
   private lastPhaseKey = ''
   private cache: Record<string, string> = {}
   private el: Record<'orb' | 'label' | 'sub' | 'count' | 'meta' | 'bar' | 'remain' | 'wrap', HTMLElement>
@@ -39,7 +39,7 @@ export class Breather {
   start() {
     if (this.running) return
     this.running = true
-    this.lastCycle = -1
+    this.lastCycleStart = 0
     const loop = () => {
       if (!this.running) return
       this.frame()
@@ -71,11 +71,11 @@ export class Breather {
     const roomS = scaleOf(p, room.phase.kind, room.into / room.phase.ms)
     this.root.style.setProperty('--breath', String(Math.max(0, Math.min(1, (roomS - SCALE_MIN) / (1 - SCALE_MIN))).toFixed(3)))
 
-    // 새 숨 시작 감지 → 사람 나타남
-    const cycleNo = Math.floor((room.cycleStart - this.startAt) / 1) // 숨 시작 시각으로 구분
-    if (room.index === 0 && cycleNo !== this.lastCycle) {
-      if (this.lastCycle !== -1) this.hooks.onInhale()
-      this.lastCycle = cycleNo
+    // 방의 새 숨이 시작되는 순간 감지 → 기다리던 사람이 이때 나타난다 (첫 프레임은 건너뜀)
+    const cs = Math.round(room.cycleStart)
+    if (cs !== this.lastCycleStart) {
+      if (this.lastCycleStart !== 0) this.hooks.onInhale()
+      this.lastCycleStart = cs
     }
 
     const st = stateAt(p, this.tl, this.startAt, now)
@@ -133,7 +133,7 @@ export class Breather {
       this.set('label', '다시 준비')
       this.set('sub', '곧 함께 숨쉬어요')
       this.set('count', String(Math.ceil(st.waitMs / 1000)))
-      this.set('meta', `${st.set + 1}세트 · ${Math.ceil(st.waitMs / 1000)}초 뒤 시작`)
+      this.set('meta', `${st.set}세트 · ${Math.ceil(st.waitMs / 1000)}초 뒤 시작`)
       this.set('remain', `${fmtMs(st.remainMs)} 남음`)
       s = st.waitMs < 1500 ? roomS : SCALE_MIN
     }

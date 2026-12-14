@@ -71,3 +71,20 @@ Base: `/api` · JSON · 인증: `Authorization: Bearer <64-hex token>` · 모든
 | GET | `/stroop/rankings?period=day\|week\|month\|all` | 점수 = 기간 내 단계별 최고 점수의 합. 동점 → 별 많은 순 → 먼저 달성 |
 
 해금 규칙: `stage N+1 unlocked ⇔ stroop_progress(N).best_score ≥ targets[N].pass`. 엔진 버전 `s1.0.0` (`src/stroop/engine.ts`, 클라이언트·서버 공용).
+
+## 포켓명상 (`/api/meditation/*`, 로그인 필요 — `leave` 만 예외)
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/meditation/clock` | `{ now }` 서버 시각. 클라이언트가 5번 재서 왕복이 가장 짧은 값으로 시계를 맞춘다 |
+| GET | `/meditation/rooms` | `{ now, rooms: { box, breathing_478, bhramari, sigh } }` 방별 인원 (15초 안에 출석한 사람) |
+| POST | `/meditation/start` | body `{ program, anon }`. 없는 프로그램 400 `invalid_program`. 이전에 열려 있던 판은 닫는다(같은 사람은 나중 것만 출석). 응답 `{ sessionId, startAt, now, program }` — `startAt` 은 지금부터 3초 이상 남은 가장 가까운 「들이쉬기 시작」 시각 |
+| POST | `/meditation/beat` | body `{ sessionId, state: preparing\|breathing\|resting }`. 5초마다. 응답 `{ now, count, people: [{ uid, nick, charId, avatar, state, since, me }] }`. `uid` 는 세션마다 바뀌는 임시 번호(실제 회원 번호 아님), `anon` 인 사람은 `nick:'명상 친구'`·`charId:null`. 남의 세션 403, 없는 세션 404, 닫힌 세션 409 `session_closed` |
+| POST | `/meditation/leave` | body `{ sessionId }` (text/plain 도 받음, `sendBeacon` 용, 로그인 헤더 없이 가능 — 추측 불가한 128비트 sessionId 가 열쇠). 출석 즉시 삭제 + 판 닫기 |
+| POST | `/meditation/finish` | body `{ sessionId, stoppedEarly }`. **서버가 판정**: `sec = min(now, last_beat+5s) − started_at`, 완료 = `sec ≥ totalMs×0.95 − 5초` 그리고 `beats ≥ (sec/5)×0.6`. 클라이언트가 보낸 시간·완료는 무시. 응답 `{ completed, sec, duplicate, together, togetherFaces[≤6]{nick,charId,avatar}, today{sec,min,sessions}, streak, rewards, credits }`. 완료 시 기존 공통 「오늘의 첫 훈련」(하루 1번)만 지급 — 새 보상 금액 없음 |
+| GET | `/meditation/me` | `{ todayMin, todaySec, streak, days[14]{day,min}, total }` |
+
+- 공통 규칙·상수: `src/meditation/programs.ts`(호흡 4가지, `phaseAt`, `nextCycleStart`, `buildTimeline`), `src/meditation/rules.ts`(15초 만료, 완료 판정, 연속 일수). 클라이언트·서버가 같은 파일을 쓴다.
+- 같은 방의 모든 사람은 `EPOCH(2026-12-15 00:00 KST)` + 한 숨 길이로 계산한 하나의 시계를 따른다 → 서로 신호를 주고받지 않아도 같은 순간에 들이쉬고 내쉰다.
+- 출석 횟수는 3.5초 이상 간격의 요청만 센다(연타로 부풀릴 수 없음). 1.5초 안에 다시 오면 쓰기 없이 목록만 돌려준다.
+- 점수·순위·XP 없음. 순위 탭에는 나오지 않는다.

@@ -8,8 +8,7 @@ import { api } from '../net'
 
 let offset = 0
 let speed = 1
-let anchorReal = 0
-let anchorServer = 0
+const VIRTUAL_BASE = Date.UTC(2026, 11, 14, 15, 0, 0) // programs.ts EPOCH 와 같은 값 (빠른 시계의 기준점)
 
 export const isDevHost = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
 export const getSpeed = () => speed
@@ -18,14 +17,13 @@ export const getOffset = () => offset
 /** 지금의 서버 시각 (ms) */
 export function serverNow(): number {
   if (speed === 1) return Date.now() + offset
-  return anchorServer + (Date.now() - anchorReal) * speed
+  // 빠른 시계: 서버 시각을 기준점에서부터 N배로 늘려 쓴다 → 기기가 달라도 같은 가상 시간을 본다
+  return VIRTUAL_BASE + (Date.now() + offset - VIRTUAL_BASE) * speed
 }
 
 export function enableSpeed(n: number) {
   if (!isDevHost() || !(n > 1) || n > 60) return false
   speed = n
-  anchorReal = Date.now()
-  anchorServer = Date.now() + offset
   return true
 }
 
@@ -46,7 +44,6 @@ export async function syncClock(samples = 5): Promise<boolean> {
   }
   if (!best) return false
   offset = best.off
-  if (speed !== 1) anchorServer = Date.now() + offset
   return true
 }
 

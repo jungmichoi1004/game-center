@@ -33,7 +33,7 @@ a{color:inherit;text-decoration:none}
 .pm-card-m b{font-size:19px;font-weight:800;color:var(--glow);white-space:nowrap}
 .pm-room{font-style:normal;font-size:18px;font-weight:700;color:var(--ink2);text-align:right}
 .pm-room.on{color:var(--warm)}
-.pm-ev{align-self:flex-start;min-height:44px;padding:0 6px;font-size:18px;color:var(--ink2);text-decoration:underline;text-underline-offset:3px}
+.pm-ev{align-self:flex-start;min-height:56px;padding:0 6px;font-size:18px;color:var(--ink2);text-decoration:underline;text-underline-offset:3px}
 .pm-opts{display:flex;flex-direction:column;gap:2px;margin:12px 0 4px;flex:none}
 .pm-sw{display:flex;align-items:center;gap:12px;min-height:56px;font-size:19px;font-weight:700;cursor:pointer}
 .pm-sw input{width:28px;height:28px;accent-color:#6CC4E0;flex:none}
@@ -45,18 +45,22 @@ a{color:inherit;text-decoration:none}
 .pm-quit{min-height:56px;padding:0 8px 0 2px;font-size:19px;font-weight:700;color:var(--ink2);white-space:nowrap}
 .pm-prog{font-size:19px;font-weight:800;text-align:center;flex:1}
 .pm-together{font-size:19px;font-weight:800;color:var(--warm);white-space:nowrap;min-width:84px;text-align:right}
-.pm-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1 1 auto;min-height:300px;text-align:center}
-.pm-orbwrap{position:relative;width:min(62vw,250px);aspect-ratio:1;display:flex;align-items:center;justify-content:center}
-.pm-orb{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 38% 32%,#FFFDF0 0%,#DDF1F8 28%,#9FD3EA 62%,#6FB1D3 100%);box-shadow:0 0 calc(30px + 50px * var(--breath)) rgba(160,220,245,.55),0 0 90px rgba(255,233,168,.12);transform:scale(.55);will-change:transform}
+.pm-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1 0 auto;text-align:center;padding:6px 0}
+.pm-orbwrap{position:relative;width:min(62vw,250px,24vh);aspect-ratio:1;display:flex;align-items:center;justify-content:center;margin:14px 0}
+@supports (height:1dvh){.pm-orbwrap{width:min(62vw,250px,24dvh)}}
+/* 빛 번짐: 크기가 변하는 동그라미 대신 따로 두어 네모난 자국이 생기지 않게 함 */
+.pm-orbwrap:before{content:'';position:absolute;inset:-38%;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(190,235,255,.55) 0%,rgba(160,220,245,.22) 38%,rgba(160,220,245,0) 68%);opacity:calc(.35 + .65 * var(--breath));transform:scale(calc(.7 + .3 * var(--breath)))}
+.pm-orb{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 38% 32%,#FFFDF0 0%,#DDF1F8 28%,#9FD3EA 62%,#6FB1D3 100%);box-shadow:0 0 24px rgba(160,220,245,.45);transform:scale(.55);will-change:transform}
 .pm-count{position:relative;font-size:56px;font-weight:800;color:#0B2A40;text-shadow:0 1px 0 rgba(255,255,255,.5);font-variant-numeric:tabular-nums;pointer-events:none}
 .pm-ripple{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(190,230,245,.55);opacity:0;pointer-events:none}
 .pm-orbwrap.hum .pm-ripple{animation:pmRip 2.4s ease-out infinite}
 .pm-orbwrap.hum .pm-ripple.r2{animation-delay:.8s}
 .pm-orbwrap.hum .pm-ripple.r3{animation-delay:1.6s}
 @keyframes pmRip{0%{transform:scale(.7);opacity:.7}100%{transform:scale(1.5);opacity:0}}
-.pm-label{font-size:42px;font-weight:800;letter-spacing:-.03em;margin-top:18px;min-height:52px}
+.pm-label{font-size:42px;font-weight:800;letter-spacing:-.03em;margin-top:6px;min-height:52px}
 .pm-sub{font-size:21px;color:var(--glow);min-height:32px;margin-top:2px}
 .pm-meta{font-size:19px;color:var(--ink2);min-height:28px;margin-top:6px}
+.pm-meta:empty{display:none}
 
 .pm-roomwrap{position:relative;flex:none;min-height:104px;margin-top:6px;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .pm-people{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 14px;max-width:100%;transform:scale(calc(1 + .06 * var(--breath)));transition:none}
@@ -72,9 +76,11 @@ a{color:inherit;text-decoration:none}
 .pm-person.enter{animation:pmEnter 1.2s ease-out both}
 .pm-person.leaving{opacity:0}
 @keyframes pmEnter{from{opacity:0;transform:translateY(12px) scale(.85)}to{opacity:1;transform:none}}
-.pm-seats{display:none;gap:14px;margin-top:8px}
+.pm-seats{display:none;gap:12px;margin:0 0 22px 14px;align-items:center}
+.pm-roomwrap.alone{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:flex-end}
 .pm-roomwrap.alone .pm-seats{display:flex}
-.pm-seats i{width:44px;height:44px;border-radius:50%;border:2px dashed rgba(190,230,245,.25);background:rgba(255,255,255,.03)}
+.pm-roomwrap.alone .pm-alone-note{flex:0 0 100%}
+.pm-seats i{width:40px;height:40px;border-radius:50%;border:2px dashed rgba(190,230,245,.25);background:rgba(255,255,255,.03)}
 .pm-more{font-size:18px;color:var(--ink2);margin-top:4px}
 .pm-alone-note{font-size:18px;color:var(--ink2);text-align:center;margin-top:8px;line-height:1.45}
 .pm-roomwrap:not(.alone) .pm-alone-note{display:none}
@@ -122,13 +128,33 @@ a{color:inherit;text-decoration:none}
 
 /* 키가 작은 화면(SE 등) */
 @media (max-height:700px){
-  .pm-stage{min-height:240px}
-  .pm-orbwrap{width:min(52vw,200px)}
-  .pm-count{font-size:44px}
-  .pm-label{font-size:40px;margin-top:10px;min-height:48px}
-  .pm-roomwrap{min-height:92px}
-  .pm-person .pm-av{width:46px;height:46px}
-  .pm-person.me .pm-av{width:50px;height:50px}
+  .pm-orbwrap{margin:8px 0}
+  .pm-count{font-size:40px}
+  .pm-label{font-size:40px;margin-top:2px;min-height:48px}
+  .pm-sub{font-size:19px;min-height:28px}
+  .pm-meta{min-height:24px;margin-top:2px}
+  .pm-roomwrap{min-height:84px;margin-top:2px}
+  .pm-person .pm-av{width:44px;height:44px}
+  .pm-person.me .pm-av{width:48px;height:48px}
+  .pm-seats i{width:34px;height:34px}
+  .pm-seats{margin:0 0 20px 10px;gap:10px}
+}
+@media (max-height:760px){.pm-s1{display:none}}
+@media (max-height:700px){.pm-n2{display:none}}
+@media (max-height:640px){
+  #scr-breath{padding-top:calc(var(--sat) + 2px);padding-bottom:calc(var(--sab) + 6px)}
+  .pm-top{min-height:56px}
+  .pm-stage{padding:0}
+  .pm-orbwrap{width:min(62vw,250px,17vh);margin:2px 0}
+  @supports (height:1dvh){.pm-orbwrap{width:min(62vw,250px,17dvh)}}
+  .pm-count{font-size:32px}
+  .pm-label{min-height:44px;margin-top:0;line-height:1.15}
+  .pm-sub{min-height:24px;line-height:1.3}
+  .pm-meta{min-height:22px;margin-top:0;line-height:1.25}
+  .pm-roomwrap{min-height:76px;margin-top:0}
+  .pm-foot{gap:2px;margin-top:4px}
+  .pm-remain{min-height:24px;line-height:1.2}
+  .pm-foot .pm-safe{font-size:18px;line-height:1.3;margin:0}
 }
 /* 움직임 줄이기: 동그라미 크기 변화만 남기고 물결·빛남·나타남 효과를 끈다 */
 @media (prefers-reduced-motion:reduce){

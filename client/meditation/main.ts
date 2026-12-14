@@ -8,7 +8,7 @@ import { kvDel, kvGet, kvSet } from '../storage'
 import { avatarHtml } from '../avatar'
 import { installShell } from '../shell'
 import { showRewards } from '../rewards'
-import { PROGRAMS, PROGRAM_ORDER, durationLabel, fmtMs, nextCycleStart, programById, type Program, type ProgramId } from '../../src/meditation/programs'
+import { PROGRAMS, PROGRAM_ORDER, durationLabel, fmtMs, nextCycleStart, phaseAt, programById, type Program, type ProgramId } from '../../src/meditation/programs'
 import { BEAT_MS } from '../../src/meditation/rules'
 import { Breather, type MyKind } from './breath'
 import { enableSpeed, getSpeed, isDevHost, observe, serverNow, syncClock } from './clock'
@@ -200,7 +200,7 @@ async function begin(id: ProgramId) {
   // 개발 미리보기 전용 빠른 시계: 서버가 준 시작 시각 대신 빠른 시계 기준으로 다시 계산
   if (getSpeed() > 1) startAt = nextCycleStart(p, serverNow(), 3000)
   ls.set('seenWake', '1')
-  if (first && !('wakeLock' in navigator && /Android|iP(hone|ad)/i.test(navigator.userAgent) === false)) toast('화면이 꺼지지 않게 해 주세요', 3500)
+  if (first) toast('화면이 꺼지지 않게 해 주세요', 3500)
   void lockScreen()
 
   const me = S.profile
@@ -278,7 +278,7 @@ function breathHtml(p: Program): string {
       <div class="pm-bar" id="pm-bar"><i></i></div>
       <p class="pm-remain" id="pm-remain"></p>
       <div class="pm-footbtns"><button type="button" class="pm-mini" id="pm-snd"></button>${canVibrate ? '<button type="button" class="pm-mini" id="pm-vib"></button>' : ''}</div>
-      <p class="pm-safe">${esc(SAFETY)} ${esc(DISCLAIMER)}</p>
+      <p class="pm-safe"><span class="pm-s1">${esc(SAFETY)} </span>${esc(DISCLAIMER)}</p>
     </div>`
 }
 
@@ -439,7 +439,7 @@ async function boot() {
   const want = q.get('program')
   if (want && programById(want)) openReady(want as ProgramId)
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {})
-  if (q.has('e2e')) (window as any).__pm = { S, get run() { return run }, begin, serverNow, PROGRAMS, snapshot: () => run?.br.snapshot(), isDevHost }
+  if (q.has('e2e')) (window as any).__pm = { S, get run() { return run }, begin, serverNow, PROGRAMS, snapshot: () => run?.br.snapshot(), isDevHost, phaseAt }
   document.documentElement.dataset.ready = '1'
 }
 boot()
