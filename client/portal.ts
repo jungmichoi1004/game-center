@@ -26,13 +26,24 @@ let currentTab: Tab = 'home'
 
 /* ------------------------------------------------------------------ toast */
 let toastTimer = 0
-function toast(msg: string) {
+function toast(msg: string, sub = '', kind: '' | 'ok' = '') {
   const t = $('toast')
-  t.textContent = msg
-  t.classList.add('show')
+  t.className = 'toast' + (kind ? ' ' + kind : '')
+  t.innerHTML = kind
+    ? `<span class="tt-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span><span class="tt-tx"><b>${esc(msg)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="tt-ok">확인</span>`
+    : esc(msg)
+  requestAnimationFrame(() => t.classList.add('show'))
   clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => t.classList.remove('show'), 2200)
+  toastTimer = window.setTimeout(() => t.classList.remove('show'), kind ? 3500 : 2200)
 }
+/** 알림 확인 카드는 누르면 바로 닫힘 */
+document.addEventListener('click', (e) => {
+  const t = $('toast')
+  if (t?.classList.contains('ok') && t.classList.contains('show') && (e.target as HTMLElement).closest('#toast')) {
+    clearTimeout(toastTimer)
+    t.classList.remove('show')
+  }
+})
 
 /* ------------------------------------------------------------------- auth */
 async function ensureAuth(): Promise<void> {
@@ -70,14 +81,32 @@ function showTab(tab: Tab, push = true) {
   if (push) history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab)
   if (tab === 'ranking') loadRanking()
   if (tab === 'me') loadMe()
+  if (tab === 'home') (window as any).__bannerJump?.()
 }
 
 /* -------------------------------------------------------------- carousel */
+/** 상단 배너: 처음 순서는 서버 HTML 직후 인라인 스크립트가 섞고,
+ *  앱이 열려 있는 동안에도 몇 초마다 무작위 배너로 넘어간다 (2026-12-14 대표님 요청).
+ *  손가락으로 만지는 중·상세 창이 열린 동안·다른 탭/화면에 있을 때는 멈춘다. */
+const AUTO_MS = 5000
+const HOLD_MS = 9000
 function initCarousel() {
   const car = $('carousel')
   const dots = [...document.querySelectorAll<HTMLButtonElement>('[data-dot]')]
   const slides = [...car.querySelectorAll<HTMLElement>('.slide')]
+  if (!slides.length) return
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let cur = 0
+  let holdUntil = 0
   let raf = 0
+  const leftOf = (i: number) => slides[i].offsetLeft - (car.clientWidth - slides[i].offsetWidth) / 2
+  const go = (i: number, smooth = true) => car.scrollTo({ left: leftOf(i), behavior: smooth && !reduce ? 'smooth' : 'auto' })
+  const pickRandom = () => {
+    if (slides.length < 2) return 0
+    let n = cur
+    while (n === cur) n = Math.floor(Math.random() * slides.length)
+    return n
+  }
   car.addEventListener('scroll', () => {
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(() => {
@@ -88,12 +117,26 @@ function initCarousel() {
         const d = Math.abs(s.offsetLeft + s.offsetWidth / 2 - mid)
         if (d < bestD) { bestD = d; best = i }
       })
+      cur = best
       dots.forEach((d, i) => d.classList.toggle('on', i === best))
     })
   }, { passive: true })
-  dots.forEach((d, i) =>
-    d.addEventListener('click', () => car.scrollTo({ left: slides[i].offsetLeft - (car.clientWidth - slides[i].offsetWidth) / 2, behavior: 'smooth' }))
-  )
+  // 사람이 만지면 잠시 멈춤
+  const hold = () => { holdUntil = Date.now() + HOLD_MS }
+  ;['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach((ev) => car.addEventListener(ev, hold, { passive: true }))
+  dots.forEach((d, i) => d.addEventListener('click', () => { hold(); go(i) }))
+  // 넘어갈 배너 그림을 미리 받아 두기 (가로로 숨은 그림은 lazy 라 늦게 뜸)
+  const warm = () => car.querySelectorAll<HTMLImageElement>('img[loading="lazy"]').forEach((m) => (m.loading = 'eager'))
+  'requestIdleCallback' in window ? (window as any).requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 1500)
+  const paused = () =>
+    document.hidden || currentTab !== 'home' || !$('game-sheet').hidden || Date.now() < holdUntil ||
+    car.getBoundingClientRect().bottom < 80 // 배너가 화면 위로 지나가 안 보일 때
+  setInterval(() => { if (!paused()) go(pickRandom()) }, AUTO_MS)
+  // 앱으로 돌아오거나 투데이 탭으로 돌아오면 바로 다른 배너로
+  const jump = () => { if (!document.hidden) { go(pickRandom(), false); hold(); holdUntil = Date.now() + 2500 } }
+  document.addEventListener('visibilitychange', jump)
+  window.addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) jump() })
+  ;(window as any).__bannerJump = jump
 }
 
 /* ------------------------------------------------------- filter & search */
@@ -140,6 +183,7 @@ function openSheet(id: string) {
         : `<button class="btn-secondary" type="button" id="notify-btn">나오면 알려 주세요</button><p class="d-soon">준비 중인 게임이에요.</p>`}
     </div>`
   $('notify-btn')?.addEventListener('click', () => saveNotify(id))
+  if (notifyList().has(id) && $('notify-btn')) $('notify-btn').textContent = '알림 신청됨 · 나오면 알려 드려요'
   $('sheet-backdrop').hidden = false
   $('game-sheet').hidden = false
   requestAnimationFrame(() => {
@@ -159,11 +203,28 @@ function closeSheet() {
 }
 
 /** 준비 중 게임 「나오면 알려 주세요」 */
+/** 받침 있으면 a(이), 없으면 b(가) */
+const josa = (w: string, a: string, b: string) => {
+  const c = w.charCodeAt(w.length - 1) - 0xac00
+  return c >= 0 && c <= 11171 && c % 28 ? a : b
+}
+const notifyList = () => new Set<string>(JSON.parse(localStorage.getItem('bt:notify') || '[]'))
 function saveNotify(id: string) {
-  const list = new Set<string>(JSON.parse(localStorage.getItem('bt:notify') || '[]'))
+  const list = notifyList()
+  const already = list.has(id)
   list.add(id)
   localStorage.setItem('bt:notify', JSON.stringify([...list]))
-  toast(`${nameOf(id)} — 나오면 메인에서 알려 드릴게요.`)
+  markNotified()
+  toast(already ? '이미 알림을 신청했어요' : '알림 신청 완료', `${nameOf(id)}${josa(nameOf(id), '이', '가')} 나오면 바로 알려 드릴게요`, 'ok')
+}
+/** 알림 신청한 게임의 버튼을 「신청됨」으로 */
+function markNotified() {
+  const list = notifyList()
+  document.querySelectorAll<HTMLElement>('[data-notify]').forEach((b) => {
+    if (!list.has(b.dataset.notify!) || b.classList.contains('done')) return
+    b.classList.add('done')
+    b.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>신청됨'
+  })
 }
 
 /* --------------------------------------------------- continue (saved game) */
@@ -458,6 +519,7 @@ async function boot() {
     b.addEventListener('click', () => notifyApp('training-close'))
   }
   initCarousel()
+  markNotified()
   const hash = location.hash.slice(1) as Tab
   if (['games', 'ranking', 'me'].includes(hash)) showTab(hash, false)
   await renderContinue()

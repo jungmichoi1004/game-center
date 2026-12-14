@@ -350,3 +350,21 @@ ol, ul { list-style: none; }
 .get.soon-get .ico { width: 20px; height: 20px; }
 .appicon image { image-rendering: auto; }
 @media (max-width: 360px) { .hero.has-art .h-tx h3 { font-size: 32px; } }
+
+/* 2026-12-14 알림 확인 카드: 화면 가운데 + 뒤를 어둡게 (아래쪽에서 배너와 겹쳐 조잡하던 문제) */
+.toast { width: min(440px, calc(100% - 32px)); max-width: none; }
+.toast.ok { top: 50%; bottom: auto; width: min(340px, calc(100% - 48px)); display: flex; flex-direction: column; align-items: center; gap: 0; padding: 26px 22px 18px;
+  text-align: center; border-radius: 28px; background: linear-gradient(170deg, #24386F, #172552); border: 1.5px solid rgba(255,214,107,.4);
+  box-shadow: 0 0 0 100vmax rgba(3,8,22,.55), 0 24px 50px -14px rgba(0,0,0,.7); transform: translate(-50%, -46%) scale(.94); pointer-events: none; cursor: pointer; }
+.toast.ok.show { transform: translate(-50%, -50%) scale(1); pointer-events: auto; }
+.tt-ic { flex: none; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--y); color: var(--y-ink); box-shadow: 0 0 0 8px rgba(255,214,107,.16); }
+.tt-ic svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.toast.show .tt-ic { animation: ring .7s ease .15s; }
+@keyframes ring { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-16deg); } 40% { transform: rotate(13deg); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(4deg); } }
+.tt-tx { margin-top: 16px; }
+.tt-tx b { display: block; font-size: 23px; font-weight: 900; line-height: 1.3; letter-spacing: -.02em; color: #fff; }
+.tt-tx small { display: block; font-size: 17px; font-weight: 600; line-height: 1.5; color: #C9D4EA; margin-top: 6px; }
+.tt-ok { display: flex; align-items: center; justify-content: center; align-self: stretch; margin-top: 20px; min-height: 54px; border-radius: 18px; background: var(--y); color: var(--y-ink); font-size: 19px; font-weight: 900; }
+/* 알림 신청한 버튼 */
+.get.soon-get.done { background: rgba(255,214,107,.18); border-color: rgba(255,214,107,.7); color: var(--y); }
+.get.ghost.done { color: var(--y); font-size: 14px; }

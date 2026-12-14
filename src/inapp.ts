@@ -29,7 +29,7 @@ function banner(msg){
 }
 }catch(e){}})();</script>
 <script>(function(){try{
-var V='bt-portal-v17',sw=navigator.serviceWorker;
+var V='bt-portal-v18',sw=navigator.serviceWorker;
 if(!sw||!sw.controller||!window.MessageChannel)return;
 var done=false,ch=new MessageChannel();
 ch.port1.onmessage=function(e){done=true;if(!e.data||e.data.v!==V)fix()};
@@ -44,4 +44,4 @@ function fix(){
 }catch(e){}})();</script>`
 
 /** Must equal CACHE in public/sw.js. Old workers (no version reply) are removed once per session by the guard above. */
-export const SW_VERSION = 'bt-portal-v17'
+export const SW_VERSION = 'bt-portal-v18'
