@@ -448,7 +448,12 @@ html.big-text .result-compare-sub { font-size: 15px; }
 .hud > .hud-best { display: flex; padding-left: 6px; font-size: 15px; }
 .hud > .hud-combo { flex-direction: row; align-items: center; gap: 6px; padding-right: 6px; }
 .hud > .hud-best, .hud > .hud-combo { min-height: 22px; }
+.hud > .hud-combo, .hud > .hud-combo.show { transform: none; } /* fade only: never slides into the row above */
 @media (max-width: 350px) {
-  .hud, #app.practice .hud { grid-template-columns: 52px 44px minmax(0,1fr) 44px 44px; }
+  /* very narrow phones: no spacer column, so a 5-digit score still fits beside the buttons */
+  .hud, #app.practice .hud { grid-template-columns: 52px 44px minmax(0,1fr) 44px; column-gap: 3px; }
+  #app.practice .hud { grid-template-areas: "home undo score sound" "best best combo combo"; }
+  #app:not(.practice) .hud { grid-template-areas: "home . score sound" "best best combo combo"; }
   #app.practice .hud-best { display: flex; }
+  #hud-score { font-size: 30px; }
 }

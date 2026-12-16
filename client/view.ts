@@ -263,9 +263,9 @@ export class GameView {
     // spare height (tall phones): give it to the tray so pieces are bigger and easier to grab,
     // and keep the board close to the HUD instead of floating in the middle
     const spare = H - 8 - (this.bw + gap + this.cell * trayRatio)
-    this.trayH = Math.round(this.cell * trayRatio + Math.max(0, Math.min(spare * 0.7, this.cell * 1.6)))
+    this.trayH = Math.round(this.cell * trayRatio + Math.max(0, Math.min(spare * 0.75, this.cell * 2.4)))
     const total = this.bw + gap + this.trayH
-    const top = Math.max(4, Math.floor((H - total) * 0.25))
+    const top = Math.max(4, Math.floor((H - total) * 0.2))
     this.bx = Math.round((W - this.bw) / 2)
     this.by = top
     this.trayY = this.by + this.bw + gap
@@ -518,7 +518,7 @@ export class GameView {
   private trayCellFor(slot: number) {
     const p = this.state?.tray[slot]
     const sh = p ? SHAPES[p.shape] : SHAPES[0]
-    return Math.min(this.trayCell, (this.slotW - 8) / sh.w, (this.trayH - 12) / sh.h)
+    return Math.min(this.trayCell, (this.slotW - 18) / sh.w, (this.trayH - 16) / sh.h)
   }
 
   /** Top-left and scale of a tray piece (at tray cell size). */
