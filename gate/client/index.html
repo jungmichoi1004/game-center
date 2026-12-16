@@ -31,7 +31,7 @@
       <div class="row1"><span id="place">숲길 입구</span><span id="dist"></span></div>
       <div id="progress"><div id="progress-bar"></div></div>
     </div>
-    <div id="lotus-chip" class="glass" data-icon="lotus"><span id="lotus-n">0</span></div>
+    <button id="lotus-chip" class="glass" data-icon="lotus" aria-label="수행 주머니 열기"><span id="lotus-n">0</span></button>
     <button id="btn-settings" class="glass round" data-icon="gear" aria-label="설정"></button>
   </header>
   <div id="zone-card"><div id="zone-name"></div><div id="zone-sub"></div></div>
@@ -66,7 +66,7 @@
     <div class="kicker">알아차림의 숲 · 첫 여정</div>
     <h2 id="finish-title">경내에 들어섰습니다</h2>
     <p>숲길을 걸어 일주문을 지나<br>고요한 석탑 마당에 닿았습니다.</p>
-    <ul id="finish-stats"><li><span>주운 연꽃</span><b id="finish-lotus"></b></li><li><span>걸은 시간</span><b id="finish-time"></b></li></ul>
+    <ul id="finish-stats"><li><span>주운 연꽃</span><b id="finish-lotus"></b></li><li><span>걸은 시간</span><b id="finish-time"></b></li><li><span>얻은 크레딧</span><b id="finish-credit"></b></li></ul>
     <div class="btns"><button id="btn-finish-stay" class="ghost">머물기</button><button id="btn-finish-again" class="gold">처음부터 다시</button></div>
     <p class="next">다음 길 · 천왕문 (준비 중)</p>
   </div>
@@ -124,6 +124,21 @@
   </div>
 </section>
 
+<section id="bag" class="sheet-bg hide">
+  <div class="sheet" role="dialog" aria-label="수행 주머니">
+    <h2>수행 주머니 <button id="btn-close-bag" data-icon="close" aria-label="닫기"></button></h2>
+    <ul id="bag-list"></ul>
+    <p class="bag-credit">모은 크레딧 <b id="bag-credit">0</b> <span id="bag-credit-all"></span></p>
+    <p class="help">아이템은 길가에 드문드문 놓여 있습니다. 그 위를 지나가면 줍습니다.</p>
+  </div>
+</section>
+<section id="scroll" class="sheet-bg center hide" aria-label="지혜의 두루마리">
+  <div class="card scroll-card" role="dialog">
+    <div class="kicker">지혜의 두루마리</div>
+    <p id="scroll-text"></p>
+    <div class="btns"><button id="btn-scroll-close" class="gold">마음에 새기기</button></div>
+  </div>
+</section>
 <section id="settings" class="sheet-bg hide">
   <div class="sheet" role="dialog" aria-label="설정">
     <h2>설정 <button id="btn-close-settings" data-icon="close" aria-label="닫기"></button></h2>

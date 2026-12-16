@@ -3,6 +3,7 @@ import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
 import { World } from './world'
 import { Voice } from './voice'
+import { ITEM_INFO, TEACHINGS, iconCanvas, type ItemKind } from './items'
 import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from './course'
 /** 구역별 햇살 세기(숲길 입구·벚꽃길·계곡·대숲·쉼터·일주문 길·전나무·연못·돌계단·석탑 마당) */
 const ZONES_SUN = [0.55, 0.4, 0.25, 0.5, 0.3, 0.45, 0.6, 0.25, 0.3, 0.25]
@@ -78,7 +79,14 @@ $('btn-start').addEventListener('click', async () => {
 function startWorld(l: Loaded) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
   world = new World($<HTMLCanvasElement>('scene'), l, tier)
-  world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다'); bump($('lotus-chip')) }
+  world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); bump($('lotus-chip')); addCredit(1) }
+  // v13 아이템
+  world.onItem = k => {
+    sound?.lotus(); if (k !== 'scroll') toast(ITEM_INFO[k].text, 3200); bump($('lotus-chip')); addCredit(ITEM_INFO[k].credit)
+    if (k === 'golden' || k === 'gem') sound?.chime()
+    if (k === 'scroll') openScroll()
+  }
+  world.onShield = () => toast('마음의 방패가 장애물을 넘게 도와주었습니다', 2600)
   world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
   world.life.onFlock = () => sound?.chirp(2 + Math.floor(Math.random() * 3))
   world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
@@ -287,6 +295,7 @@ async function courtyard() {
   if (!world || world.stage !== 2 || !world.arrived) return
   const sec = Math.round((performance.now() - journeyStart) / 1000)
   $('finish-lotus').textContent = `${world.lotusCount} / ${world.lotusTotal}송이`
+  $('finish-credit').textContent = `+${journeyCredit()}`
   $('finish-time').textContent = sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`
   $('finish').classList.remove('hide')
 }
@@ -304,6 +313,37 @@ $('btn-ask').addEventListener('click', () => { gate.reopen(); syncAsk(gate.phase
 // ── 설정(소리·화질) ──
 $('btn-settings').addEventListener('click', () => { syncSoundUi(); syncQualityUi(); $('perf-now').textContent = '지금: 측정 중…'; $('settings').classList.remove('hide') })
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hide'))
+// ── v13 수행 주머니 · 크레딧(지금은 이 기기에만 저장. 서버 연결은 나중에) ──
+const CKEY = 'gow.credits'
+const totalCredit = () => +(localStorage.getItem(CKEY) || 0)
+function addCredit(n: number) { if (n > 0) localStorage.setItem(CKEY, String(totalCredit() + n)) }
+const journeyCredit = () => world ? world.lotusCount + world.items.credits : 0
+const BAG: ItemKind[] = ['golden', 'gem', 'shield', 'wind', 'scroll']
+const iconUrl = {} as Record<ItemKind, string>
+function openBag() {
+  if (!world) return
+  const ul = $('bag-list'); ul.innerHTML = ''
+  const row = (img: string, name: string, sub: string, has: boolean) => {
+    const li = document.createElement('li'); if (!has) li.className = 'none'
+    li.innerHTML = `${img}<div><span></span><b></b></div>`
+    li.querySelector('span')!.textContent = name; li.querySelector('b')!.textContent = sub; ul.appendChild(li)
+  }
+  row(`<span class="bag-lotus">${ICON.lotus}</span>`, '작은 연꽃', `${world.lotusCount} / ${world.lotusTotal}송이`, world.lotusCount > 0)
+  for (const k of BAG) {
+    iconUrl[k] ??= iconCanvas(k).toDataURL()
+    const n = world.items.got[k]
+    const sub = k === 'shield' ? (n ? `남은 방패 ${world.shields}` : '아직 못 찾음') : k === 'wind' ? (world.boostT > 0 ? `${Math.ceil(world.boostT)}초 남음` : n ? '지나간 바람' : '아직 못 찾음') : n ? `${n}개` : '아직 못 찾음'
+    row(`<img src="${iconUrl[k]}" alt="">`, ITEM_INFO[k].name, sub, n > 0)
+  }
+  $('bag-credit').textContent = `+${journeyCredit()}`
+  $('bag-credit-all').textContent = `(지금까지 모두 ${totalCredit()})`
+  $('bag').classList.remove('hide')
+}
+$('lotus-chip').addEventListener('click', openBag)
+$('btn-close-bag').addEventListener('click', () => $('bag').classList.add('hide'))
+let scrollN = 0
+function openScroll() { $('scroll-text').textContent = TEACHINGS[scrollN++ % TEACHINGS.length]; $('scroll').classList.remove('hide'); voice.say($('scroll-text').textContent!) }
+$('btn-scroll-close').addEventListener('click', () => $('scroll').classList.add('hide'))
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').classList.add('hide') })
 for (const c of ['music', 'nature', 'sfx'] as Channel[]) {
   $<HTMLInputElement>(`vol-${c}`).addEventListener('input', e => sound?.setVol(c, +(e.target as HTMLInputElement).value / 100))

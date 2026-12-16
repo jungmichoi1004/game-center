@@ -6,6 +6,7 @@ import type { Loaded } from './assets'
 import { Player, blobTexture } from './player'
 import { Batch, windTime } from './billboard'
 import { Life } from './life'
+import { Items, type ItemKind } from './items'
 import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
@@ -148,10 +149,18 @@ export class World {
   private jumpV = 0
   /** 낮은 장애물 앞에서 톡: 그 장애물 너머까지 폴짝 건너뛴다(한 손가락으로도 넘을 수 있게) */
   private hop: { from: number; to: number; t: number } | null = null
+  private pendingHop = false
   get airborne() { return this.jumpY > 0 || this.jumpV > 0 }
   readonly obstacles: Obstacle[]
   /** v11 새 떼·나비·학 */
   readonly life: Life
+  /** v13 아이템 */
+  readonly items: Items
+  /** 동행의 바람(남은 초) · 마음의 방패(남은 개수) */
+  boostT = 0
+  shields = 0
+  onItem?: (k: ItemKind) => void
+  onShield?: () => void
   private obNear = new Set<Obstacle>()
   private obBlockT = 0
   private inPuddle: Obstacle | null = null
@@ -380,6 +389,12 @@ export class World {
       this.lotus.push({ g, flower, glow, d: p.d, x: p.x, state: 0, f: 0 })
     }
     this.lotusTotal = this.lotus.length
+    this.items = new Items(this.scene, glowTex)
+    this.items.onPick = k => {
+      if (k === 'wind') this.boostT = 15
+      if (k === 'shield') this.shields++
+      this.onItem?.(k)
+    }
 
     // 꽃잎
     this.petalPos = new Float32Array(MAX_PETALS * 3); this.petalPh = new Float32Array(MAX_PETALS)
@@ -485,6 +500,7 @@ export class World {
   get stopD() { return this.stage === 1 ? STOP_D : STOP2_D }
 
   restart() {
+    this.items.reset(); this.boostT = 0; this.shields = 0
     this.life.reset()
     this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
     this.jumpY = 0; this.jumpV = 0; this.hop = null; this.obNear.clear(); this.inPuddle = null
@@ -529,7 +545,8 @@ export class World {
     const pud = this.obstacles.find(o => o.kind === 'puddle' && Math.abs(this.d - o.d) < o.depth / 2 && this.x > o.x0 - 0.2 && this.x < o.x1 + 0.2) ?? null
     if (pud && this.jumpY < 0.05 && pud !== this.inPuddle) this.onPuddle?.(pud)
     this.inPuddle = pud && this.jumpY < 0.05 ? pud : (pud ? this.inPuddle : null)
-    const wet = this.inPuddle ? 0.55 : 1
+    const wet = (this.inPuddle ? 0.55 : 1) * (this.boostT > 0 ? 1.35 : 1)   // v13 동행의 바람: 잠시 1.35배
+    if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt)
     const step = this.speed * WALK_SPEED * mul * wet * dt, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw)
     {
       // v10 장애물: 넘을 높이보다 낮게 있으면 들어가지 못하고 그 자리에 멈춘다(옆으로는 움직일 수 있음)
@@ -545,7 +562,9 @@ export class World {
         const inX = nx > o.x0 - 0.3 && nx < o.x1 + 0.3
         if (inX && Math.abs(nd - o.d) < reach && Math.abs(this.d - o.d) >= reach - 1e-6) {
           nd = this.d
-          if (this.obBlockT <= 0 && this.speed > 0.2) { this.obBlockT = 2.5; this.onBlocked?.(o) }
+          // v13 마음의 방패: 낮은 장애물에 막히면 하나를 써서 저절로 건너뛴다
+          if (this.shields > 0 && o.kind !== 'bigtree' && this.jumpY === 0 && this.speed > 0.2) { this.shields--; this.onShield?.(); this.pendingHop = true }
+          else if (this.obBlockT <= 0 && this.speed > 0.2) { this.obBlockT = 2.5; this.onBlocked?.(o) }
         }
       }
       this.d = nd
@@ -665,6 +684,10 @@ export class World {
         if (l.f >= 1) { l.state = 2; l.g.visible = false }
       }
     }
+
+    // v13 아이템
+    this.items.update(dt, this.time, this.d, this.x, this.jumpY)
+    if (this.pendingHop) { this.pendingHop = false; this.jump() }
 
     // 꽃잎(카메라 주변 상자 안에서 순환, 구역마다 양이 다름)
     const n = Math.min(MAX_PETALS, Math.round(this.cfg.petals * ZONES[Math.max(0, zi)].petals))

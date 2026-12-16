@@ -39,7 +39,7 @@ svg { width:24px; height:24px; display:block; }
 #dist { font-size:13px; opacity:.85; }
 #progress { margin-top:6px; height:3px; border-radius:2px; background:rgba(255,255,255,.25); overflow:hidden; }
 #progress-bar { height:100%; width:0; background:linear-gradient(90deg,#f3dca4,#fff4d6); }
-#lotus-chip { display:flex; align-items:center; gap:4px; padding:0 12px; border-radius:16px; font-size:16px; font-weight:700; color:#ffe3ec; }
+#lotus-chip { border:0; cursor:pointer; font-family:inherit; display:flex; align-items:center; gap:4px; padding:0 12px; border-radius:16px; font-size:16px; font-weight:700; color:#ffe3ec; }
 #lotus-chip svg { width:22px; height:22px; color:#ffc4d6; }
 #lotus-chip.bump { animation:bump .5s ease; }
 @keyframes bump { 40% { transform:scale(1.14); } }
@@ -258,3 +258,17 @@ body[data-gate="finish"] #controls, body[data-gate="finish"] .lane { display:non
 @keyframes hintup { 0%,15% { transform:translateY(0); opacity:0; } 25% { opacity:1; } 70% { transform:translateY(-26px); opacity:1; } 100% { transform:translateY(-26px); opacity:0; } }
 @media (prefers-reduced-motion: reduce) { #hint .hand i { animation:none; } }
 body[data-gate]:not([data-gate="idle"]) #stick, body[data-gate]:not([data-gate="idle"]) #hint { display:none; }
+
+/* v13 수행 주머니 · 지혜의 두루마리 */
+#bag-list { list-style:none; margin:4px 0 10px; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#bag-list li { display:flex; align-items:center; gap:10px; padding:10px; border-radius:14px; background:#fff8e8; border:1px solid var(--gold2); font-size:15px; }
+#bag-list li.none { opacity:.45; }
+#bag-list img { width:40px; height:40px; }
+#bag-list b { display:block; font-size:13px; opacity:.7; font-weight:500; }
+.bag-credit { font-size:16px; margin:4px 0; }
+.bag-credit b { font-size:20px; color:#9a6d1e; }
+#bag-credit-all { font-size:13px; opacity:.65; }
+.scroll-card { background:linear-gradient(#f6ecd2, #efe0bc); }
+#scroll-text { font-size:18px; line-height:1.7; margin:14px 4px 18px; word-break:keep-all; }
+.bag-lotus svg { width:40px; height:40px; color:#e88aa8; }
+.bag-lotus { display:flex; width:40px; height:40px; flex:none; }
