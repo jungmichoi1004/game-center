@@ -25,6 +25,7 @@ function sideLimit(d: number) {
 }
 import { Keeper } from './keeper'
 import { buildObstacles, type Obstacle } from './obstacles'
+import { Nature3D, m3dOn } from './models3d'
 import { MAX_PETALS, TIERS, type Tier, type TierCfg } from './quality'
 
 const GW = 9                                   // 가운데 땅(길 포함) 폭
@@ -149,6 +150,8 @@ export class World {
   private hop: { from: number; to: number; t: number } | null = null
   get airborne() { return this.jumpY > 0 || this.jumpV > 0 }
   readonly obstacles: Obstacle[]
+  /** v11 3D 모델 시험 구간(없으면 null) */
+  readonly nature: Nature3D | null = null
   private obNear = new Set<Obstacle>()
   private obBlockT = 0
   private inPuddle: Obstacle | null = null
@@ -322,6 +325,11 @@ export class World {
 
     // 코스 배치(고정 시드 → 매번 같은 숲)
     const course = buildCourse()
+    // v11: 숲길 입구~벚꽃길은 그림판 대신 3D 모델(Kenney CC0)
+    if (m3dOn() && loaded.models.byteLength > 0) {
+      this.nature = new Nature3D(this.scene, loaded.models, course.trees, course.smalls)
+      course.trees = this.nature.keptTrees; course.smalls = this.nature.keptSmalls
+    }
     // 나무 발밑 그림자
     const sg = new THREE.PlaneGeometry(1, 0.6); sg.rotateX(-Math.PI / 2)
     const shadows = new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.42, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), course.shadows.length)
@@ -494,6 +502,7 @@ export class World {
 
   update(dt: number) {
     this.time += dt
+    this.nature?.update(dt, this.d)
     const busy = this.player.clip === 'hapjang' || this.player.clip === 'sit' || !!this.bowPending
     if (this.bowPending && this.fp < 0.3) { const done = this.bowPending; this.bowPending = null; this.player.hapjang().then(done) }
     // 걷기 속도(부드럽게 출발/정지)

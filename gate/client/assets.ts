@@ -7,7 +7,7 @@ export type ImageName = typeof IMAGES[number]
 export type SoundName = typeof SOUNDS[number]
 export const assetUrl = (file: string) => `assets/${file}?v=${__VER__}`
 
-export interface Loaded { images: Record<ImageName, HTMLImageElement>; sounds: Record<SoundName, ArrayBuffer> }
+export interface Loaded { images: Record<ImageName, HTMLImageElement>; sounds: Record<SoundName, ArrayBuffer>; models: ArrayBuffer }
 
 async function loadImage(file: string): Promise<HTMLImageElement> {
   const img = new Image()
@@ -23,7 +23,8 @@ async function loadBuf(file: string): Promise<ArrayBuffer> {
 }
 
 export async function loadAll(onProgress: (p: number) => void): Promise<Loaded> {
-  const jobs: { file: string; run: () => Promise<unknown>; key: string; kind: 'img' | 'snd' }[] = [
+  const jobs: { file: string; run: () => Promise<unknown>; key: string; kind: 'img' | 'snd' | 'bin' }[] = [
+    { file: 'nature3d.bin', key: 'models', kind: 'bin', run: () => loadBuf('nature3d.bin') },   // v11 3D 모델(Kenney CC0)
     ...IMAGES.map(n => ({ file: `${n}.webp`, key: n, kind: 'img' as const, run: () => loadImage(`${n}.webp`) })),
     ...SOUNDS.map(n => ({ file: `${n}.mp3`, key: n, kind: 'snd' as const, run: () => loadBuf(`${n}.mp3`) })),
   ]
@@ -32,6 +33,7 @@ export async function loadAll(onProgress: (p: number) => void): Promise<Loaded> 
   let done = 0
   const images = {} as Record<ImageName, HTMLImageElement>
   const sounds = {} as Record<SoundName, ArrayBuffer>
+  let models = new ArrayBuffer(0)
   const queue = [...jobs]
   const worker = async () => {
     for (let j = queue.shift(); j; j = queue.shift()) {
@@ -40,6 +42,7 @@ export async function loadAll(onProgress: (p: number) => void): Promise<Loaded> 
         try {
           const v = await j.run()
           if (j.kind === 'img') images[j.key as ImageName] = v as HTMLImageElement
+          else if (j.kind === 'bin') models = v as ArrayBuffer
           else sounds[j.key as SoundName] = v as ArrayBuffer
           lastErr = null; break
         } catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 600 * (attempt + 1))) }
@@ -49,5 +52,5 @@ export async function loadAll(onProgress: (p: number) => void): Promise<Loaded> 
     }
   }
   await Promise.all([worker(), worker(), worker(), worker()])
-  return { images, sounds }
+  return { images, sounds, models }
 }
