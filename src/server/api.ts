@@ -19,6 +19,7 @@ import { rewardDay } from './credits'
 import { awardForSubmission,rewardPreview } from './rewards'
 import { checkWorldSession } from './world-session'
 import { discover } from './discovery'
+import { logClientEvent } from './events'
 import { linkMember, ticketKind, verifyTicket } from './member-link'
 import { checkStatuses, flushGrants, purgeDue, membersOnly, scheduleJobs, worldApiOn, worldBalance, worldSubOf, NOT_HIDDEN_S } from './world'
 import { cleanNickname, randomToken, randomU32, rateLimit, safeEqual, sha256Hex } from './util'
@@ -614,6 +615,12 @@ api.post('/rewards/weekly/claim', async (c) => {
 })
 
 /* ------------------------------------------------------------------- stats */
+api.post('/events', async (c) => {
+  const u = requireUser(c)
+  if (!u) return err(c, 401, 'unauthorized')
+  return logClientEvent(c, u)
+})
+
 api.get('/stats', async (c) => {
   const u = requireUser(c)
   if (!u) return err(c, 401, 'unauthorized')
