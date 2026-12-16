@@ -8,7 +8,7 @@ const OUT = '/home/user/gate-src/shots2'; fs.mkdirSync(OUT, { recursive: true })
 let pass = 0, fail = 0
 const answerPos = []
 const ok = (c, m) => { if (c) { pass++; console.log('PASS', m) } else { fail++; console.log('FAIL', m) } }
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
+const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
 for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devices['Galaxy S9+']], ['small360', { ...devices['Galaxy S9+'], viewport: { width: 360, height: 640 } }]]) {
   const ctx = await browser.newContext({ ...dev })
   const page = await ctx.newPage()
@@ -130,8 +130,44 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.waitForTimeout(500)
   ok(await page.evaluate(() => document.getElementById('q-explain').textContent.length > 20), `${name}: 정답 → 문이 열리고 풀이 표시`)
   await page.screenshot({ path: `${OUT}/${name}_13_explain.png` })
-  await page.tap('#btn-again'); await page.waitForTimeout(500)
-  ok(await page.evaluate(() => window.__gow.world.d < 2 && !window.__gow.world.arrived && !window.__gow.world.gateOpened && document.body.dataset.gate === 'idle'), `${name}: 다시 걷기 → 처음부터, 문 닫힘`)
+  // ── v8: 문 안으로 → 일주문 통과 → 전나무 숲길 → 연못 돌길 → 돌계단 → 석탑 마당 ──
+  await page.tap('#btn-again'); await page.waitForTimeout(600)
+  ok(await page.evaluate(() => { const w = window.__gow.world; return w.stage === 2 && !w.arrived && w.walking && document.body.dataset.gate === 'idle' && w.keeper.bowing }),
+    `${name}: 문 안으로 들어가기 → 도인 배웅 합장 + 경내로 걷기 시작`)
+  await page.evaluate(() => { const w = window.__gow.world; w.view = 'first'; w.fp = 1; w.x = w.targetX = 0; w.d = 131 })
+  await page.waitForTimeout(500)
+  const pass1 = await page.evaluate(() => ({ p: window.__gow.world.passage, css: +document.getElementById('passage').style.opacity }))
+  ok(pass1.p > 0.5 && pass1.css > 0.5, `${name}: 일주문에 다가가면 빛이 차오름 (${pass1.p.toFixed(2)})`)
+  await page.screenshot({ path: `${OUT}/${name}_14_pass.png` })
+  await page.evaluate(() => { window.__gow.world.d = 139 })
+  await page.waitForTimeout(1800)
+  const pass2 = await page.evaluate(() => { const w = window.__gow.world; return { p: w.passage, gate: w['gateParts'].some(o => o.visible), place: document.getElementById('place').textContent } })
+  ok(pass2.p < 0.05 && !pass2.gate && pass2.place === '전나무 숲길', `${name}: 문을 지나면 빛이 걷히고 경내(${pass2.place})`)
+  await page.screenshot({ path: `${OUT}/${name}_15_pine.png` })
+  await page.evaluate(() => { window.__gow.world.d = 154 })
+  await page.waitForTimeout(1600)
+  ok(await page.evaluate(() => document.getElementById('place').textContent === '연못가'), `${name}: 연못 가운데 돌길`)
+  await page.screenshot({ path: `${OUT}/${name}_16_pond.png` })
+  const climb = await page.evaluate(async () => {
+    const w = window.__gow.world; w.d = 168; await new Promise(r => setTimeout(r, 300)); const y0 = w.player.group.position.y
+    w.d = 186; await new Promise(r => setTimeout(r, 300)); return w.player.group.position.y - y0
+  })
+  ok(climb > 1.8, `${name}: 돌계단을 오름 (${climb.toFixed(2)}m)`)
+  await page.screenshot({ path: `${OUT}/${name}_17_plaza.png` })
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 191.4; w.walking = true })
+  await page.waitForFunction(() => window.__gow.world.arrived && window.__gow.world.stage === 2, null, { timeout: 8000 })
+  await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 8000 })
+  ok(true, `${name}: 석탑 마당 도착 → 석탑 앞 합장`)
+  await page.waitForSelector('#finish:not(.hide)', { timeout: 15000 })
+  const fin = await page.evaluate(() => ({ lotus: document.getElementById('finish-lotus').textContent, time: document.getElementById('finish-time').textContent, ctrl: getComputedStyle(document.getElementById('controls')).display }))
+  ok(/\/ 10송이/.test(fin.lotus) && fin.time.length > 1 && fin.ctrl === 'none', `${name}: 여정 마침 카드 (연꽃 ${fin.lotus}, ${fin.time})`)
+  await page.screenshot({ path: `${OUT}/${name}_18_finish.png` })
+  await page.tap('#btn-finish-stay'); await page.waitForTimeout(300)
+  ok(await page.evaluate(() => document.getElementById('finish').classList.contains('hide') && !document.getElementById('btn-journey').classList.contains('hide')), `${name}: 머물기 → 카드 닫고 「여정 마침」 버튼`)
+  await page.tap('#btn-journey'); await page.waitForTimeout(300)
+  await page.tap('#btn-finish-again'); await page.waitForTimeout(600)
+  ok(await page.evaluate(() => { const w = window.__gow.world; return w.d < 2 && w.stage === 1 && !w.arrived && !w.gateOpened && w['gateParts'].every(o => o.visible) && document.body.dataset.gate === 'idle' && document.getElementById('finish').classList.contains('hide') }),
+    `${name}: 처음부터 다시 → 숲길 입구, 문 닫힘`)
   // 설정: fps 표시
   await page.tap('#btn-settings'); await page.waitForTimeout(2600)
   const perf = await page.evaluate(() => document.getElementById('perf-now').textContent)

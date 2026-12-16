@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c9d3d2">
 <title>불사의 문 · GATE OF WISDOM</title>
+<link rel="icon" href="data:,">
 <link rel="preload" as="image" href="assets/title.webp?v=__VER__">
 <link rel="stylesheet" href="style.css?v=__VER__">
 </head>
@@ -51,6 +52,20 @@
 <div id="keeper-say" class="hide" role="status"><b>문지기</b><span id="keeper-say-text"></span></div>
 <button id="btn-skip" class="hide">건너뛰기</button>
 <button id="btn-ask" class="hide">물음 다시 보기</button>
+<button id="btn-journey" class="hide">여정 마침 · 다시 보기</button>
+<div id="passage" aria-hidden="true"></div>
+
+<!-- v8: 경내 석탑 마당 도착 -->
+<section id="finish" class="sheet-bg center hide" aria-label="여정을 마쳤습니다">
+  <div class="card" role="dialog" aria-labelledby="finish-title">
+    <div class="kicker">알아차림의 숲 · 첫 여정</div>
+    <h2 id="finish-title">경내에 들어섰습니다</h2>
+    <p>숲길을 걸어 일주문을 지나<br>고요한 석탑 마당에 닿았습니다.</p>
+    <ul id="finish-stats"><li><span>주운 연꽃</span><b id="finish-lotus"></b></li><li><span>걸은 시간</span><b id="finish-time"></b></li></ul>
+    <div class="btns"><button id="btn-finish-stay" class="ghost">머물기</button><button id="btn-finish-again" class="gold">처음부터 다시</button></div>
+    <p class="next">다음 길 · 천왕문 (준비 중)</p>
+  </div>
+</section>
 
 <section id="gate-quiz" class="hide" aria-label="문지기의 물음">
   <div class="hanji" role="dialog" aria-labelledby="q-text">
@@ -73,7 +88,7 @@
       <button id="btn-report" class="qtool small" data-icon="flag" aria-label="이 문제가 이상해요"></button>
     </footer>
     <div id="q-after" class="btns hide">
-      <button id="btn-stay" class="ghost">머물기</button><button id="btn-again" class="gold">다시 걷기</button>
+      <button id="btn-stay" class="ghost">머물기</button><button id="btn-again" class="gold">문 안으로 들어가기</button>
     </div>
   </div>
 </section>

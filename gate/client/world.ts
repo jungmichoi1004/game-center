@@ -5,10 +5,10 @@ import * as THREE from 'three'
 import type { Loaded } from './assets'
 import { Player, blobTexture } from './player'
 import { Batch } from './billboard'
-import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D } from './course'
+import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
-import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist } from './track'
+import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist } from './track'
 import { Keeper } from './keeper'
 import { MAX_PETALS, TIERS, type Tier, type TierCfg } from './quality'
 
@@ -28,6 +28,7 @@ const SKY_IMG_ASPECT = 1080 / 1920, SKY_HORIZON_IMG = 0.62
 const FOG = new THREE.Color('#c9d3d2')
 const FOG_STREAM = new THREE.Color('#b4c8c3')
 const FOG_BAMBOO = new THREE.Color('#9fb197')
+const FOG_TEMPLE = new THREE.Color('#d3d0c4')     // v8 경내: 따뜻한 회백색
 /** 도인 자리: 멈추는 곳보다 3.4m 앞, 길 오른쪽(수행자와 마주 보는 거리) */
 export const KEEPER = { x: 1.45, d: STOP_D + 3.4, h: 1.86 }
 const CAM3 = { y: 2.75, back: 5.4, lookY: 1.25, ahead: 8 }
@@ -76,6 +77,41 @@ function edgeMask(w: number, h: number, ex: number, ey: number) {
   return new THREE.CanvasTexture(cv)
 }
 
+/** v8 돌계단 한 칸(위: 밟는 면, 아래 끝: 다음 칸과의 그늘진 턱) — 길이 방향으로 반복 */
+function stepCanvas() {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64
+  const g = cv.getContext('2d')!
+  const gr = g.createLinearGradient(0, 0, 0, 64)
+  gr.addColorStop(0, '#8d877b'); gr.addColorStop(0.16, '#b9b2a3'); gr.addColorStop(0.8, '#c9c2b2'); gr.addColorStop(0.9, '#d8d1c1'); gr.addColorStop(1, '#6f6a60')
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 64)
+  let s = 7; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  for (let i = 0; i < 900; i++) { const v = 150 + R() * 70 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 12},${0.18 + R() * 0.2})`; g.fillRect(R() * 256, 6 + R() * 52, 1 + R() * 3, 1 + R() * 2) }
+  // 돌 이음매(한 칸에 두세 장)
+  g.fillStyle = 'rgba(70,64,56,.55)'; for (const x of [78 + R() * 20, 168 + R() * 20]) g.fillRect(x, 6, 2, 50)
+  g.fillStyle = 'rgba(40,36,30,.5)'; g.fillRect(0, 0, 256, 3)
+  return cv
+}
+/** v8 마당 박석(넓적한 돌을 엇갈려 깐 바닥) */
+function pavingCanvas() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256
+  const g = cv.getContext('2d')!
+  g.fillStyle = '#8f897d'; g.fillRect(0, 0, 256, 256)
+  let s = 11; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  const rows = 4, rh = 256 / rows
+  for (let y = 0; y < rows; y++) {
+    let x = y % 2 ? -32 : 0
+    while (x < 256) {
+      const w = 52 + R() * 40, v = 176 + R() * 34 | 0
+      g.fillStyle = `rgb(${v},${v - 6},${v - 16})`
+      g.fillRect(x + 2, y * rh + 2, Math.min(w, 256 - x) - 4, rh - 4)
+      if (x < 0) { g.fillRect(256 + x + 2, y * rh + 2, -x - 4, rh - 4) }
+      for (let i = 0; i < 40; i++) { const q = v - 20 + R() * 40 | 0; g.fillStyle = `rgba(${q},${q - 5},${q - 14},.35)`; g.fillRect(x + 4 + R() * (w - 8), y * rh + 4 + R() * (rh - 8), 2, 2) }
+      x += w
+    }
+  }
+  return cv
+}
+
 interface Lotus { g: THREE.Group; flower: THREE.Sprite; glow: THREE.Sprite; d: number; x: number; state: 0 | 1 | 2; f: number }
 
 export class World {
@@ -102,6 +138,13 @@ export class World {
   onAmb: ((forest: number, stream: number, bamboo: number) => void) | null = null
   onBridgeEnter: (() => void) | null = null
   onKeeperSeen: (() => void) | null = null
+  /** v8: 석탑 마당 도착 */
+  onCourtyard: (() => void) | null = null
+  /** 1 = 일주문까지, 2 = 일주문 안(경내) */
+  stage: 1 | 2 = 1
+  /** 일주문을 지날 때 화면을 감싸는 빛(0~1, 화면 덮개에 쓰임) */
+  passage = 0
+  private gateParts: THREE.Object3D[] = []
   private wasOnBridge = false
   private keeperSeen = false
 
@@ -112,6 +155,7 @@ export class World {
   private batches: Batch[] = []
   private waterTex: THREE.Texture
   private waterTex2: THREE.Texture
+  private pondTex!: THREE.Texture
   readonly keeper: Keeper
   private greetKeeper = false
   private gateGlow: THREE.Sprite
@@ -149,9 +193,10 @@ export class World {
     // v6: 굽이치며 오르는 산길 — 땅은 언덕·비탈이 있는 격자, 흙길은 길을 따라 휘는 띠
     this.scene.add(buildTerrain(mkTex(img.grass_l, { wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, aniso }), 2))
     // 흙길: 다리 구간은 비우고 앞뒤 두 토막(무늬가 이어지도록 v 오프셋 맞춤)
-    const pd0 = D_MIN, pd1 = GATE_D + 60
+    const pd0 = D_MIN, pd1 = PLAZA.d0 + 1
     const roadMask = edgeMask(128, 4, 0.2, 0)
-    for (const [a0, a1] of [[pd0, BRIDGE.d0 + 0.4], [BRIDGE.d1 - 0.4, pd1]]) {
+    // v8: 다리 구간과 연못 가운데 돌길 구간은 흙길을 비운다
+    for (const [a0, a1] of [[pd0, BRIDGE.d0 + 0.4], [BRIDGE.d1 - 0.4, POND.d0 - 0.3], [POND.d1 + 0.3, pd1]]) {
       const t = mkTex(img.path, { wrapT: THREE.RepeatWrapping, aniso })
       t.repeat.set(1, (a1 - a0) / GL); t.offset.y = ((a0 - pd0) / GL) % 1
       const road = new THREE.Mesh(ribbon(a0, a1, -GW / 2, GW / 2, 0.02, 0.5), new THREE.MeshBasicMaterial({
@@ -207,6 +252,34 @@ export class World {
     }
     this.scene.add(deck, pierMesh)
 
+    // v8 경내: 돌계단(길 가운데 돌판 + 양옆 낮은 돌 테두리), 석탑 마당 박석, 왼쪽 연못
+    const S = STAIRS, sh = S.w / 2
+    const stepTex = mkTex(stepCanvas(), { wrapT: THREE.RepeatWrapping, aniso })
+    stepTex.repeat.set(1, (S.d1 - S.d0) / S.step)
+    const stairs = new THREE.Mesh(ribbon(S.d0, S.d1, -sh, sh, 0.05, 0.1), new THREE.MeshBasicMaterial({ map: stepTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }))
+    stairs.renderOrder = 1
+    const curbMat = new THREE.MeshBasicMaterial({ map: mkTex(stepCanvas(), { wrapS: THREE.RepeatWrapping }), color: '#9a9488', side: THREE.DoubleSide })
+    ;(curbMat.map as THREE.Texture).repeat.set(1 / 1.6, 0.25)
+    for (const sx of [-1, 1]) this.scene.add(new THREE.Mesh(wallStrip(S.d0 - 0.3, S.d1 + 0.3, sx * (sh + 0.05), () => -0.05, () => 0.24, 0.2), curbMat))
+    const pave = mkTex(pavingCanvas(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
+    pave.repeat.set(PLAZA.half * 2 / 2.4, (PLAZA.d1 - PLAZA.d0) / 2.4)
+    const plaza = new THREE.Mesh(ribbon(PLAZA.d0 - 0.6, PLAZA.d1, -PLAZA.half, PLAZA.half, 0.03, 0.5), new THREE.MeshBasicMaterial({
+      map: pave, transparent: true, alphaMap: edgeMask(128, 64, 0.06, 0.05), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
+    plaza.renderOrder = 0
+    // 연못(길 양옆 물) + 가운데 돌길(박석) + 돌길 양옆 석축
+    const pondTex = this.waterTex.clone(); pondTex.needsUpdate = true
+    pondTex.repeat.set((POND.xout * 2 + 2) / 3.2, (POND.d1 - POND.d0 + 3) / 3.2)
+    this.pondTex = pondTex
+    const pondMesh = new THREE.Mesh(ribbon(POND.d0 - 1.2, POND.d1 + 1.2, -POND.xout - 1, POND.xout + 1, -POND.water, 0.5), new THREE.MeshBasicMaterial({
+      map: pondTex, color: '#cfe6dc', transparent: true, opacity: 0.95, alphaMap: edgeMask(128, 64, 0.1, 0.1), depthWrite: false }))
+    pondMesh.renderOrder = 2
+    const walkTex = mkTex(pavingCanvas(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
+    walkTex.repeat.set(POND.walk * 2 / 2.0, (POND.d1 - POND.d0 + 1.4) / 2.0)
+    const walk = new THREE.Mesh(ribbon(POND.d0 - 0.7, POND.d1 + 0.7, -POND.walk, POND.walk, 0.04, 0.25), new THREE.MeshBasicMaterial({ map: walkTex }))
+    walk.renderOrder = 3
+    for (const sx of [-1, 1]) this.scene.add(new THREE.Mesh(wallStrip(POND.d0 - 0.7, POND.d1 + 0.7, sx * POND.walk, () => -POND.depth, () => 0.04, 0.25), curbMat))
+    this.scene.add(stairs, plaza, pondMesh, walk)
+
     // 코스 배치(고정 시드 → 매번 같은 숲)
     const course = buildCourse()
     // 나무 발밑 그림자
@@ -227,6 +300,10 @@ export class World {
       new Batch(this.scene, tex(img.stream_rocks), course.rocks, 7),
       new Batch(this.scene, tex(img.lantern), course.lanterns, 7),
       new Batch(this.scene, tex(img.smalls), course.smalls, 8),
+      // v8 경내: 연못 연꽃, 마당의 큰 석탑, 오른쪽 정자(종각 자리)
+      new Batch(this.scene, tex(img.lotus), course.pondLotus, 7),
+      new Batch(this.scene, tex(img.pagoda), one(img.pagoda, 0, PAGODA_D, 6.8, atlas.single.pagoda), 6),
+      new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 9.6, PLAZA.d0 + 9, 6.8 / atlas.single.pavilion, atlas.single.pavilion), 6),
     )
 
     // 일주문(정면 판) + 문틈 빛
@@ -244,6 +321,7 @@ export class World {
     const gateOpen = new THREE.Mesh(new THREE.PlaneGeometry(ow, oh), this.gateOpenMat)
     gateOpen.position.set(gp.x + gnx * 0.02, gp.y + oh / 2 - 0.05, gp.z + gnz * 0.02); gateOpen.rotation.y = -gp.th; gateOpen.renderOrder = 5
     this.scene.add(gate, gateOpen, this.gateGlow)
+    this.gateParts = [gate, gateOpen, this.gateGlow]
 
     // 연꽃(정해진 10곳)
     const glowTex = mkTex(radial(128, [[0, 'rgba(255,240,200,0.95)'], [0.35, 'rgba(255,200,215,0.45)'], [1, 'rgba(255,200,215,0)']]))
@@ -334,7 +412,16 @@ export class World {
   /** 정답: 문이 열린다(약 1.8초에 걸쳐 열린 문 그림이 나타나고 빛이 밝아짐) */
   openGate() { if (this.gateOpenT < 0) { this.gateOpenT = 0; this.gateOpened = true } }
 
+  /** v8: 열린 일주문을 지나 경내로 걸어 들어간다 */
+  enterGate() {
+    if (!this.gateOpened || this.stage === 2) return
+    this.stage = 2; this.arrived = false; this.walking = true
+  }
+  /** 지금 구간에서 멈추는 곳 */
+  get stopD() { return this.stage === 1 ? STOP_D : STOP2_D }
+
   restart() {
+    this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
     this.gateOpenT = -1; this.gateOpened = false; this.gateOpenMat.opacity = 0
     this.keeper.reset()
     if (this.player.clip === 'sit') void this.player.stand()
@@ -359,8 +446,11 @@ export class World {
     // 오르막에서는 걸음이 조금 느려진다(영상 재생 속도도 같이 줄어 발은 미끄러지지 않음)
     const mul = lerp(1, FP_SPEED_MUL, k) * (1 - Math.min(0.15, Math.max(0, gradeAt(this.d))) * 1.6)
     // 이동: 화면 이동량 = 걸음 영상 재생 속도 × 보폭 (같은 값 사용)
-    this.d = Math.min(STOP_D, this.d + this.speed * WALK_SPEED * mul * dt)
-    if (this.d >= STOP_D && !this.arrived) { this.arrived = true; this.walking = false; this.onArrive?.() }
+    this.d = Math.min(this.stopD, this.d + this.speed * WALK_SPEED * mul * dt)
+    if (this.d >= this.stopD && !this.arrived) {
+      this.arrived = true; this.walking = false
+      if (this.stage === 1) this.onArrive?.(); else this.onCourtyard?.()
+    }
     this.x += (this.targetX - this.x) * Math.min(1, dt * 5)
     const pw = toWorld(this.d, this.x)
     const py = walkY(this.d)
@@ -391,15 +481,24 @@ export class World {
     this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))
     this.keeper.update(dt, this.camera.position)
 
+    // v8: 일주문 통과 — 카메라가 문에 닿기 전부터 빛이 차오르고, 문을 지나면 걷히며 경내가 보인다
+    if (this.stage === 2) {
+      const camD = this.d - back, g0 = GATE_D - 0.6
+      this.passage = camD < g0 ? smooth((camD - (g0 - 5.5)) / 5.5) : 1 - smooth((camD - g0) / 4.5)
+      const past = camD > GATE_D - 0.4
+      for (const o of this.gateParts) o.visible = !past
+    } else this.passage = 0
+
     // 구역
     const zi = zoneIndex(this.d)
     if (zi !== this.zone) { this.zone = zi; this.onZone?.(zi) }
     if (!this.deer.shown && this.d > this.deer.d - 24) { this.deer.shown = true; this.onDeer?.() }
     const ob = onBridge(this.d); if (ob && !this.wasOnBridge) this.onBridgeEnter?.(); this.wasOnBridge = ob
-    if (!this.keeperSeen && this.d > KEEPER.d - 16) { this.keeperSeen = true; this.onKeeperSeen?.() }
+    if (this.stage === 1 && !this.keeperSeen && this.d > KEEPER.d - 16) { this.keeperSeen = true; this.onKeeperSeen?.() }
 
     // 계곡 물 흐름, 일주문 빛
     this.waterTex.offset.x = (this.waterTex.offset.x + dt * 0.11) % 1          // 길을 가로질러 흐름
+    this.pondTex.offset.y = Math.sin(this.time * 0.25) * 0.04; this.pondTex.offset.x = (this.pondTex.offset.x + dt * 0.012) % 1   // 연못은 아주 천천히 일렁임
     this.waterTex2.offset.x = (this.waterTex2.offset.x + dt * 0.05) % 1; this.waterTex2.offset.y = Math.sin(this.time * 0.4) * 0.03
     const near = smooth((this.d - (GATE_D - 45)) / 30)
     this.gateGlow.material.opacity = this.arrived ? 0.95 + Math.sin(this.time * 1.6) * 0.05 : near * (0.6 + Math.sin(this.time * 1.6) * 0.08)
@@ -455,14 +554,14 @@ export class World {
       const sD = riverDist(this.d), bD = Math.max(0, BAMBOO.d0 - this.d, this.d - BAMBOO.d1)
       const st = 1 - smooth(sD / 12), bt = 1 - smooth(bD / 8)
       const fc = (this.scene.fog as THREE.Fog).color
-      fc.copy(FOG).lerp(FOG_STREAM, st).lerp(FOG_BAMBOO, bt)
+      fc.copy(FOG).lerp(FOG_STREAM, st).lerp(FOG_BAMBOO, bt).lerp(FOG_TEMPLE, smooth((this.d - GATE_D + 4) / 14))
     }
     // 주변 소리(0.25초마다): 계곡에 가까울수록 물소리, 대나무 숲 안에서는 댓잎 소리
     this.ambT -= dt
     if (this.ambT <= 0) {
       this.ambT = 0.25
       const sDist = riverDist(this.d)
-      const stream = 1 - smooth(sDist / 18)
+      const stream = Math.max(1 - smooth(sDist / 18), (1 - smooth(pondDist(this.d) / 10)) * 0.35)   // 연못가는 잔잔한 물소리만
       const bDist = Math.max(0, BAMBOO.d0 - this.d, this.d - BAMBOO.d1)
       const bamboo = 1 - smooth(bDist / 8)
       this.onAmb?.(1 - bamboo * 0.55, stream, bamboo)

@@ -2,7 +2,7 @@
 import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
 import { World, LANE } from './world'
-import { ZONES, STOP_D, GATE_D } from './course'
+import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE } from './course'
 import { ICON } from './icons'
 import { createGateUi, type Phase } from './gateui'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
@@ -17,6 +17,7 @@ let gov: Governor | null = null
 let mode: QualityMode = (localStorage.getItem(QKEY) as QualityMode) || 'auto'
 let viewPref: 'first' | 'third' = (localStorage.getItem(VKEY) as 'first' | 'third') || 'first'
 let last = 0, raf = 0, toastTimer = 0, msgTimer = 0, zoneTimer = 0
+let journeyStart = 0
 const showFps = new URLSearchParams(location.search).has('fps')
 
 // 아이콘 채우기
@@ -64,6 +65,7 @@ $('btn-start').addEventListener('click', async () => {
   syncSoundUi()
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
+  journeyStart = performance.now()
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
   setTimeout(() => { sound?.chime(); bubble('알아차림의 숲으로 들어갑니다') }, 900)
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
@@ -82,7 +84,11 @@ function startWorld(l: Loaded) {
     if (world.onBridge) sound?.stepWood(); else sound?.step()
   }
   let bridgeSaid = false
-  world.onZone = i => { zoneCard(i); if (i === 4 || i === 5) sound?.chime(); if (i === 0) bridgeSaid = false }
+  world.onZone = i => {
+    zoneCard(i); if (i === 4 || i === 5 || i >= INNER_ZONE) sound?.chime(); if (i === 0) bridgeSaid = false
+    if (i === INNER_ZONE) toast('일주문을 지나 경내로 들어섭니다', 3000)
+  }
+  world.onCourtyard = () => { void courtyard() }
   world.onBridgeEnter = () => { if (!bridgeSaid) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
   world.onKeeperSeen = () => toast('일주문 앞에 도인이 서 있습니다', 3000)
   world.keeper.onDeepest = () => sound?.chime()
@@ -102,9 +108,12 @@ function startWorld(l: Loaded) {
     if (document.hidden || !world || !gov) return
     world.update(dt)
     gov.sample(dt, mode === 'auto', world.tier)
-    const left = Math.max(0, Math.round(GATE_D - world.d))
+    const inner = world.stage === 2
+    const left = Math.max(0, Math.round((inner ? PAGODA_D : GATE_D) - world.d))
     $('dist').textContent = world.arrived ? '도착' : `${left}m`
-    $('progress-bar').style.width = `${Math.min(100, world.d / STOP_D * 100)}%`
+    const prog = inner ? (world.d - STOP_D) / (STOP2_D - STOP_D) : world.d / STOP_D
+    $('progress-bar').style.width = `${Math.max(0, Math.min(100, prog * 100))}%`
+    $('passage').style.opacity = world.passage > 0.002 ? world.passage.toFixed(3) : '0'
     if (gov.fps) {
       const s = world.stats()
       const txt = `${Math.round(gov.fps)} fps · ${TIER_LABEL[s.tier]} · ${s.w}×${s.h}`
@@ -172,19 +181,48 @@ const gate = createGateUi({
   sound: () => sound,
   toast,
   onPhase: syncAsk,
-  onAgain: () => {
+  onEnter: () => {
     if (!world) return
-    gate.reset(); world.restart(); world.walking = true
-    if (viewPref === 'first') setTimeout(() => { if (world && !world.arrived) { world.view = 'first'; syncViewUi() } }, 2500)
-    else world.view = 'third'
-    setWalkUi(); syncViewUi()
+    // 도인이 다시 합장하며 배웅하고, 수행자는 열린 문 안으로 걸어 들어간다
+    gate.reset()
+    world.keeper.reset(); world.keeper.bow()
+    bubble('도인이 합장하며 배웅합니다', 2600)
+    world.enterGate(); setWalkUi()
   },
 })
+function walkAgain() {
+  if (!world) return
+  gate.reset(); world.restart(); world.walking = true
+  journeyStart = performance.now()
+  $('finish').classList.add('hide'); $('btn-journey').classList.add('hide')
+  if (viewPref === 'first') setTimeout(() => { if (world && !world.arrived) { world.view = 'first'; syncViewUi() } }, 2500)
+  else world.view = 'third'
+  setWalkUi(); syncViewUi()
+}
+// ── v8: 경내 석탑 마당 도착 → 석탑 앞 합장 → 여정 마침 ──
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+async function courtyard() {
+  if (!world) return
+  sound?.bell(); setWalkUi()
+  document.body.dataset.gate = 'finish'
+  await sleep(900)
+  bubble('석탑 앞에서 두 손을 모읍니다', 2800)
+  await world.hapjang()
+  await sleep(600)
+  if (!world || world.stage !== 2 || !world.arrived) return
+  const sec = Math.round((performance.now() - journeyStart) / 1000)
+  $('finish-lotus').textContent = `${world.lotusCount} / ${world.lotusTotal}송이`
+  $('finish-time').textContent = sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`
+  $('finish').classList.remove('hide')
+}
+$('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
+$('btn-finish-again').addEventListener('click', walkAgain)
+$('btn-journey').addEventListener('click', () => { $('btn-journey').classList.add('hide'); $('finish').classList.remove('hide') })
 function syncAsk(p: Phase) {
   const b = $('btn-ask')
   const show = (p === 'asking' || p === 'done') && !gate.sheetOpen
   b.classList.toggle('hide', !show)
-  b.textContent = p === 'done' ? '풀이 보기 · 다시 걷기' : '물음 다시 보기'
+  b.textContent = p === 'done' ? '풀이 보기 · 문 안으로' : '물음 다시 보기'
 }
 $('btn-ask').addEventListener('click', () => { gate.reopen(); syncAsk(gate.phase) })
 

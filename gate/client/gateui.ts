@@ -16,7 +16,8 @@ export interface GateDeps {
   sound: () => Sound | null
   toast: (t: string, ms?: number) => void
   onPhase: (p: Phase) => void
-  onAgain: () => void
+  /** 문이 열린 뒤 「문 안으로 들어가기」 */
+  onEnter: () => void
 }
 
 export function createGateUi(deps: GateDeps) {
@@ -168,7 +169,7 @@ export function createGateUi(deps: GateDeps) {
     closeSheet(); deps.onPhase(phase)
   })
   $('btn-stay').addEventListener('click', () => { closeSheet(); deps.onPhase(phase) })
-  $('btn-again').addEventListener('click', () => { closeSheet(); deps.onAgain() })
+  $('btn-again').addEventListener('click', () => { closeSheet(); deps.onEnter() })
 
   // 신고
   $('btn-report').addEventListener('click', () => { if (shown) $('report-sheet').classList.remove('hide') })
