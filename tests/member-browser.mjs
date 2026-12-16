@@ -20,7 +20,7 @@ check('portal: signed in as member with app nickname', (await p.evaluate(() => w
 check('portal: ticket removed from the address bar', !(await p.evaluate(() => location.href)).includes('t='), await p.evaluate(() => location.href))
 await p.evaluate(() => window.__portal.showTab('me'))
 await p.waitForSelector('.me-name', { timeout: 10000 })
-check('내 정보 shows the nickname + member note', (await p.textContent('.me-name')) === '김영희' && (await p.textContent('#me-body')).includes('뉴로메트릭 회원으로 연결'))
+check('내 정보 shows the nickname + member note', (await p.textContent('.me-name')) === '김영희' && (await p.textContent('#me-body')).includes('뉴로메트릭 연결'))
 check('앱으로 button hidden outside the app', await p.locator('#btn-app-close').isHidden())
 // same browser → games keep the member account
 await p.goto(BASE + '/games/memory?e2e=1')

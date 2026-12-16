@@ -19,7 +19,7 @@ export interface ServerSettings {
 }
 
 export const DEFAULT_SETTINGS: ServerSettings = {
-  dailyCreditCap: 150,
+  dailyCreditCap: 1500,
   levelUpReward: 20,
   bestRecordReward: 10,
   weeklyRankRewards: [100, 70, 50, 30, 30, 20, 20, 20, 20, 20],
@@ -48,8 +48,8 @@ export async function loadSettings(db: D1Database): Promise<ServerSettings> {
 
 /**
  * 2026-12-13 월드·대표님 결정 (다시 정하기 전까지 그대로):
- *  - 주간 순위 보상은 센터 하루 한도 밖 (주간 보상 받는 날 최대 1,600 → 월드가 1,500 넘는 부분만 limited)
- *  - 센터 하루 경계는 자정(00:00 KST), 월드는 06:00 KST
+ *  - 주간 순위도 지급 한도에 포함
+ *  - 크레딧 한도는 월드와 같은 06:00 KST, 훈련 기록은 자정 기준
  *  - 보상 금액을 올리기 전에 반드시 월드에 먼저 알린다 (하루 1,500 에 가까워지면 경계 06:00 맞추기·주간 보상 한도 포함을 다시 정함)
  */
 /** 한 번에 지급하는 금액의 상한 (2026-12-13 월드 권장: 회원 하루 한도 1,500 의 10분의 1). 이보다 큰 보상은 설정할 수 없고 월드로 보내지 않는다. */

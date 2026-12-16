@@ -1,3 +1,4 @@
+import { rankPage, bestStages } from './ranking'
 /**
  * BRAIN TOUCH : STROOP API (mounted at /api/stroop).
  *
@@ -200,18 +201,16 @@ stroopApi.post('/sessions/:id/submit', async (c) => {
   const xp = xpForStroop(run.score, stars, firstClear)
   const day = kstDate(now)
 
-  const upd = await c.env.DB.prepare(
+  const writes = [c.env.DB.prepare(
     `UPDATE stroop_sessions SET status='verified', submitted_at=?, score=?, stars=?, passed=?, accuracy=?, avg_rt=?, congruent_rt=?, incongruent_rt=?,
        interference_ms=?, switch_cost_ms=?, nogo_total=?, nogo_pressed=?, memory_total=?, memory_correct=?, focus=?, max_combo=?, hearts_left=?,
        xp_awarded=?, day=?, week=?, month=?
      WHERE id=? AND status='open'`
   )
     .bind(now, run.score, stars, passed ? 1 : 0, m.accuracy, m.avgRt, m.congruentRt, m.incongruentRt, m.interferenceMs, m.switchCostMs,
-      m.nogoTotal, m.nogoPressed, m.memoryTotal, m.memoryCorrect, m.focus, m.maxCombo, m.heartsLeft, xp, day, kstWeek(now), kstMonth(now), id)
-    .run()
-  if ((upd.meta?.changes ?? 0) === 0) return c.json({ status: 'verified', duplicate: true })
+      m.nogoTotal, m.nogoPressed, m.memoryTotal, m.memoryCorrect, m.focus, m.maxCombo, m.heartsLeft, xp, day, kstWeek(now), kstMonth(now), id)]
 
-  await c.env.DB.prepare(
+  writes.push(c.env.DB.prepare(
     `INSERT INTO stroop_progress (user_id, stage, best_score, stars, plays, cleared_at, updated_at) VALUES (?,?,?,?,1,?,?)
      ON CONFLICT(user_id, stage) DO UPDATE SET
        best_score = MAX(best_score, excluded.best_score),
@@ -220,9 +219,8 @@ stroopApi.post('/sessions/:id/submit', async (c) => {
        cleared_at = COALESCE(cleared_at, excluded.cleared_at),
        updated_at = excluded.updated_at`
   )
-    .bind(u.id, sess.stage, run.score, stars, passed ? now : null, now)
-    .run()
-  await c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id).run()
+    .bind(u.id, sess.stage, run.score, stars, passed ? now : null, now))
+  writes.push(c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id))
 
   const prevFocus = await c.env.DB.prepare(
     "SELECT focus, interference_ms FROM stroop_sessions WHERE user_id=? AND status='verified' AND id<>? ORDER BY submitted_at DESC LIMIT 1"
@@ -230,7 +228,8 @@ stroopApi.post('/sessions/:id/submit', async (c) => {
     .bind(u.id, id)
     .first<{ focus: number; interference_ms: number | null }>()
 
-  const award = await awardForSubmission(c, settings, u, { game: 'stroop', stage: sess.stage, daily: false, passed: passed, stars, xpGain: xp, now })
+  const award = await awardForSubmission(c, settings, u, { activeMs: body?.activeMs, score:run.score, best:prevBest>0 && run.score>prevBest, game: 'stroop', stage: sess.stage, daily: false, passed: passed, stars, xpGain: xp, now }, id, writes)
+  if (!award) return c.json({status:'verified',duplicate:true})
   const map = await progressMap(c.env.DB, u.id)
   const next = sess.stage < STAGE_COUNT ? sess.stage + 1 : null
   const lvB = levelFromXp(u.xp)
@@ -321,18 +320,12 @@ stroopApi.get('/rankings', async (c) => {
   else if (period === 'month') (key = kstMonth(now)), (where += ' AND s.month=?'), binds.push(key)
   else if (period !== 'all') return err(c, 400, 'invalid_period')
   const sql = `
-    WITH per AS (
-      SELECT s.user_id, s.stage, MAX(s.score) AS best, MAX(s.stars) AS st, MAX(s.submitted_at) AS at
-      FROM stroop_sessions s WHERE ${where} GROUP BY s.user_id, s.stage
-    ), tot AS (
+    WITH per AS (${bestStages('stroop_sessions',where)}), tot AS (
       SELECT user_id, SUM(best) AS total, SUM(st) AS stars, MAX(stage) AS top_stage, MAX(at) AS at FROM per GROUP BY user_id
     ), ranked AS (
       SELECT t.*, ROW_NUMBER() OVER (ORDER BY t.total DESC, t.stars DESC, t.at ASC, t.user_id ASC) AS rank FROM tot t
     )
     SELECT r.rank, r.user_id, r.total, r.stars, r.top_stage, u.nickname, u.avatar, u.char_id, u.xp FROM ranked r JOIN users u ON u.id = r.user_id`
-  const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
-  const me = await c.env.DB.prepare(sql + ' WHERE r.user_id = ?').bind(...binds, u.id).first<any>()
-  const n = await c.env.DB.prepare(`SELECT COUNT(DISTINCT s.user_id) AS n FROM stroop_sessions s WHERE ${where}`).bind(...binds).first<{ n: number }>()
-  const map = (x: any) => ({ rank: x.rank, userId: x.user_id, nickname: x.nickname, avatar: x.avatar, charId: x.char_id ?? null, level: levelFromXp(x.xp).level, score: x.total, stars: x.stars, topStage: x.top_stage })
-  return c.json({ period, key, participants: n?.n ?? 0, top: (top.results || []).map(map), me: me ? map(me) : null })
+    const map = (x: any) => ({ rank: x.rank, userId: x.user_id, nickname: x.nickname, avatar: x.avatar, charId: x.char_id ?? null, level: levelFromXp(x.xp).level, score: x.total, stars: x.stars, topStage: x.top_stage })
+  return c.json({ period, key, ...await rankPage(c.env.DB,sql,binds,u.id,c.req.query(),map) })
 })

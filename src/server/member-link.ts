@@ -28,6 +28,10 @@ export interface TicketPayload {
   exp: number
   /** 원브레인월드 캐릭터 종류 (없거나 형식이 다르면 null) */
   charId?: string | null
+  pair?: string
+  session?: string
+  lookup?: string
+  worldOnly?: boolean
 }
 
 const enc = new TextEncoder()
@@ -74,7 +78,10 @@ export async function verifyTicket(ticket: unknown, secret: string, now = Date.n
   if (pl.role !== undefined && pl.role !== 'member') return { ok: false, error: 'invalid_ticket' }
   // 모르는 항목은 무시한다. char_id 는 형식이 맞을 때만 쓴다.
   const charId = typeof pl.char_id === 'string' && CHAR_ID_RE.test(pl.char_id) ? pl.char_id : null
-  return { ok: true, payload: { sub: pl.sub, nick: typeof pl.nick === 'string' ? pl.nick : '', role: pl.role, aud: pl.aud, exp: pl.exp, charId } }
+  if (pl.pair !== undefined && (typeof pl.pair !== 'string' || !/^[a-f0-9]{64}$/.test(pl.pair))) return {ok:false,error:'invalid_ticket'}
+  if (pl.session !== undefined && (!/^w[a-f0-9]{32}$/.test(pl.sub) || typeof pl.session!=='string' || !/^[a-f0-9]{64}$/.test(pl.session))) return {ok:false,error:'invalid_ticket'}
+  if (pl.lookup !== undefined && (!pl.pair || pl.sub[0]!=='w' || typeof pl.lookup!=='string' || !/^(?:[a-f0-9]{2}){29,256}$/.test(pl.lookup))) return {ok:false,error:'invalid_ticket'}
+  return { ok: true, payload: { ...(pl.session ? {session:pl.session} : {}), ...(pl.lookup ? {lookup:pl.lookup} : {}), ...(pl.world_only===true ? {worldOnly:true} : {}), ...(pl.pair ? {pair:pl.pair} : {}), sub: pl.sub, nick: typeof pl.nick === 'string' ? pl.nick : '', role: pl.role, aud: pl.aud, exp: pl.exp, charId } }
 }
 
 /** Reads the (unverified) sub prefix to pick the right secret: 'w' = 원브레인월드, anything else = 뉴로메트릭. */
@@ -114,11 +121,34 @@ export async function linkMember(
   const now = Date.now()
   let created = false
   let upgraded = false
+  // Access through Neuro after a confirmed transfer requires a new signed SSO match.
+  // Keep the World nickname, character and wallet owner unchanged.
+  if (kind === 'neuro') {
+    const link = await db.prepare(`SELECT l.world_id,l.pair,u.hidden_at,u.world_status
+      FROM training_links l JOIN users u ON u.id=l.world_id WHERE l.neuro_ext=?`)
+      .bind(ext).first<{world_id:number;pair:string;hidden_at:number|null;world_status:string|null}>()
+    if (link) {
+      if (!p.pair || p.pair!==link.pair || link.hidden_at!==null ||
+          (link.world_status && link.world_status!=='active')) {
+        await db.prepare('UPDATE user_tokens SET training_until=0 WHERE user_id=? AND training_until IS NOT NULL').bind(link.world_id).run()
+        return {error:'training_relink_required'}
+      }
+      return issueSession(db,link.world_id,now,false,false,null,Math.min(p.exp,now+600000))
+    }
+  }
   let user = await db.prepare('SELECT id, hidden_at FROM users WHERE external_id = ?').bind(ext).first<{ id: number; hidden_at: number | null }>()
   // 탈퇴 확인된 회원 (30일 뒤 삭제 대기) — 다시 들어올 수 없음
+  if (kind==='neuro' && !user && p.worldOnly) return {error:'training_relink_required'}
   if (user?.hidden_at) return { error: 'member_inactive' }
   if (user) {
-    await db.prepare('UPDATE users SET nickname = ?, provider = ?, last_seen = ? WHERE id = ?').bind(nick, kind, now, user.id).run()
+    // A temporary nickname lookup failure should not overwrite an existing name.
+    await db.prepare('UPDATE users SET nickname = COALESCE(?,nickname), last_seen = ? WHERE id = ?').bind(p.nick.trim()?nick:null,now,user.id).run()
+    if(kind==='neuro'){
+      await db.batch([
+        db.prepare('DELETE FROM training_offers WHERE neuro_id=? AND pair IS NOT ?').bind(user.id,p.pair??null),
+        db.prepare('UPDATE user_tokens SET training_pair=NULL WHERE user_id=? AND training_pair IS NOT ?').bind(user.id,p.pair??null)
+      ])
+    }
     if (kind === 'world') await db.prepare('UPDATE users SET char_id = ? WHERE id = ?').bind(p.charId ?? null, user.id).run()
   } else if (kind === 'neuro' && current && current.provider === 'guest') {
     // 뉴로메트릭: 그 기기의 손님 기록을 회원 계정으로 옮김 (기존 동작 유지)
@@ -140,12 +170,16 @@ export async function linkMember(
     user = { id: r!.id, hidden_at: null }
     created = true
   }
+  return issueSession(db,user.id,now,created,upgraded,p.lookup || p.worldOnly ? null : p.pair??null,null,p.session??null)
+}
+
+async function issueSession(db:D1Database,id:number,now:number,created:boolean,upgraded:boolean,pair:string|null,until:number|null,session:string|null=null) {
   const token = randomToken()
-  await db.prepare('INSERT INTO user_tokens (token_hash, user_id, created_at) VALUES (?, ?, ?)').bind(await sha256Hex(token), user.id, now).run()
+  await db.prepare('INSERT INTO user_tokens (token_hash,user_id,created_at,training_pair,training_until,world_session) VALUES (?,?,?,?,?,?)').bind(await sha256Hex(token),id,now,pair,until,session).run()
   // keep only the newest device tokens per member
   await db
-    .prepare('DELETE FROM user_tokens WHERE user_id = ? AND token_hash NOT IN (SELECT token_hash FROM user_tokens WHERE user_id = ? ORDER BY created_at DESC LIMIT ?)')
-    .bind(user.id, user.id, MAX_TOKENS_PER_MEMBER)
+    .prepare('DELETE FROM user_tokens WHERE user_id = ? AND token_hash NOT IN (SELECT token_hash FROM user_tokens WHERE user_id = ? ORDER BY created_at DESC,rowid DESC LIMIT ?)')
+    .bind(id,id,MAX_TOKENS_PER_MEMBER)
     .run()
-  return { token, userId: user.id, created, upgraded }
+  return { token, userId:id, created, upgraded }
 }

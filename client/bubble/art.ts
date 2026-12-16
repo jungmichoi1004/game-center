@@ -143,7 +143,7 @@ export function fishFlag(k: number, w = 74, h = 50): string {
 }
 
 /* ------------------------------------------------------------ octopus king */
-export function octopus(w: number, h: number, mood: 'angry' | 'hit' | 'beaten' = 'angry'): string {
+export function octopus(w: number, h: number, mood: 'angry' | 'hit' | 'beaten' | 'smug' | 'surprised' | 'worried' = 'angry'): string {
   const x = 179
   const y = 82
   let t = ''
@@ -153,16 +153,19 @@ export function octopus(w: number, h: number, mood: 'angry' | 'hit' | 'beaten' =
     t += `<path d="M${sx} ${y + 30}q${dir * 18} 40 ${dir * -6} 70q-6 8 4 10" stroke="${INK}" stroke-width="20" fill="none" stroke-linecap="round"/><path d="M${sx} ${y + 30}q${dir * 18} 40 ${dir * -6} 70q-6 8 4 10" stroke="#B66CFF" stroke-width="13" fill="none" stroke-linecap="round"/>`
   }
   t += `<ellipse cx="${x}" cy="${y}" rx="84" ry="66" fill="#B66CFF" stroke="${INK}" stroke-width="4"/><ellipse cx="${x - 30}" cy="${y - 30}" rx="22" ry="12" fill="#fff" opacity=".45" transform="rotate(-25 ${x - 30} ${y - 30})"/>`
-  t += `<path d="M${x - 60} ${y - 60}l-6-20l18 10l10-22l10 22l12-24l10 24l12-22l10 22l18-10l-6 20z" fill="#FFC93C" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`
+  t += `<path class="crown" d="M${x - 60} ${y - 60}l-6-20l18 10l10-22l10 22l12-24l10 24l12-22l10 22l18-10l-6 20z" fill="#FFC93C" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`
   if (mood === 'beaten') {
     t += `<path d="M${x - 42} ${y - 6}l22 20M${x - 20} ${y - 6}l-22 20M${x + 20} ${y - 6}l22 20M${x + 42} ${y - 6}l-22 20" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><ellipse cx="${x}" cy="${y + 40}" rx="12" ry="9" fill="#5B1F86" stroke="${INK}" stroke-width="3"/>`
   } else {
     t += `<circle cx="${x - 30}" cy="${y + 4}" r="17" fill="#fff" stroke="${INK}" stroke-width="3"/><circle cx="${x + 30}" cy="${y + 4}" r="17" fill="#fff" stroke="${INK}" stroke-width="3"/><circle cx="${x - 26}" cy="${y + 8}" r="8" fill="${INK}"/><circle cx="${x + 26}" cy="${y + 8}" r="8" fill="${INK}"/>`
-    t += `<path d="M${x - 50} ${y - 18}l30 10M${x + 50} ${y - 18}l-30 10" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M${x - 14} ${y + 40}q14-10 28 0" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/>`
+    if (mood === 'smug') t += `<path d="M155 116q21 25 48 -4" stroke="${INK}" stroke-width="6" fill="none" stroke-linecap="round"/>`
+    else if (mood === 'surprised') t += `<ellipse cx="179" cy="122" rx="10" ry="12" fill="${INK}"/><path d="M132 59q13-13 28-4M198 55q15-9 28 4" stroke="${INK}" stroke-width="5" fill="none"/>`
+    else if (mood === 'worried') t += `<path d="M129 67l31-16M229 67l-31-16M157 128q22-26 44 0" stroke="${INK}" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M241 57q-21 26 0 27q20-1 0-27" fill="#91faff" stroke="${INK}" stroke-width="3"/>`
+    else t += `<path d="M${x - 50} ${y - 18}l30 10M${x + 50} ${y - 18}l-30 10" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M${x - 14} ${y + 40}q14-10 28 0" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/>`
   }
   t += `<circle cx="${x - 58}" cy="${y + 26}" r="7" fill="#FF8FD0" opacity=".7"/><circle cx="${x + 58}" cy="${y + 26}" r="7" fill="#FF8FD0" opacity=".7"/>`
   if (mood === 'hit') t += `<g stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M${x + 64} ${y - 40}l14-12M${x + 80} ${y - 20}l18 0M${x + 70} ${y - 60}l4-16"/></g>`
-  return `<svg class="octo" width="${w}" height="${h}" viewBox="0 0 358 178" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${t}</svg>`
+  return `<svg class="octo" width="${w}" height="${h}" viewBox="0 -20 358 198" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${t}</svg>`
 }
 
 /* ------------------------------------------------------------ treasure chest */

@@ -2,9 +2,9 @@
  * BRAIN TOUCH : STROOP — app shell: auth, home, world map, records, ranking, settings.
  * Shares the guest account (token in IndexedDB) with the portal and BLOCK FLOW.
  */
-import { api, ApiError, setToken } from '../net'
-import { consumeMemberTicket } from '../member'
-import { kvDel, kvGet, kvSet } from '../storage'
+import { api } from '../net'
+import { trainingSession } from '../member'
+import { kvGet, kvSet } from '../storage'
 import { AVATAR_COLORS, AVATAR_GLYPHS, faceHtml } from '../avatar'
 import { CHAPTERS, STAGES, STAGE_COUNT, chapterOf, stageDef, targetsFor } from '../../src/stroop/engine'
 import { $, S, esc, fmt, ico, initial, openOverlay, pct, saveSettings, sec, sfx, show, stageOf, starsHtml, toast, type Progress } from './state'
@@ -17,39 +17,22 @@ let worldChapter = 0
 
 /* ================================================================ auth */
 async function ensureAuth() {
-  const member = await consumeMemberTicket()
-  if (member) S.profile = member
-  S.token = await kvGet<string>('token')
-  if (S.token) setToken(S.token)
-  if (!navigator.onLine) return
-  try {
-    if (!S.token) {
-      const r = await api<{ token: string; user: any }>('/auth/guest', { body: {} })
-      S.token = r.token
-      setToken(S.token)
-      await kvSet('token', S.token)
-      S.profile = r.user
-    } else S.profile = (await api<{ user: any }>('/me')).user
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      await kvDel('token')
-      S.token = null
-      setToken(null)
-      return ensureAuth()
-    }
-  }
+  const session=await trainingSession()
+  if(!session)return
+  S.token=session.token
+  S.profile=session.user
 }
 
 async function loadProgress() {
   if (!S.token || !navigator.onLine) {
-    S.progress = (await kvGet<Progress>('stroopProgress')) || null
+    S.progress = (await kvGet<Progress>(`stroopProgress:${S.profile?.id ?? 'offline'}`)) || null
     return
   }
   try {
     S.progress = await api<Progress>('/stroop/progress')
-    await kvSet('stroopProgress', S.progress)
+    await kvSet(`stroopProgress:${S.profile?.id ?? 'offline'}`, S.progress)
   } catch {
-    S.progress = (await kvGet<Progress>('stroopProgress')) || null
+    S.progress = (await kvGet<Progress>(`stroopProgress:${S.profile?.id ?? 'offline'}`)) || null
   }
 }
 
@@ -254,7 +237,7 @@ async function renderRecords() {
     <div class="rows">${(s.recent as any[]).slice(0, 10).map((r) => `<div class="rrow glass"><span class="no ${r.passed ? 'p' : ''}">${r.stage}</span>
       <div class="mid"><b>${fmt(r.score)}점 ${r.passed ? '' : '<small style="color:#FFB27A">· 목표 미달</small>'}</b><small>정확도 ${pct(r.accuracy)} · 평균 ${sec(r.avgRt)} · ${new Date(r.at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}</small></div>
       <div class="sc">${starsHtml(r.stars, 15)}</div></div>`).join('')}</div>
-    <p class="note">게임 기록은 두뇌 습관을 돕기 위한 참고 지표이며, 의학적 진단을 대신하지 않습니다.<br>뉴로메트릭 회원 연동은 준비 중입니다.</p>`
+    <p class="note">훈련 기록은 두뇌 습관을 돕기 위한 참고 지표이며, 의학적 진단을 대신하지 않습니다.</p>`
 }
 
 /* ================================================================ ranking */
@@ -332,13 +315,18 @@ async function boot() {
     },
   })
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); nav(b.dataset.tab as Tab) }))
-  S.progress = (await kvGet<Progress>('stroopProgress')) || null
+  S.progress = (await kvGet<Progress>(`stroopProgress:${S.profile?.id ?? 'offline'}`)) || null
   const h = location.hash.slice(1)
   const start: Tab = (['world', 'records', 'ranking'].includes(h) ? h : 'home') as Tab
   nav(start)
   await ensureAuth()
   await S.refresh()
   if (start === 'records' || start === 'ranking') nav(start)
+  const goal = /^stage-(\d{1,3})$/.exec(h)
+  if (goal && stageOf(Number(goal[1]))?.unlocked) {
+    history.replaceState(null,'',location.pathname + location.search)
+    openStage(Number(goal[1]))
+  }
   window.addEventListener('online', () => S.refresh())
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {})
   if (new URLSearchParams(location.search).has('e2e')) (window as any).__stroop = { S, debugState, openStage, nav }

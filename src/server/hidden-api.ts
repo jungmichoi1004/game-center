@@ -1,3 +1,4 @@
+import { rankPage, bestStages } from './ranking'
 /**
  * BRAIN TOUCH : 숨은그림 API (mounted at /api/hidden).
  *
@@ -119,22 +120,20 @@ hiddenApi.post('/sessions/:id/submit', async (c) => {
   const prevBest = before?.best_score ?? 0
   const firstClear = run.cleared && !before?.cleared_at
   const xp = xpForHidden(run.score, stars, firstClear)
-  const upd = await c.env.DB.prepare(
+  const writes = [c.env.DB.prepare(
     `UPDATE hidden_sessions SET status='verified', submitted_at=?, score=?, stars=?, cleared=?, found=?, wrong=?, hints=?, kk=?, sec=?, xp_awarded=?, day=?, week=?, month=? WHERE id=? AND status='open'`
   )
-    .bind(now, run.score, stars, run.cleared ? 1 : 0, m.found, m.wrong, m.hints, m.kk ? 1 : 0, m.sec, xp, kstDate(now), kstWeek(now), kstMonth(now), id)
-    .run()
-  if ((upd.meta?.changes ?? 0) === 0) return c.json({ status: 'verified', duplicate: true })
-  await c.env.DB.prepare(
+    .bind(now, run.score, stars, run.cleared ? 1 : 0, m.found, m.wrong, m.hints, m.kk ? 1 : 0, m.sec, xp, kstDate(now), kstWeek(now), kstMonth(now), id)]
+  writes.push(c.env.DB.prepare(
     `INSERT INTO hidden_progress (user_id, stage, best_score, stars, plays, kk, best_sec, cleared_at, updated_at) VALUES (?,?,?,?,1,?,?,?,?)
      ON CONFLICT(user_id, stage) DO UPDATE SET best_score = MAX(best_score, excluded.best_score), stars = MAX(stars, excluded.stars), plays = plays + 1,
        kk = MAX(kk, excluded.kk), best_sec = CASE WHEN excluded.best_sec IS NULL THEN best_sec WHEN best_sec IS NULL THEN excluded.best_sec ELSE MIN(best_sec, excluded.best_sec) END,
        cleared_at = COALESCE(cleared_at, excluded.cleared_at), updated_at = excluded.updated_at`
   )
-    .bind(u.id, sess.stage, run.score, stars, m.kk ? 1 : 0, run.cleared ? m.sec : null, run.cleared ? now : null, now)
-    .run()
-  await c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id).run()
-  const award = await awardForSubmission(c, settings, u, { game: 'hidden', stage: sess.stage, daily: false, passed: run.cleared, stars, xpGain: xp, now })
+    .bind(u.id, sess.stage, run.score, stars, m.kk ? 1 : 0, run.cleared ? m.sec : null, run.cleared ? now : null, now))
+  writes.push(c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id))
+  const award = await awardForSubmission(c, settings, u, { activeMs: body?.activeMs, score:run.score, best:prevBest>0 && run.score>prevBest, game: 'hidden', stage: sess.stage, daily: false, passed: run.cleared, stars, xpGain: xp, now }, id, writes)
+  if (!award) return c.json({status:'verified',duplicate:true})
   let next: { stage: number; unlocked: boolean; newlyUnlocked: boolean } | null = null
   if (sess.stage < STAGE_COUNT) next = { stage: sess.stage + 1, unlocked: isStageUnlocked(await progressMap(c.env.DB, u.id), sess.stage + 1), newlyUnlocked: firstClear }
   return c.json({
@@ -201,13 +200,10 @@ hiddenApi.get('/rankings', async (c) => {
   else if (period === 'month') (key = kstMonth(now)), (where += ' AND s.month=?'), binds.push(key)
   else if (period !== 'all') return err(c, 400, 'invalid_period')
   const sql = `
-    WITH per AS (SELECT s.user_id, s.stage, MAX(s.score) AS best, MAX(s.stars) AS st, MAX(s.submitted_at) AS at FROM hidden_sessions s WHERE ${where} GROUP BY s.user_id, s.stage),
+    WITH per AS (${bestStages('hidden_sessions',where)}),
     tot AS (SELECT user_id, SUM(best) AS total, SUM(st) AS stars, MAX(stage) AS top_stage, MAX(at) AS at FROM per GROUP BY user_id),
     ranked AS (SELECT t.*, ROW_NUMBER() OVER (ORDER BY t.total DESC, t.stars DESC, t.at ASC, t.user_id ASC) AS rank FROM tot t)
     SELECT r.rank, r.user_id, r.total, r.stars, r.top_stage, u.nickname, u.avatar, u.char_id, u.xp FROM ranked r JOIN users u ON u.id = r.user_id`
   const map = (x: any) => ({ rank: x.rank, userId: x.user_id, nickname: x.nickname, avatar: x.avatar, charId: x.char_id ?? null, level: levelFromXp(x.xp).level, score: x.total, stars: x.stars ?? 0, topStage: x.top_stage ?? 0 })
-  const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
-  const me = await c.env.DB.prepare(sql + ' WHERE r.user_id = ?').bind(...binds, u.id).first<any>()
-  const n = await c.env.DB.prepare(`SELECT COUNT(DISTINCT s.user_id) AS n FROM hidden_sessions s WHERE ${where}`).bind(...binds).first<{ n: number }>()
-  return c.json({ period, key, participants: n?.n ?? 0, top: (top.results || []).map(map), me: me ? map(me) : null })
+  return c.json({ period, key, ...await rankPage(c.env.DB,sql,binds,u.id,c.req.query(),map) })
 })

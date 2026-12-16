@@ -70,12 +70,12 @@ beforeAll(async () => {
   expect(s.status).toBe(200)
   prevSettings = s.data
   // allow instant bot submissions during the test
-  const u = await call('/admin/settings', { method: 'PUT', admin: true, body: { minMsPerMove: 0, rateLimitPerMin: 1000 } })
+  const u = await call('/admin/settings', { method: 'PUT', admin: true, body: { minMsPerMove: 0, rateLimitPerMin: 1000, dailyCreditCap: 1500 } })
   expect(u.status).toBe(200)
 })
 
 afterAll(async () => {
-  if (prevSettings) await call('/admin/settings', { method: 'PUT', admin: true, body: { minMsPerMove: prevSettings.minMsPerMove, rateLimitPerMin: prevSettings.rateLimitPerMin } })
+  if (prevSettings) await call('/admin/settings', { method: 'PUT', admin: true, body: { dailyCreditCap: prevSettings.dailyCreditCap, minMsPerMove: prevSettings.minMsPerMove, rateLimitPerMin: prevSettings.rateLimitPerMin } })
 })
 
 describe('auth', () => {
@@ -112,7 +112,7 @@ describe('session verification', () => {
     const s = await call('/sessions', { token: tokenA, body: { mode: 'flow' } })
     expect(s.status).toBe(200)
     const { moves, state } = playOut(s.data.seed, 'flow')
-    const sub = await call(`/sessions/${s.data.sessionId}/submit`, { token: tokenA, body: { moves, score: state.score, engineVersion: s.data.engineVersion } })
+    const sub = await call(`/sessions/${s.data.sessionId}/submit`, { token: tokenA, body: { activeMs: 1, moves, score: state.score, engineVersion: s.data.engineVersion } })
     expect(sub.status).toBe(200)
     expect(sub.data.status).toBe('verified')
     expect(sub.data.score).toBe(state.score)
@@ -126,6 +126,16 @@ describe('session verification', () => {
     const me2 = await call('/me', { token: tokenA })
     expect(me2.data.user.xp).toBe(me1.data.user.xp)
     expect(me2.data.user.bestScore).toBe(verifiedScore)
+  })
+
+  it('isolates personal reports and counts a verified session once', async () => {
+    const path = '/training/summary'
+    expect((await call(path)).status).toBe(401)
+    const { data } = await call(path, {token: tokenA})
+    expect(data.report.streak).toBe(1)
+    expect(data.report.days).toEqual([{day:data.report.today, training:'blockflow', best:verifiedScore, plays:1, measured:1, ms:1}])
+    expect(data.report.earnings.some((x:any) => x.training === 'blockflow' && x.amount > 0)).toBe(true)
+    expect((await call(path, {token: tokenB})).data.report.days).toEqual([])
   })
 
   it('concurrent duplicate submits only award once', async () => {
@@ -215,7 +225,7 @@ describe('rankings', () => {
 })
 
 describe('missions & credits', () => {
-  it('first_game mission can be claimed exactly once', async () => {
+  it('first_game is issued automatically and cannot be claimed twice', async () => {
     const m = await call('/missions', { token: tokenA })
     expect(m.status).toBe(200)
     const first = m.data.missions.find((x: any) => x.id === 'first_game')
@@ -223,9 +233,11 @@ describe('missions & credits', () => {
     const before = (await call('/me', { token: tokenA })).data.user.credits
     const results = await Promise.all([1, 2, 3].map(() => call('/missions/first_game/claim', { token: tokenA, body: {} })))
     const ok = results.filter((r) => r.status === 200)
-    expect(ok.length).toBe(1)
+    expect(first.claimed).toBe(true)
+    expect(ok.length).toBe(0)
+    expect(results.every(r=>r.status===409)).toBe(true)
     const after = (await call('/me', { token: tokenA })).data.user.credits
-    expect(after - before).toBe(ok[0].data.granted)
+    expect(after).toBe(before)
     const again = await call('/missions/first_game/claim', { token: tokenA, body: {} })
     expect(again.status).toBe(409)
   })

@@ -227,3 +227,20 @@ html.big .ptop .plabel b{font-size:20px}
 @media (min-aspect-ratio:4/3){.items{grid-template-columns:repeat(8,1fr)}}
 /* 원브레인월드 캐릭터 얼굴(.cf-wrap) 덮개 기준 */
 .av{position:relative}
+
+/* Keep the score separate from the truncatable title. */
+.ptop .plabel b{font-variant-numeric:tabular-nums;color:#77370d}
+@media(max-width:420px){
+  .ptop,.ptools{gap:5px}
+  .hearts svg{width:18px;height:18px}
+  .ptools .fb{padding:0 9px;gap:4px}
+  .prog .dot{display:none}
+  .prog .cnt{margin:0;font-size:18px;font-variant-numeric:tabular-nums}
+}
+@media(max-height:600px) and (orientation:portrait){
+  .scr.play{padding:calc(var(--sat) + 3px) 7px calc(var(--sab) + 5px)}
+  .ptop{min-height:44px}
+  .ptop #btn-pause,.ptools .fb{height:44px;min-height:44px;padding-block:0}
+  #p-area{margin:3px 0}
+  #p-pics{gap:5px}
+}

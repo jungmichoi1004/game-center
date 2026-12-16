@@ -9,6 +9,7 @@ for (const [dev, vp] of [['iPhone SE', { width: 320, height: 568 }], ['iPhone SE
   const tag = dev.replace(/\W+/g, '_') + (vp ? `_${vp.width}x${vp.height}` : '')
   const ctx = await b.newContext({ ...devices[dev], ...(vp ? { viewport: vp } : {}) })
   const p = await ctx.newPage()
+  await p.addLocatorHandler(p.locator('#rwp-ok'), async l => { await l.click() })
   p.on('pageerror', (e) => errors.push(tag + ': ' + e.message))
   await p.goto(BASE, { waitUntil: 'networkidle' }); await p.waitForTimeout(500)
   // home: smallest text size, everything visible

@@ -19,7 +19,7 @@ import { MAX_REWARD_PER_GRANT } from './config'
 export const WORLD_PAY_DEFAULT = 'https://haa-pay.danhobeats.workers.dev'
 const CALL_TIMEOUT_MS = 4000
 const STATUS_EVERY_MS = 24 * 3600 * 1000
-const FLUSH_EVERY_MS = 10 * 60 * 1000
+const FLUSH_EVERY_MS = 60 * 1000
 const PURGE_EVERY_MS = 6 * 3600 * 1000
 /** 전송 실패는 이 기간 동안 같은 ref 로 계속 다시 보낸다 (월드가 스위치를 닫거나 키를 바꾸는 동안 보상이 사라지지 않게) */
 const RETRY_FOR_MS = 7 * 24 * 3600 * 1000
@@ -30,7 +30,7 @@ const RETRY_FOR_MS = 7 * 24 * 3600 * 1000
  *  - 서비스 키 틀림: 401 unauthorized
  * 거절(다시 보내지 않음): unknown_sub · member_inactive · bad_input · ref_conflict 그리고 그 밖의 처음 보는 오류
  */
-const RETRYABLE = new Set(['network', 'timeout', 'busy', 'rate_limited', 'grant_off', 'http_5xx', 'not_found', 'not_found_path', 'unauthorized', 'http_401'])
+const RETRYABLE = new Set(['invalid_grant','http_429','network', 'timeout', 'busy', 'rate_limited', 'grant_off', 'http_5xx', 'not_found', 'not_found_path', 'unauthorized', 'http_401'])
 
 type Bindings = Env['Bindings']
 export const worldApiOn = (env: Bindings) => env.WORLD_API_ON === '1' && !!env.TRAINING_CREDIT_KEY && env.TRAINING_CREDIT_KEY.length >= 16
@@ -68,8 +68,8 @@ async function callWorld(env: Bindings, method: 'GET' | 'POST', path: string, bo
       signal: ctrl.signal,
     })
     const data: any = await res.json().catch(() => null)
-    if (res.ok && data?.ok) return { ok: true, status: res.status, data }
-    const error = typeof data?.error === 'string' ? data.error : res.status >= 500 ? 'http_5xx' : res.status === 404 ? 'not_found_path' : 'http_' + res.status
+    if (res.ok && data?.ok === true) return { ok: true, status: res.status, data }
+    const error = res.status === 429 ? 'rate_limited' : res.ok && !data?.error ? 'invalid_grant' : typeof data?.error === 'string' ? data.error : res.status >= 500 ? 'http_5xx' : res.status === 404 ? 'not_found_path' : 'http_' + res.status
     return { ok: false, status: res.status, error, data }
   } catch (e: any) {
     return { ok: false, status: 0, error: e?.name === 'AbortError' ? 'timeout' : 'network' }
@@ -90,7 +90,7 @@ export interface WorldGrantOutcome {
  * 로컬 지급이 기록된 뒤 부른다. 월드 회원 + 스위치 켜짐일 때만 월드로 보낸다.
  * 보관함(world_grants)에 먼저 적고 보내므로, 실패해도 같은 ref 로 다시 보낼 수 있다.
  */
-export async function sendWorldGrant(env: Bindings, user: AuthUser, amount: number, reason: string, localRef: string): Promise<WorldGrantOutcome> {
+export async function sendWorldGrant(env: Bindings, user: AuthUser, amount: number, reason: string, localRef: string, deadline = Date.now()+3000): Promise<WorldGrantOutcome> {
   const sub = worldSubOf(user)
   if (!sub || amount <= 0 || !worldApiOn(env)) return { granted: null, limited: false, state: 'off' }
   const ref = worldRef(localRef, sub)
@@ -111,35 +111,71 @@ export async function sendWorldGrant(env: Bindings, user: AuthUser, amount: numb
   )
     .bind(ref, localRef, user.id, sub, amount, reason, now, now)
     .run()
-  return deliver(env, ref)
+  return deliver(env, ref, deadline)
 }
 
 /** 보관함의 한 건을 월드로 보낸다 (같은 ref → 월드가 한 번만 반영). */
-async function deliver(env: Bindings, ref: string): Promise<WorldGrantOutcome> {
+async function deliver(env: Bindings, ref: string, deadline = 0): Promise<WorldGrantOutcome> {
   const row = await env.DB.prepare('SELECT * FROM world_grants WHERE ref = ?').bind(ref).first<any>()
   if (!row) return { granted: null, limited: false, state: 'failed' }
   if (row.status === 'done') return { granted: row.granted, limited: !!row.limited, state: 'done' }
   if (row.status === 'failed') return { granted: null, limited: false, state: 'failed' }
-  const r = await callWorld(env, 'POST', '/internal/training/grant', { sub: row.sub, amount: row.amount, reason: row.reason, ref: row.ref })
+  const post = () => callWorld(env, 'POST', '/internal/training/grant', { sub: row.sub, amount: row.amount, reason: row.reason, ref: row.ref })
+  let r = await post()
+  let attempts = 1
+  if (r.error === 'rate_limited') {
+    const delay = Math.max(1, Number(r.data?.retry_after) || 2) * 1000 + 100
+    if (delay <= 2200 && Date.now()+delay <= deadline) {
+      await new Promise(resolve => setTimeout(resolve,delay))
+      const current = await readOutcome(env,ref)
+      if (current.state !== 'pending') return current
+      r = await post()
+      attempts++
+    }
+  }
   const now = Date.now()
   if (r.ok) {
-    const granted = Number.isFinite(r.data.granted) ? r.data.granted : null
-    await env.DB.prepare("UPDATE world_grants SET status='done', granted=?, limited=?, attempts=attempts+1, last_error=NULL, updated_at=? WHERE ref=?")
-      .bind(granted, r.data.limited ? 1 : 0, now, ref)
-      .run()
+    const {granted,limited} = r.data
+    if (!Number.isSafeInteger(granted) || granted < 0 || granted > row.amount || limited !== (granted < row.amount)) {
+      r = {ok:false,status:r.status,error:'invalid_grant'}
+    }
+  }
+  if (r.ok) {
+    const granted = r.data.granted
+    // A duplicate acknowledgement must not move yesterday's payment into today.
+    const update = await env.DB.prepare("UPDATE world_grants SET status='done', granted=?, limited=?, attempts=attempts+?, last_error=NULL, updated_at=? WHERE ref=? AND status!='done'")
+      .bind(granted, r.data.limited ? 1 : 0, attempts, now, ref).run()
+    if (!update.meta.changes) return readOutcome(env,ref)
     // 운영 확인용 한 줄 (sub·키·잔액은 남기지 않음): 같은 ref 재전송이면 duplicate:true
-    console.log('[world] grant ' + JSON.stringify({ ref: ref.split(':')[0] + ':…:' + ref.split(':').slice(2).join(':'), attempt: row.attempts + 1, duplicate: !!r.data.duplicate, granted, limited: !!r.data.limited, day_used: r.data.day_used, day_left: r.data.day_left }))
+    console.log('[world] grant ' + JSON.stringify({ ref: ref.split(':')[0] + ':…:' + ref.split(':').slice(2).join(':'), attempt: row.attempts + attempts, duplicate: !!r.data.duplicate, granted, limited: !!r.data.limited, day_used: r.data.day_used, day_left: r.data.day_left }))
     return { granted, limited: !!r.data.limited, state: 'done' }
   }
   const retry = RETRYABLE.has(r.error || '') && now - row.created_at < RETRY_FOR_MS
   // unknown_sub / member_inactive / bad_input / ref_conflict → 다시 보내지 않음
   // limited:true(granted < amount, 0 포함)는 위 r.ok 쪽에서 done 으로 끝남 — 부족분을 새 ref 로 보내지 않는다
-  if (!retry) console.warn('[world] grant stopped ' + JSON.stringify({ ref: ref.split(':')[0] + ':…', error: r.error, http: r.status, attempt: row.attempts + 1 }))
-  await env.DB.prepare('UPDATE world_grants SET status=?, attempts=attempts+1, last_error=?, updated_at=? WHERE ref=?')
-    .bind(retry ? 'pending' : 'failed', String(r.error || 'error').slice(0, 40), now, ref)
+  if (!retry) console.warn('[world] grant stopped ' + JSON.stringify({ ref: ref.split(':')[0] + ':…', error: r.error, http: r.status, attempt: row.attempts + attempts }))
+  const update = await env.DB.prepare("UPDATE world_grants SET status=?, attempts=attempts+?, last_error=?, updated_at=? WHERE ref=? AND status='pending' AND attempts=?")
+    .bind(retry ? 'pending' : 'failed', attempts, String(r.error || 'error').slice(0, 40), now, ref, row.attempts)
     .run()
+  if (!update.meta.changes) return readOutcome(env,ref)
   if (r.error === 'member_inactive') await env.DB.prepare("UPDATE users SET world_status='suspended' WHERE id=? AND world_status IS NOT 'withdrawn'").bind(row.user_id).run()
   return { granted: null, limited: false, state: retry ? 'pending' : 'failed' }
+}
+
+async function readOutcome(env: Bindings, ref: string): Promise<WorldGrantOutcome> {
+  const row = await env.DB.prepare('SELECT status,granted,limited FROM world_grants WHERE ref=?').bind(ref)
+    .first<{status:'done'|'pending'|'failed';granted:number|null;limited:number}>()
+  return {state:row?.status ?? 'failed',granted:row?.granted ?? null,limited:!!row?.limited}
+}
+
+// Only retry this submission's outstanding references, with a bounded background lifetime.
+export async function retryBatch(env: Bindings, refs:string[]) {
+  const end=Date.now()+22000
+  for (const ref of refs) {
+    if (Date.now()+6200>end) break
+    await new Promise(resolve=>setTimeout(resolve,2100))
+    await deliver(env,ref)
+  }
 }
 
 /** 월드 지갑 잔액 (화면 표시용). 꺼져 있거나 월드 회원이 아니면 null. */
@@ -148,7 +184,10 @@ export async function worldBalance(env: Bindings, user: AuthUser): Promise<{ bal
   if (!sub || !worldApiOn(env)) return null
   const r = await callWorld(env, 'GET', '/internal/training/balance?sub=' + encodeURIComponent(sub))
   if (!r.ok) return { error: r.error || 'error' }
-  return { balance: r.data.balance ?? 0, dayUsed: r.data.day_used ?? 0, dayLeft: r.data.day_left ?? 0, resetsAt: r.data.resets_at ?? 0 }
+  const {balance,day_used:dayUsed,day_left:dayLeft,resets_at:resetsAt} = r.data
+  if (![balance,dayUsed,dayLeft,resetsAt].every(Number.isSafeInteger) || dayUsed<0 || dayLeft<0)
+    return {error:'bad_response'}
+  return {balance,dayUsed,dayLeft,resetsAt}
 }
 
 /* ------------------------------------------------------------------ jobs */

@@ -55,7 +55,7 @@ ${INAPP_SCRIPT}
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="STROOP">
 <meta name="format-detection" content="telephone=no">
-<meta name="description" content="BRAIN TOUCH : STROOP — 색과 글자의 대결. 15단계 두뇌 집중 게임">
+<meta name="description" content="BRAIN TOUCH : STROOP — 색과 글자의 대결. 15단계 두뇌 집중 훈련">
 <title>BRAIN TOUCH : STROOP</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="/static/icons/logo.svg">
@@ -81,7 +81,7 @@ ${SPRITE}
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <label id="haptic-label" class="haptic-hack" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 </div>
-<noscript>이 게임을 플레이하려면 JavaScript를 켜 주세요.</noscript>
+<noscript>훈련을 시작하려면 JavaScript를 켜 주세요.</noscript>
 <script type="module" src="/static/stroop.js?v=${BUILD_ID}"></script>
 </body>
 </html>`

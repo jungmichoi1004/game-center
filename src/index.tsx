@@ -7,8 +7,6 @@ import { renderStroopPage } from './stroop/page'
 import { renderMemoryPage } from './memory/page'
 import { renderBubblePage } from './bubble/page'
 import { renderHiddenPage } from './hidden/page'
-import { renderMeditationPage } from './meditation/page'
-import { renderMeditationLabPage } from './meditation/lab-page'
 
 const app = new Hono<Env>()
 
@@ -16,8 +14,7 @@ app.use('*', async (c, next) => {
   await next()
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin')
-  // 카메라는 「포켓명상 카메라 실험」 한 곳에서만 허용 (영상은 이 기기 안에서만 쓰고 보내지 않는다)
-  c.header('Permissions-Policy', c.req.path === '/games/meditation/lab' ? 'camera=(self), microphone=(), geolocation=()' : 'camera=(), microphone=(), geolocation=()')
+  c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
   c.header('Content-Security-Policy', "frame-ancestors 'self' https://neuro.ilovebrain.kr https://ilovebrain.kr https://www.ilovebrain.kr https://neurometric-member.pages.dev https://*.neurometric-member.pages.dev https://world.ilovebrain.kr")
 })
 
@@ -68,18 +65,6 @@ app.get('/games/hidden', (c) => {
 })
 app.get('/games/hidden/', (c) => c.redirect('/games/hidden', 301))
 app.get('/hidden', (c) => c.redirect('/games/hidden', 301))
-
-// 포켓명상 (함께 숨쉬기)
-app.get('/games/meditation', (c) => {
-  c.header('Cache-Control', 'no-cache')
-  return c.html(renderMeditationPage())
-})
-app.get('/games/meditation/lab', (c) => {
-  c.header('Cache-Control', 'no-cache')
-  return c.html(renderMeditationLabPage())
-})
-app.get('/games/meditation/', (c) => c.redirect('/games/meditation', 301))
-app.get('/meditation', (c) => c.redirect('/games/meditation', 301))
 
 app.notFound((c) => (c.req.path.startsWith('/api') ? c.json({ error: 'not_found' }, 404) : c.redirect('/')))
 

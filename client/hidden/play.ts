@@ -1,3 +1,5 @@
+import { startActivity, setPlaying, activeMs } from '../activity'
+import { resend, sendTraining } from '../net'
 /**
  * BRAIN TOUCH : 숨은그림 — play screen.
  *  틀린그림: 두 그림(위·아래 또는 왼쪽·오른쪽)에서 다른 곳 5곳 찾기
@@ -5,8 +7,7 @@
  *  두 손가락 / + − 버튼으로 크게 보기, 끌어서 옮기기. 틀린 곳을 누르면 하트 1개.
  */
 import { api, ApiError } from '../net'
-import { showRewards } from '../rewards'
-import { kvGet, kvSet } from '../storage'
+import { preview, resultPanel } from '../reward-panel'
 import { exitButton, exitRow, openExitDialog, closeExitDialog, exitOpen } from '../shell'
 import {
   HEARTS,
@@ -87,8 +88,10 @@ export function openStage(n: number) {
       <div class="rule"><span class="ri" style="background:#FFD84D;padding:2px">${puffer(36, 'wink')}</span><span>그림 속에 <b>까꿍이</b>도 숨어 있어요. 찾으면 보너스 150점!</span></div>
       <div class="rule"><span class="ri" style="background:var(--red)">${I.heart}</span><span>엉뚱한 곳을 누르면 하트가 줄어요 (${HEARTS}개). 시간 제한은 없어요.</span></div>
       ${st?.plays ? `<p class="note">최고 ${fmt(st.best)}점 · ${stars(st.stars, 16)}</p>` : ''}
+    <div id="cr-preview"></div>
       <div class="btns sticky"><button class="fb grn big" type="button" id="btn-start" data-snd="start">${I.play}찾기 시작</button></div>
     </div>`)
+  preview($('cr-preview'),'hidden',n)
   $('btn-start').addEventListener('click', () => begin(n))
 }
 
@@ -128,10 +131,12 @@ export async function begin(n: number) {
   if (ctx !== c || c.ended) return
   layout(c)
   c.started = true
+  startActivity()
   c.t0 = performance.now()
   c.timer = window.setInterval(() => tick(c), 500)
   if (exitOpen()) {
     c.paused = true
+    setPlaying(false)
     c.pauseAt = performance.now()
   }
   say(c, mode === 'diff' ? '다른 곳 5곳을 찾아보세요!' : '물건 8개를 찾아보세요!')
@@ -157,7 +162,7 @@ function renderPlay(c: Ctx) {
   $('scr-play').innerHTML = `
     <div class="ptop">
       ${exitButton('btn-pause')}
-      <div class="plabel"><b><span class="md ${c.mode}">${MODE_KO[c.mode]}</span>${stageLabel(c.n)} · <span id="p-score">0</span>점</b><small>${esc(c.scene.title)}</small></div>
+      <div class="plabel"><b><span id="p-score">0</span>점</b><small>${stageLabel(c.n)} · ${esc(c.scene.title)}</small></div>
       <div class="hearts" id="p-hearts" aria-label="하트"></div>
       <span class="ptime" id="p-time">0:00</span>
     </div>
@@ -208,7 +213,7 @@ function layout(c: Ctx) {
   if (!area) return
   const W = area.clientWidth
   const H = area.clientHeight
-  const gap = 8
+  const gap = parseFloat(getComputedStyle($('p-pics')).gap) || 8
   let w: number
   let col = true
   if (c.mode === 'diff') {
@@ -402,11 +407,13 @@ function pause() {
   const c = ctx
   if (!c || c.ended || c.paused || exitOpen()) return
   c.paused = true
+  setPlaying(false)
   c.pauseAt = performance.now()
   const resume = () => {
     if (c.ended || !c.paused) return
     if (c.started) c.pausedMs += performance.now() - c.pauseAt
     c.paused = false
+    if (!c.ended) setPlaying(true)
   }
   openExitDialog({
     info: `${stageLabel(c.n)} 단계 ${MODE_KO[c.mode]} · ${c.run.foundCount}/${c.run.need} 찾음`,
@@ -443,33 +450,21 @@ window.addEventListener('resize', () => {
 function stopGame(c: Ctx) {
   closeExitDialog()
   c.ended = true
+  setPlaying(false)
   clearInterval(c.timer)
   clearTimeout(c.msgT)
   if (ctx === c) ctx = null
 }
 
 /* ================================================================ finish */
-interface QueueItem { sessionId: string; events: number[][]; score: number; engineVersion: string; tries: number }
-const QKEY = 'hiddenQueue'
 export async function flushHiddenQueue() {
-  if (!S.token || !navigator.onLine) return
-  const q = (await kvGet<QueueItem[]>(QKEY)) || []
-  if (!q.length) return
-  const keep: QueueItem[] = []
-  for (const it of q) {
-    try {
-      await api(`/hidden/sessions/${it.sessionId}/submit`, { body: { events: it.events, score: it.score, engineVersion: it.engineVersion }, timeout: 15000 })
-    } catch (e) {
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) continue
-      if (++it.tries < 30) keep.push(it)
-    }
-  }
-  await kvSet(QKEY, keep)
+  if (S.token) await resend('hidden', S.profile?.id)
 }
 
 async function endGame(c: Ctx) {
   if (c.ended) return
   c.ended = true
+  setPlaying(false)
   clearInterval(c.timer)
   const won = c.run.cleared
   if (won) sfx.clear()
@@ -492,15 +487,13 @@ async function endGame(c: Ctx) {
     show('result')
     const body = { events: c.run.events, score: c.run.score, engineVersion: HIDDEN_ENGINE_VERSION }
     try {
-      server = await api(`/hidden/sessions/${c.sessionId}/submit`, { body, timeout: 12000 })
+      server = await sendTraining('hidden', {activeMs: activeMs(), sessionId: c.sessionId, owner: S.profile?.id, ...body})
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) note = '기록 검증에 실패해 저장되지 않았어요.'
       else if (e instanceof ApiError && e.status < 500 && e.status !== 429) note = '기록을 저장하지 못했어요.'
       else {
         note = '인터넷 연결이 불안정해요 · 연결되면 기록이 자동 저장돼요.'
-        const q = (await kvGet<QueueItem[]>(QKEY)) || []
-        q.push({ sessionId: c.sessionId, ...body, tries: 0 })
-        await kvSet(QKEY, q)
+
       }
     }
   } else note = '인터넷 연결이 없어 이번 판은 기록되지 않았어요.'
@@ -558,7 +551,7 @@ function renderResult(c: Ctx, local: { score: number; stars: number; cleared: bo
   $('btn-next')?.addEventListener('click', () => openStage(next!))
   $('btn-res-map').addEventListener('click', () => S.nav('map'))
   show('result')
-  if (server && server.status === 'verified' && !server.duplicate && server.rewards?.length) setTimeout(() => void showRewards(server.rewards), 1000)
+  resultPanel($('res-score'),server,'hidden')
   for (let i = 0; i < st; i++) setTimeout(() => sfx.star(i), 250 + i * 200)
 }
 

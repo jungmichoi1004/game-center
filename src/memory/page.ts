@@ -17,7 +17,7 @@ ${INAPP_SCRIPT}
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="기억의 마을">
 <meta name="format-detection" content="telephone=no">
-<meta name="description" content="BRAIN TOUCH : 기억의 마을 — 집, 현관, 휴대폰, 카페, 공원… 일상 속 기억을 훈련하는 10장 30단계 기억력 게임">
+<meta name="description" content="BRAIN TOUCH : 기억의 마을 — 집, 현관, 휴대폰, 카페, 공원… 일상 속 기억을 훈련하는 10장 30단계 기억력 훈련">
 <title>BRAIN TOUCH : 기억의 마을</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="/static/icons/logo.svg">
@@ -43,7 +43,7 @@ ${MEMORY_SPRITE}
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <label id="haptic-label" class="haptic-hack" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 </div>
-<noscript>이 게임을 플레이하려면 JavaScript를 켜 주세요.</noscript>
+<noscript>훈련을 시작하려면 JavaScript를 켜 주세요.</noscript>
 <script type="module" src="/static/memory.js?v=${BUILD_ID}"></script>
 </body>
 </html>`

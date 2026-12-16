@@ -953,7 +953,7 @@ export class GameView {
     g.font = `800 ${fpx}px ${FONT}`
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    const text = '블록을 끌어서 게임판에 놓으세요'
+    const text = '블록을 끌어서 보드에 놓으세요'
     const maxW = this.bw - 24
     const tw = Math.min(g.measureText(text).width, maxW)
     const cy = this.by + Math.max(cell * 0.75, fpx * 1.3)

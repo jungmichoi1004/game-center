@@ -25,7 +25,7 @@ ${INAPP_SCRIPT}
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="숨은그림">
 <meta name="format-detection" content="telephone=no">
-<meta name="description" content="BRAIN TOUCH : 숨은그림 — 우리 집부터 국내 여행까지, 정겨운 그림 50장면에서 틀린 곳과 숨은 물건을 찾는 관찰력 게임. 100단계, 까꿍이 찾기">
+<meta name="description" content="BRAIN TOUCH : 숨은그림 — 우리 집부터 국내 여행까지, 정겨운 그림 50장면에서 틀린 곳과 숨은 물건을 찾는 관찰력 훈련. 100단계, 까꿍이 찾기">
 <title>BRAIN TOUCH : 숨은그림</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="/static/icons/logo.svg">
@@ -47,7 +47,7 @@ ${INAPP_SCRIPT}
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <label id="haptic-label" class="haptic-hack" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 </div>
-<noscript>이 게임을 플레이하려면 JavaScript를 켜 주세요.</noscript>
+<noscript>훈련을 시작하려면 JavaScript를 켜 주세요.</noscript>
 <script type="module" src="/static/hidden.js?v=${BUILD_ID}"></script>
 </body>
 </html>`

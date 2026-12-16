@@ -1,5 +1,5 @@
 /**
- * BRAIN TOUCH 공통 셸 — 모든 게임이 같은 방식으로 쓰는 부품
+ * BRAIN TOUCH 공통 셸 — 모든 훈련이 같은 방식으로 쓰는 부품
  *  ① 글자가 있는 「나가기」 버튼 (플레이 화면 왼쪽 위, 같은 자리 · 같은 모양)
  *  ② 큰 글씨 나가기 창: 계속하기 / 처음부터 다시 / 지도로 / 트레이닝센터 메인으로
  *  ③ 결과 화면 아래 나가기 줄
@@ -104,7 +104,7 @@ const CSS = `
 [data-theme=memory] .bt-b.bt-main{--c:#6FF2C8;--c2:#2BCB98;--cd:#12865F;color:#053B2A;text-shadow:0 1px 0 rgba(255,255,255,.4)}
 [data-theme=memory] .bt-b.bt-map{--c:#8DC8FF;--c2:#4A92F0;--cd:#2558B5;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.2)}
 [data-theme=memory] .bt-b.bt-portal{--c:#F6F9FD;--c2:#E6EEF8;--cd:#B9C8DE;color:#1D2748;text-shadow:none}
-/* ── BLOCK FLOW: 짙은 남색 유리판 + 파란 기본 버튼 (게임 안 확인창과 같은 결) */
+/* ── BLOCK FLOW: 짙은 남색 유리판 + 파란 기본 버튼 (훈련 안 확인창과 같은 결) */
 .bt-layer[data-theme=bf]{background:rgba(5,9,19,.66)}
 [data-theme=bf] .bt-dlg{font-family:inherit;color:#f1f5f9;border-radius:22px;background:#1a2741;border:1px solid rgba(168,181,200,.16);box-shadow:0 20px 50px rgba(0,0,0,.5)}
 [data-theme=bf] .bt-dlg h2{font-weight:800;letter-spacing:-.01em}
@@ -166,7 +166,7 @@ export interface ExitOpts {
   warn?: string
   onResume: () => void
   restart?: { label?: string; run: () => void }
-  /** 단계 지도 / 게임 처음 화면 — id="btn-quit" */
+  /** 단계 지도 / 훈련 처음 화면 — id="btn-quit" */
   map?: { label: string; run: () => void; icon?: 'map' | 'home' }
   /** 트레이닝센터 메인으로 나가기 직전에 할 일 (저장 등) */
   beforePortal?: () => void
@@ -227,7 +227,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg) res
 
 /* ------------------------------------------------------------ ③ 결과 화면 나가기 줄 */
 export interface RowItem { id: string; label: string; icon?: 'map' | 'home' }
-/** 결과 화면 맨 아래: [지도 / 게임 처음 화면] [트레이닝센터 메인] */
+/** 결과 화면 맨 아래: [지도 / 훈련 처음 화면] [트레이닝센터 메인] */
 export function exitRow(items: RowItem[] = []): string {
   ensureCss()
   const btns = items.map((it) => `<button class="bt-r" type="button" id="${it.id}" data-snd="back">${it.icon === 'home' ? HOME_SVG : MAP_SVG}${it.label}</button>`)
@@ -265,7 +265,7 @@ window.addEventListener('popstate', () => {
     arm()
     return
   }
-  // 게임 처음 화면에서 뒤로 → 원래 오던 곳(트레이닝센터 메인 / 앱)으로 한 번에 나감
+  // 훈련 처음 화면에서 뒤로 → 원래 오던 곳(트레이닝센터 메인 / 앱)으로 한 번에 나감
   if (!leaving) history.back()
 })
 
@@ -276,11 +276,11 @@ const BACK_SEL = '[data-snd="back"], [data-close], .x'
 
 export interface ShellOpts {
   sfx: SoundLike
-  /** 자기 소리가 따로 있는 게임판 요소 (예: '#p-grid *') */
+  /** 자기 소리가 따로 있는 보드 요소 (예: '#p-grid *') */
   exclude?: string
-  /** 뒤로 가기: true = 게임 안에서 처리함, false = 게임 밖으로 나감 */
+  /** 뒤로 가기: true = 훈련 안에서 처리함, false = 훈련 밖으로 나감 */
   onBack: () => boolean
-  /** 게임별 디자인: 'bubble' | 'stroop' | 'memory' | 'bf' | 'hidden' — 나가기 창을 게임 화풍에 맞춤 */
+  /** 훈련별 디자인: 'bubble' | 'stroop' | 'memory' | 'bf' | 'hidden' — 나가기 창을 훈련 화풍에 맞춤 */
   theme?: string
 }
 
@@ -289,6 +289,15 @@ export function installShell(o: ShellOpts) {
   ensureCss()
   theme = o.theme || ''
   onBack = o.onBack
+  window.addEventListener('message', e => {
+    if (window === parent || e.source !== parent || e.origin !== 'https://world.ilovebrain.kr' || e.data?.type !== 'obw:app-home') return
+    // 이미 열린 훈련 종료 창과 저장 처리를 유지한다.
+    confirmWorldHome(() => {
+      if (!dlg && onBack) onBack()
+      try { dlg?.opts.beforePortal?.() } catch { /* still leave */ }
+      window.parent.postMessage({ type: 'obw:training-portal' }, 'https://world.ilovebrain.kr')
+    })
+  })
   const sound = (el: Element) => {
     const now = performance.now()
     if (now - lastSnd < 70) return
@@ -316,3 +325,15 @@ export function installShell(o: ShellOpts) {
 
 /** 테스트용 */
 export const shellDebug = () => ({ guarded, exitOpen: !!dlg })
+
+function confirmWorldHome(leave: () => void) {
+  if (document.getElementById('obw-exit')) return
+  const d = document.createElement('dialog')
+  d.id = 'obw-exit'
+  d.style.cssText = 'border:0;border-radius:20px;padding:24px;color:#102645;background:white'
+  d.innerHTML = '<form method="dialog"><p>훈련을 종료하고 홈으로 갈까요?</p><button>취소</button> <button value="leave">홈으로</button></form>'
+  d.querySelectorAll('button').forEach(b => { b.style.cssText = 'padding:14px;font:inherit' })
+  d.onclose = () => { d.remove(); if (d.returnValue === 'leave') leave() }
+  document.body.appendChild(d)
+  d.showModal()
+}

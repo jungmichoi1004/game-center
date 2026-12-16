@@ -1,3 +1,4 @@
+import { rankPage, bestStages, dailyRanking } from './ranking'
 /**
  * BRAIN TOUCH : 버블바다 API (mounted at /api/bubble).
  *
@@ -19,7 +20,7 @@ import { randomToken, randomU32, rateLimit } from './util'
 import { dailySeed, kstDate, kstMonth, kstWeek, levelFromXp } from '../engine/progression'
 import {
   BOOSTERS,
-  BUBBLE_ENGINE_VERSION,
+  BUBBLE_ENGINE_VERSION, LEGACY_BUBBLE_VERSION,
   STAGES,
   STAGE_COUNT,
   isStageUnlocked,
@@ -150,6 +151,10 @@ bubbleApi.post('/sessions', async (c) => {
   const u = c.get('user')!
   if (await limited(c, u)) return err(c, 429, 'rate_limited')
   const body = await c.req.json().catch(() => ({}))
+  // Already-open legacy tabs omit the version. Pin their rules before spending items.
+  const engineVersion = body?.engineVersion ?? LEGACY_BUBBLE_VERSION
+  if (engineVersion !== BUBBLE_ENGINE_VERSION && engineVersion !== LEGACY_BUBBLE_VERSION)
+    return err(c, 400, 'engine_version_mismatch')
   const stage = Number(body?.stage)
   if (!Number.isInteger(stage) || stage < 0 || stage > STAGE_COUNT) return err(c, 400, 'invalid_stage')
   const now = Date.now()
@@ -175,9 +180,9 @@ bubbleApi.post('/sessions', async (c) => {
   }
   const id = randomToken(16)
   await c.env.DB.prepare('INSERT INTO bubble_sessions (id, user_id, stage, seed, engine_version, boosters, started_at, challenge_date) VALUES (?,?,?,?,?,?,?,?)')
-    .bind(id, u.id, stage, seed, BUBBLE_ENGINE_VERSION, want.join(','), now, challengeDate)
+    .bind(id, u.id, stage, seed, engineVersion, want.join(','), now, challengeDate)
     .run()
-  return c.json({ sessionId: id, seed, stage, boosters, challengeDate, engineVersion: BUBBLE_ENGINE_VERSION, targets: bubbleTargets(stage), wallet: want.length ? await wallet(c.env.DB, u.id) : undefined })
+  return c.json({ sessionId: id, seed, stage, boosters, challengeDate, engineVersion, targets: bubbleTargets(stage), wallet: want.length ? await wallet(c.env.DB, u.id) : undefined })
 })
 
 interface SessionRow {
@@ -209,7 +214,7 @@ bubbleApi.post('/sessions/:id/submit', async (c) => {
   if (sess.status === 'rejected') return err(c, 409, 'session_rejected', { reason: sess.reject_reason })
 
   const body = await c.req.json().catch(() => null)
-  if (body?.engineVersion !== sess.engine_version || sess.engine_version !== BUBBLE_ENGINE_VERSION) return err(c, 400, 'engine_version_mismatch')
+  if (body?.engineVersion !== sess.engine_version || ![BUBBLE_ENGINE_VERSION, LEGACY_BUBBLE_VERSION].includes(sess.engine_version)) return err(c, 400, 'engine_version_mismatch')
   const now = Date.now()
   const reject = async (reason: string) => {
     await c.env.DB.prepare("UPDATE bubble_sessions SET status='rejected', reject_reason=?, submitted_at=? WHERE id=? AND status='open'").bind(reason, now, id).run()
@@ -218,7 +223,7 @@ bubbleApi.post('/sessions/:id/submit', async (c) => {
   if (now - sess.started_at > settings.maxSessionAgeMs) return reject('session_expired')
 
   const boosters = normBoosters(Object.fromEntries(sess.boosters.split(',').filter(Boolean).map((k) => [k, true])))
-  const rep = replayBubble(sess.seed, sess.stage, boosters, body?.moves)
+  const rep = replayBubble(sess.seed, sess.stage, boosters, body?.moves, sess.engine_version)
   if (!rep.valid) return reject(rep.error || 'invalid_replay')
   const run = rep.run!
   // timing plausibility: move times are ms since the game started (after the countdown)
@@ -243,41 +248,40 @@ bubbleApi.post('/sessions/:id/submit', async (c) => {
   const firstClear = !daily && passed && !before?.cleared_at
   const xp = xpForBubble(run.score, stars, firstClear)
   const pearls = pearlsFor(passed, stars, firstClear)
-  const upd = await c.env.DB.prepare(
+  const writes = [c.env.DB.prepare(
     `UPDATE bubble_sessions SET status='verified', submitted_at=?, score=?, stars=?, passed=?, chains=?, longest=?, pops=?, moves=?, avg_ms=?, clam_ok=?, clam_miss=?,
        bombs=?, ink_cleared=?, fevers=?, mission_done=?, boss_win=?, xp_awarded=?, pearls_awarded=?, day=?, week=?, month=?
      WHERE id=? AND status='open'`
   )
     .bind(now, run.score, stars, passed ? 1 : 0, m.chains, m.longest, m.pops, m.moves, m.avgMs, m.clamOk, m.clamMiss, m.bombs, m.inkCleared, m.fevers,
-      m.missionDone ? 1 : 0, m.bossWin ? 1 : 0, xp, pearls, kstDate(now), kstWeek(now), kstMonth(now), id)
-    .run()
-  if ((upd.meta?.changes ?? 0) === 0) return c.json({ status: 'verified', duplicate: true })
+      m.missionDone ? 1 : 0, m.bossWin ? 1 : 0, xp, pearls, kstDate(now), kstWeek(now), kstMonth(now), id)]
 
   if (!daily)
-    await c.env.DB.prepare(
+    writes.push(c.env.DB.prepare(
       `INSERT INTO bubble_progress (user_id, stage, best_score, stars, plays, cleared_at, updated_at) VALUES (?,?,?,?,1,?,?)
        ON CONFLICT(user_id, stage) DO UPDATE SET best_score = MAX(best_score, excluded.best_score), stars = MAX(stars, excluded.stars),
          plays = plays + 1, cleared_at = COALESCE(cleared_at, excluded.cleared_at), updated_at = excluded.updated_at`
     )
-      .bind(u.id, sess.stage, run.score, stars, passed ? now : null, now)
-      .run()
-  await c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id).run()
-  await wallet(c.env.DB, u.id)
-  await c.env.DB.prepare('UPDATE bubble_wallet SET pearls = MIN(99999, pearls + ?), updated_at = ? WHERE user_id = ?').bind(pearls, now, u.id).run()
+      .bind(u.id, sess.stage, run.score, stars, passed ? now : null, now))
+  writes.push(c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id))
+  writes.push(c.env.DB.prepare('INSERT OR IGNORE INTO bubble_wallet (user_id, pearls, rainbow, shuffle, plus, updated_at) VALUES (?,?,?,?,?,?)')
+    .bind(u.id, STARTER.pearls, STARTER.rainbow, STARTER.shuffle, STARTER.plus, now))
+  writes.push(c.env.DB.prepare('UPDATE bubble_wallet SET pearls = MIN(99999, pearls + ?), updated_at = ? WHERE user_id = ?').bind(pearls, now, u.id))
 
-  const award = await awardForSubmission(c, settings, u, { game: 'bubble', stage: sess.stage, daily: daily, passed: passed, stars, xpGain: xp, now })
+  const award = await awardForSubmission(c, settings, u, { activeMs: body?.activeMs, score:run.score, best:prevBest>0 && run.score>prevBest, game: 'bubble', stage: sess.stage, daily: daily, passed: passed, stars, xpGain: xp, now }, id, writes)
+  if (!award) return c.json({status:'verified',duplicate:true})
   const last = await c.env.DB.prepare("SELECT score FROM bubble_sessions WHERE user_id=? AND stage=? AND status='verified' AND id<>? ORDER BY submitted_at DESC LIMIT 1")
     .bind(u.id, sess.stage, id)
     .first<{ score: number }>()
   let next: { stage: number; unlocked: boolean; newlyUnlocked: boolean } | null = null
   if (!daily && sess.stage < STAGE_COUNT) next = { stage: sess.stage + 1, unlocked: unlocked(await progressMap(c.env.DB, u.id), sess.stage + 1), newlyUnlocked: firstClear }
   // today's rank for this stage (best per user, verified sessions submitted today)
-  const rk = await c.env.DB.prepare(
-    `WITH b AS (SELECT user_id, MAX(score) AS s FROM bubble_sessions WHERE status='verified' AND stage=? AND day=? GROUP BY user_id)
-     SELECT (SELECT COUNT(*) FROM b WHERE s > (SELECT s FROM b WHERE user_id=?)) + 1 AS rank, (SELECT COUNT(*) FROM b) AS n`
-  )
-    .bind(sess.stage, kstDate(now), u.id)
-    .first<{ rank: number; n: number }>()
+  const rk = daily
+    ? await c.env.DB.prepare(dailyRanking('bubble_sessions')+' WHERE r.user_id=?')
+      .bind(sess.challenge_date,u.id).first<{rank:number;participants:number}>()
+    : await c.env.DB.prepare(`WITH b AS (${bestStages('bubble_sessions', "s.status='verified' AND s.stage=? AND s.day=? AND "+NOT_HIDDEN_S)}),
+        ranks AS (SELECT user_id,ROW_NUMBER() OVER (ORDER BY best DESC,at,user_id) AS rank,COUNT(*) OVER () AS participants FROM b)
+        SELECT * FROM ranks WHERE user_id=?`).bind(sess.stage,kstDate(now),u.id).first<{rank:number;participants:number}>()
   return c.json({
     status: 'verified',
     stage: sess.stage,
@@ -295,7 +299,7 @@ bubbleApi.post('/sessions/:id/submit', async (c) => {
     levelBefore: levelFromXp(u.xp).level,
     levelAfter: levelFromXp(u.xp + xp).level,
     next,
-    todayRank: rk ? { rank: rk.rank, of: rk.n } : null,
+    todayRank: rk ? { rank: rk.rank, of: rk.participants } : null,
     metrics: m,
     rewards: award.rewards,
     credits: award.credits,
@@ -352,13 +356,8 @@ bubbleApi.get('/rankings', async (c) => {
   const map = (x: any) => ({ rank: x.rank, userId: x.user_id, nickname: x.nickname, avatar: x.avatar, charId: x.char_id ?? null, level: levelFromXp(x.xp).level, score: x.total, stars: x.stars ?? 0, topStage: x.top_stage ?? 0 })
   if (period === 'daily') {
     const key = dailyKey(now)
-    const sql = `WITH b AS (SELECT user_id, MAX(score) AS total, MIN(submitted_at) AS at FROM bubble_sessions WHERE status='verified' AND stage=0 AND challenge_date=? AND ${NOT_HIDDEN} GROUP BY user_id),
-      r AS (SELECT b.*, ROW_NUMBER() OVER (ORDER BY total DESC, at ASC, user_id ASC) AS rank FROM b)
-      SELECT r.rank, r.user_id, r.total, u.nickname, u.avatar, u.char_id, u.xp FROM r JOIN users u ON u.id = r.user_id`
-    const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(key).all<any>()
-    const me = await c.env.DB.prepare(sql + ' WHERE r.user_id = ?').bind(key, u.id).first<any>()
-    const n = await c.env.DB.prepare(`SELECT COUNT(DISTINCT user_id) AS n FROM bubble_sessions WHERE status='verified' AND stage=0 AND challenge_date=? AND ${NOT_HIDDEN}`).bind(key).first<{ n: number }>()
-    return c.json({ period, key, participants: n?.n ?? 0, top: (top.results || []).map(map), me: me ? map(me) : null })
+    const sql = dailyRanking('bubble_sessions')
+    return c.json({ period, key, ...await rankPage(c.env.DB,sql,[key],u.id,c.req.query(),map) })
   }
   let where = `s.status='verified' AND s.stage > 0 AND ${NOT_HIDDEN_S}`
   const binds: any[] = []
@@ -368,12 +367,9 @@ bubbleApi.get('/rankings', async (c) => {
   else if (period === 'month') (key = kstMonth(now)), (where += ' AND s.month=?'), binds.push(key)
   else if (period !== 'all') return err(c, 400, 'invalid_period')
   const sql = `
-    WITH per AS (SELECT s.user_id, s.stage, MAX(s.score) AS best, MAX(s.stars) AS st, MAX(s.submitted_at) AS at FROM bubble_sessions s WHERE ${where} GROUP BY s.user_id, s.stage),
+    WITH per AS (${bestStages('bubble_sessions',where)}),
     tot AS (SELECT user_id, SUM(best) AS total, SUM(st) AS stars, MAX(stage) AS top_stage, MAX(at) AS at FROM per GROUP BY user_id),
     ranked AS (SELECT t.*, ROW_NUMBER() OVER (ORDER BY t.total DESC, t.stars DESC, t.at ASC, t.user_id ASC) AS rank FROM tot t)
     SELECT r.rank, r.user_id, r.total, r.stars, r.top_stage, u.nickname, u.avatar, u.char_id, u.xp FROM ranked r JOIN users u ON u.id = r.user_id`
-  const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
-  const me = await c.env.DB.prepare(sql + ' WHERE r.user_id = ?').bind(...binds, u.id).first<any>()
-  const n = await c.env.DB.prepare(`SELECT COUNT(DISTINCT s.user_id) AS n FROM bubble_sessions s WHERE ${where}`).bind(...binds).first<{ n: number }>()
-  return c.json({ period, key, participants: n?.n ?? 0, top: (top.results || []).map(map), me: me ? map(me) : null })
+  return c.json({ period, key, ...await rankPage(c.env.DB,sql,binds,u.id,c.req.query(),map) })
 })

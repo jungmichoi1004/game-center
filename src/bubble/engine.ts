@@ -9,7 +9,8 @@
  */
 import { Rng, seedToState } from '../engine/rng'
 
-export const BUBBLE_ENGINE_VERSION = 'b1.0.0'
+export const LEGACY_BUBBLE_VERSION = 'b1.0.0'
+export const BUBBLE_ENGINE_VERSION = 'b1.1.0'
 export const RAINBOW = 9
 export const FEVER_NEED = 25
 export const FEVER_MOVES = 3
@@ -32,7 +33,7 @@ export const COLORS = [
 export type BoosterId = 'rainbow' | 'shuffle' | 'plus'
 export const BOOSTERS: { id: BoosterId; ko: string; price: number; desc: string }[] = [
   { id: 'rainbow', ko: '무지개 버블', price: 40, desc: '어떤 색과도 이어지는 버블 1개로 시작해요' },
-  { id: 'shuffle', ko: '섞기', price: 30, desc: '게임 중 한 번, 버블 색을 새로 섞어요' },
+  { id: 'shuffle', ko: '섞기', price: 30, desc: '훈련 중 한 번, 버블 색을 새로 섞어요' },
   { id: 'plus', ko: '+3번', price: 50, desc: '횟수 3번 더 (시간 단계는 15초 더)' },
 ]
 export interface Boosters { rainbow?: boolean; shuffle?: boolean; plus?: boolean }
@@ -261,7 +262,7 @@ export class BubbleRun {
   private nDt = 0
   private rng: Rng
 
-  constructor(public readonly stage: number, public readonly seed: number, boosters: Boosters = {}) {
+  constructor(public readonly stage: number, public readonly seed: number, boosters: Boosters = {}, private readonly version = BUBBLE_ENGINE_VERSION) {
     this.def = stageDef(stage)
     this.spec = this.def.spec
     this.cols = this.spec.cols
@@ -337,8 +338,28 @@ export class BubbleRun {
     this.ensureMove()
   }
 
-  /** a move exists when there is a bomb or a same-colour group of 3+ (rainbow joins any colour) */
+  /** Every playable chain contains a centre and two neighbours. Never peek inside shells. */
+  visibleMove(): number[] {
+    const bomb = this.cells.findIndex(c => c.t === 1)
+    const target = this.target
+    for (const col of target === null ? this.spec.colors : [target, ...this.spec.colors]) {
+      if (target !== null && col !== target && bomb >= 0) return [bomb]
+      for (let i = 0; i < this.size; i++) {
+        if (this.cells[i].clam || !this.joins(i, col)) continue
+        let first = -1
+        for (const j of this.nb[i]) {
+          if (this.cells[j].clam || !this.joins(j, col)) continue
+          if (first >= 0) return [first, i, j]
+          first = j
+        }
+      }
+    }
+    return bomb < 0 ? [] : [bomb]
+  }
+
   hasMove(): boolean {
+    if (this.version !== LEGACY_BUBBLE_VERSION) return this.visibleMove().length > 0
+    // Preserve RNG consumption for sessions opened before visible-only shuffling.
     if (this.cells.some((c) => c.t === 1)) return true
     for (const col of this.spec.colors) {
       const seen = new Uint8Array(this.size)
@@ -362,12 +383,27 @@ export class BubbleRun {
     return c.t === 0 && (c.c === col || c.c === RAINBOW)
   }
   private recolor() {
-    for (const c of this.cells) if (c.t === 0 && c.c !== RAINBOW) c.c = this.spec.colors[this.rng.int(this.spec.colors.length)]
+    for (const c of this.cells) if (c.t === 0 && c.c !== RAINBOW && (!c.clam || this.version === LEGACY_BUBBLE_VERSION)) c.c = this.spec.colors[this.rng.int(this.spec.colors.length)]
   }
   /** returns true when an automatic shuffle happened */
   private ensureMove(): boolean {
     if (this.hasMove()) return false
     for (let k = 0; k < 30 && !this.hasMove(); k++) this.recolor()
+    if (!this.hasMove() && this.version !== LEGACY_BUBBLE_VERSION) {
+      // Prefer an intact path, then uncover only the minimum number of hidden cells.
+      const cost = (i: number) => this.cells[i].t === 2 ? 4 : this.cells[i].clam
+      let path: number[] = [], best = Infinity
+      for (let i = 0; i < this.size; i++) {
+        const [a,b] = [...this.nb[i]].sort((x,y) => cost(x)-cost(y))
+        const weight = cost(i) + cost(a) + cost(b)
+        if (weight < best) { best = weight; path = [a,i,b] }
+      }
+      for (const i of path) {
+        const cell = this.cells[i]
+        if (cell.t === 0 && cell.c === RAINBOW) continue
+        this.cells[i] = { t: 0, c: this.spec.colors[0], ice: cell.ice, clam: 0 }
+      }
+    }
     if (!this.hasMove()) {
       // practically unreachable: force three neighbours to one colour
       const a = this.cells.findIndex((c) => c.t === 0)
@@ -535,26 +571,36 @@ export class BubbleRun {
     return e
   }
 
-  /** pops cells, clears neighbouring ink, scores, refills */
-  private resolvePops(e: MoveEvent, popped: number[], pts: number) {
-    const ink = new Set(e.inkCleared)
+  /** Score if all shells match. Hidden colours must never leak into the preview. */
+  previewChain(chain: number[]) {
+    const base = this.visibleColor(chain)
+    let pts = chainPoints(chain.length)
+    const popped = chain.filter(i => !this.cells[i].ice)
+    pts += (chain.length - popped.length) * 20 + chain.filter(i => this.cells[i].clam).length * 40
+    if (this.target !== null && base !== null && base !== this.target) pts = 0
+    const total = this.popValue(popped,pts,[]).pts
+    return total + (this.spec.boss && total >= this.bossHpLeft ? BOSS_BONUS + Math.max(0,this.movesLeft-1)*100 : 0)
+  }
+
+  private popValue(popped: number[], pts: number, cleared: number[]) {
+    const ink = new Set(cleared)
     for (const i of popped) for (const j of this.nb[i]) if (this.cells[j].t === 2) ink.add(j)
-    e.inkCleared = [...ink]
     pts += 20 * ink.size
+    const m = this.spec.mission
+    const gained = m && !this.missionDone ? popped.filter(i => this.cells[i].t === 0 && this.cells[i].c === m.color).length : 0
+    const completed = !!m && !this.missionDone && this.missionGot + gained >= m.count
+    if (completed) pts += MISSION_BONUS
+    const fever = this.feverLeft > 0 && pts > 0
+    return { pts: fever ? 2 * pts : pts, ink, gained, completed, fever }
+  }
+
+  private resolvePops(e: MoveEvent, popped: number[], base: number) {
+    const { pts, ink, gained, completed, fever } = this.popValue(popped, base, e.inkCleared)
+    e.inkCleared = [...ink]
     this.inkCleared += ink.size
-    if (this.spec.mission && !this.missionDone) {
-      const mc = this.spec.mission.color
-      this.missionGot += popped.filter((i) => this.cells[i].t === 0 && this.cells[i].c === mc).length
-      if (this.missionGot >= this.spec.mission.count) {
-        this.missionDone = true
-        e.missionDone = true
-        pts += MISSION_BONUS
-      }
-    }
-    if (this.feverLeft > 0 && pts > 0) {
-      pts *= 2
-      e.feverUsed = true
-    }
+    this.missionGot += gained
+    if (completed) this.missionDone = e.missionDone = true
+    e.feverUsed = fever
     e.popped = popped
     this.pops += popped.filter((i) => this.cells[i].t === 0).length
     for (const i of [...popped, ...e.inkCleared]) {
@@ -626,9 +672,9 @@ export interface ReplayResult {
   error?: string
   run?: BubbleRun
 }
-export function replayBubble(seed: number, stage: number, boosters: Boosters, moves: unknown): ReplayResult {
+export function replayBubble(seed: number, stage: number, boosters: Boosters, moves: unknown, version = BUBBLE_ENGINE_VERSION): ReplayResult {
   if (!Array.isArray(moves) || moves.length > 600) return { valid: false, error: 'bad_moves' }
-  const run = new BubbleRun(stage, seed, boosters)
+  const run = new BubbleRun(stage, seed, boosters, version)
   for (const m of moves) {
     if (!Array.isArray(m)) return { valid: false, error: 'bad_move' }
     if (!run.apply(m as number[])) return { valid: false, error: 'illegal_move' }
