@@ -260,16 +260,19 @@ export class GameView {
     }
     this.cell = Math.floor(cell * 2) / 2
     this.bw = this.cell * 8
-    this.trayH = Math.round(this.cell * trayRatio)
+    // spare height (tall phones): give it to the tray so pieces are bigger and easier to grab,
+    // and keep the board close to the HUD instead of floating in the middle
+    const spare = H - 8 - (this.bw + gap + this.cell * trayRatio)
+    this.trayH = Math.round(this.cell * trayRatio + Math.max(0, Math.min(spare * 0.7, this.cell * 1.6)))
     const total = this.bw + gap + this.trayH
-    const top = Math.max(4, Math.floor((H - total) * 0.42))
+    const top = Math.max(4, Math.floor((H - total) * 0.25))
     this.bx = Math.round((W - this.bw) / 2)
     this.by = top
     this.trayY = this.by + this.bw + gap
     const trayW = Math.min(W - pad, this.bw + this.cell * 1.2)
     this.trayX = Math.round((W - trayW) / 2)
     this.slotW = trayW / 3
-    this.trayCell = Math.min(this.cell * 0.64, this.slotW / 5.4, this.trayH / 5.4)
+    this.trayCell = this.cell * 0.8 // per piece: trayCellFor()
     this.sprites.clear()
     this.buildBoardCache()
     this.invalidate()
@@ -511,13 +514,21 @@ export class GameView {
     if (changed) d.lines = best ? previewLines(this.state!, d.slot, best.r, best.c) : null
   }
 
+  /** Tray cell size for one piece: as big as its slot allows (long pieces get smaller cells). */
+  private trayCellFor(slot: number) {
+    const p = this.state?.tray[slot]
+    const sh = p ? SHAPES[p.shape] : SHAPES[0]
+    return Math.min(this.trayCell, (this.slotW - 8) / sh.w, (this.trayH - 12) / sh.h)
+  }
+
   /** Top-left and scale of a tray piece (at tray cell size). */
   private trayPiecePos(slot: number) {
     const p = this.state?.tray[slot]
     const sh = p ? SHAPES[p.shape] : SHAPES[0]
-    const scale = this.trayCell / this.cell
-    const w = sh.w * this.trayCell
-    const h = sh.h * this.trayCell
+    const tc = this.trayCellFor(slot)
+    const scale = tc / this.cell
+    const w = sh.w * tc
+    const h = sh.h * tc
     const cx = this.trayX + this.slotW * (slot + 0.5)
     const cy = this.trayY + this.trayH / 2
     return { x: cx - w / 2, y: cy - h / 2, scale }
@@ -725,7 +736,7 @@ export class GameView {
         g.fill()
         g.restore()
       }
-      this.drawPiece(sh, p.color, pos.x + ox - (sh.w * this.trayCell * (sc - 1)) / 2, pos.y - (sh.h * this.trayCell * (sc - 1)) / 2, this.trayCell * sc, alpha * (fits || s.over ? 1 : 0.32), !fits && !s.over)
+      this.drawPiece(sh, p.color, pos.x + ox - (sh.w * this.trayCellFor(slot) * (sc - 1)) / 2, pos.y - (sh.h * this.trayCellFor(slot) * (sc - 1)) / 2, this.trayCellFor(slot) * sc, alpha * (fits || s.over ? 1 : 0.32), !fits && !s.over)
       if (!fits && !s.over && alpha > 0.5) this.drawNoFit(slot)
     }
     // returning pieces
@@ -907,7 +918,7 @@ export class GameView {
     const g = this.ctx
     const cell = this.cell
     const from = this.trayPiecePos(dm.slot)
-    const fromSize = this.trayCell
+    const fromSize = this.trayCellFor(dm.slot)
     const toX = this.bx + dm.c * cell, toY = this.by + dm.r * cell
     // phases (ms): 0–350 hand in · 350–650 press · 650–1650 drag · 1650–2100 drop · 2100–2800 fade
     const k = t < 650 ? 0 : t < 1650 ? ease.inOut((t - 650) / 1000) : 1
