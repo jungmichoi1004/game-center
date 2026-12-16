@@ -137,12 +137,22 @@ function watchSession(){
 function cover(){
   if(activeToken&&!gateShown)document.documentElement.style.visibility='hidden'
 }
+// Coming back: check again, but never leave a blank screen for long while the phone's
+// network is still slow. After 3s without an answer the game is shown and checking goes on;
+// a clear 401/403 still ends it the moment it arrives.
+let coverTimer=0
+function returned(){
+  netTries=0
+  clearTimeout(coverTimer)
+  coverTimer=window.setTimeout(uncover,3000)
+  void validateResume()
+}
 if(typeof window!=='undefined'){
   window.addEventListener('message',async e=>{
     if(e.origin!==WORLD_ORIGIN || e.source!==window.parent || !isFramed)return
     const msg=e.data
     if(msg?.type==='obw:pause'){paused=true;cover();return}
-    if(msg?.type==='obw:resume'){paused=false;void validateResume();return}
+    if(msg?.type==='obw:resume'){paused=false;returned();return}
     if(msg?.type!=='obw:logout'||typeof msg.requestId!=='string')return
     const token=activeToken||tabToken()
     stopMember()
@@ -156,8 +166,8 @@ if(typeof window!=='undefined'){
     window.parent.postMessage({type:'obw:logout-result',requestId:msg.requestId,ok},WORLD_ORIGIN)
   })
   window.addEventListener('pagehide',cover)
-  window.addEventListener('pageshow',e=>{if(e.persisted)void validateResume()})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)cover();else{netTries=0;void validateResume()}})
+  window.addEventListener('pageshow',e=>{if(e.persisted)returned()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cover();else returned()})
   // Losing the network for a moment must not stop a game: check again once it is back.
   window.addEventListener('online',()=>void validateResume())
 }
