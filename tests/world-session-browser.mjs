@@ -6,13 +6,13 @@ const {renderPortal}=await bundle('src/portal/page.ts')
 const engine=process.env.WEBKIT?webkit:chromium
 const browser=await engine.launch({executablePath:process.env.WEBKIT?undefined:process.env.CHROME_PATH})
 try{
- for(const test of ['logout','reset','closed','switch','storage','expired','resume','logoutAll','offline','reconnect','reloadBlip','appSwitch']){
+ for(const test of ['logout','reset','closed','switch','storage','expired','resume','logoutAll','offline','reconnect','reloadBlip','appSwitch','appSwitchSlow']){
  const devices={'1':device(),'2':device(1)}
  const errors=[]
  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}})
  page.on('pageerror',e=>errors.push(e.message))
  const trace=[]
- let netDown=false
+ let netDown=false,netSlow=false
  if(test==='storage')await page.addInitScript(()=>{Object.defineProperty(window,'indexedDB',{value:undefined});Storage.prototype.setItem=()=>{throw Error('unavailable')}})
  await page.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url())
@@ -29,6 +29,7 @@ try{
    if(url.pathname.startsWith('/static/portal.'))return route.fulfill({body:readFileSync((process.env.SESSION_BROWSER)+url.pathname),contentType:url.pathname.endsWith('js')?'application/javascript':'text/css'})
    if(url.pathname.startsWith('/api/')){
      if(netDown){trace.push(url.pathname+' net');return route.abort('internetdisconnected')}
+     if(netSlow&&url.pathname==='/api/auth/session'){trace.push(url.pathname+' slow');await new Promise(r=>setTimeout(r,12000))}
      const r=await api.request(url.pathname.slice(4)+url.search,{method:req.method(),body:req.postData()??undefined,headers:req.headers()},env)
      trace.push(url.pathname+' '+r.status)
      return route.fulfill({status:r.status,contentType:'application/json',body:await r.text()})
@@ -103,6 +104,19 @@ try{
    for(let i=0;i<40&&!trace.slice(n).includes('/api/auth/session 200');i++)await page.waitForTimeout(500)
    assert(trace.slice(n).includes('/api/auth/session 200'),'recheck after network back '+trace.slice(n).join(','))
    assert.equal(await f.locator('#members-gate').count(),0)
+ }else if(test==='appSwitchSlow'){
+   // Come back while the network is up but very slow: no long blank screen, no re-entry screen.
+   await page.evaluate(()=>HUBF.close())
+   const f=page.frames().find(x=>x.url().startsWith(center))
+   await f.waitForFunction(()=>document.documentElement.style.visibility==='hidden',null,{timeout:3000})
+   netSlow=true
+   const t0=Date.now()
+   await page.evaluate(()=>HUBF.open({id:'train',nm:'트레이닝센터',ticket:'training',url:'https://training.ilovebrain.kr/'}))
+   await f.waitForFunction(()=>document.documentElement.style.visibility!=='hidden',null,{timeout:5000})
+   assert(Date.now()-t0<4500,'blank for '+(Date.now()-t0)+'ms')
+   netSlow=false
+   await page.waitForTimeout(14000)
+   assert.equal(await f.locator('#members-gate').count(),0,'slow network shows gate '+trace.join(','))
  }else if(test==='resume'||test==='logoutAll'){
    await page.evaluate(()=>HUBF.close())
    const f=page.frames().find(x=>x.url().startsWith(center))

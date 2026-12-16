@@ -323,7 +323,7 @@ async function startNewGameInner(mode: Mode, busy: () => void, skipConfirm = fal
   if (mode !== 'practice' && token && online) {
     busy()
     try {
-      const r = await api<{ sessionId: string; seed: number; challengeDate: string | null; engineVersion: string }>('/sessions', { body: { mode }, timeout: 5000 })
+      const r = await api<{ sessionId: string; seed: number; challengeDate: string | null; engineVersion: string }>('/sessions', { body: { mode }, timeout: 8000 })
       if (r.engineVersion === ENGINE_VERSION) {
         sessionId = r.sessionId
         seed = r.seed
