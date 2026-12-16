@@ -6,12 +6,13 @@ const {renderPortal}=await bundle('src/portal/page.ts')
 const engine=process.env.WEBKIT?webkit:chromium
 const browser=await engine.launch({executablePath:process.env.WEBKIT?undefined:process.env.CHROME_PATH})
 try{
- for(const test of ['logout','reset','closed','switch','storage','expired','resume','logoutAll','offline','reconnect','reloadBlip']){
+ for(const test of ['logout','reset','closed','switch','storage','expired','resume','logoutAll','offline','reconnect','reloadBlip','appSwitch']){
  const devices={'1':device(),'2':device(1)}
  const errors=[]
  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}})
  page.on('pageerror',e=>errors.push(e.message))
  const trace=[]
+ let netDown=false
  if(test==='storage')await page.addInitScript(()=>{Object.defineProperty(window,'indexedDB',{value:undefined});Storage.prototype.setItem=()=>{throw Error('unavailable')}})
  await page.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url())
@@ -27,6 +28,7 @@ try{
    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:renderPortal()})
    if(url.pathname.startsWith('/static/portal.'))return route.fulfill({body:readFileSync((process.env.SESSION_BROWSER)+url.pathname),contentType:url.pathname.endsWith('js')?'application/javascript':'text/css'})
    if(url.pathname.startsWith('/api/')){
+     if(netDown){trace.push(url.pathname+' net');return route.abort('internetdisconnected')}
      const r=await api.request(url.pathname.slice(4)+url.search,{method:req.method(),body:req.postData()??undefined,headers:req.headers()},env)
      trace.push(url.pathname+' '+r.status)
      return route.fulfill({status:r.status,contentType:'application/json',body:await r.text()})
@@ -85,6 +87,22 @@ try{
      await f.waitForFunction(()=>window.__portal?.profile?.id,null,{timeout:4000})
      assert.equal(await f.evaluate(()=>window.__portal.profile.id),before.id)
    }
+ }else if(test==='appSwitch'){
+   // Leave for another app (e.g. KakaoTalk) and come back while the phone network is not ready yet.
+   await page.evaluate(()=>HUBF.close())
+   const f=page.frames().find(x=>x.url().startsWith(center))
+   await f.waitForFunction(()=>document.documentElement.style.visibility==='hidden',null,{timeout:3000})
+   netDown=true
+   await page.evaluate(()=>HUBF.open({id:'train',nm:'트레이닝센터',ticket:'training',url:'https://training.ilovebrain.kr/'}))
+   await f.waitForFunction(()=>document.documentElement.style.visibility!=='hidden',null,{timeout:5000})
+   await page.waitForTimeout(9000) // several failed tries with no network
+   assert.equal(await f.locator('#members-gate').count(),0,'no network after app switch shows gate '+trace.join(','))
+   assert(trace.filter(t=>t==='/api/auth/session net').length>=2,trace.join(','))
+   netDown=false
+   const n=trace.length
+   for(let i=0;i<40&&!trace.slice(n).includes('/api/auth/session 200');i++)await page.waitForTimeout(500)
+   assert(trace.slice(n).includes('/api/auth/session 200'),'recheck after network back '+trace.slice(n).join(','))
+   assert.equal(await f.locator('#members-gate').count(),0)
  }else if(test==='resume'||test==='logoutAll'){
    await page.evaluate(()=>HUBF.close())
    const f=page.frames().find(x=>x.url().startsWith(center))
