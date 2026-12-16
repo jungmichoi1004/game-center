@@ -9,6 +9,18 @@ import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, ST
 import atlas from './atlas.json'
 import sprites from './sprites.json'
 import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist } from './track'
+
+/** v9: 달리기 빠르기(걷기의 배수) — 걷기 영상도 같은 배율로 빨라져 발이 미끄러지지 않는다 */
+export const RUN_MUL = 1.9
+/** 그 자리에서 길 옆으로 갈 수 있는 거리(다리·돌길·계단은 좁게, 마당은 넓게) */
+function sideLimit(d: number) {
+  if (onBridge(d)) return 1.25
+  if (d > POND.d0 - 0.7 && d < POND.d1 + 0.7) return POND.walk - 0.3
+  if (d > STAIRS.d0 - 0.3 && d < STAIRS.d1 + 0.3) return STAIRS.w / 2 - 0.3
+  if (d > GATE_D - 1.5 && d < GATE_D + 1.5) return 1.5
+  if (d >= PLAZA.d0) return PLAZA.half - 1
+  return 2.2
+}
 import { Keeper } from './keeper'
 import { MAX_PETALS, TIERS, type Tier, type TierCfg } from './quality'
 
@@ -121,6 +133,14 @@ export class World {
   readonly player: Player
   d = 0; x = 0; targetX = 0; speed = 0
   walking = false
+  /** v9: 달리기(걷는 중 손가락을 더 밀면) */
+  running = false
+  /** v9: 몸이 길 방향에서 돌아간 각도(라디안, + 오른쪽). 한 바퀴 돌아 뒤도 볼 수 있다 */
+  yaw = 0
+  /** v9: 이 거리까지는 저절로 길 방향으로 걷는다(일주문 통과 등) */
+  autoTo = -1
+  /** 1구간 출발점 뒤로는 못 감 */
+  private minD = -3
   arrived = false
   view: 'first' | 'third' = 'third'
   fp = 0                                       // 0 = 뒷모습(3인칭) … 1 = 1인칭
@@ -416,7 +436,7 @@ export class World {
   /** v8: 열린 일주문을 지나 경내로 걸어 들어간다 */
   enterGate() {
     if (!this.gateOpened || this.stage === 2) return
-    this.stage = 2; this.arrived = false; this.walking = true
+    this.stage = 2; this.arrived = false; this.autoTo = GATE_D + 5; this.minD = GATE_D + 0.6
   }
   /** 지금 구간에서 멈추는 곳 */
   get stopD() { return this.stage === 1 ? STOP_D : STOP2_D }
@@ -426,7 +446,7 @@ export class World {
     this.gateOpenT = -1; this.gateOpened = false; this.gateOpenMat.opacity = 0
     this.keeper.reset()
     if (this.player.clip === 'sit') void this.player.stand()
-    this.d = 0; this.x = 0; this.targetX = 0; this.speed = 0; this.fp = 0
+    this.d = 0; this.x = 0; this.targetX = 0; this.speed = 0; this.fp = 0; this.yaw = 0; this.autoTo = -1; this.minD = -3; this.walking = false; this.running = false
     this.arrived = false; this.zone = -1; this.deer.shown = false; this.keeperSeen = false; this.wasOnBridge = false; this.lotusCount = 0
     for (const l of this.lotus) { l.state = 0; l.f = 0; l.g.visible = true; l.flower.material.opacity = 1; l.glow.scale.setScalar(1.3) }
   }
@@ -436,8 +456,12 @@ export class World {
     const busy = this.player.clip === 'hapjang' || this.player.clip === 'sit' || !!this.bowPending
     if (this.bowPending && this.fp < 0.3) { const done = this.bowPending; this.bowPending = null; this.player.hapjang().then(done) }
     // 걷기 속도(부드럽게 출발/정지)
-    const target = this.walking && !busy && !this.arrived ? 1 : 0
+    const auto = this.autoTo > this.d && !this.arrived
+    if (this.autoTo >= 0 && !auto) this.autoTo = -1
+    const target = busy || this.arrived ? 0 : auto ? 1 : this.walking ? (this.running ? RUN_MUL : 1) : 0
     this.speed += (target - this.speed) * Math.min(1, dt * 2.5)
+    // 도착·저절로 걷기 때는 몸을 길 방향으로 천천히 되돌린다
+    if (auto || this.arrived) { const w = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw)); this.yaw = w - w * Math.min(1, dt * 2.2) }
     if (this.speed < 0.003 && target === 0) this.speed = 0
     // 시점 전환(합장·관문 도착 때는 잠시 뒷모습으로 빠져서 동작을 보여준다)
     const fpTarget = this.view === 'first' && !busy && !this.arrived ? 1 : 0
@@ -447,16 +471,23 @@ export class World {
     // 오르막에서는 걸음이 조금 느려진다(영상 재생 속도도 같이 줄어 발은 미끄러지지 않음)
     const mul = lerp(1, FP_SPEED_MUL, k) * (1 - Math.min(0.15, Math.max(0, gradeAt(this.d))) * 1.6)
     // 이동: 화면 이동량 = 걸음 영상 재생 속도 × 보폭 (같은 값 사용)
-    this.d = Math.min(this.stopD, this.d + this.speed * WALK_SPEED * mul * dt)
+    // v9: 몸이 향한 쪽으로 걷는다(길을 따라 앞뒤 cos, 옆으로 sin). 길 밖으로는 못 나간다
+    const step = this.speed * WALK_SPEED * mul * dt, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw)
+    this.d = Math.max(this.minD, Math.min(this.stopD, this.d + step * cy))
+    {
+      const lim = sideLimit(this.d)
+      this.x += step * sy
+      if (Math.abs(this.x) > lim) this.x -= Math.sign(this.x) * Math.min(Math.abs(this.x) - lim, Math.max(step, dt * 3))
+      this.targetX = this.x
+    }
     if (this.d >= this.stopD && !this.arrived) {
       this.arrived = true; this.walking = false
       if (this.stage === 1) this.onArrive?.(); else this.onCourtyard?.()
     }
-    this.x += (this.targetX - this.x) * Math.min(1, dt * 5)
     const pw = toWorld(this.d, this.x)
     const py = walkY(this.d)
     this.player.group.position.set(pw.X, py, pw.Z)
-    this.player.group.rotation.y = -pw.f.th
+    this.player.group.rotation.y = -pw.f.th - this.yaw
     this.player.update(dt, this.speed * mul)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
 
@@ -471,11 +502,20 @@ export class World {
     // 카메라는 길을 따라 뒤(back)에 서서 길 앞쪽(ahead)을 본다 → 굽이에서는 자연스럽게 돌아가고,
     // 오르막에서는 앞쪽 땅이 높아져 시선이 언덕 위로 들린다.
     const ahead = lerp(CAM3.ahead, CAM1.ahead, k), back = lerp(CAM3.back, CAM1.back, k)
-    const cp = toWorld(this.d - back, lerp(this.x * 0.55, this.x, k) + sway)
-    const lp = toWorld(this.d + ahead, lerp(this.x * 0.7, this.x, k) + sway)
+    // v9: 몸이 돌아간 만큼(yaw) 카메라도 수행자 뒤에서 같은 쪽을 바라본다(길 좌표에서 돌림 → 굽이도 자연스럽게)
+    // 옆이나 뒤를 볼 때 카메라가 길 밖 숲(나무 둥치) 속으로 들어가지 않게 길 폭 안으로 붙잡는다
+    // (카메라를 수행자 바로 뒤 같은 선 위에서 당겨 온다 → 수행자는 항상 화면 가운데)
+    const side = Math.min(1, Math.abs(sy) * 2)        // 옆·뒤를 볼수록 카메라가 수행자와 같은 선에 선다
+    const camL = sideLimit(this.d) + 0.8, cx0 = lerp(lerp(this.x * 0.55, this.x, k), this.x, side)
+    let bk = back
+    if (Math.abs(sy) > 1e-3 && back > 0) { const edge = sy > 0 ? -camL : camL; const fit = (cx0 - edge) / sy; if (fit < bk) bk = Math.max(Math.min(back, 2.2), fit) }
+    const cp = toWorld(this.d - bk * cy, cx0 - bk * sy + sway * cy)
+    const camNear = back > 0 ? bk / back : 1             // 카메라를 당겨 왔으면 시선도 가까이·낮게
+    const ah = ahead * lerp(0.45, 1, camNear)
+    const lp = toWorld(this.d + ah * cy, lerp(lerp(this.x * 0.7, this.x, k), this.x, side) + ah * sy + sway * cy)
     const hy = py
-    const camY = hy + lerp(CAM3.y, CAM1.y, k) + bob
-    const lookY = lerp(hy, walkY(this.d + ahead), 0.75) + lerp(CAM3.lookY, CAM1.lookY, k) + bob
+    const camY = hy + lerp(lerp(1.95, CAM3.y, camNear), CAM1.y, k) + bob
+    const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY, CAM1.lookY, k) + bob
     this.camera.position.set(cp.X, camY, cp.Z)
     this.camera.lookAt(lp.X, lookY, lp.Z)
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
@@ -484,7 +524,7 @@ export class World {
 
     // v8: 일주문 통과 — 카메라가 문에 닿기 전부터 빛이 차오르고, 문을 지나면 걷히며 경내가 보인다
     if (this.stage === 2) {
-      const camD = this.d - back, g0 = GATE_D - 0.6
+      const camD = this.d - back * cy, g0 = GATE_D - 0.6
       this.passage = camD < g0 ? smooth((camD - (g0 - 5.5)) / 5.5) : 1 - smooth((camD - g0) / 4.5)
       const past = camD > GATE_D - 0.4
       for (const o of this.gateParts) o.visible = !past

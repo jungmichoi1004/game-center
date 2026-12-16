@@ -71,8 +71,8 @@ svg { width:24px; height:24px; display:block; }
 .lane:active { background:rgba(28,24,18,.38); }
 
 /* 하단 조작: 가운데 큰 원 + 양옆 작은 원, 아래에 글씨 */
-#controls { position:absolute; left:0; right:0; bottom:0; padding:28px 16px max(18px, env(safe-area-inset-bottom));
-  display:flex; justify-content:center; align-items:flex-end; gap:30px;
+#controls { position:absolute; left:0; right:0; bottom:0; padding:28px 22px max(18px, env(safe-area-inset-bottom));
+  display:flex; justify-content:space-between; align-items:flex-end; gap:30px;
   background:linear-gradient(180deg, rgba(20,16,10,0), rgba(20,16,10,.38)); pointer-events:none; }
 .cbtn { position:relative; width:64px; height:64px; border-radius:50%; border:1px solid var(--line); background:var(--glass);
   backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); color:#fff8ea; display:flex; align-items:center; justify-content:center;
@@ -223,3 +223,29 @@ body[data-gate]:not([data-gate="idle"]) .lane { display:none; }
 #finish-stats b { font-size:19px; color:#6d5114; }
 #finish .next { margin-top:14px; font-size:14px; opacity:.6; letter-spacing:.06em; }
 body[data-gate="finish"] #controls, body[data-gate="finish"] .lane { display:none; }
+
+/* ── v9: 한 손가락 조작 ── */
+#controls .cbtn { pointer-events:auto; }
+#stick { position:fixed; z-index:9; left:0; top:0; width:136px; height:136px; margin:-68px 0 0 -68px; border-radius:50%; pointer-events:none;
+  border:1.5px solid rgba(255,246,225,.55); background:radial-gradient(circle, rgba(255,246,225,.1), rgba(255,246,225,.22)); opacity:0; transform:scale(.8);
+  transition:opacity .15s, transform .15s; }
+#stick.show { opacity:1; transform:none; }
+#stick-knob { position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:50%;
+  background:radial-gradient(circle at 50% 35%, rgba(255,244,215,.95), rgba(214,170,88,.9)); box-shadow:0 4px 16px rgba(60,40,10,.35); }
+#stick b { position:absolute; left:50%; transform:translateX(-50%); font-size:13px; font-weight:800; color:#fff8ea; text-shadow:0 1px 5px rgba(0,0,0,.6); opacity:.45; white-space:nowrap; }
+#stick .mid { top:-24px; } #stick .up { top:-50px; }
+#stick.walk .mid, #stick.run .up { opacity:1; }
+#stick.run #stick-knob { background:radial-gradient(circle at 50% 35%, #fff4d7, #e39a3c); }
+#hint { position:fixed; z-index:8; left:50%; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 120px); transform:translate(-50%, 10px); width:min(86vw, 360px);
+  padding:14px 18px 12px; border-radius:18px; background:rgba(28,24,18,.62); color:#fff8ea; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+  pointer-events:none; opacity:0; transition:all .35s; text-align:center; }
+#hint.show { opacity:1; transform:translate(-50%, 0); }
+#hint p { margin:0 0 6px; font-size:16.5px; }
+#hint ul { list-style:none; margin:0; padding:0; font-size:15px; line-height:1.75; }
+#hint em { font-style:normal; color:#f6d78f; font-weight:800; }
+#hint .hand { position:relative; height:46px; }
+#hint .hand i { position:absolute; left:50%; top:30px; width:26px; height:26px; margin-left:-13px; border-radius:50%; background:rgba(255,236,190,.9);
+  box-shadow:0 0 0 6px rgba(255,236,190,.25); animation:hintup 1.8s ease-in-out infinite; }
+@keyframes hintup { 0%,15% { transform:translateY(0); opacity:0; } 25% { opacity:1; } 70% { transform:translateY(-26px); opacity:1; } 100% { transform:translateY(-26px); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { #hint .hand i { animation:none; } }
+body[data-gate]:not([data-gate="idle"]) #stick, body[data-gate]:not([data-gate="idle"]) #hint { display:none; }

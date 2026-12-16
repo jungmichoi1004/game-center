@@ -20,9 +20,39 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.tap('#btn-start')
   await page.waitForFunction(() => document.getElementById('title').classList.contains('hide'), null, { timeout: 15000 })
   await page.waitForTimeout(2500)
-  const s0 = await page.evaluate(() => { const w = window.__gow.world; return { d: w.d, view: w.view, fp: w.fp, calls: w.stats().calls } })
-  ok(s0.d > 0.5 && s0.view === 'third', `${name}: 뒷모습으로 출발 (d=${s0.d.toFixed(2)}m, view=${s0.view})`)
+  const s0 = await page.evaluate(() => { const w = window.__gow.world; return { d: w.d, view: w.view, walking: w.walking, hint: document.getElementById('hint').classList.contains('show') } })
+  ok(s0.d < 0.1 && !s0.walking && s0.view === 'third' && s0.hint, `${name}: 뒷모습으로 서서 출발 + 손가락 조작 안내 (d=${s0.d.toFixed(2)}m)`)
   await page.screenshot({ path: `${OUT}/${name}_1_start3rd.png` })
+  // ── v9 한 손가락 조작: 누른 자리에 원 → 위로 밀면 걷기, 더 밀면 달리기, 옆으로 끌면 몸 돌림, 떼면 멈춤 ──
+  const vp = page.viewportSize(), cx = vp.width / 2, cy0 = Math.round(vp.height * 0.6)
+  await page.mouse.move(cx, cy0); await page.mouse.down()
+  await page.mouse.move(cx, cy0 - 50, { steps: 4 }); await page.waitForTimeout(900)
+  const c1 = await page.evaluate(() => { const w = window.__gow.world; return { walking: w.walking, running: w.running, d: w.d, stick: document.getElementById('stick').classList.contains('show') } })
+  ok(c1.walking && !c1.running && c1.d > 0.05 && c1.stick, `${name}: 위로 밀면 걷기 (반투명 원 표시, d=${c1.d.toFixed(2)})`)
+  await page.mouse.move(cx, cy0 - 130, { steps: 4 }); await page.waitForTimeout(1200)
+  const c2 = await page.evaluate(() => { const w = window.__gow.world; return { running: w.running, speed: w.speed } })
+  ok(c2.running && c2.speed > 1.05, `${name}: 더 밀면 달리기 (속도 ${c2.speed.toFixed(2)}배)`)
+  await page.screenshot({ path: `${OUT}/${name}_1b_run.png` })
+  await page.mouse.move(cx + 100, cy0 - 130, { steps: 8 }); await page.waitForTimeout(300)
+  const c3 = await page.evaluate(() => window.__gow.world.yaw)
+  ok(c3 > 0.8 && c3 < 1.3, `${name}: 옆으로 끌면 몸이 돎 (100px → ${(c3 * 180 / Math.PI).toFixed(0)}°)`)
+  await page.mouse.up()
+  await page.waitForFunction(() => window.__gow.world.speed < 0.2, null, { timeout: 15000 }).catch(() => {})
+  const c4 = await page.evaluate(() => { const w = window.__gow.world; return { walking: w.walking, speed: w.speed, stick: document.getElementById('stick').classList.contains('show') } })
+  ok(!c4.walking && c4.speed < 0.2 && !c4.stick, `${name}: 손을 떼면 멈춤`)
+  // 뒤돌아 걷기: 한 바퀴 반 돌려 뒤를 보고 걸으면 왔던 길로 돌아간다
+  const back0 = await page.evaluate(() => { const w = window.__gow.world; w.d = 20; w.x = w.targetX = 0; w.yaw = Math.PI; w.walking = true; return w.d })
+  await page.waitForFunction(() => window.__gow.world.d < 19.4, null, { timeout: 20000 }).catch(() => {})
+  const back1 = await page.evaluate(() => { const w = window.__gow.world; w.walking = false; return { d: w.d, x: w.x } })
+  ok(back1.d < back0 - 0.3, `${name}: 뒤돌아 걸으면 왔던 길로 (${back0}→${back1.d.toFixed(2)}m)`)
+  await page.screenshot({ path: `${OUT}/${name}_1c_back.png` })
+  // 길 밖으로는 못 나감(다리 위는 난간 안쪽)
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 53; w.x = w.targetX = 0; w.yaw = Math.PI / 2; w.walking = true })
+  await page.waitForFunction(() => window.__gow.world.x > 1.2, null, { timeout: 20000 }).catch(() => {})
+  await page.waitForTimeout(1500)
+  const lim = await page.evaluate(() => { const w = window.__gow.world; w.walking = false; const x = w.x; w.yaw = 0; w.d = 5; w.x = w.targetX = 0; return x })
+  ok(lim > 1.1 && lim <= 1.3, `${name}: 다리 위에서 옆으로 걸어도 난간 안쪽에서 멈춤 (x=${lim.toFixed(2)}m)`)
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 1; w.walking = true })
   // 걸음-화면 속도 일치: 영상 1주기(1.5초)에 정확히 보폭 1.5m 이동하는지(계산)
   // 걸음-화면 일치: 걷기 영상이 1주기(18프레임, 두 걸음) 돌 때 화면이 몇 m 움직이는지 잰다(기준 1.5m).
   // 에뮬레이터는 fps 가 낮아 시계 시간과 게임 시간이 다르므로, 영상 프레임 기준으로 측정한다.
@@ -132,7 +162,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.screenshot({ path: `${OUT}/${name}_13_explain.png` })
   // ── v8: 문 안으로 → 일주문 통과 → 전나무 숲길 → 연못 돌길 → 돌계단 → 석탑 마당 ──
   await page.tap('#btn-again'); await page.waitForTimeout(600)
-  ok(await page.evaluate(() => { const w = window.__gow.world; return w.stage === 2 && !w.arrived && w.walking && document.body.dataset.gate === 'idle' && w.keeper.bowing }),
+  ok(await page.evaluate(() => { const w = window.__gow.world; return w.stage === 2 && !w.arrived && w.autoTo > w.d && document.body.dataset.gate === 'idle' && w.keeper.bowing }),
     `${name}: 문 안으로 들어가기 → 도인 배웅 합장 + 경내로 걷기 시작`)
   await page.evaluate(() => { const w = window.__gow.world; w.view = 'first'; w.fp = 1; w.x = w.targetX = 0; w.d = 131 })
   await page.waitForTimeout(500)
@@ -178,7 +208,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.tap('#btn-close-settings')
   const st = await page.evaluate(() => window.__gow.world.stats())
   ok(st.calls < 60, `${name}: draw call ${st.calls} (<60)`)
-  const boxes = await page.evaluate(() => ['btn-left', 'btn-right', 'btn-view', 'btn-walk', 'btn-hapjang', 'btn-settings', 'lotus-chip', 'where'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height } }))
+  const boxes = await page.evaluate(() => ['btn-view', 'btn-hapjang', 'btn-settings', 'lotus-chip', 'where'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height } }))
   const vw = page.viewportSize().width, vh = page.viewportSize().height
   ok(boxes.every(b => b.l >= -0.5 && b.r <= vw + 0.5 && b.b <= vh + 0.5), `${name}: 모든 버튼 화면 안 (${vw}×${vh})`)
   let ov = []
