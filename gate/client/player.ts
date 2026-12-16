@@ -5,9 +5,10 @@ import sprites from './sprites.json'
 /** 수행자 동작만(도인 동작 keeper_bow 는 keeper.ts 에서 따로 씀) */
 const CLIPS = ['walk', 'hapjang', 'sit'] as const
 type ClipName = typeof CLIPS[number]
-export const CHAR_HEIGHT = 1.7       // 월드 단위(미터 느낌)
+export const CHAR_HEIGHT = 1.32      // 월드 단위(미터 느낌) — v16 일곱 살 동자승(어른 도인보다 작게)
 
-interface Clip { mesh: THREE.Mesh; tex: THREE.Texture; cfg: typeof sprites[ClipName] }
+type Cfg = typeof sprites[ClipName] & { steps?: number[]; air?: number; hold?: number }
+interface Clip { mesh: THREE.Mesh; tex: THREE.Texture; cfg: Cfg }
 
 export class Player {
   group = new THREE.Group()
@@ -15,8 +16,8 @@ export class Player {
   private cur: ClipName = 'walk'
   private t = 0
   frame = 0
-  /** 걷기 1주기(18프레임) 안에서 발이 땅에 닿는 프레임 */
-  static STEP_FRAMES = [4, 13]
+  /** 걷기 1주기 안에서 발이 땅에 닿는 프레임(sprites.json steps, 없으면 옛 18장 기준) */
+  private get stepFrames() { return this.clips.walk.cfg.steps ?? [4, 13] }
   onStep: (() => void) | null = null
   onBow: (() => void) | null = null
   private hapjangDone: (() => void) | null = null
@@ -30,7 +31,7 @@ export class Player {
 
   constructor(images: Record<ClipName, HTMLImageElement>, aniso: number) {
     for (const name of CLIPS) {
-      const cfg = sprites[name]
+      const cfg = sprites[name] as Cfg
       const tex = new THREE.Texture(images[name])
       tex.colorSpace = THREE.SRGBColorSpace
       tex.repeat.set(1 / cfg.cols, 1 / cfg.rows)
@@ -58,6 +59,8 @@ export class Player {
 
   get clip() { return this.cur }
   /** 걷기 1주기 안의 위치(0~1) — 1인칭 머리 흔들림을 발걸음에 맞추는 데 사용 */
+  /** 걷기 1주기 안에서 첫 발이 닿는 위치(0~1) */
+  get contact() { return this.stepFrames[0] / this.clips.walk.cfg.frames }
   get phase() { return this.cur === 'walk' ? this.t / this.clips.walk.cfg.frames : 0 }
   setOpacity(o: number) {
     for (const m of this.mats) m.opacity = o
@@ -98,12 +101,12 @@ export class Player {
     const c = this.clips[this.cur]
     if (air && this.cur === 'walk') return
     if (this.cur === 'sit') {
-      const N = c.cfg.frames, HOLD = 5
+      const N = c.cfg.frames, HOLD = c.cfg.hold ?? 5
       if (this.sitDir > 0) {
         if (this.t < N - 1) { this.t = Math.min(N - 1, this.t + dt * c.cfg.fps) }
         else {
           // 앉은 뒤: 마지막 HOLD 프레임을 느리게 왕복(초당 2.5프레임)
-          this.sitHold += dt * 2.5
+          this.sitHold += dt * (HOLD <= 2 ? 0.5 : 2.5)   // 장 수가 적으면 숨 쉬듯 느리게
           const k = this.sitHold % (HOLD * 2 - 2)
           this.t = N - 1 - (k < HOLD - 1 ? k : HOLD * 2 - 2 - k)
         }
@@ -128,7 +131,7 @@ export class Player {
     this.t = (this.t + dt * c.cfg.fps * speed) % c.cfg.frames
     const f = Math.floor(this.t)
     if (f !== prev) {
-      for (const s of Player.STEP_FRAMES) {
+      for (const s of this.stepFrames) {
         const crossed = prev < f ? (prev < s && f >= s) : (prev < s || f >= s)
         if (crossed) this.onStep?.()
       }
@@ -139,7 +142,8 @@ export class Player {
   /** v10 점프: 그림만 위로 띄우고(그림자는 땅에), 다리를 벌린 걸음 한 장면으로 멈춘다 */
   setAir(lift: number) {
     for (const c of Object.values(this.clips)) c.mesh.position.y = lift
-    if (lift > 0.01 && this.cur === 'walk') { if (this.frame !== 9) this.setFrame(9); this.t = 9 }
+    const air = this.clips.walk.cfg.air ?? 9
+    if (lift > 0.01 && this.cur === 'walk') { if (this.frame !== air) this.setFrame(air); this.t = air }
     const s = 1 - Math.min(0.45, lift * 0.5); this.group.children[this.group.children.length - 1].scale.set(s, s, s)
   }
 

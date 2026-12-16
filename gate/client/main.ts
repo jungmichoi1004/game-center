@@ -90,6 +90,7 @@ function startWorld(l: Loaded) {
   world.onShield = () => toast('마음의 방패가 장애물을 넘게 도와주었습니다', 2600)
   world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
   world.life.onFlock = () => sound?.chirp(2 + Math.floor(Math.random() * 3))
+  world.squirrels.onRun = () => sound?.chirp(1)
   world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
   world.onArrive = () => { sound?.bell(); setWalkUi(); void gate.arrive() }
@@ -291,7 +292,7 @@ async function courtyard() {
   sound?.bell(); setWalkUi()
   document.body.dataset.gate = 'finish'
   await sleep(900)
-  bubble('석탑 앞에서 두 손을 모읍니다', 2800)
+  bubble('천왕문 앞에서 두 손을 모읍니다', 2800)
   await world.hapjang()
   await sleep(600)
   if (!world || world.stage !== 2 || !world.arrived) return

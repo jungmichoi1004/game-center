@@ -6,8 +6,9 @@ import type { Loaded } from './assets'
 import { Player, blobTexture } from './player'
 import { Batch, windTime } from './billboard'
 import { Life } from './life'
+import { Squirrels } from './squirrel'
 import { Items, type ItemKind } from './items'
-import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D } from './course'
+import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D, GATE2_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
 import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist } from './track'
@@ -38,7 +39,7 @@ export const CYCLE_SEC = sprites.walk.frames / sprites.walk.fps
 export const WALK_SPEED = STRIDE / CYCLE_SEC
 const FP_SPEED_MUL = 1.15
 const BOB_Y = 0.016, BOB_X = 0.012            // 1인칭 흔들림 크기(m)
-const CONTACT = 4 / 18                         // 걷기 영상에서 첫 발이 닿는 위치                      // 1인칭(다리가 안 보임)에서는 조금 더 경쾌하게
+// v16: 첫 발이 닿는 위치는 player.contact(걷기 그림 장 수에 따라 다름)                      // 1인칭(다리가 안 보임)에서는 조금 더 경쾌하게
 const FOV = 55
 const SKY_IMG_ASPECT = 1080 / 1920, SKY_HORIZON_IMG = 0.62
 // 안개: 흰색이 아니라 숲의 푸른 회색. 장소에 따라 색이 바뀐다(계곡은 물빛, 대나무 숲은 초록).
@@ -154,6 +155,7 @@ export class World {
   readonly obstacles: Obstacle[]
   /** v11 새 떼·나비·학 */
   readonly life: Life
+  readonly squirrels: Squirrels
   /** v13 아이템 */
   readonly items: Items
   /** 동행의 바람(남은 초) · 마음의 방패(남은 개수) */
@@ -212,6 +214,13 @@ export class World {
   private gateGlow: THREE.Sprite
   private gateOpenMat: THREE.MeshBasicMaterial
   private gateOpenT = -1                       // -1 = 닫힘, 0~1 = 열리는 중/열림
+  /** v16 제2관문 천왕문: 열린 문 그림(처음엔 투명) / 열림 진행 */
+  private gate2OpenMat!: THREE.MeshBasicMaterial
+  private gate2Glow!: THREE.Sprite
+  private gate2OpenT = -1
+  private gate2Mats: THREE.MeshBasicMaterial[] = []
+  /** 일주문 밖(1구간)에서는 숨김 → draw call 아낌 */
+  private gate2Parts: THREE.Object3D[] = []
   gateOpened = false
   private lotus: Lotus[] = []
   private deer = { d: DEER_D, shown: false }
@@ -345,6 +354,7 @@ export class World {
     this.batches.push(
       new Batch(this.scene, tex(img.forest_far), course.forest, 5, 0.16, 0.22),   // 먼 숲 판: 가장자리를 흐리게 지워 사각형 테두리가 안 보이게
       new Batch(this.scene, tex(img.trees), course.trees, 6, 0, 0, 0.014),
+      new Batch(this.scene, tex(img.props2), course.trees2, 6, 0, 0, 0.012),   // v16 새 나무·바위
       new Batch(this.scene, tex(img.bamboo), course.bamboo, 6, 0, 0, 0.022),
       new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 5.7, REST.pavilion, 6.2 / atlas.single.pavilion, atlas.single.pavilion), 6),
       new Batch(this.scene, tex(img.pagoda), one(img.pagoda, -3.5, REST.pagoda, 4.2, atlas.single.pagoda), 6),
@@ -354,7 +364,8 @@ export class World {
       new Batch(this.scene, tex(img.smalls), course.smalls, 8, 0, 0, 0.05),
       // v8 경내: 연못 연꽃, 마당의 큰 석탑, 오른쪽 정자(종각 자리)
       new Batch(this.scene, tex(img.lotus), course.pondLotus, 7),
-      new Batch(this.scene, tex(img.pagoda), one(img.pagoda, 0, PAGODA_D, 6.8, atlas.single.pagoda), 6),
+      // v16: 마당 가운데는 천왕문(아래에서 따로), 큰 석탑은 마당 왼쪽으로
+      new Batch(this.scene, tex(img.pagoda), one(img.pagoda, -4.4, PLAZA.d0 + 13.5, 6.2, atlas.single.pagoda), 6),
       new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 9.6, PLAZA.d0 + 9, 6.8 / atlas.single.pavilion, atlas.single.pavilion), 6),
     )
 
@@ -374,6 +385,23 @@ export class World {
     gateOpen.position.set(gp.x + gnx * 0.02, gp.y + oh / 2 - 0.05, gp.z + gnz * 0.02); gateOpen.rotation.y = -gp.th; gateOpen.renderOrder = 5
     this.scene.add(gate, gateOpen, this.gateGlow)
     this.gateParts = [gate, gateOpen, this.gateGlow]
+
+    // v16 제2관문 천왕문(정면 판, 닫힘 → 정답이면 열린 문 그림이 서서히 나타남)
+    {
+      const w2 = 8.6, h2 = w2 / atlas.single.cheonwang
+      const p2 = frame(GATE2_D), nx = -Math.sin(p2.th), nz = Math.cos(p2.th)
+      const mk = (im: HTMLImageElement, o: number, dz: number, ro: number) => {
+        const m = new THREE.MeshBasicMaterial({ map: tex(im), transparent: true, alphaTest: o ? 0.04 : 0, opacity: o, depthWrite: !!o })
+        const g = new THREE.Mesh(new THREE.PlaneGeometry(w2, h2), m)
+        g.position.set(p2.x + nx * dz, p2.y + h2 / 2 - 0.05, p2.z + nz * dz); g.rotation.y = -p2.th; g.renderOrder = ro
+        this.scene.add(g); this.gate2Parts.push(g); return m
+      }
+      this.gate2Mats.push(mk(img.cheonwang, 1, 0, 4))
+      this.gate2OpenMat = mk(img.cheonwang_open, 0, 0.02, 5); this.gate2Mats.push(this.gate2OpenMat)
+      this.gate2Glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.gateGlow.material.map, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 }))
+      this.gate2Glow.scale.set(3.2, h2 * 0.55, 1); this.gate2Glow.position.set(p2.x + nx * 0.1, p2.y + h2 * 0.3, p2.z + nz * 0.1); this.gate2Glow.renderOrder = 9
+      this.scene.add(this.gate2Glow); this.gate2Parts.push(this.gate2Glow)
+    }
 
     // 연꽃(정해진 10곳)
     const glowTex = mkTex(radial(128, [[0, 'rgba(255,240,200,0.95)'], [0.35, 'rgba(255,200,215,0.45)'], [1, 'rgba(255,200,215,0)']]))
@@ -415,6 +443,7 @@ export class World {
     // v10 장애물
     this.obstacles = buildObstacles(this.scene, img, atlas.single.stream_rocks)
     this.life = new Life(this.scene)
+    this.squirrels = new Squirrels(this.scene, img.squirrel)
 
     // 수행자
     this.player = new Player({ walk: img.walk, hapjang: img.hapjang, sit: img.sit }, aniso)
@@ -490,6 +519,9 @@ export class World {
   stand() { return this.player.stand() }
   /** 정답: 문이 열린다(약 1.8초에 걸쳐 열린 문 그림이 나타나고 빛이 밝아짐) */
   openGate() { if (this.gateOpenT < 0) { this.gateOpenT = 0; this.gateOpened = true } }
+  /** v16 천왕문 물음을 풀면: 천왕문이 열리고 안에서 빛이 나온다 */
+  openGate2() { if (this.gate2OpenT < 0) this.gate2OpenT = 0 }
+  get gate2Opened() { return this.gate2OpenT >= 0 }
 
   /** v8: 열린 일주문을 지나 경내로 걸어 들어간다 */
   enterGate() {
@@ -501,11 +533,12 @@ export class World {
 
   restart() {
     this.items.reset(); this.boostT = 0; this.shields = 0
-    this.life.reset()
+    this.life.reset(); this.squirrels.reset()
     this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
     this.jumpY = 0; this.jumpV = 0; this.hop = null; this.obNear.clear(); this.inPuddle = null
     for (const o of this.obstacles) if (o.kind === 'bigtree' && o.obj) { o.open = false; o.openT = undefined; o.obj.visible = true; o.obj.userData.p0 && o.obj.position.copy(o.obj.userData.p0) }
     this.gateOpenT = -1; this.gateOpened = false; this.gateOpenMat.opacity = 0
+    this.gate2OpenT = -1; this.gate2OpenMat.opacity = 0; this.gate2Glow.material.opacity = 0
     this.keeper.reset()
     if (this.player.clip === 'sit') void this.player.stand()
     this.d = 0; this.x = 0; this.targetX = 0; this.speed = 0; this.fp = 0; this.yaw = 0; this.autoTo = -1; this.minD = -3; this.walking = false; this.running = false
@@ -606,7 +639,7 @@ export class World {
     // 1인칭 걸음 흔들림: 발이 땅에 닿는 순간(걷기 영상 4·13프레임) 가장 낮고, 걸음 사이에 가장 높은
     // 부드러운 사인 곡선(걸음마다 1번 = 1주기에 2번). 좌우는 그 절반 빠르기로 아주 작게.
     // 시선 목표도 같이 올라가고 내려가서 화면이 '끄덕이지' 않고 몸 전체가 오르내리는 느낌만 남는다.
-    const ph = (this.player.phase - CONTACT) * Math.PI * 2
+    const ph = (this.player.phase - this.player.contact) * Math.PI * 2
     const amp = this.speed * k * this.bobScale
     const bob = -Math.cos(ph * 2) * BOB_Y * amp
     const sway = Math.sin(ph) * BOB_X * amp
@@ -630,6 +663,7 @@ export class World {
     this.camera.position.set(cp.X, camY, cp.Z)
     this.camera.lookAt(lp.X, lookY, lp.Z)
     this.camera.updateMatrixWorld()
+    this.squirrels.update(dt, this.d, this.camera)
     this.life.update(dt, this.time, this.d, this.camera)   // 카메라가 자리 잡은 뒤(학이 시선 앞에 나타나도록)
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
     this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))
@@ -665,6 +699,15 @@ export class World {
       this.gateGlow.material.opacity = Math.max(this.gateGlow.material.opacity, o * (1 + Math.sin(this.time * 1.2) * 0.04))
       this.gateGlow.scale.x = 2.6 + o * 1.4
     } else this.gateGlow.scale.x = 2.6
+    // v16 천왕문: 마당에 가까워지면 문틈 빛, 열리면 크게
+    for (const o of this.gate2Parts) o.visible = this.stage === 2
+    if (this.gate2OpenT >= 0 && this.gate2OpenT < 1) { this.gate2OpenT = Math.min(1, this.gate2OpenT + dt / 1.8); this.gate2OpenMat.opacity = smooth(this.gate2OpenT) }
+    {
+      const o2 = this.gate2OpenT > 0 ? smooth(this.gate2OpenT) : 0
+      const near2 = this.stage === 2 ? smooth((this.d - (GATE2_D - 30)) / 20) : 0
+      this.gate2Glow.material.opacity = Math.max(near2 * (0.35 + Math.sin(this.time * 1.6) * 0.05), o2 * (1 + Math.sin(this.time * 1.2) * 0.04))
+      this.gate2Glow.scale.x = 3.2 + o2 * 1.6
+    }
 
     // 연꽃
     for (const l of this.lotus) {

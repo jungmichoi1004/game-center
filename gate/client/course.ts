@@ -12,6 +12,8 @@ export const COURSE_LEN = GATE_D + 2
 /** v8 일주문 안(경내): 석탑 마당에 멈추는 곳 / 석탑 자리 */
 export const STOP2_D = 192
 export const PAGODA_D = 200.5
+/** v16 제2관문 천왕문 자리(마당 안쪽 끝) */
+export const GATE2_D = 204
 export interface Zone { from: number; name: string; sub: string; petals: number }
 export const ZONES: Zone[] = [
   { from: 0, name: '숲길 입구', sub: '소나무 향기가 나는 길', petals: 0.4 },
@@ -52,7 +54,7 @@ const SMALL_H: Record<SmallKind, [number, number]> = {
 }
 
 export interface Course {
-  trees: BB[]; smalls: BB[]; bamboo: BB[]; forest: BB[]; rocks: BB[]; lanterns: BB[]
+  trees: BB[]; /** v16 새 나무·바위 그림(props2.webp) */ trees2: BB[]; smalls: BB[]; bamboo: BB[]; forest: BB[]; rocks: BB[]; lanterns: BB[]
   shadows: { x: number; z: number; w: number; y?: number }[]
   lotus: { d: number; x: number }[]
   deer: { d: number; x: number }
@@ -68,7 +70,7 @@ export function buildCourse(): Course {
     for (const [k, v] of e) { s -= v; if (s <= 0) return k }
     return e[e.length - 1][0]
   }
-  const c: Course = { trees: [], smalls: [], bamboo: [], forest: [], rocks: [], lanterns: [], shadows: [], lotus: [], deer: { d: DEER_D, x: 4.6 }, pondLotus: [] }
+  const c: Course = { trees: [], trees2: [], smalls: [], bamboo: [], forest: [], rocks: [], lanterns: [], shadows: [], lotus: [], deer: { d: DEER_D, x: 4.6 }, pondLotus: [] }
   // 강(협곡) 안에는 나무·풀을 두지 않는다
   const inStream = (d: number, _x?: number) => d > RIVER.d0 - 2.2 && d < RIVER.d1 + 2.2
   // 강가는 큰 나무를 비워서 강이 시원하게 트여 보이게(다리 앞 6m, 뒤 5m)
@@ -159,8 +161,9 @@ export function buildCourse(): Course {
   // 연꽃 6송이(좌·가운데·우 세 줄 중 하나)
   for (const d of LOTUS_D) c.lotus.push({ d, x: LOTUS_LANES[Math.floor(R() * 3)] })
   inner(c)
+  variety(c)
   // 굽은 산길로 옮기기
-  c.trees = place(c.trees); c.smalls = place(c.smalls); c.bamboo = place(c.bamboo)
+  c.trees = place(c.trees); c.trees2 = place(c.trees2); c.smalls = place(c.smalls); c.bamboo = place(c.bamboo)
   c.forest = place(c.forest); c.rocks = place(c.rocks); c.lanterns = place(c.lanterns); c.pondLotus = place(c.pondLotus)
   c.shadows = c.shadows.flatMap(sh => { const q = place([{ x: sh.x, z: sh.z, w: sh.w, h: 1, uv: [], lod: 0, tint: 1 }]); return q.map(b => ({ x: b.x, z: b.z, y: b.y, w: sh.w })) })
   return c
@@ -246,4 +249,48 @@ export function place(list: BB[]): BB[] {
     out.push({ ...b, x: p.X, z: p.Z, y: b.y ?? groundAt(p.X, p.Z) })
   }
   return out
+}
+
+/** v16 나무·바위 종류 늘리기: 옛 배치(자리)는 그대로 두고, 따로 시드를 써서
+ *  나무 일부를 새 나무 그림으로 바꾸고 · 들판 바위 일부를 새 바위·그루터기·돌탑으로 바꾸고 · 숲가에 바위를 조금 더 놓는다. */
+type P2 = keyof typeof atlas.props2
+const P2_H: Record<P2, [number, number]> = {
+  pine2: [9, 12], maple: [6, 8.5], birch: [7.5, 10], oak: [7.5, 10], apricot: [5, 7], ginkgo: [6.5, 9], pine3: [6.5, 9], fir: [9.5, 13],
+  boulder: [0.9, 1.6], rocks3: [0.6, 1.0], slab: [0.35, 0.6], stump: [0.5, 0.8], cairn: [0.7, 1.1], rockazalea: [1.0, 1.6],
+}
+function variety(c: Course) {
+  const R = mulberry(20261217)
+  const r = (a: number, b: number) => a + R() * (b - a)
+  const pick = (w: Partial<Record<P2, number>>): P2 => {
+    const e = Object.entries(w) as [P2, number][]; let s = e.reduce((a, [, v]) => a + v, 0) * R()
+    for (const [k, v] of e) { s -= v; if (s <= 0) return k }
+    return e[e.length - 1][0]
+  }
+  const TREE_MIX = (d: number): Partial<Record<P2, number>> =>
+    d >= GATE_D ? { fir: 4, pine2: 3, pine3: 1, oak: 1, ginkgo: 1 }
+      : d < 16 ? { pine2: 3, oak: 2, birch: 2, maple: 1 }
+      : d < 40 ? { apricot: 3, maple: 2, birch: 1, pine3: 1 }
+      : d < 88 ? { oak: 2, maple: 2, pine2: 2, birch: 1, pine3: 1 }
+      : { pine3: 2, ginkgo: 2, maple: 2, pine2: 1, fir: 1 }
+  const mk = (k: P2, x: number, d: number, lod: number, tint: number, hs = 1): BB => {
+    const u = atlas.props2[k], h = r(P2_H[k][0], P2_H[k][1]) * hs
+    return { x, z: -d, w: h * u[4], h, uv: u, lod, tint }
+  }
+  // 나무: 약 45%를 새 그림으로
+  c.trees = c.trees.filter(t => {
+    if (R() > 0.45) return true
+    const d = -t.z, k = pick(TREE_MIX(d))
+    c.trees2.push(mk(k, t.x, d, t.lod, t.tint, t.h > 9 && k === 'fir' ? 1.05 : 1)); return false
+  })
+  // 들판 바위: 옛 'rock' 그림의 절반을 새 바위 종류로
+  const rockUv = atlas.smalls.rock
+  c.smalls = c.smalls.filter(sm => {
+    if (sm.uv !== rockUv || R() > 0.6) return true
+    c.trees2.push(mk(pick({ boulder: 2, rocks3: 3, slab: 2, stump: 2, cairn: 1, rockazalea: 1 }), sm.x, -sm.z, sm.lod, sm.tint)); return false
+  })
+  // 숲가에 바위·그루터기를 조금 더(나무 줄 사이 빈 곳, 1구간만)
+  for (const side of [-1, 1]) for (let d = -4; d < STOP_D; d += r(9, 16)) {
+    if (d > RIVER.d0 - 3 && d < RIVER.d1 + 3) continue
+    c.trees2.push(mk(pick({ boulder: 3, rocks3: 2, stump: 2, rockazalea: 2, cairn: d > 88 ? 1.5 : 0.3 }), side * r(4.6, 7.5), d, R() * 0.6, r(0.88, 1.02)))
+  }
 }

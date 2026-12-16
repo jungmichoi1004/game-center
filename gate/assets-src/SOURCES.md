@@ -53,3 +53,13 @@
 | bridge_deck.webp (다리 널판) | https://www.genspark.ai/api/files/s/g6nWvpxd | build_images.py |
 | bridge_rail.webp (다리 난간, 그린스크린) | https://www.genspark.ai/api/files/s/4v1MTgkx | build_images.py (기둥 가운데에서 잘라 반복) |
 | sfx_steps_wood.mp3 (나무다리 발소리) | https://www.genspark.ai/api/files/s/2OT0RshN | build_audio.py (8개 샘플) |
+
+## v16 (2026-12-17) — ChatGPT 이미지 생성(대표님 계정, Claude 앱 안 브라우저)
+원본: `/home/user/gate-src/ai` (프로젝트 파일 `gate-v8/ai-art` 사본). 프롬프트는 프로젝트 파일 `gate-v8/그림-주문서.md` 기반.
+| 파일 | 내용 |
+|---|---|
+| monk.webp / girl.webp / boy.webp / runner.webp / nun.webp / woodboy.webp / bigmonk.webp | 캐릭터 앞·뒤 시트(후보 7명) |
+| monk_walk.webp · monk_hap.webp · monk_sit.webp | 동자승 뒷모습 걷기·합장·앉기 8장(4x2) |
+| squirrel.webp | 다람쥐 앉음·달림 |
+| cheonwang.webp · cheonwang_open.webp | 천왕문 닫힘·열림(같은 구도) |
+| trees_a.webp · trees_b.webp · props.webp | 새 나무 8종 · 바위/소품 6종 |
