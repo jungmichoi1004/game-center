@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+body{background:radial-gradient(120% 70% at 50% 36%,#1C4E5E 0%,#0F2D44 45%,#0A1A2E 100%);color:#fff}
+.top{position:absolute;top:16px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center}
+.chip{padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:16px;font-weight:600}
+.room{position:absolute;left:50%;top:290px;width:360px;height:360px;transform:translate(-50%,-50%)}
+.halo{position:absolute;inset:30px;border-radius:50%;background:radial-gradient(rgba(255,246,214,.3),rgba(191,230,245,.06) 60%,transparent 72%)}
+.track{position:absolute;inset:6px;border-radius:50%;border:1.5px dashed rgba(191,230,245,.22)}
+.me{position:absolute;left:70px;top:70px;width:220px;height:220px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 40%,#4E4A52,#1E2330 75%)}
+.me .sil{position:absolute;left:50px;top:20px;width:120px;height:160px;border-radius:50%;background:#7A6A62;filter:blur(20px);opacity:.8}
+.me svg{position:absolute;inset:0}
+.breath{position:absolute;left:56px;top:56px;width:248px;height:248px;border-radius:50%;border:4px solid rgba(255,236,170,.95);box-shadow:0 0 28px rgba(255,226,150,.6)}
+.p{position:absolute;width:56px;text-align:center;transform:translate(-50%,-50%)}
+.p .f{width:44px;height:44px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;border:2.5px solid rgba(255,255,255,.85)}
+.p .n{font-size:12px;margin-top:4px;opacity:.85}
+.p.calm .f{box-shadow:0 0 0 6px rgba(159,231,195,.18),0 0 22px rgba(159,231,195,.7)}
+.p.mid .f{box-shadow:0 0 14px rgba(191,230,245,.35)}
+.legend{position:absolute;top:522px;left:0;right:0;text-align:center;font-size:13px;opacity:.75}
+.legend span{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9FE7C3;box-shadow:0 0 8px #9FE7C3;margin-right:5px;vertical-align:-1px}
+.phase{position:absolute;left:0;right:0;top:552px;text-align:center}
+.phase h2{font-size:46px;font-weight:800;letter-spacing:-.03em}
+.phase p{font-size:18px;opacity:.85;margin-top:2px}
+.guide{position:absolute;left:20px;right:20px;top:664px;padding:14px 16px;border-radius:18px;background:rgba(159,231,195,.12);border:1px solid rgba(159,231,195,.35);font-size:17px;font-weight:700;display:flex;gap:10px;align-items:center}
+.guide small{display:block;font-size:13px;font-weight:500;opacity:.7;margin-top:2px}
+.together{position:absolute;left:20px;right:20px;top:746px;display:flex;justify-content:space-between;align-items:center;font-size:15px}
+.together b{color:#FFD86B}
+.bar{position:absolute;left:20px;right:20px;top:784px;height:6px;border-radius:3px;background:rgba(255,255,255,.12)}
+.bar>div{width:45%;height:100%;border-radius:3px;background:#FFD86B}
+.left{position:absolute;left:20px;right:20px;top:798px;display:flex;justify-content:space-between;font-size:13px;opacity:.7}
+</style></head><body>
+<div class="top"><span class="chip">‹ 그만하기</span><span class="chip">박스 호흡</span><span class="chip">🔔</span></div>
+<div class="room">
+  <div class="halo"></div><div class="track"></div>
+  <div class="me"><div class="sil"></div><svg width="220" height="220">MESH</svg></div>
+  <div class="breath"></div>
+  <div class="p calm" style="left:180px;top:8px"><div class="f" style="background:#4C8DFF">◆</div><div class="n">해솔</div></div>
+  <div class="p calm" style="left:322px;top:96px"><div class="f" style="background:#F06A9F">♥</div><div class="n">민지</div></div>
+  <div class="p mid" style="left:330px;top:260px"><div class="f" style="background:#3CC78A">▲</div><div class="n">바람</div></div>
+  <div class="p calm" style="left:180px;top:352px"><div class="f" style="background:#8C6CF0">●</div><div class="n">도윤</div></div>
+  <div class="p mid" style="left:30px;top:260px"><div class="f" style="background:#F0BE4A">★</div><div class="n">은하</div></div>
+  <div class="p calm" style="left:38px;top:96px"><div class="f" style="background:#2EC4D9">✦</div><div class="n">하늘</div></div>
+</div>
+<div class="legend"><span></span>빛나는 친구 = 지금 아주 고요한 사람</div>
+<div class="phase"><h2>들이쉬기</h2><p>코로 천천히 · 3</p></div>
+<div class="guide"><span style="font-size:24px">🌿</span><div>숨과 함께 몸이 천천히 오르내려요<small>카메라가 내 숨의 흐름을 읽고 있어요</small></div></div>
+<div class="together"><span>함께 <b>7명</b> · 그중 <b>4명</b>이 아주 고요해요</span></div>
+<div class="bar"><div></div></div>
+<div class="left"><span>카메라 영상은 폰 안에서만 써요</span><span>2분 45초 남음</span></div>
+</body></html>

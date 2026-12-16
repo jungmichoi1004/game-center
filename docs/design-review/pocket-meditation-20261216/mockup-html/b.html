@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+body{background:#EAF3FA;color:#18324A}
+.bg{position:absolute;inset:0 0 auto 0;height:560px;background:url(img/sky.webp) center 18%/cover}
+.bg:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,0) 50%,#EAF3FA 98%)}
+.back{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.25)}
+.top{position:absolute;top:60px;left:0;right:0;text-align:center;color:#fff;text-shadow:0 2px 14px rgba(60,40,80,.35)}
+.top .k{font-size:15px;font-weight:600;opacity:.95;letter-spacing:.08em}
+.top h1{font-size:34px;font-weight:800;margin-top:6px;letter-spacing:-.03em}
+.orbwrap{position:absolute;left:50%;top:180px;transform:translateX(-50%);width:250px;height:250px}
+.ring{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.7)}
+.ring.r2{inset:-26px;opacity:.45}.ring.r3{inset:-54px;opacity:.2}
+.orb{position:absolute;inset:30px;border-radius:50%;background:radial-gradient(circle at 40% 32%,rgba(255,255,255,.95),rgba(255,240,220,.7) 40%,rgba(255,200,170,.45) 75%,rgba(255,190,160,.25));backdrop-filter:blur(6px);box-shadow:0 0 60px 20px rgba(255,235,210,.55),inset 0 -10px 30px rgba(255,170,140,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#5A3A4A}
+.orb b{font-size:30px;font-weight:800}
+.orb span{font-size:15px;margin-top:4px;opacity:.75}
+.people{position:absolute;top:470px;left:0;right:0;display:flex;justify-content:center}
+.pill{display:flex;align-items:center;gap:10px;padding:6px 16px 6px 6px;border-radius:999px;background:rgba(255,255,255,.85);box-shadow:0 6px 20px rgba(40,70,110,.12);font-size:15px;font-weight:700;color:#18324A}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:322px;background:#fff;border-radius:28px 28px 0 0;box-shadow:0 -10px 40px rgba(40,70,110,.12);padding:20px 20px 0}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:#5C7287}
+.row b{color:#18324A}
+.chips{display:flex;gap:8px;margin:16px 0 20px}
+.chip{flex:1;border-radius:18px;padding:16px 10px;background:#F2F6FA;border:2px solid transparent;text-align:center}
+.chip.on{background:#FFF5E9;border-color:#FF9F7A}
+.chip .n{font-size:17px;font-weight:800;color:#18324A}
+.chip .d{font-size:13px;color:#7A8C9E;margin-top:3px}
+.chip .c{font-size:12px;font-weight:700;color:#2FB27A;margin-top:6px}
+.cta{height:62px;border-radius:20px;background:linear-gradient(90deg,#FF9F7A,#FF7AA2);color:#fff;font-size:20px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 10px 24px rgba(255,122,140,.35)}
+.cta small{font-weight:600;opacity:.9;font-size:16px}
+.note{color:#18324A;margin-top:16px}
+</style></head><body>
+<div class="bg"></div>
+<div class="back">‹ 트레이닝센터</div>
+<div class="top"><div class="k">포켓명상</div><h1>숨 한 번, 같이 쉬어요</h1></div>
+<div class="orbwrap"><div class="ring r3"></div><div class="ring r2"></div><div class="ring"></div>
+  <div class="orb"><b>들이쉬기</b><span>동그라미를 따라 천천히</span></div></div>
+<div class="people"><div class="pill"><span class="avs" style="--ring:#fff"><span class="av" style="background:#4C8DFF">◆</span><span class="av" style="background:#F06A9F">♥</span><span class="av" style="background:#3CC78A">▲</span><span class="av" style="background:#F0BE4A">★</span></span>지금 12명이 같이 숨쉬는 중</div></div>
+<div class="sheet">
+  <div class="row"><span>무엇으로 할까요?</span><span>오늘 <b>5분</b> · 연속 <b>3일</b> 🔥</span></div>
+  <div class="chips">
+    <div class="chip on"><div class="n">박스</div><div class="d">4초씩 네모</div><div class="c">● 7명</div></div>
+    <div class="chip"><div class="n">벌 호흡</div><div class="d">「흠~」 허밍</div><div class="c">● 3명</div></div>
+    <div class="chip"><div class="n">4-7-8</div><div class="d">깊게 푹</div><div class="c" style="color:#9AAABA">○ 비어 있음</div></div>
+  </div>
+  <div class="cta">함께 숨쉬기 시작 <small>· 5분</small></div>
+  <p class="note">근거: Balban 외, 2023 · 의학적 진단·치료를 대신하지 않습니다</p>
+</div>
+</body></html>

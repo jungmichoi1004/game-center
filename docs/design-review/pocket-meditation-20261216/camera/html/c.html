@@ -1,0 +1,370 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+body{background:radial-gradient(120% 70% at 50% 36%,#1C4E5E 0%,#0F2D44 45%,#0A1A2E 100%);color:#fff}
+.top{position:absolute;top:16px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center}
+.chip{padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:16px;font-weight:600}
+.room{position:absolute;left:50%;top:290px;width:360px;height:360px;transform:translate(-50%,-50%)}
+.halo{position:absolute;inset:30px;border-radius:50%;background:radial-gradient(rgba(255,246,214,.3),rgba(191,230,245,.06) 60%,transparent 72%)}
+.track{position:absolute;inset:6px;border-radius:50%;border:1.5px dashed rgba(191,230,245,.22)}
+.me{position:absolute;left:70px;top:70px;width:220px;height:220px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 40%,#4E4A52,#1E2330 75%)}
+.me .sil{position:absolute;left:50px;top:20px;width:120px;height:160px;border-radius:50%;background:#7A6A62;filter:blur(20px);opacity:.8}
+.me svg{position:absolute;inset:0}
+.breath{position:absolute;left:56px;top:56px;width:248px;height:248px;border-radius:50%;border:4px solid rgba(255,236,170,.95);box-shadow:0 0 28px rgba(255,226,150,.6)}
+.p{position:absolute;width:56px;text-align:center;transform:translate(-50%,-50%)}
+.p .f{width:44px;height:44px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;border:2.5px solid rgba(255,255,255,.85)}
+.p .n{font-size:12px;margin-top:4px;opacity:.85}
+.p.calm .f{box-shadow:0 0 0 6px rgba(159,231,195,.18),0 0 22px rgba(159,231,195,.7)}
+.p.mid .f{box-shadow:0 0 14px rgba(191,230,245,.35)}
+.legend{position:absolute;top:522px;left:0;right:0;text-align:center;font-size:13px;opacity:.75}
+.legend span{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9FE7C3;box-shadow:0 0 8px #9FE7C3;margin-right:5px;vertical-align:-1px}
+.phase{position:absolute;left:0;right:0;top:552px;text-align:center}
+.phase h2{font-size:46px;font-weight:800;letter-spacing:-.03em}
+.phase p{font-size:18px;opacity:.85;margin-top:2px}
+.guide{position:absolute;left:20px;right:20px;top:664px;padding:14px 16px;border-radius:18px;background:rgba(159,231,195,.12);border:1px solid rgba(159,231,195,.35);font-size:17px;font-weight:700;display:flex;gap:10px;align-items:center}
+.guide small{display:block;font-size:13px;font-weight:500;opacity:.7;margin-top:2px}
+.together{position:absolute;left:20px;right:20px;top:746px;display:flex;justify-content:space-between;align-items:center;font-size:15px}
+.together b{color:#FFD86B}
+.bar{position:absolute;left:20px;right:20px;top:784px;height:6px;border-radius:3px;background:rgba(255,255,255,.12)}
+.bar>div{width:45%;height:100%;border-radius:3px;background:#FFD86B}
+.left{position:absolute;left:20px;right:20px;top:798px;display:flex;justify-content:space-between;font-size:13px;opacity:.7}
+</style></head><body>
+<div class="top"><span class="chip">‹ 그만하기</span><span class="chip">박스 호흡</span><span class="chip">🔔</span></div>
+<div class="room">
+  <div class="halo"></div><div class="track"></div>
+  <div class="me"><div class="sil"></div><svg width="220" height="220"><g stroke="#BFF3FF" stroke-opacity="0.33" stroke-width="0.8" fill="none">
+<line x1="170.0" y1="109.6" x2="168.9" y2="122.0"/>
+<line x1="168.9" y1="122.0" x2="165.5" y2="134.1"/>
+<line x1="165.5" y1="134.1" x2="160.4" y2="145.6"/>
+<line x1="160.4" y1="145.6" x2="153.8" y2="156.2"/>
+<line x1="153.8" y1="156.2" x2="146.5" y2="165.6"/>
+<line x1="146.5" y1="165.6" x2="138.8" y2="173.7"/>
+<line x1="138.8" y1="173.7" x2="131.2" y2="180.2"/>
+<line x1="131.2" y1="180.2" x2="123.8" y2="184.9"/>
+<line x1="123.8" y1="184.9" x2="116.8" y2="187.8"/>
+<line x1="116.8" y1="187.8" x2="110.0" y2="188.8"/>
+<line x1="110.0" y1="188.8" x2="103.2" y2="187.8"/>
+<line x1="103.2" y1="187.8" x2="96.2" y2="184.9"/>
+<line x1="96.2" y1="184.9" x2="88.8" y2="180.2"/>
+<line x1="88.8" y1="180.2" x2="81.2" y2="173.7"/>
+<line x1="81.2" y1="173.7" x2="73.5" y2="165.6"/>
+<line x1="73.5" y1="165.6" x2="66.2" y2="156.2"/>
+<line x1="66.2" y1="156.2" x2="59.6" y2="145.6"/>
+<line x1="59.6" y1="145.6" x2="54.5" y2="134.1"/>
+<line x1="54.5" y1="134.1" x2="51.1" y2="122.0"/>
+<line x1="51.1" y1="122.0" x2="50.0" y2="109.6"/>
+<line x1="50.0" y1="109.6" x2="50.7" y2="97.2"/>
+<line x1="50.7" y1="97.2" x2="52.9" y2="85.1"/>
+<line x1="52.9" y1="85.1" x2="56.5" y2="73.6"/>
+<line x1="56.5" y1="73.6" x2="61.5" y2="63.0"/>
+<line x1="61.5" y1="63.0" x2="67.6" y2="53.6"/>
+<line x1="67.6" y1="53.6" x2="74.7" y2="45.5"/>
+<line x1="74.7" y1="45.5" x2="82.8" y2="39.0"/>
+<line x1="82.8" y1="39.0" x2="91.5" y2="34.3"/>
+<line x1="91.5" y1="34.3" x2="100.6" y2="31.4"/>
+<line x1="100.6" y1="31.4" x2="110.0" y2="30.4"/>
+<line x1="110.0" y1="30.4" x2="119.4" y2="31.4"/>
+<line x1="119.4" y1="31.4" x2="128.5" y2="34.3"/>
+<line x1="128.5" y1="34.3" x2="137.2" y2="39.0"/>
+<line x1="137.2" y1="39.0" x2="145.3" y2="45.5"/>
+<line x1="145.3" y1="45.5" x2="152.4" y2="53.6"/>
+<line x1="152.4" y1="53.6" x2="158.5" y2="63.0"/>
+<line x1="158.5" y1="63.0" x2="163.5" y2="73.6"/>
+<line x1="163.5" y1="73.6" x2="167.1" y2="85.1"/>
+<line x1="167.1" y1="85.1" x2="169.3" y2="97.2"/>
+<line x1="169.3" y1="97.2" x2="170.0" y2="109.6"/>
+<line x1="99.2" y1="102.4" x2="98.0" y2="104.5"/>
+<line x1="98.0" y1="104.5" x2="94.7" y2="106.2"/>
+<line x1="94.7" y1="106.2" x2="89.9" y2="107.1"/>
+<line x1="89.9" y1="107.1" x2="84.5" y2="107.1"/>
+<line x1="84.5" y1="107.1" x2="79.7" y2="106.2"/>
+<line x1="79.7" y1="106.2" x2="76.4" y2="104.5"/>
+<line x1="76.4" y1="104.5" x2="75.2" y2="102.4"/>
+<line x1="75.2" y1="102.4" x2="76.4" y2="100.3"/>
+<line x1="76.4" y1="100.3" x2="79.7" y2="98.6"/>
+<line x1="79.7" y1="98.6" x2="84.5" y2="97.7"/>
+<line x1="84.5" y1="97.7" x2="89.9" y2="97.7"/>
+<line x1="89.9" y1="97.7" x2="94.7" y2="98.6"/>
+<line x1="94.7" y1="98.6" x2="98.0" y2="100.3"/>
+<line x1="98.0" y1="100.3" x2="99.2" y2="102.4"/>
+<line x1="91.4" y1="102.4" x2="89.3" y2="106.0"/>
+<line x1="89.3" y1="106.0" x2="85.1" y2="106.0"/>
+<line x1="85.1" y1="106.0" x2="83.0" y2="102.4"/>
+<line x1="83.0" y1="102.4" x2="85.1" y2="98.8"/>
+<line x1="85.1" y1="98.8" x2="89.3" y2="98.8"/>
+<line x1="89.3" y1="98.8" x2="91.4" y2="102.4"/>
+<line x1="70.6" y1="87.1" x2="72.8" y2="84.8"/>
+<line x1="72.8" y1="84.8" x2="77.1" y2="83.1"/>
+<line x1="77.1" y1="83.1" x2="82.9" y2="82.1"/>
+<line x1="82.9" y1="82.1" x2="89.1" y2="82.1"/>
+<line x1="89.1" y1="82.1" x2="94.9" y2="83.1"/>
+<line x1="94.9" y1="83.1" x2="99.2" y2="84.8"/>
+<line x1="99.2" y1="84.8" x2="101.4" y2="87.1"/>
+<line x1="144.8" y1="102.4" x2="143.6" y2="104.5"/>
+<line x1="143.6" y1="104.5" x2="140.3" y2="106.2"/>
+<line x1="140.3" y1="106.2" x2="135.5" y2="107.1"/>
+<line x1="135.5" y1="107.1" x2="130.1" y2="107.1"/>
+<line x1="130.1" y1="107.1" x2="125.3" y2="106.2"/>
+<line x1="125.3" y1="106.2" x2="122.0" y2="104.5"/>
+<line x1="122.0" y1="104.5" x2="120.8" y2="102.4"/>
+<line x1="120.8" y1="102.4" x2="122.0" y2="100.3"/>
+<line x1="122.0" y1="100.3" x2="125.3" y2="98.6"/>
+<line x1="125.3" y1="98.6" x2="130.1" y2="97.7"/>
+<line x1="130.1" y1="97.7" x2="135.5" y2="97.7"/>
+<line x1="135.5" y1="97.7" x2="140.3" y2="98.6"/>
+<line x1="140.3" y1="98.6" x2="143.6" y2="100.3"/>
+<line x1="143.6" y1="100.3" x2="144.8" y2="102.4"/>
+<line x1="137.0" y1="102.4" x2="134.9" y2="106.0"/>
+<line x1="134.9" y1="106.0" x2="130.7" y2="106.0"/>
+<line x1="130.7" y1="106.0" x2="128.6" y2="102.4"/>
+<line x1="128.6" y1="102.4" x2="130.7" y2="98.8"/>
+<line x1="130.7" y1="98.8" x2="134.9" y2="98.8"/>
+<line x1="134.9" y1="98.8" x2="137.0" y2="102.4"/>
+<line x1="118.6" y1="87.1" x2="120.8" y2="84.8"/>
+<line x1="120.8" y1="84.8" x2="125.1" y2="83.1"/>
+<line x1="125.1" y1="83.1" x2="130.9" y2="82.1"/>
+<line x1="130.9" y1="82.1" x2="137.1" y2="82.1"/>
+<line x1="137.1" y1="82.1" x2="142.9" y2="83.1"/>
+<line x1="142.9" y1="83.1" x2="147.2" y2="84.8"/>
+<line x1="147.2" y1="84.8" x2="149.4" y2="87.1"/>
+<line x1="110.0" y1="100.0" x2="110.0" y2="109.6"/>
+<line x1="110.0" y1="109.6" x2="110.0" y2="119.2"/>
+<line x1="110.0" y1="119.2" x2="110.0" y2="130.0"/>
+<line x1="110.0" y1="130.0" x2="101.6" y2="132.4"/>
+<line x1="101.6" y1="132.4" x2="110.0" y2="136.0"/>
+<line x1="110.0" y1="136.0" x2="118.4" y2="132.4"/>
+<line x1="118.4" y1="132.4" x2="110.0" y2="130.0"/>
+<line x1="128.0" y1="151.6" x2="126.9" y2="153.4"/>
+<line x1="126.9" y1="153.4" x2="123.8" y2="155.1"/>
+<line x1="123.8" y1="155.1" x2="119.0" y2="156.3"/>
+<line x1="119.0" y1="156.3" x2="113.1" y2="156.9"/>
+<line x1="113.1" y1="156.9" x2="106.9" y2="156.9"/>
+<line x1="106.9" y1="156.9" x2="101.0" y2="156.3"/>
+<line x1="101.0" y1="156.3" x2="96.2" y2="155.1"/>
+<line x1="96.2" y1="155.1" x2="93.1" y2="153.4"/>
+<line x1="93.1" y1="153.4" x2="92.0" y2="151.6"/>
+<line x1="92.0" y1="151.6" x2="93.1" y2="149.8"/>
+<line x1="93.1" y1="149.8" x2="96.2" y2="148.1"/>
+<line x1="96.2" y1="148.1" x2="101.0" y2="146.9"/>
+<line x1="101.0" y1="146.9" x2="106.9" y2="146.3"/>
+<line x1="106.9" y1="146.3" x2="113.1" y2="146.3"/>
+<line x1="113.1" y1="146.3" x2="119.0" y2="146.9"/>
+<line x1="119.0" y1="146.9" x2="123.8" y2="148.1"/>
+<line x1="123.8" y1="148.1" x2="126.9" y2="149.8"/>
+<line x1="126.9" y1="149.8" x2="128.0" y2="151.6"/>
+<line x1="122.0" y1="151.6" x2="121.3" y2="152.1"/>
+<line x1="121.3" y1="152.1" x2="119.2" y2="152.5"/>
+<line x1="119.2" y1="152.5" x2="116.0" y2="152.8"/>
+<line x1="116.0" y1="152.8" x2="112.1" y2="153.0"/>
+<line x1="112.1" y1="153.0" x2="107.9" y2="153.0"/>
+<line x1="107.9" y1="153.0" x2="104.0" y2="152.8"/>
+<line x1="104.0" y1="152.8" x2="100.8" y2="152.5"/>
+<line x1="100.8" y1="152.5" x2="98.7" y2="152.1"/>
+<line x1="98.7" y1="152.1" x2="98.0" y2="151.6"/>
+</g><g fill="#BFF3FF" fill-opacity="0.8500000000000001">
+<circle cx="170.0" cy="109.6" r="1.1"/>
+<circle cx="168.9" cy="122.0" r="1.1"/>
+<circle cx="165.5" cy="134.1" r="1.1"/>
+<circle cx="160.4" cy="145.6" r="1.1"/>
+<circle cx="153.8" cy="156.2" r="1.1"/>
+<circle cx="146.5" cy="165.6" r="1.1"/>
+<circle cx="138.8" cy="173.7" r="1.1"/>
+<circle cx="131.2" cy="180.2" r="1.1"/>
+<circle cx="123.8" cy="184.9" r="1.1"/>
+<circle cx="116.8" cy="187.8" r="1.1"/>
+<circle cx="110.0" cy="188.8" r="1.1"/>
+<circle cx="103.2" cy="187.8" r="1.1"/>
+<circle cx="96.2" cy="184.9" r="1.1"/>
+<circle cx="88.8" cy="180.2" r="1.1"/>
+<circle cx="81.2" cy="173.7" r="1.1"/>
+<circle cx="73.5" cy="165.6" r="1.1"/>
+<circle cx="66.2" cy="156.2" r="1.1"/>
+<circle cx="59.6" cy="145.6" r="1.1"/>
+<circle cx="54.5" cy="134.1" r="1.1"/>
+<circle cx="51.1" cy="122.0" r="1.1"/>
+<circle cx="50.0" cy="109.6" r="1.1"/>
+<circle cx="50.7" cy="97.2" r="1.1"/>
+<circle cx="52.9" cy="85.1" r="1.1"/>
+<circle cx="56.5" cy="73.6" r="1.1"/>
+<circle cx="61.5" cy="63.0" r="1.1"/>
+<circle cx="67.6" cy="53.6" r="1.1"/>
+<circle cx="74.7" cy="45.5" r="1.1"/>
+<circle cx="82.8" cy="39.0" r="1.1"/>
+<circle cx="91.5" cy="34.3" r="1.1"/>
+<circle cx="100.6" cy="31.4" r="1.1"/>
+<circle cx="110.0" cy="30.4" r="1.1"/>
+<circle cx="119.4" cy="31.4" r="1.1"/>
+<circle cx="128.5" cy="34.3" r="1.1"/>
+<circle cx="137.2" cy="39.0" r="1.1"/>
+<circle cx="145.3" cy="45.5" r="1.1"/>
+<circle cx="152.4" cy="53.6" r="1.1"/>
+<circle cx="158.5" cy="63.0" r="1.1"/>
+<circle cx="163.5" cy="73.6" r="1.1"/>
+<circle cx="167.1" cy="85.1" r="1.1"/>
+<circle cx="169.3" cy="97.2" r="1.1"/>
+<circle cx="99.2" cy="102.4" r="1.1"/>
+<circle cx="98.0" cy="104.5" r="1.1"/>
+<circle cx="94.7" cy="106.2" r="1.1"/>
+<circle cx="89.9" cy="107.1" r="1.1"/>
+<circle cx="84.5" cy="107.1" r="1.1"/>
+<circle cx="79.7" cy="106.2" r="1.1"/>
+<circle cx="76.4" cy="104.5" r="1.1"/>
+<circle cx="75.2" cy="102.4" r="1.1"/>
+<circle cx="76.4" cy="100.3" r="1.1"/>
+<circle cx="79.7" cy="98.6" r="1.1"/>
+<circle cx="84.5" cy="97.7" r="1.1"/>
+<circle cx="89.9" cy="97.7" r="1.1"/>
+<circle cx="94.7" cy="98.6" r="1.1"/>
+<circle cx="98.0" cy="100.3" r="1.1"/>
+<circle cx="91.4" cy="102.4" r="1.1"/>
+<circle cx="89.3" cy="106.0" r="1.1"/>
+<circle cx="85.1" cy="106.0" r="1.1"/>
+<circle cx="83.0" cy="102.4" r="1.1"/>
+<circle cx="85.1" cy="98.8" r="1.1"/>
+<circle cx="89.3" cy="98.8" r="1.1"/>
+<circle cx="70.6" cy="87.1" r="1.1"/>
+<circle cx="72.8" cy="84.8" r="1.1"/>
+<circle cx="77.1" cy="83.1" r="1.1"/>
+<circle cx="82.9" cy="82.1" r="1.1"/>
+<circle cx="89.1" cy="82.1" r="1.1"/>
+<circle cx="94.9" cy="83.1" r="1.1"/>
+<circle cx="99.2" cy="84.8" r="1.1"/>
+<circle cx="101.4" cy="87.1" r="1.1"/>
+<circle cx="144.8" cy="102.4" r="1.1"/>
+<circle cx="143.6" cy="104.5" r="1.1"/>
+<circle cx="140.3" cy="106.2" r="1.1"/>
+<circle cx="135.5" cy="107.1" r="1.1"/>
+<circle cx="130.1" cy="107.1" r="1.1"/>
+<circle cx="125.3" cy="106.2" r="1.1"/>
+<circle cx="122.0" cy="104.5" r="1.1"/>
+<circle cx="120.8" cy="102.4" r="1.1"/>
+<circle cx="122.0" cy="100.3" r="1.1"/>
+<circle cx="125.3" cy="98.6" r="1.1"/>
+<circle cx="130.1" cy="97.7" r="1.1"/>
+<circle cx="135.5" cy="97.7" r="1.1"/>
+<circle cx="140.3" cy="98.6" r="1.1"/>
+<circle cx="143.6" cy="100.3" r="1.1"/>
+<circle cx="137.0" cy="102.4" r="1.1"/>
+<circle cx="134.9" cy="106.0" r="1.1"/>
+<circle cx="130.7" cy="106.0" r="1.1"/>
+<circle cx="128.6" cy="102.4" r="1.1"/>
+<circle cx="130.7" cy="98.8" r="1.1"/>
+<circle cx="134.9" cy="98.8" r="1.1"/>
+<circle cx="118.6" cy="87.1" r="1.1"/>
+<circle cx="120.8" cy="84.8" r="1.1"/>
+<circle cx="125.1" cy="83.1" r="1.1"/>
+<circle cx="130.9" cy="82.1" r="1.1"/>
+<circle cx="137.1" cy="82.1" r="1.1"/>
+<circle cx="142.9" cy="83.1" r="1.1"/>
+<circle cx="147.2" cy="84.8" r="1.1"/>
+<circle cx="149.4" cy="87.1" r="1.1"/>
+<circle cx="110.0" cy="100.0" r="1.1"/>
+<circle cx="110.0" cy="109.6" r="1.1"/>
+<circle cx="110.0" cy="119.2" r="1.1"/>
+<circle cx="110.0" cy="130.0" r="1.1"/>
+<circle cx="101.6" cy="132.4" r="1.1"/>
+<circle cx="110.0" cy="136.0" r="1.1"/>
+<circle cx="118.4" cy="132.4" r="1.1"/>
+<circle cx="128.0" cy="151.6" r="1.1"/>
+<circle cx="126.9" cy="153.4" r="1.1"/>
+<circle cx="123.8" cy="155.1" r="1.1"/>
+<circle cx="119.0" cy="156.3" r="1.1"/>
+<circle cx="113.1" cy="156.9" r="1.1"/>
+<circle cx="106.9" cy="156.9" r="1.1"/>
+<circle cx="101.0" cy="156.3" r="1.1"/>
+<circle cx="96.2" cy="155.1" r="1.1"/>
+<circle cx="93.1" cy="153.4" r="1.1"/>
+<circle cx="92.0" cy="151.6" r="1.1"/>
+<circle cx="93.1" cy="149.8" r="1.1"/>
+<circle cx="96.2" cy="148.1" r="1.1"/>
+<circle cx="101.0" cy="146.9" r="1.1"/>
+<circle cx="106.9" cy="146.3" r="1.1"/>
+<circle cx="113.1" cy="146.3" r="1.1"/>
+<circle cx="119.0" cy="146.9" r="1.1"/>
+<circle cx="123.8" cy="148.1" r="1.1"/>
+<circle cx="126.9" cy="149.8" r="1.1"/>
+<circle cx="122.0" cy="151.6" r="1.1"/>
+<circle cx="121.3" cy="152.1" r="1.1"/>
+<circle cx="119.2" cy="152.5" r="1.1"/>
+<circle cx="116.0" cy="152.8" r="1.1"/>
+<circle cx="112.1" cy="153.0" r="1.1"/>
+<circle cx="107.9" cy="153.0" r="1.1"/>
+<circle cx="104.0" cy="152.8" r="1.1"/>
+<circle cx="100.8" cy="152.5" r="1.1"/>
+<circle cx="98.7" cy="152.1" r="1.1"/>
+<circle cx="98.0" cy="151.6" r="1.1"/>
+<circle cx="89.6" cy="52.0" r="1.1"/>
+<circle cx="101.6" cy="52.0" r="1.1"/>
+<circle cx="113.6" cy="52.0" r="1.1"/>
+<circle cx="125.6" cy="52.0" r="1.1"/>
+<circle cx="83.6" cy="64.0" r="1.1"/>
+<circle cx="95.6" cy="64.0" r="1.1"/>
+<circle cx="107.6" cy="64.0" r="1.1"/>
+<circle cx="119.6" cy="64.0" r="1.1"/>
+<circle cx="131.6" cy="64.0" r="1.1"/>
+<circle cx="143.6" cy="64.0" r="1.1"/>
+<circle cx="65.6" cy="76.0" r="1.1"/>
+<circle cx="77.6" cy="76.0" r="1.1"/>
+<circle cx="89.6" cy="76.0" r="1.1"/>
+<circle cx="101.6" cy="76.0" r="1.1"/>
+<circle cx="113.6" cy="76.0" r="1.1"/>
+<circle cx="125.6" cy="76.0" r="1.1"/>
+<circle cx="137.6" cy="76.0" r="1.1"/>
+<circle cx="149.6" cy="76.0" r="1.1"/>
+<circle cx="71.6" cy="88.0" r="1.1"/>
+<circle cx="83.6" cy="88.0" r="1.1"/>
+<circle cx="95.6" cy="88.0" r="1.1"/>
+<circle cx="107.6" cy="88.0" r="1.1"/>
+<circle cx="119.6" cy="88.0" r="1.1"/>
+<circle cx="131.6" cy="88.0" r="1.1"/>
+<circle cx="143.6" cy="88.0" r="1.1"/>
+<circle cx="155.6" cy="88.0" r="1.1"/>
+<circle cx="65.6" cy="100.0" r="1.1"/>
+<circle cx="149.6" cy="100.0" r="1.1"/>
+<circle cx="161.6" cy="100.0" r="1.1"/>
+<circle cx="59.6" cy="112.0" r="1.1"/>
+<circle cx="71.6" cy="112.0" r="1.1"/>
+<circle cx="83.6" cy="112.0" r="1.1"/>
+<circle cx="95.6" cy="112.0" r="1.1"/>
+<circle cx="119.6" cy="112.0" r="1.1"/>
+<circle cx="131.6" cy="112.0" r="1.1"/>
+<circle cx="143.6" cy="112.0" r="1.1"/>
+<circle cx="155.6" cy="112.0" r="1.1"/>
+<circle cx="65.6" cy="124.0" r="1.1"/>
+<circle cx="77.6" cy="124.0" r="1.1"/>
+<circle cx="89.6" cy="124.0" r="1.1"/>
+<circle cx="101.6" cy="124.0" r="1.1"/>
+<circle cx="125.6" cy="124.0" r="1.1"/>
+<circle cx="137.6" cy="124.0" r="1.1"/>
+<circle cx="149.6" cy="124.0" r="1.1"/>
+<circle cx="161.6" cy="124.0" r="1.1"/>
+<circle cx="71.6" cy="136.0" r="1.1"/>
+<circle cx="83.6" cy="136.0" r="1.1"/>
+<circle cx="95.6" cy="136.0" r="1.1"/>
+<circle cx="119.6" cy="136.0" r="1.1"/>
+<circle cx="131.6" cy="136.0" r="1.1"/>
+<circle cx="143.6" cy="136.0" r="1.1"/>
+<circle cx="155.6" cy="136.0" r="1.1"/>
+<circle cx="77.6" cy="148.0" r="1.1"/>
+<circle cx="137.6" cy="148.0" r="1.1"/>
+<circle cx="149.6" cy="148.0" r="1.1"/>
+<circle cx="83.6" cy="160.0" r="1.1"/>
+<circle cx="131.6" cy="160.0" r="1.1"/>
+<circle cx="101.6" cy="172.0" r="1.1"/>
+<circle cx="113.6" cy="172.0" r="1.1"/>
+<circle cx="125.6" cy="172.0" r="1.1"/>
+</g></svg></div>
+  <div class="breath"></div>
+  <div class="p calm" style="left:180px;top:8px"><div class="f" style="background:#4C8DFF">◆</div><div class="n">해솔</div></div>
+  <div class="p calm" style="left:322px;top:96px"><div class="f" style="background:#F06A9F">♥</div><div class="n">민지</div></div>
+  <div class="p mid" style="left:330px;top:260px"><div class="f" style="background:#3CC78A">▲</div><div class="n">바람</div></div>
+  <div class="p calm" style="left:180px;top:352px"><div class="f" style="background:#8C6CF0">●</div><div class="n">도윤</div></div>
+  <div class="p mid" style="left:30px;top:260px"><div class="f" style="background:#F0BE4A">★</div><div class="n">은하</div></div>
+  <div class="p calm" style="left:38px;top:96px"><div class="f" style="background:#2EC4D9">✦</div><div class="n">하늘</div></div>
+</div>
+<div class="legend"><span></span>빛나는 친구 = 지금 아주 고요한 사람</div>
+<div class="phase"><h2>들이쉬기</h2><p>코로 천천히 · 3</p></div>
+<div class="guide"><span style="font-size:24px">🌿</span><div>숨과 함께 몸이 천천히 오르내려요<small>카메라가 내 숨의 흐름을 읽고 있어요</small></div></div>
+<div class="together"><span>함께 <b>7명</b> · 그중 <b>4명</b>이 아주 고요해요</span></div>
+<div class="bar"><div></div></div>
+<div class="left"><span>카메라 영상은 폰 안에서만 써요</span><span>2분 45초 남음</span></div>
+</body></html>

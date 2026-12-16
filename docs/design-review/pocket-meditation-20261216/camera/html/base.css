@@ -1,0 +1,9 @@
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:390px;height:844px;overflow:hidden}
+body{font-family:'Pretendard',sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.back{position:absolute;top:18px;left:18px;z-index:5;font-size:17px;font-weight:600;color:rgba(255,255,255,.88);display:flex;align-items:center;gap:4px}
+.av{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:#fff;border:2px solid var(--ring,#0B1A2E);margin-left:-9px;font-weight:700}
+.av:first-child{margin-left:0}
+.avs{display:flex;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:#5BE3A1;box-shadow:0 0 0 4px rgba(91,227,161,.22);display:inline-block}
+.note{font-size:13px;opacity:.55;text-align:center}

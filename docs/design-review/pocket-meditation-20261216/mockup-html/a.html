@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+body{background:#08162A;color:#fff}
+.hero{position:relative;height:392px;overflow:hidden}
+.sky{position:absolute;inset:0;background:url(img/sky.webp) center 30%/cover;filter:brightness(.42) saturate(.7) hue-rotate(170deg)}
+.tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,22,42,.55) 0%,rgba(10,30,56,.25) 45%,#08162A 100%)}
+.moon{position:absolute;right:46px;top:58px;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#FFF8DA,#F5E3A6 70%);box-shadow:0 0 40px 12px rgba(255,236,170,.35)}
+.stars i{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff;opacity:.8}
+.pav{position:absolute;left:50%;bottom:96px;width:240px;transform:translateX(-50%);filter:brightness(.38) saturate(.7)}
+.lan{position:absolute;bottom:70px;width:42px;filter:brightness(.8)}
+.lan.l{left:22px}.lan.r{right:22px}
+.langlow{position:absolute;bottom:118px;width:60px;height:60px;border-radius:50%;background:radial-gradient(rgba(255,200,110,.55),transparent 70%)}
+.orbglow{position:absolute;left:50%;bottom:40px;width:280px;height:280px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(rgba(255,246,214,.55),rgba(191,230,245,.18) 45%,transparent 70%)}
+.orb{position:absolute;left:50%;bottom:132px;width:58px;height:58px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(circle at 38% 32%,#FFFDF0,#DDF1F8 35%,#8FCBE6 75%,#6FB1D3);box-shadow:0 0 30px 8px rgba(220,240,250,.5)}
+.sitters{position:absolute;left:0;right:0;bottom:6px;display:flex;justify-content:center;align-items:flex-end;gap:2px}
+.sitters img{filter:brightness(.38) contrast(1.1) saturate(.5)}
+.title{position:absolute;left:24px;top:64px}
+.title h1{font-size:40px;font-weight:800;letter-spacing:-.03em;text-shadow:0 2px 16px rgba(0,0,0,.4)}
+.title p{font-size:18px;opacity:.85;margin-top:4px}
+.live{display:inline-flex;align-items:center;gap:10px;margin-top:14px;padding:8px 14px 8px 12px;border-radius:999px;background:rgba(10,30,56,.6);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px);font-size:15px;font-weight:600}
+.body{padding:0 20px}
+.stat{display:flex;gap:8px;margin:2px 0 14px}
+.stat span{flex:1;text-align:center;padding:10px 0;border-radius:14px;background:rgba(255,255,255,.06);font-size:15px;color:#BFE6F5}
+.stat b{color:#fff;font-size:18px;margin-left:4px}
+.card{display:flex;align-items:center;gap:14px;padding:16px;border-radius:20px;background:linear-gradient(135deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.1);margin-bottom:10px;position:relative}
+.card.rec{background:linear-gradient(135deg,rgba(255,224,140,.18),rgba(255,255,255,.04));border-color:rgba(255,224,140,.45)}
+.ic{width:58px;height:58px;flex:none;border-radius:16px;display:flex;align-items:center;justify-content:center;background:rgba(191,230,245,.12)}
+.card h3{font-size:20px;font-weight:700}
+.card .s{font-size:14px;opacity:.7;margin-top:2px}
+.card .m{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:14px;color:#9FE7C3;font-weight:600}
+.card .t{margin-left:auto;text-align:right;font-size:15px;font-weight:700;color:#FFE08C;flex:none}
+.card .t small{display:block;font-size:22px;color:#fff;opacity:.5;margin-top:4px}
+.badge{position:absolute;top:-9px;left:16px;font-size:12px;font-weight:700;background:#FFD86B;color:#2A2000;padding:3px 9px;border-radius:999px}
+</style></head><body>
+<div class="hero">
+  <div class="sky"></div><div class="tint"></div>
+  <div class="stars"><i style="left:40px;top:150px"></i><i style="left:170px;top:96px"></i><i style="left:200px;top:120px"></i><i style="left:260px;top:30px"></i><i style="left:340px;top:160px"></i><i style="left:300px;top:200px;opacity:.5"></i><i style="left:20px;top:230px;opacity:.5"></i></div>
+  <div class="moon"></div>
+  
+  <img class="pav" src="img/pavilion.webp">
+  <div class="langlow" style="left:13px"></div><div class="langlow" style="right:13px"></div>
+  <img class="lan l" src="img/lantern.webp"><img class="lan r" src="img/lantern.webp">
+  <div class="orbglow"></div><div class="orb"></div>
+  <div class="sitters"><img src="img/sit_34.png" height="66"><img src="img/sit_34.png" height="84"><img src="img/sit_34.png" height="96"><img src="img/sit_34.png" height="84"><img src="img/sit_34.png" height="66"></div>
+  <div class="back">‹ 트레이닝센터</div>
+  <div class="title"><h1>포켓명상</h1><p>달빛 아래, 함께 숨쉬는 방</p>
+    <div class="live"><span class="dot"></span>지금 12명이 함께 숨쉬고 있어요</div></div>
+</div>
+<div class="body">
+  <div class="stat"><span>오늘<b>5분</b></span><span>연속<b>3일</b></span></div>
+  <div class="card rec"><span class="badge">처음이면 여기부터</span>
+    <div class="ic"><svg width="34" height="34" viewBox="0 0 34 34"><rect x="5" y="5" width="24" height="24" rx="4" fill="none" stroke="#BFE6F5" stroke-width="2.6"/><circle cx="5" cy="5" r="3.4" fill="#FFE08C"/></svg></div>
+    <div><h3>박스 호흡</h3><div class="s">4초씩 네모 모양으로</div><div class="m"><span class="avs" style="--ring:#1A2A3A"><span class="av" style="background:#4C8DFF;width:22px;height:22px;font-size:10px">◆</span><span class="av" style="background:#F06A9F;width:22px;height:22px;font-size:10px">♥</span><span class="av" style="background:#3CC78A;width:22px;height:22px;font-size:10px">▲</span></span>7명 함께</div></div>
+    <div class="t">5분</div></div>
+  <div class="card">
+    <div class="ic"><svg width="38" height="34" viewBox="0 0 38 34"><circle cx="19" cy="17" r="5" fill="#FFE08C"/><path d="M8 9q-5 8 0 16M30 9q5 8 0 16M3 5q-7 12 0 24M35 5q7 12 0 24" fill="none" stroke="#BFE6F5" stroke-width="2.4" stroke-linecap="round"/></svg></div>
+    <div><h3>벌 호흡</h3><div class="s">1분에 6번, 「흠~」 허밍</div><div class="m"><span class="avs" style="--ring:#1A2A3A"><span class="av" style="background:#F0BE4A;width:22px;height:22px;font-size:10px">★</span><span class="av" style="background:#8C6CF0;width:22px;height:22px;font-size:10px">●</span></span>3명 함께</div></div>
+    <div class="t">5분</div></div>
+  <div class="card">
+    <div class="ic" style="font-size:19px;font-weight:800;color:#BFE6F5">4·7·8</div>
+    <div><h3>4-7-8 호흡</h3><div class="s">4초 들이쉬고 7초 멈추고 8초 내쉬기</div><div class="m" style="color:#BFE6F5;opacity:.7">먼저 시작해 보세요</div></div>
+    <div class="t">7분<br>42초</div></div>
+  <p class="note" style="margin-top:6px">의학적 진단·치료를 대신하지 않습니다</p>
+</div>
+</body></html>

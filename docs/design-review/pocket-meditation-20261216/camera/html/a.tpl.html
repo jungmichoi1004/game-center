@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+body{background:#0B1420;color:#fff}
+.cam{position:absolute;inset:0;overflow:hidden;background:radial-gradient(90% 60% at 50% 40%,#3A3D48 0%,#1E2330 55%,#0B1420 100%)}
+.sil{position:absolute;filter:blur(26px);opacity:.75}
+.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,12,22,.75) 0%,rgba(6,12,22,0) 22%,rgba(6,12,22,0) 55%,rgba(6,12,22,.92) 78%)}
+svg.mesh{position:absolute;inset:0}
+.ring{position:absolute;left:50%;top:322px;width:330px;height:330px;transform:translate(-50%,-50%);border-radius:50%;border:3px solid rgba(255,236,170,.9);box-shadow:0 0 30px rgba(255,226,150,.55),inset 0 0 30px rgba(255,226,150,.25)}
+.ring2{position:absolute;left:50%;top:322px;width:372px;height:372px;transform:translate(-50%,-50%);border-radius:50%;border:1.5px dashed rgba(255,236,170,.35)}
+.top{position:absolute;top:16px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:600}
+.chip{padding:8px 14px;border-radius:999px;background:rgba(10,20,34,.6);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);display:flex;align-items:center;gap:8px}
+.face-tag{position:absolute;left:50%;top:112px;transform:translateX(-50%);font-size:13px;font-weight:600;color:#9FE7C3;display:flex;gap:6px;align-items:center}
+.coach{position:absolute;left:50%;top:468px;transform:translateX(-50%);white-space:nowrap;padding:10px 16px;border-radius:16px;background:rgba(255,216,107,.95);color:#2A2000;font-size:16px;font-weight:800;box-shadow:0 8px 22px rgba(0,0,0,.35);display:flex;align-items:center;gap:8px}
+.coach:before{content:'';position:absolute;top:-8px;left:50%;margin-left:-8px;border:8px solid transparent;border-bottom-color:rgba(255,216,107,.95);border-top:0}
+.phase{position:absolute;left:0;right:0;top:560px;text-align:center}
+.phase h2{font-size:48px;font-weight:800;letter-spacing:-.03em}
+.phase p{font-size:19px;opacity:.85;margin-top:4px}
+.phase .cnt{font-size:22px;font-weight:700;color:#FFE08C;margin-top:6px}
+.meters{position:absolute;left:20px;right:20px;top:700px;display:flex;gap:8px}
+.m{flex:1;padding:10px 8px;border-radius:14px;background:rgba(255,255,255,.07);text-align:center}
+.m i{display:block;font-style:normal;font-size:12px;opacity:.65}
+.m b{display:block;font-size:15px;margin-top:3px}
+.bar{position:absolute;left:20px;right:20px;top:782px;height:6px;border-radius:3px;background:rgba(255,255,255,.12)}
+.bar>div{width:38%;height:100%;border-radius:3px;background:#BFE6F5}
+.left{position:absolute;left:20px;right:20px;top:796px;display:flex;justify-content:space-between;font-size:13px;opacity:.7}
+.label{position:absolute;right:14px;top:250px;font-size:11px;opacity:.45;writing-mode:vertical-rl}
+</style></head><body>
+<div class="cam">
+  <div class="sil" style="left:115px;top:170px;width:160px;height:210px;border-radius:50%;background:#7A6A62"></div>
+  <div class="sil" style="left:30px;top:430px;width:330px;height:320px;border-radius:45% 45% 0 0;background:#3E4A5E"></div>
+  <svg class="mesh" width="390" height="844">MESH</svg>
+  <div class="shade"></div>
+</div>
+<div class="ring2"></div><div class="ring"></div>
+<div class="top"><span class="chip">‹ 그만하기</span><span class="chip">4-7-8 호흡</span><span class="chip"><span class="dot"></span>함께 6명</span></div>
+<div class="face-tag"><span class="dot" style="width:6px;height:6px"></span>얼굴이 잘 보여요 <span style="color:#fff;opacity:.5;font-weight:500">· 실제로는 내 얼굴 화면</span></div>
+<div class="coach">✓ 입 모양 좋아요, 그대로 「후~」</div>
+<div class="phase"><h2>내쉬기</h2><p>입으로 「후~」 길게</p><div class="cnt">5 · 6 · 7 · 8</div></div>
+<div class="meters">
+  <div class="m"><i>고요함</i><b>●●●○ 고요</b></div>
+  <div class="m"><i>숨과 몸</i><b>잘 맞아요</b></div>
+  <div class="m"><i>2세트</i><b>4번째 숨</b></div>
+</div>
+<div class="bar"><div></div></div>
+<div class="left"><span>카메라 영상은 폰 안에서만 써요</span><span>4분 46초 남음</span></div>
+
+</body></html>

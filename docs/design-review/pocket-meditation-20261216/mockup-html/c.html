@@ -1,0 +1,55 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+body{background:radial-gradient(120% 70% at 50% 34%,#1C4E5E 0%,#0F2D44 45%,#0A1A2E 100%);color:#fff}
+.water{position:absolute;left:0;right:0;bottom:0;height:300px;background:url(img/water.webp) center/260px;opacity:.16;-webkit-mask:linear-gradient(180deg,transparent,#000 60%)}
+.head{position:absolute;top:58px;left:24px;right:24px;display:flex;justify-content:space-between;align-items:flex-end}
+.head h1{font-size:30px;font-weight:800;letter-spacing:-.03em}
+.head p{font-size:15px;opacity:.7;margin-top:2px}
+.streak{text-align:right;font-size:13px;opacity:.85;line-height:1.5}
+.streak b{font-size:20px;color:#FFD86B}
+.room{position:absolute;left:50%;top:150px;width:310px;height:310px;transform:translateX(-50%)}
+.halo{position:absolute;inset:40px;border-radius:50%;background:radial-gradient(rgba(255,246,214,.35),rgba(191,230,245,.08) 55%,transparent 70%)}
+.track{position:absolute;inset:18px;border-radius:50%;border:1.5px dashed rgba(191,230,245,.25)}
+.orb{position:absolute;inset:92px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#FFFDF0,#DDF1F8 35%,#9FD3EA 72%,#6FB1D3);box-shadow:0 0 50px 14px rgba(200,235,250,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#0F2D44}
+.orb b{font-size:30px;font-weight:800}
+.orb span{font-size:13px;font-weight:600;opacity:.7}
+.p{position:absolute;width:52px;text-align:center;transform:translate(-50%,-50%)}
+.p .f{width:44px;height:44px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;border:2.5px solid rgba(255,255,255,.85);box-shadow:0 0 16px rgba(191,230,245,.45)}
+.p .n{font-size:12px;margin-top:4px;opacity:.85;white-space:nowrap}
+.p.me .f{border-color:#FFD86B;box-shadow:0 0 18px rgba(255,216,107,.6)}
+.p.me .n{color:#FFD86B;font-weight:700;opacity:1}
+.p.empty .f{background:transparent!important;border:2px dashed rgba(255,255,255,.3);box-shadow:none;color:rgba(255,255,255,.35);font-size:20px}
+.count{position:absolute;top:470px;left:0;right:0;text-align:center;font-size:17px;font-weight:600}
+.count b{color:#9FE7C3}
+.seg{position:absolute;top:512px;left:20px;right:20px;display:flex;background:rgba(255,255,255,.07);border-radius:18px;padding:5px}
+.seg div{flex:1;text-align:center;padding:12px 0;border-radius:14px;font-size:17px;font-weight:700;opacity:.7}
+.seg div small{display:block;font-size:12px;font-weight:600;color:#9FE7C3;margin-top:2px}
+.seg .on{background:#fff;color:#0F2D44;opacity:1}
+.seg .on small{color:#1E9E68}
+.info{position:absolute;top:600px;left:24px;right:24px;display:flex;justify-content:space-between;align-items:center;font-size:16px}
+.info .s{opacity:.8}.info .t{font-weight:800;color:#FFD86B;font-size:18px}
+.cta{position:absolute;left:20px;right:20px;top:652px;height:64px;border-radius:20px;background:#FFD86B;color:#2A2000;font-size:21px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 26px rgba(255,216,107,.3)}
+.lotus{position:absolute;bottom:-14px;width:96px;opacity:.85}
+.note{position:absolute;top:734px;left:0;right:0}
+</style></head><body>
+<div class="water"></div>
+<img class="lotus" src="img/lotus.webp" style="left:-34px"><img class="lotus" src="img/lotus.webp" style="right:-40px;width:90px;transform:scaleX(-1)">
+<div class="back">‹ 트레이닝센터</div>
+<div class="head"><div><h1>포켓명상</h1><p>모두 같은 순간에 숨쉬어요</p></div><div class="streak">연속<br><b>3일</b></div></div>
+<div class="room">
+  <div class="halo"></div><div class="track"></div>
+  <div class="orb"><b>들이쉬기</b><span>3</span></div>
+  <div class="p" style="left:155px;top:18px"><div class="f" style="background:#4C8DFF">◆</div><div class="n">해솔</div></div>
+  <div class="p" style="left:265px;top:68px"><div class="f" style="background:#F06A9F">♥</div><div class="n">민지</div></div>
+  <div class="p" style="left:292px;top:180px"><div class="f" style="background:#3CC78A">▲</div><div class="n">바람</div></div>
+  <div class="p" style="left:230px;top:278px"><div class="f" style="background:#8C6CF0">●</div><div class="n">도윤</div></div>
+  <div class="p me" style="left:80px;top:278px"><div class="f" style="background:#2EC4D9">✦</div><div class="n">나</div></div>
+  <div class="p" style="left:18px;top:180px"><div class="f" style="background:#F0BE4A">★</div><div class="n">은하</div></div>
+  <div class="p empty" style="left:45px;top:68px"><div class="f">+</div><div class="n">빈자리</div></div>
+</div>
+<div class="count">이 방에 <b>6명</b>이 함께 있어요</div>
+<div class="seg"><div class="on">박스<small>6명</small></div><div>벌 호흡<small>3명</small></div><div>4-7-8<small style="color:rgba(255,255,255,.5)">비어 있음</small></div></div>
+<div class="info"><span class="s">4초씩 네모 모양으로 · 코로 천천히</span><span class="t">5분</span></div>
+<div class="cta">이 방에 들어가기</div>
+<p class="note">근거: Balban 외, 2023 · 의학적 진단·치료를 대신하지 않습니다</p>
+</body></html>

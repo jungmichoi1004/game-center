@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+body{background:#06121E;color:#fff}
+.pond{position:absolute;inset:0;background:url(img/water.webp) center/300px;filter:brightness(.42) saturate(.8) hue-rotate(10deg)}
+.pondtint{position:absolute;inset:0;background:radial-gradient(80% 50% at 50% 52%,rgba(40,90,110,.0),rgba(4,14,26,.75) 80%),linear-gradient(180deg,rgba(4,12,24,.85),rgba(4,12,24,0) 25%,rgba(4,12,24,0) 70%,rgba(4,12,24,.9))}
+.moonref{position:absolute;left:50%;top:430px;width:150px;height:150px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFFBE8,#F2E2B0 55%,rgba(242,226,176,0) 72%);filter:blur(1px);opacity:.95;box-shadow:0 0 60px 24px rgba(255,240,190,.25)}
+.rip{position:absolute;left:50%;top:430px;transform:translate(-50%,-50%);border-radius:50%;border:1.5px solid rgba(220,240,250,.5)}
+.lotus{position:absolute}
+.top{position:absolute;top:16px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center}
+.chip{padding:8px 14px;border-radius:999px;background:rgba(10,20,34,.6);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);font-size:16px;font-weight:600}
+.pip{position:absolute;right:18px;top:72px;width:116px;height:116px;border-radius:50%;overflow:hidden;border:2.5px solid rgba(159,231,195,.85);background:radial-gradient(circle at 50% 40%,#4A4650,#1E2330);box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.pip .sil{position:absolute;left:24px;top:10px;width:68px;height:88px;border-radius:50%;background:#7A6A62;filter:blur(12px);opacity:.8}
+.pip svg{position:absolute;inset:0}
+.eyes{position:absolute;right:16px;top:196px;font-size:12px;font-weight:700;color:#9FE7C3;text-align:center;width:120px}
+.toast{position:absolute;left:18px;top:84px;width:200px;padding:12px 14px;border-radius:16px;background:rgba(10,24,40,.75);backdrop-filter:blur(10px);border:1px solid rgba(159,231,195,.35);font-size:15px;line-height:1.45}
+.toast b{color:#9FE7C3}
+.phase{position:absolute;left:0;right:0;top:560px;text-align:center}
+.phase h2{font-size:48px;font-weight:800;letter-spacing:-.03em;text-shadow:0 2px 16px rgba(0,0,0,.5)}
+.phase p{font-size:19px;opacity:.85;margin-top:4px}
+.calm{position:absolute;left:20px;right:20px;top:680px;padding:14px 16px;border-radius:18px;background:rgba(255,255,255,.07);display:flex;align-items:center;gap:12px}
+.calm .w{flex:1}
+.calm i{font-style:normal;font-size:13px;opacity:.65}
+.calm b{display:block;font-size:17px;margin-top:2px}
+.wave{width:96px;height:30px}
+.bar{position:absolute;left:20px;right:20px;top:778px;height:6px;border-radius:3px;background:rgba(255,255,255,.12)}
+.bar>div{width:62%;height:100%;border-radius:3px;background:#9FE7C3}
+.left{position:absolute;left:20px;right:20px;top:792px;display:flex;justify-content:space-between;font-size:13px;opacity:.7}
+</style></head><body>
+<div class="pond"></div><div class="pondtint"></div>
+<div class="rip" style="width:200px;height:200px"></div>
+<div class="rip" style="width:260px;height:260px;opacity:.55"></div>
+<div class="rip" style="width:330px;height:330px;opacity:.3"></div>
+<div class="rip" style="width:410px;height:410px;opacity:.15"></div>
+<div class="moonref"></div>
+<img class="lotus" src="img/lotus.webp" style="left:-30px;top:470px;width:130px;filter:brightness(.7)">
+<img class="lotus" src="img/lotus.webp" style="right:-24px;top:300px;width:96px;filter:brightness(.6);transform:scaleX(-1)">
+<div class="top"><span class="chip">‹ 그만하기</span><span class="chip">벌 호흡</span><span class="chip">🔔 소리 켜짐</span></div>
+<div class="toast">눈을 감으셨네요.<br><b>이제 종소리로 안내할게요.</b><br><span style="opacity:.65;font-size:13px">눈을 뜨면 화면이 다시 밝아져요</span></div>
+<div class="pip"><div class="sil"></div><svg width="116" height="116">MESH</svg></div>
+<div class="eyes">● 눈 감음 · 고요</div>
+<div class="phase"><h2>흠~</h2><p>입 다물고 벌 소리 내며 내쉬기</p></div>
+<div class="calm">
+  <svg class="wave" viewBox="0 0 96 30"><path d="M0 15 Q12 11 24 15 T48 15 T72 15 T96 15" fill="none" stroke="#9FE7C3" stroke-width="2.5" stroke-linecap="round"/><path d="M0 15 Q12 5 24 15 T48 15" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="2" stroke-linecap="round"/></svg>
+  <div class="w"><i>내 움직임만큼 연못이 흔들려요</i><b>연못이 잔잔해졌어요</b></div>
+</div>
+<div class="bar"><div></div></div>
+<div class="left"><span>카메라 영상은 폰 안에서만 써요</span><span>1분 54초 남음</span></div>
+</body></html>
