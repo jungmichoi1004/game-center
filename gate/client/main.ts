@@ -3,6 +3,7 @@ import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
 import { World } from './world'
 import { Voice } from './voice'
+import { setupHome, addJournal } from './home'
 import { ITEM_INFO, TEACHINGS, iconCanvas, type ItemKind } from './items'
 import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from './course'
 /** 구역별 햇살 세기(숲길 입구·벚꽃길·계곡·대숲·쉼터·일주문 길·전나무·연못·돌계단·석탑 마당) */
@@ -305,6 +306,7 @@ function showFinish() {
   $('finish-credit').textContent = `+${journeyCredit()}`
   $('finish-time').textContent = sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`
   $('finish').classList.remove('hide')
+  addJournal({ at: new Date().toISOString(), sec, lotus: world.lotusCount, credit: journeyCredit() })
 }
 $('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
 $('btn-finish-again').addEventListener('click', walkAgain)
@@ -377,3 +379,6 @@ $<HTMLInputElement>('opt-bob').addEventListener('change', e => {
   localStorage.setItem(BKEY, on ? '1' : '0'); if (world) world.bobScale = on ? 1 : 0
 })
 $('btn-reload').addEventListener('click', () => location.reload())
+
+// v15 첫 화면 메뉴(세계지도·수행일지·보관함·설정 등)
+setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit })

@@ -272,3 +272,24 @@ body[data-gate]:not([data-gate="idle"]) #stick, body[data-gate]:not([data-gate="
 #scroll-text { font-size:18px; line-height:1.7; margin:14px 4px 18px; word-break:keep-all; }
 .bag-lotus svg { width:40px; height:40px; color:#e88aa8; }
 .bag-lotus { display:flex; width:40px; height:40px; flex:none; }
+
+/* v15 첫 화면: 작은 버튼 두 개 + 아래 메뉴 + 세계지도 + 수행일지 */
+#title-sub { display:flex; gap:10px; margin-top:12px; }
+.tbtn { flex:1; min-height:46px; border-radius:23px; border:1px solid rgba(255,240,200,.65); background:rgba(40,24,14,.38); color:#fff6e2; font-size:16px; font-weight:700;
+  display:flex; align-items:center; justify-content:center; gap:6px; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); font-family:inherit; }
+.tbtn svg { width:20px; height:20px; }
+#title-menu { width:min(92vw, 440px); display:flex; justify-content:space-around; padding:8px 4px max(10px, env(safe-area-inset-bottom)); margin-top:6px;
+  border-top:1px solid rgba(255,240,200,.35); background:linear-gradient(transparent, rgba(30,18,10,.35)); }
+#title-menu button { border:0; background:none; color:#fff6e2; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; font-weight:600; min-width:64px; min-height:48px; font-family:inherit; text-shadow:0 1px 4px rgba(0,0,0,.6); }
+#title-menu svg { width:24px; height:24px; }
+#title .bottom { padding-bottom:6px; }
+.map-sheet { max-height:92vh; overflow:auto; background:linear-gradient(#f7eed8, #eadbb6); }
+#map-svg svg { width:100%; height:auto; max-height:62vh; display:block; margin:0 auto; }
+#map-svg .node { cursor:pointer; }
+#map-info { min-height:2.6em; font-size:15px; }
+#journal-sum { list-style:none; padding:0; margin:0 0 12px; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
+#journal-sum li { background:#fff8e8; border:1px solid var(--gold2); border-radius:14px; padding:10px 4px; }
+#journal-sum b { display:block; font-size:20px; color:#7a5320; }
+#journal-sum span { font-size:13px; opacity:.7; }
+#journal-list { margin:0; padding-left:20px; font-size:15px; line-height:1.8; max-height:34vh; overflow:auto; }
+#journal-list:empty::before { content:'아직 마친 여정이 없습니다. 첫 여정을 떠나 보세요.'; opacity:.6; }
