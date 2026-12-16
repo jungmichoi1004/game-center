@@ -9,7 +9,7 @@ export interface BB { x: number; z: number; w: number; h: number; uv: number[]; 
 const VS = /* glsl */`
 attribute vec3 iPos; attribute vec2 iSize; attribute vec4 iUv; attribute vec2 iMisc;
 uniform float uDensity; uniform float uFar;
-varying vec2 vUv; varying float vTint;
+varying vec2 vUv; varying vec2 vLoc; varying float vTint;
 #include <fog_pars_vertex>
 void main() {
   float dist = length(cameraPosition.xz - iPos.xz);
@@ -20,16 +20,18 @@ void main() {
   vec3 wp = iPos + right * (position.x * iSize.x) + vec3(0.0, position.y * iSize.y, 0.0);
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
   gl_Position = projectionMatrix * mvPosition;
-  vUv = mix(iUv.xy, iUv.zw, uv);
+  vUv = mix(iUv.xy, iUv.zw, uv); vLoc = uv;
   vTint = iMisc.y;
   #include <fog_vertex>
 }`
 const FS = /* glsl */`
-uniform sampler2D map; uniform float uPass;
-varying vec2 vUv; varying float vTint;
+uniform sampler2D map; uniform float uPass; uniform vec2 uFeather;
+varying vec2 vUv; varying vec2 vLoc; varying float vTint;
 #include <fog_pars_fragment>
 void main() {
   vec4 c = texture2D(map, vUv);
+  // 판 가장자리 흐리게(좌우 uFeather.x, 위 uFeather.y) — 먼 숲 그림의 안개가 판 끝에서 사각형으로 잘려 보이지 않게
+  if (uFeather.x > 0.0) c.a *= smoothstep(0.0, uFeather.x, vLoc.x) * smoothstep(0.0, uFeather.x, 1.0 - vLoc.x) * smoothstep(0.0, uFeather.y, 1.0 - vLoc.y);
   if (uPass < 0.5) { if (c.a < 0.5) discard; c.a = 1.0; }
   else { if (c.a >= 0.5 || c.a < 0.03) discard; }
   c.rgb *= vTint;
@@ -41,7 +43,7 @@ void main() {
 export class Batch {
   readonly meshes: THREE.Mesh[] = []
   private uniforms: Record<string, THREE.IUniform>
-  constructor(scene: THREE.Scene, tex: THREE.Texture, items: BB[], order: number) {
+  constructor(scene: THREE.Scene, tex: THREE.Texture, items: BB[], order: number, featherX = 0, featherY = 0) {
     const base = new THREE.PlaneGeometry(1, 1); base.translate(0, 0.47, 0)
     const g = new THREE.InstancedBufferGeometry()
     g.index = base.index; g.setAttribute('position', base.getAttribute('position')); g.setAttribute('uv', base.getAttribute('uv'))
@@ -56,7 +58,7 @@ export class Batch {
     g.setAttribute('iUv', new THREE.InstancedBufferAttribute(uv, 4))
     g.setAttribute('iMisc', new THREE.InstancedBufferAttribute(misc, 2))
     g.instanceCount = n
-    this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uDensity: { value: 1 }, uFar: { value: 95 } }])
+    this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uDensity: { value: 1 }, uFar: { value: 95 }, uFeather: { value: new THREE.Vector2(featherX, featherY) } }])
     for (const pass of [0, 1]) {
       const u = { ...this.uniforms, map: { value: tex }, uPass: { value: pass } }
       const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: u, fog: true,

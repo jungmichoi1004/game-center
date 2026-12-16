@@ -174,7 +174,8 @@ export class World {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
     this.tier = tier; this.cfg = TIERS[tier]
     const img = loaded.images
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' })
+    // v8.1: 낮음이 아니면 계단 현상(가장자리 톱니) 줄이기
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: tier !== 'low', alpha: false, powerPreference: 'high-performance' })
     this.renderer.setClearColor(FOG)
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.onLost?.() })
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
@@ -291,7 +292,7 @@ export class World {
     const tex = (im: HTMLImageElement) => mkTex(im, { aniso: 2 })
     const one = (_im: HTMLImageElement, x: number, d: number, h: number, aspect: number) => { const p = toWorld(d, x); return [{ x: p.X, z: p.Z, y: groundAt(p.X, p.Z), w: h * aspect, h, uv: [0, 0, 1, 1], lod: 0, tint: 1 }] }
     this.batches.push(
-      new Batch(this.scene, tex(img.forest_far), course.forest, 5),
+      new Batch(this.scene, tex(img.forest_far), course.forest, 5, 0.16, 0.22),   // 먼 숲 판: 가장자리를 흐리게 지워 사각형 테두리가 안 보이게
       new Batch(this.scene, tex(img.trees), course.trees, 6),
       new Batch(this.scene, tex(img.bamboo), course.bamboo, 6),
       new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 5.7, REST.pavilion, 6.2 / atlas.single.pavilion, atlas.single.pavilion), 6),
