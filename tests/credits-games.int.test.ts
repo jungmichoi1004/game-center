@@ -55,7 +55,7 @@ describe('게임별 크레딧 규칙 (순수 함수)', () => {
     expect(milestoneReward('memory', 20)).toBe(30)
     expect(milestoneReward('hidden', 30)).toBe(10)
     expect(milestoneReward('hidden', 31)).toBe(0)
-    expect(DAILY_FIRST_REWARD).toBe(10)
+    expect(DAILY_FIRST_REWARD).toBe(20)
     for (const g of ['stroop', 'memory', 'bubble', 'hidden'] as const)
       for (let st = 1; st <= 100; st++) expect(stageClearReward(g, st) + starReward(g, 2) + starReward(g, 3) + milestoneReward(g, st)).toBeLessThanOrEqual(150)
   })
@@ -95,7 +95,7 @@ describe('색깔 맞히기·숨은그림 크레딧 지급', () => {
     expect(kinds).toContain('stage_clear')
     expect(kinds).toContain('daily_first')
     expect(res.data.rewards.find((r: any) => r.kind === 'stage_clear').amount).toBe(10)
-    expect(res.data.rewards.find((r: any) => r.kind === 'daily_first').amount).toBe(10)
+    expect(res.data.rewards.find((r: any) => r.kind === 'daily_first').amount).toBe(20)
     expect(run.score).toBe(res.data.score)
     const gain = sum(res.data.rewards)
     expect(gain).toBeGreaterThanOrEqual(20)
@@ -128,7 +128,7 @@ describe('색깔 맞히기·숨은그림 크레딧 지급', () => {
     expect(b.res.data.rewards.find((r: any) => r.kind === 'stage_clear')?.amount).toBe(10)
   }, 60000)
 
-  it('숨은그림 1단계 클리어: 단계 보상 3 + 하루 첫 훈련 10', async () => {
+  it('숨은그림 1단계 클리어: 단계 보상 3 + 하루 첫 훈련 20', async () => {
     const t3 = await guest()
     const o = (await call('/hidden/sessions', { token: t3, body: { stage: 1 } })).data
     const scene = sceneByNo(1)!
@@ -141,11 +141,11 @@ describe('색깔 맞히기·숨은그림 크레딧 지급', () => {
     expect(r.status).toBe(200)
     expect(r.data.cleared).toBe(true)
     expect(r.data.rewards.find((x: any) => x.kind === 'stage_clear').amount).toBe(3)
-    expect(r.data.rewards.find((x: any) => x.kind === 'daily_first').amount).toBe(10)
+    expect(r.data.rewards.find((x: any) => x.kind === 'daily_first').amount).toBe(20)
     expect(r.data.credits).toBe(before + sum(r.data.rewards))
   }, 30000)
 
-  it('실패한 판은 단계 보상 없음, 하루 첫 훈련은 지급 (그날 한 번만)', async () => {
+  it('점수가 없는 실패 기록은 보상에서 제외', async () => {
     const t4 = await guest()
     const o = (await call('/hidden/sessions', { token: t4, body: { stage: 1 } })).data
     const run = new HiddenRun(sceneByNo(1)!, 'diff')
@@ -155,6 +155,7 @@ describe('색깔 맞히기·숨은그림 크레딧 지급', () => {
     const r = await call(`/hidden/sessions/${o.sessionId}/submit`, { token: t4, body: { events: run.events, score: run.score, engineVersion: HIDDEN_ENGINE_VERSION } })
     expect(r.status).toBe(200)
     expect(r.data.cleared).toBe(false)
-    expect(r.data.rewards.map((x: any) => x.kind)).toEqual(['daily_first'])
+    expect(run.score).toBe(0)
+    expect(r.data.rewards).toEqual([])
   }, 30000)
 })

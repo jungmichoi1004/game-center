@@ -1,7 +1,7 @@
 /** 버블바다 engine unit tests. npx vitest run tests/bubble.test.ts */
 import { describe, it, expect } from 'vitest'
 import { Rng } from '../src/engine/rng'
-import { BubbleRun, CHAPTERS, RAINBOW, STAGES, STAGE_COUNT, chainPoints, findChain, isStageUnlocked, neighborTable, replayBubble, starsFor } from '../src/bubble/engine'
+import { LEGACY_BUBBLE_VERSION, BubbleRun, CHAPTERS, RAINBOW, STAGES, STAGE_COUNT, chainPoints, findChain, isStageUnlocked, neighborTable, replayBubble, starsFor } from '../src/bubble/engine'
 import { BUBBLE_TARGETS, bubbleTargets } from '../src/bubble/targets'
 import { botMove, simulate } from '../scripts/bubble-calibrate'
 
@@ -53,6 +53,93 @@ describe('버블바다 engine', () => {
       expect(JSON.stringify(a.cells)).toBe(JSON.stringify(b.cells))
       expect(a.hasMove()).toBe(true)
     }
+  })
+
+  it('rescues a shell-only board for free and preserves legacy behaviour', () => {
+    for (const version of [undefined, LEGACY_BUBBLE_VERSION]) {
+      const r = new BubbleRun(30, 5, {}, version)
+      // One hidden triple and no ordinary path. An ink barrier surrounds it.
+      for (const cell of r.cells) Object.assign(cell, { t: 2, c: 0, ice: 0, clam: 0 })
+      for (const i of [0,1,2,3,4,5]) Object.assign(r.cells[i], { t: 0, c: i < 3 ? 0 : i-2 })
+      r.cells[1].clam = 1
+      r.cells[4].ice = 1
+      expect(r.visibleMove()).toEqual([])
+      expect(r.hasMove()).toBe(!!version)
+      expect(r['ensureMove']()).toBe(!version)
+      expect([r.movesUsed,r.score,r.bossDmg,r.shuffleUsed,r.cells[1].clam,r.cells[4].ice]).toEqual([0,0,0,false,1,1])
+      if (!version) expect(r.apply([800,...r.visibleMove()])?.kind).toBe('chain')
+    }
+  })
+
+  it('recovers the reported 10-3 layout for every possible hidden colour combination', () => {
+    const rows = ['bkbrrkb','ygpkbpr','gyrpbrk','pgr?yyg','rgpgrgr','ykrgpbp','gprbr?r','bgbk?kg']
+    for (let mask=0; mask<125; mask++) {
+      const r = new BubbleRun(30,mask+1)
+      let colors = mask
+      for (const [i,ch] of [...rows.join('')].entries()) {
+        const c = ch === '?' ? colors%5 : Math.max(0,'rbygp'.indexOf(ch))
+        if (ch === '?') colors = Math.floor(colors/5)
+        r.cells[i] = { t: ch === 'k' ? 2 : 0, c, ice: i===30 ? 1 : 0, clam: ch==='?' ? 1 : 0 }
+      }
+      r.movesUsed = 18
+      r.score = r.bossDmg = 2420
+      expect(r.visibleMove()).toEqual([])
+      expect(r['ensureMove']()).toBe(true)
+      expect([r.movesLeft,r.score,r.bossHpLeft,r.shuffleUsed]).toEqual([6,2420,1780,false])
+      expect(r.cells.filter(c=>c.t===2)).toHaveLength(7)
+      expect(r.cells.filter(c=>c.clam)).toHaveLength(3)
+      expect(r.apply([1500,...r.visibleMove()])?.kind).toBe('chain')
+    }
+  })
+
+  it('rescues isolated bubbles, hints bomb taps and sees rainbow endpoints', () => {
+    const r = new BubbleRun(30, 77)
+    for (const c of r.cells) Object.assign(c, { t: 2, c: 0, ice: 0, clam: 0 })
+    r.cells[0].t = 1
+    expect(r.visibleMove()).toEqual([0])
+    for (const i of [0,1,2]) Object.assign(r.cells[i],{ t: 0,c: i===1 ? 1 : RAINBOW })
+    expect(r.visibleMove()).toEqual([0,1,2])
+    r.cells[1].t = 2
+    expect(r['ensureMove']()).toBe(true)
+    expect(r.visibleMove()).toHaveLength(3)
+  })
+
+  it('plays visible hints through every stage and replays the same score', () => {
+    for (let stage=0; stage<=30; stage++) for (let seed=1; seed<=10; seed++) {
+      const r = new BubbleRun(stage,seed)
+      for (let t=1500; !r.finished && (!r.timed || t<r.limitMs); t+=1500) {
+        const path=r.visibleMove()
+        expect(path.some(i=>r.cells[i].clam)).toBe(false)
+        const estimate = path.length >= 3 ? r.previewChain(path) : null
+        const event = r.apply([t,...path])
+        expect(event).toBeTruthy()
+        if (estimate !== null) expect(event?.points).toBe(estimate)
+      }
+      r.timeUp()
+      expect(replayBubble(seed,stage,{},r.responses).run?.score).toBe(r.score)
+    }
+  })
+
+  it('keeps hidden shell answers out of previews and preserves the move on preview', () => {
+    const r = new BubbleRun(30,8)
+    for (const i of [0,1,2]) Object.assign(r.cells[i],{t:0,c:0,ice:0,clam:i===1 ? 1 : 0})
+    const path = [0,1,2]
+    const points = r.previewChain(path)
+    r.cells[1].c = 1
+    expect(r.previewChain(path)).toBe(points)
+    expect(r.movesUsed).toBe(0)
+    expect(r.apply([800,...path])?.kind).toBe('fail')
+    expect(r.score).toBe(0)
+    expect(r.movesUsed).toBe(1)
+  })
+
+  it('replays prior rules on a finished legacy boss round', () => {
+    const r = new BubbleRun(30, 789, {}, LEGACY_BUBBLE_VERSION)
+    for (let t=1000; !r.finished; t+=1000) {
+      const move = r.visibleMove()
+      expect(r.apply([t,...(move.length ? move : findChain(r,{clams:true,maxLen:3}))])).toBeTruthy()
+    }
+    expect(replayBubble(789,30,{},r.responses,LEGACY_BUBBLE_VERSION).run?.score).toBe(r.score)
   })
 
   it('chain scoring, illegal moves rejected', () => {

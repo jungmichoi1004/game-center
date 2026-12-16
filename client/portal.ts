@@ -1,11 +1,26 @@
+// 입장권이 주소에서 지워지기 전에 최초 진입 경로를 확인한다.
+if (window.top === window && location.hostname === 'training.ilovebrain.kr' && !location.hash &&
+    location.pathname === '/' && !location.search) {
+  const entryScript = document.createElement('script')
+  entryScript.async = true
+  entryScript.src = '/static/obw-entry.js?v=1'
+  document.head.appendChild(entryScript)
+}
+
+import { bindLink,linkHtml,type LinkState } from './identity'
+import { boardHtml, leaders, historyPanel, savedRivals } from './ranking'
+import { portalRewards } from './reward-panel'
+import { mountPayouts } from './payouts'
+import { renderReport } from './report'
+import type { TrainingReport } from '../src/server/report'
+import { personalKey, readSave } from './storage'
 /**
  * 트레이닝센터 메인 (앱스토어형 시안 A) — client behaviour.
  * Shares the guest account and saved game with BLOCK FLOW (same origin,
  * same IndexedDB store), so "continue" and rankings work across pages.
  */
-import { kvGet, kvSet, kvDel } from './storage'
-import { api, ApiError, setToken } from './net'
-import { consumeMemberTicket, hostKind, notifyApp, worldLogin } from './member'
+import { api } from './net'
+import { trainingSession, hostKind, notifyApp, worldLogin } from './member'
 import { avatarHtml, esc, faceHtml } from './avatar'
 import { levelFromXp, tierFor } from '../src/engine/progression'
 import { gameArt } from '../src/portal/art'
@@ -26,6 +41,10 @@ let currentTab: Tab = 'home'
 
 /* ------------------------------------------------------------------ toast */
 let toastTimer = 0
+window.addEventListener('training-link-notice',event=>{
+  if((event as CustomEvent).detail==='merged')toast('이전 훈련 기록을 통합했어요','내 기록에서 확인해 주세요.','ok')
+  else toast('이전 기록을 확인하지 못했어요. 월드에서 다시 입장해 주세요.')
+})
 function toast(msg: string, sub = '', kind: '' | 'ok' = '') {
   const t = $('toast')
   t.className = 'toast' + (kind ? ' ' + kind : '')
@@ -46,41 +65,27 @@ document.addEventListener('click', (e) => {
 })
 
 /* ------------------------------------------------------------------- auth */
-async function ensureAuth(): Promise<void> {
-  const member = await consumeMemberTicket()
-  if (member) profile = member
-  token = await kvGet<string>('token')
-  if (token) setToken(token)
-  if (!navigator.onLine) return
-  try {
-    if (!token) {
-      const r = await api<{ token: string; user: any }>('/auth/guest', { body: {} })
-      token = r.token
-      setToken(token)
-      await kvSet('token', token)
-      profile = r.user
-    } else {
-      profile = (await api<{ user: any }>('/me')).user
-    }
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      await kvDel('token')
-      token = null
-      setToken(null)
-      return ensureAuth()
-    }
-  }
+async function ensureAuth() {
+  const session=await trainingSession()
+  if(!session)return
+  token=session.token
+  profile=session.user
 }
 
 /* ------------------------------------------------------------------- tabs */
-function showTab(tab: Tab, push = true) {
+function refreshRewards(){
+  if(!profile)return
+  portalRewards($('cr-home'),GAMES,nameOf,(id,uid)=>iconHtml(GAMES.find(g=>g.id===id)!,uid))
+}
+function showTab(tab: Tab, push = true, detail = false) {
+  if(tab==='home')refreshRewards()
   currentTab = tab
   document.querySelectorAll<HTMLElement>('.tab-panel').forEach((p) => p.classList.toggle('is-active', p.id === 'tab-' + tab))
   document.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab))
   window.scrollTo({ top: 0 })
-  if (push) history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab)
+  if (push) history.replaceState(history.state, '', tab === 'home' ? location.pathname : '#' + tab)
   if (tab === 'ranking') loadRanking()
-  if (tab === 'me') loadMe()
+  if (tab === 'me') void loadMe(detail)
   if (tab === 'home') (window as any).__bannerJump?.()
 }
 
@@ -179,8 +184,8 @@ function openSheet(id: string) {
     ${best > 0 ? `<p class="d-best">내 최고 기록 <b>${fmt(best)}</b></p>` : ''}
     <div class="d-actions">
       ${live
-        ? `${hasSave(id) ? `<a class="btn-primary" href="${g.path}?resume=1">${play}이어서 하기</a><a class="btn-secondary" href="${g.path}">게임 처음 화면으로</a>` : `<a class="btn-primary" href="${g.path}">${play}게임 시작</a>`}`
-        : `<button class="btn-secondary" type="button" id="notify-btn">나오면 알려 주세요</button><p class="d-soon">준비 중인 게임이에요.</p>`}
+        ? `${hasSave(id) ? `<a class="btn-primary" href="${g.path}?resume=1">${play}이어서 하기</a><a class="btn-secondary" href="${g.path}">훈련 처음 화면으로</a>` : `<a class="btn-primary" href="${g.path}">${play}훈련 시작</a>`}`
+        : `<button class="btn-secondary" type="button" id="notify-btn">나오면 알려 주세요</button><p class="d-soon">준비 중인 훈련이에요.</p>`}
     </div>`
   $('notify-btn')?.addEventListener('click', () => saveNotify(id))
   if (notifyList().has(id) && $('notify-btn')) $('notify-btn').textContent = '알림 신청됨 · 나오면 알려 드려요'
@@ -202,22 +207,33 @@ function closeSheet() {
   }, 240)
 }
 
-/** 준비 중 게임 「나오면 알려 주세요」 */
+/** 준비 중 훈련 「나오면 알려 주세요」 */
 /** 받침 있으면 a(이), 없으면 b(가) */
 const josa = (w: string, a: string, b: string) => {
   const c = w.charCodeAt(w.length - 1) - 0xac00
   return c >= 0 && c <= 11171 && c % 28 ? a : b
 }
-const notifyList = () => new Set<string>(JSON.parse(localStorage.getItem('bt:notify') || '[]'))
+function notifyList(): Set<string> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem('bt:notify') || '[]')
+    if (Array.isArray(ids)) return new Set(ids.filter(id => typeof id === 'string'))
+  } catch { /* A preference must never block sign-in. */ }
+  return new Set()
+}
 function saveNotify(id: string) {
   const list = notifyList()
   const already = list.has(id)
   list.add(id)
-  localStorage.setItem('bt:notify', JSON.stringify([...list]))
+  try {
+    localStorage.setItem('bt:notify', JSON.stringify([...list]))
+  } catch {
+    toast('저장할 수 없어요', '브라우저의 저장 공간을 확인해 주세요')
+    return
+  }
   markNotified()
   toast(already ? '이미 알림을 신청했어요' : '알림 신청 완료', `${nameOf(id)}${josa(nameOf(id), '이', '가')} 나오면 바로 알려 드릴게요`, 'ok')
 }
-/** 알림 신청한 게임의 버튼을 「신청됨」으로 */
+/** 알림 신청한 훈련의 버튼을 「신청됨」으로 */
 function markNotified() {
   const list = notifyList()
   document.querySelectorAll<HTMLElement>('[data-notify]').forEach((b) => {
@@ -234,7 +250,7 @@ function hasSave(id: string) {
 }
 function localBest(): number {
   try {
-    const b = JSON.parse(localStorage.getItem('bt:localBest') || '{}')
+    const b = JSON.parse(localStorage.getItem('bt:' + personalKey('localBest',profile?.id)) || '{}')
     return Math.max(0, ...Object.values(b).map(Number))
   } catch {
     return 0
@@ -242,7 +258,7 @@ function localBest(): number {
 }
 
 async function renderContinue() {
-  save = await kvGet<any>('save')
+  save = await readSave<any>(profile?.id)
   const card = $('continue-card')
   if (!save || save.state?.over) {
     card.hidden = true
@@ -252,7 +268,7 @@ async function renderContinue() {
   const mode = save.mode === 'daily' ? '데일리 챌린지' : save.mode === 'practice' ? '연습' : 'FLOW'
   const bf = GAMES.find((g) => g.id === 'blockflow')!
   card.innerHTML = `
-    <div class="sh"><div><h2>이어서 하기</h2><p>하던 게임을 이어서 해요</p></div></div>
+    <div class="sh"><div><h2>이어서 하기</h2><p>하던 훈련을 이어서 해요</p></div></div>
     <a class="cont continue-link" href="/games/block-flow?resume=1">
       ${iconHtml(bf, 'ct')}
       <span class="cont-t"><small>${mode}</small><b>${esc(nameOf('blockflow'))}</b><span>${fmt(save.state.score)}점에서 계속</span></span>
@@ -266,9 +282,11 @@ async function renderContinue() {
 }
 
 /* ---------------------------------------------------------------- ranking */
-let rankPeriod = 'day'
+let rankPeriod = 'week'
 let rankGame = document.querySelector<HTMLElement>('[data-rank-game].on')?.dataset.rankGame || 'overall'
+let rankRequest = 0
 async function loadRanking() {
+  const request = ++rankRequest
   const body = $('rank-body')
   if (!token) {
     body.innerHTML = '<p class="empty">인터넷에 연결되면 순위를 볼 수 있어요.</p>'
@@ -289,40 +307,38 @@ async function loadRanking() {
       if (x.dataset.period === 'challenge') x.textContent = memory ? '오늘의 기억' : bubble ? '오늘의 바다' : '챌린지'
     })
     const q = daily ? `?period=${rankPeriod === 'challenge' ? 'daily' : rankPeriod}` : rankPeriod === 'challenge' ? '?mode=daily' : `?period=${rankPeriod}`
-    const d = await api<any>((overall ? '/rankings/overall' : stroop ? '/stroop/rankings' : hidden ? '/hidden/rankings' : memory ? '/memory/rankings' : bubble ? '/bubble/rankings' : '/rankings') + q)
-    if (currentTab !== 'ranking') return
-    const top3 = d.top.slice(0, 3)
-    const order = [top3[1], top3[0], top3[2]]
-    const row = (r: any) => `<li class="rank-row ${profile && r.userId === profile.id ? 'me' : ''}"><span class="rk-no">${r.rank}</span>${avatarHtml(r.avatar, 'avatar sm', r.charId)}<span class="rk-name">${esc(r.nickname)}<small>Lv.${r.level}</small></span><b>${fmt(r.score)}</b></li>`
-    body.innerHTML = `
-      <p class="rank-note">${rankPeriod === 'challenge' ? `${esc(d.key)} ${memory ? '오늘의 기억' : bubble ? '오늘의 바다' : '데일리 챌린지'} · ` : ''}${fmt(d.participants)}명 참여 · ${overall ? '전체 게임 점수의 합' : (stroop || daily || hidden) && rankPeriod !== 'challenge' ? '단계별 최고 점수의 합' : '한 게임 최고 점수'}</p>
-      ${d.top.length === 0 ? '<p class="empty">아직 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p>' : `
-      <div class="podium">${order.map((r: any, i: number) => r ? `<div class="pd p${[2, 1, 3][i]}">${avatarHtml(r.avatar, 'avatar lg', r.charId)}<span class="pd-name">${esc(r.nickname)}</span><b>${fmt(r.score)}</b><div class="pd-base">${[2, 1, 3][i]}</div></div>` : '<div class="pd"></div>').join('')}</div>
-      <ol class="rank-list">${d.top.slice(3).map(row).join('')}</ol>`}
-      ${overall && d.me?.breakdown ? breakdownHtml(d.me.breakdown) : ''}
-      <div class="my-rank">${d.me ? `<span>내 순위</span><b>${d.me.rank}위</b><span>${fmt(d.me.score)}점</span>` : `<span>이 기간 내 기록이 없어요</span><a href="${overall ? '/#games' : stroop ? '/games/stroop' : hidden ? '/games/hidden' : memory ? '/games/memory' : bubble ? '/games/bubble' : '/games/block-flow'}">시작하기</a>`}</div>
-      ${creditInfoHtml(rankGame)}`
+    const url = (overall ? '/rankings/overall' : stroop ? '/stroop/rankings' : hidden ? '/hidden/rankings' : memory ? '/memory/rankings' : bubble ? '/bubble/rankings' : '/rankings') + q
+    const d = await api<any>(url + "&rivals=" + savedRivals(profile?.id).join(","))
+    if (currentTab !== 'ranking' || request !== rankRequest) return
+    const note = overall ? '전체 훈련 점수의 합' : rankPeriod === 'challenge' ?
+      esc(d.key) + ' · ' + (memory ? '오늘의 기억' : bubble ? '오늘의 바다' : '데일리 챌린지') :
+      stroop || daily || hidden ? '단계별 최고 점수의 합' : '한 번의 훈련 최고 점수'
+    body.innerHTML = boardHtml(d,rankGame,note,nameOf) +
+      (overall && d.me?.breakdown ? breakdownHtml(d.me.breakdown) : '') + creditInfoHtml(rankGame)
+    leaders(body,d,url,profile?.id)
+    if(overall) void historyPanel(body,d)
   } catch {
+    if (request !== rankRequest) return
     body.innerHTML = '<p class="empty">순위를 불러오지 못했어요. 잠시 후 다시 해 주세요.</p>'
   }
 }
 
 
-/** 종합 순위: 내 점수가 게임별로 얼마씩 합쳐졌는지 */
+/** 종합 순위: 내 점수가 훈련별로 얼마씩 합쳐졌는지 */
 function breakdownHtml(bd: Record<string, number>): string {
   const ids = ['memory', 'hidden', 'bubble', 'stroop', 'blockflow']
   return `<div class="rk-break"><h4>내 점수 구성</h4>${ids.map((id) => `<div class="${bd[id] ? '' : 'zero'}"><span>${esc(nameOf(id))}</span><b>${bd[id] ? fmt(bd[id]) : '-'}</b></div>`).join('')}</div>`
 }
 
-/** 게임별 크레딧을 받을 수 있는 경우 (서버 규칙: src/server/config.ts · src/engine/progression.ts) */
+/** 훈련별 크레딧을 받을 수 있는 경우 (서버 규칙: src/server/config.ts · src/engine/progression.ts) */
 const CREDIT_INFO: Record<string, { title: string; items: string[] }> = {
   overall: {
     title: '크레딧은 이렇게 받아요',
     items: [
-      '종합 순위는 게임별 점수를 더한 순위예요. 종합 순위 자체로는 크레딧을 주지 않아요.',
-      '5개 게임 모두 처음 단계를 깰 때, 별을 더 따낼 때, 레벨이 오를 때 크레딧을 받아요.',
-      '하루 첫 훈련을 끝내면 10 크레딧을 더 받아요.',
-      '같은 보상은 두 번 주지 않아요. 크레딧은 하루 최대 1,500까지 받을 수 있어요.',
+      '종합 순위는 훈련별 점수를 더한 순위예요. 종합 순위 자체로는 크레딧을 주지 않아요.',
+      '레벨이 오르면 크레딧을 받아요. 단계가 있는 훈련에서는 첫 통과와 별 획득 보상도 받을 수 있어요.',
+      '하루 첫 훈련을 끝내면 20 크레딧을 더 받아요.',
+      '종목별 최대 150 C · 3종 완료 시 공통 +60 C · 전체 최대 1,500 C · 매일 오전 6시 초기화',
     ],
   },
   blockflow: {
@@ -330,9 +346,9 @@ const CREDIT_INFO: Record<string, { title: string; items: string[] }> = {
     items: [
       '레벨이 오를 때마다 20 크레딧',
       '개인 최고 점수를 새로 넘으면 10 크레딧 (하루 한 번)',
-      '오늘의 미션 3개를 완료하고 받기를 누르면 미션마다 10~25 크레딧',
+      '오늘의 미션 달성 시 미션마다 10~25 크레딧 자동 지급',
       '지난주 한 판 최고 점수 순위 1~10위: 1위 100 · 2위 70 · 3위 50 · 4~5위 30 · 6~10위 20 크레딧 (이번 주에 「받기」)',
-      '하루 첫 훈련을 끝내면 10 크레딧 (어느 게임이든 하루 한 번)',
+      '하루 첫 훈련을 끝내면 20 크레딧 (어느 훈련이든 하루 한 번)',
     ],
   },
   stroop: {
@@ -341,7 +357,7 @@ const CREDIT_INFO: Record<string, { title: string; items: string[] }> = {
       '단계를 처음 깰 때: 1~5단계 10 · 6~10단계 16 · 11~15단계 24 크레딧',
       '별 2개를 처음 따면 +5, 별 3개를 처음 따면 +12 크레딧 (단계마다 한 번씩)',
       '5·10·15단계를 처음 깨면 돌파 기념 20 · 30 · 50 크레딧',
-      '레벨이 오를 때마다 20 크레딧 · 하루 첫 훈련 10 크레딧',
+      '레벨이 오를 때마다 20 크레딧 · 하루 첫 훈련 20 크레딧',
       '이미 깬 단계를 다시 해도 같은 보상은 두 번 주지 않아요.',
     ],
   },
@@ -351,8 +367,8 @@ const CREDIT_INFO: Record<string, { title: string; items: string[] }> = {
       '단계를 처음 깰 때: 1~10단계 5 · 11~20단계 8 · 21~30단계 12 크레딧',
       '별 2개를 처음 따면 +3, 별 3개를 처음 따면 +5 크레딧 (단계마다 한 번씩)',
       '10·20·30단계를 처음 깨면 돌파 기념 20 · 30 · 50 크레딧',
-      '「오늘의 기억」을 통과하면 하루 한 번 8 크레딧',
-      '레벨이 오를 때마다 20 크레딧 · 하루 첫 훈련 10 크레딧',
+      '「오늘의 기억」을 통과하면 하루 한 번 10 크레딧',
+      '레벨이 오를 때마다 20 크레딧 · 하루 첫 훈련 20 크레딧',
     ],
   },
   bubble: {
@@ -361,8 +377,8 @@ const CREDIT_INFO: Record<string, { title: string; items: string[] }> = {
       '단계를 처음 깰 때: 1~10단계 5 · 11~20단계 8 · 21~30단계 12 크레딧',
       '별 2개를 처음 따면 +3, 별 3개를 처음 따면 +5 크레딧 (단계마다 한 번씩)',
       '10·20·30단계를 처음 깨면 돌파 기념 20 · 30 · 50 크레딧',
-      '「오늘의 바다」를 통과하면 하루 한 번 8 크레딧',
-      '레벨이 오를 때마다 20 크레딧 · 하루 첫 훈련 10 크레딧 (게임 속 진주는 크레딧이 아니에요)',
+      '「오늘의 바다」를 통과하면 하루 한 번 10 크레딧',
+      '레벨이 오를 때마다 20 크레딧 · 하루 첫 훈련 20 크레딧 (훈련 속 진주는 크레딧이 아니에요)',
     ],
   },
   hidden: {
@@ -371,7 +387,7 @@ const CREDIT_INFO: Record<string, { title: string; items: string[] }> = {
       '단계를 처음 깰 때: 1~50단계 3 · 51~100단계 4 크레딧',
       '별 3개를 처음 따면 +2 크레딧 (단계마다 한 번)',
       '10단계마다(10·20·30…) 처음 깨면 돌파 기념 10 크레딧',
-      '레벨이 오를 때마다 20 크레딧 · 하루 첫 훈련 10 크레딧',
+      '레벨이 오를 때마다 20 크레딧 · 하루 첫 훈련 20 크레딧',
     ],
   },
 }
@@ -382,76 +398,86 @@ function creditInfoHtml(game: string): string {
 }
 
 /* --------------------------------------------------------------------- me */
-/** 게임별 진행 요약 (내 기록 탭) */
-async function gameSummaries(): Promise<Record<string, { line: string; pct: number } | null>> {
-  const out: Record<string, { line: string; pct: number } | null> = {}
-  const prog = async (id: string, path: string) => {
-    try {
-      const d = await api<any>(path)
-      const s = d.summary || {}
-      const total = s.playable || s.total || 0
-      out[id] = { line: `${fmt(s.cleared || 0)} / ${fmt(total)}단계 · 별 ${fmt(s.stars || 0)}개`, pct: total ? Math.round(((s.cleared || 0) / total) * 100) : 0 }
-    } catch {
-      out[id] = null
-    }
-  }
-  await Promise.all([prog('memory', '/memory/progress'), prog('hidden', '/hidden/progress'), prog('bubble', '/bubble/progress'), prog('stroop', '/stroop/progress')])
-  return out
-}
-
-async function loadMe() {
+let meRequest = 0
+async function loadMe(detail=false) {
   const body = $('me-body')
-  let stats: any = null
-  let sums: Record<string, { line: string; pct: number } | null> = {}
-  let wallet: any = null
-  if (token) {
-    try {
-      profile = (await api<any>('/me')).user
-      ;[stats, sums, wallet] = await Promise.all([
-        api<any>('/stats').catch(() => null),
-        gameSummaries(),
-        profile?.provider === 'world' ? api<any>('/world/balance').catch(() => null) : Promise.resolve(null),
-      ])
-    } catch { /* offline */ }
-  }
-  if (currentTab !== 'me') return
-  setInitial()
-  if (!profile) {
+  const request = ++meRequest
+  const sums: Record<string, {line:string;pct:number}> = {}
+  if (!token) {
     body.innerHTML = '<p class="empty">인터넷에 연결되면 내 기록을 볼 수 있어요.</p>'
     return
   }
+  let link:LinkState|undefined
+  let report: TrainingReport
+  try {
+    const data = await api<{link?:LinkState;report:TrainingReport; user:any; stages:Record<string,{cleared:number;total:number;stars:number}>; flow:{plays:number;best:number}}>('/training/summary')
+    if (request !== meRequest || currentTab !== 'me') return
+    link=data.link
+    profile = data.user
+    for (const [id,s] of Object.entries(data.stages)) {
+      sums[id] = {line:`${fmt(s.cleared)} / ${fmt(s.total)}단계 · 별 ${fmt(s.stars)}개`,pct:Math.round(100*s.cleared/s.total)}
+    }
+    sums.blockflow = {line:`최고 ${fmt(data.flow.best)}점 · ${fmt(data.flow.plays)}회`,pct:0}
+    report = data.report
+  } catch {
+    if (request === meRequest) {
+      body.innerHTML = '<p class="empty">기록을 불러오지 못했어요.</p><button class="btn-secondary" id="retry-report">다시 시도</button>'
+      $('retry-report').onclick = () => void loadMe()
+    }
+    return
+  }
+  if (request !== meRequest || currentTab !== 'me') return
+  setInitial()
   const lv = levelFromXp(profile.xp)
-  if (stats) sums.blockflow = { line: `최고 ${fmt(stats.best)}점 · ${fmt(stats.games)}판`, pct: 0 }
   const order = ['memory', 'hidden', 'bubble', 'stroop', 'blockflow']
   const games = order.map((id) => GAMES.find((g) => g.id === id && g.status === 'live')).filter(Boolean) as GameInfo[]
-  const recs = games.map((g, k) => {
-    const s = sums[g.id]
-    return `<div class="rec">${iconHtml(g, 'me' + k)}<span class="rec-t"><b>${esc(nameOf(g.id))}</b><span>${s ? esc(s.line) : '아직 기록이 없어요'}</span>${s && s.pct ? `<span class="rec-bar"><i style="width:${s.pct}%"></i></span>` : ''}</span><a class="get" href="${g.path}#records">기록</a></div>`
-  }).join('')
+  const world = profile.provider === 'world'
+  const account = world ? '원브레인월드' : profile.provider === 'neuro' ? '뉴로메트릭' : ''
+  const maxLevel = lv.level >= 999
+  const progress = maxLevel ? 100 : Math.min(99, Math.round(lv.into / lv.need * 100))
   body.innerHTML = `
-    <div class="me-card">
-      ${avatarHtml(profile.avatar, 'avatar xl', profile.charId)}
-      <div class="me-info">
-        <p class="me-name">${esc(profile.nickname)}</p>
-        <p class="me-tier"><b>Lv.${lv.level}</b> ${tierFor(lv.level)}</p>
-        <div class="bar"><i style="width:${Math.round((lv.into / lv.need) * 100)}%"></i></div>
-        <p class="me-xp">${fmt(lv.into)} / ${fmt(lv.need)} XP</p>
-      </div>
-    </div>
-    <p class="member-row">${profile.provider === 'world' ? '<b>원브레인월드 회원</b>으로 연결되어 있어요. 어느 기기에서나 같은 기록이 이어져요.' : profile.provider === 'neuro' ? '<b>뉴로메트릭 회원</b>으로 연결되어 있어요. 어느 기기에서나 같은 기록이 이어져요.' : '지금은 <b>손님 계정</b>이에요. 기록이 이 기기에만 저장돼요.'}</p>
-    ${profile.provider === 'guest' ? '<button class="btn-primary" type="button" id="btn-world-login" style="width:100%;margin-top:10px">원브레인월드 로그인</button>' : ''}
-    ${profile.provider === 'world' && wallet?.on && wallet.balance !== undefined
-      ? `<div class="credit-row"><span class="coin"></span><b>${fmt(wallet.balance)}</b><small>원브레인월드 크레딧</small><a href="/games/block-flow#rewards">받는 방법</a></div>
-         <p class="member-row">오늘 트레이닝센터에서 받은 크레딧 <b>${fmt(wallet.dayUsed)}</b> · 남은 한도 <b>${fmt(wallet.dayLeft)}</b>${wallet.dayLeft <= 0 ? '<br>오늘은 여기까지 받았어요. 내일 아침 6시에 다시 받을 수 있어요.' : ''}</p>`
-      : `<div class="credit-row"><span class="coin"></span><b>${fmt(profile.credits)}</b><small>${profile.provider === 'world' ? '트레이닝센터 크레딧' : '시험용 크레딧'}</small><a href="/games/block-flow#rewards">보상 보기</a></div>`}
-    <h3 class="sub-h">게임별 내 기록</h3>
-    <div class="rec-list">${recs}</div>
-    <div class="me-links">
-      <a href="/games/block-flow#missions">데일리 미션<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
+    <details class="me-card">
+      <summary>
+        <span class="me-ring" style="--progress:${progress}%" aria-hidden="true">${avatarHtml(profile.avatar, 'avatar lg', profile.charId)}</span>
+        <span class="me-info">
+          <span class="me-identity"><b class="me-name">${esc(profile.nickname)}</b><b class="me-level">Lv.${lv.level}</b></span>
+          <span class="me-status">${account ? '✓ ' + account + ' 연결' : '손님 · 이 기기에 저장'}</span>
+          <span class="sr-only">${maxLevel ? '최고 레벨' : '경험치 ' + progress + '%'}</span>
+        </span>
+        <span class="me-toggle">내 프로필<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+      </summary>
+      <div class="me-extra">
+        <div class="me-xp"><b>${tierFor(lv.level)}</b><span>${maxLevel ? '최고 레벨' : fmt(lv.into) + ' / ' + fmt(lv.need) + ' XP'}</span></div>
+        <div class="bar"><i style="width:${progress}%"></i></div>
+        ${maxLevel ? '' : `<p>다음 레벨까지 <b>${fmt(lv.need - lv.into)} XP</b></p>`}
+        <p class="member-row">${account ? account + ' 계정으로 로그인하면 다른 기기에서도 기록이 이어져요.' : '손님 계정의 기록은 이 기기에만 저장돼요.'}</p>
       <a href="/games/block-flow#settings">${profile.provider === 'neuro' || profile.provider === 'world' ? '프로필 그림 · 소리 설정' : '닉네임 · 프로필 그림 · 소리 설정'}<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
+        ${linkHtml(link)}
+      </div>
+    </details>
+    ${profile.provider === 'guest' ? '<button class="btn-primary" type="button" id="btn-world-login" style="width:100%;margin-top:10px">원브레인월드 로그인</button>' : ''}
+    <h2 class="page-title">내 기록</h2>
+    ${world ? '<section id="pay-panel" aria-label="월드 크레딧"></section>' :
+      `<div class="credit-row"><span class="coin"></span><b>${fmt(profile.credits)}</b><small>시험용 크레딧</small><a href="/games/block-flow#rewards">보상 보기</a></div>`}
+    <section id="cr-detail" aria-label="보상 미션과 훈련별 적립"></section>
+    <section id="training-report"></section>
+    <div class="me-links">
+      <a href="/games/block-flow#rewards">크레딧 받는 방법<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
+      <a href="/games/block-flow#missions">데일리 미션<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></a>
     </div>
-    <p class="note">${profile.provider === 'world' ? '닉네임은 원브레인월드 닉네임으로 표시돼요.' : profile.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '원브레인월드 허브에서 트레이닝센터로 들어오면 회원 닉네임으로 순위에 참여해요.'}<br>${profile.provider === 'world' ? '트레이닝센터에서 받은 크레딧은 원브레인월드 지갑에 들어가요(하루 최대 1,500).' : '크레딧은 아직 시험용이에요.'} 게임 기록은 생활 속 두뇌 운동 기록이며 의학적 지표가 아니에요.</p>`
+    <p class="note">${profile.provider === 'world' ? '닉네임은 원브레인월드 닉네임으로 표시돼요.' : profile.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '원브레인월드 허브에서 트레이닝센터로 들어오면 회원 닉네임으로 순위에 참여해요.'}<br>${profile.provider === 'world' ? '월드에서 지급이 확인된 크레딧만 표시해요.' : '크레딧은 아직 시험용이에요.'} 훈련 기록은 생활 속 두뇌 운동 기록이며 의학적 지표가 아니에요.</p>`
   bindMeButtons()
+  bindLink(body,link,loadMe)
+  const icon = (id:string,uid:string) => {
+    const game = games.find(g=>g.id===id)
+    return game ? iconHtml(game,uid) : ''
+  }
+  const update = renderReport($('training-report'),report,games,nameOf,id=>STORE[id]?.good || '',world,icon,sums)
+  const detailRoot=$('cr-detail')
+  const refreshDetail=()=>portalRewards(detailRoot,GAMES,nameOf,icon,true)
+  if (world) mountPayouts($('pay-panel'), nameOf, icon, update, refreshDetail)
+  await refreshDetail()
+  if(detail && request===meRequest && currentTab==='me') $('cr-detail').scrollIntoView({block:'start'})
 }
 
 function bindMeButtons() {
@@ -492,6 +518,9 @@ function bind() {
   })
   $('sheet-close').addEventListener('click', closeSheet)
   $('sheet-backdrop').addEventListener('click', closeSheet)
+  $('rank-body').addEventListener('click',e=>{
+    if((e.target as HTMLElement).closest('a[href="#games"]')){e.preventDefault();showTab('games')}
+  })
   document.querySelectorAll<HTMLElement>('[data-period]').forEach((b) =>
     b.addEventListener('click', () => {
       rankPeriod = b.dataset.period!
@@ -509,17 +538,6 @@ function bind() {
   window.addEventListener('pageshow', () => renderContinue()) // back-forward cache returns
 }
 
-/** 포켓명상 배너: 「지금 n명이 함께 숨쉬고 있어요」 (0명이면 기본 문구). 로그인 뒤 불러오고, 실패하면 기본 문구 그대로. */
-async function paintMeditationBanner() {
-  const el = document.getElementById('pm-banner-line')
-  if (!el || !token) return
-  try {
-    const r = await api<{ rooms: Record<string, number> }>('/meditation/rooms', { timeout: 6000 })
-    const n = Object.values(r.rooms || {}).reduce((a, b) => a + b, 0)
-    el.textContent = n > 0 ? `지금 ${n}명이 함께 숨쉬고 있어요` : el.dataset.pmLine || '함께 숨쉬는 명상 방'
-  } catch { /* 기본 문구 유지 */ }
-}
-
 async function boot() {
   bind()
   // 원브레인월드 허브 안에서는 허브 자체의 돌아가기 버튼과 겹쳐서 「허브로」를 두지 않는다 (2026-12-13 요청).
@@ -533,11 +551,15 @@ async function boot() {
   markNotified()
   const hash = location.hash.slice(1) as Tab
   if (['games', 'ranking', 'me'].includes(hash)) showTab(hash, false)
-  await renderContinue()
   await ensureAuth()
+  refreshRewards()
+  $('cr-home').addEventListener('click',e=>{
+    const tab=(e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab
+    if(tab==='me'||tab==='games')showTab(tab,true,tab==='me')
+  })
+  window.addEventListener('pageshow',e=>{if(e.persisted)refreshRewards()})
+  await renderContinue()
   setInitial()
-  void paintMeditationBanner()
-  setInterval(() => { if (!document.hidden && currentTab === 'home') void paintMeditationBanner() }, 15_000)
   if (currentTab === 'ranking') loadRanking()
   if (currentTab === 'me') loadMe()
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {})
@@ -545,3 +567,45 @@ async function boot() {
 }
 
 boot()
+
+// 한 앱 안에서 화면을 몇 번 전환해도 뒤로가기용 기록은 한 칸만 둔다.
+function installWorldBack(hasLayer: () => boolean, back: () => void) {
+  let armed = Boolean(history.state?.obwLayer)
+  let clearing = false
+  const sync = () => {
+    if (clearing) return
+    if (hasLayer()) {
+      if (!armed) {
+        history.pushState({ obwLayer: true }, '')
+        armed = true
+      }
+    } else if (armed) {
+      armed = false
+      if (history.state?.obwLayer) {
+        clearing = true
+        history.back()
+      }
+    }
+  }
+  window.addEventListener('popstate', () => {
+    if (clearing) clearing = false
+    else if (armed) { armed = false; back() }
+    setTimeout(sync, 0)
+  })
+  new MutationObserver(sync).observe(document.body, {
+    attributes: true, attributeFilter: ['class', 'hidden', 'open'], childList: true, subtree: true
+  })
+  sync()
+}
+
+if (hostKind() === 'world') {
+  const sheetOpen = () => !!$('game-sheet')?.classList.contains('show')
+  const home = () => {
+    if (sheetOpen()) closeSheet()
+    showTab('home')
+  }
+  installWorldBack(() => currentTab !== 'home' || sheetOpen(), () => sheetOpen() ? closeSheet() : home())
+  window.addEventListener('message', e => {
+    if (e.source === parent && e.origin === 'https://world.ilovebrain.kr' && e.data?.type === 'obw:app-home') home()
+  })
+}

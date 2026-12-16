@@ -1,9 +1,11 @@
+import { startActivity, setPlaying, activeMs } from '../activity'
+import { resend, sendTraining } from '../net'
 /**
  * 버블바다 — stage flow: start popup (goal + help items) → countdown → play → result.
  * Every drag is applied through the shared engine; the server replays the same
  * moves on submit and decides stars / unlocks / pearls.
  */
-import { showRewards } from '../rewards'
+import { preview, resultPanel } from '../reward-panel'
 import {
   BOOSTERS,
   BUBBLE_ENGINE_VERSION,
@@ -24,7 +26,6 @@ import {
 } from '../../src/bubble/engine'
 import { bubbleTargets } from '../../src/bubble/targets'
 import { api, ApiError } from '../net'
-import { kvGet, kvSet } from '../storage'
 import { COLOR_KO, boosterIcon, chest, fishFlag, octopus, pearlIcon, puffer, starIcon, starsRow, swatch, tank, type Mood } from './art'
 import { Board } from './board'
 import { exitButton, exitRow, openExitDialog, closeExitDialog, exitOpen } from '../shell'
@@ -46,6 +47,7 @@ interface Ctx {
   pauseAt: number
   timer: number
   lowWarned: boolean
+  shellStreak: number
   speechT: number
 }
 let ctx: Ctx | null = null
@@ -60,7 +62,7 @@ const RULE_TIP: Record<number, string> = {
   6: '하늘색 버블(물방울)이 파랑과 비슷해요. 모양 표시를 보고 구분하세요.',
   7: '물고기 깃발 색만 점수가 나요. 깃발은 몇 번마다 바뀌어요. 지금부터 시간 제한!',
   8: '산소통이 줄어들기 전에 많이 터뜨리세요. 망설이지 말고 이어 보세요.',
-  9: '조개 속 색은 잠깐 열렸을 때 기억해 두세요. 맞는 색 줄에 넣으면 +40점, 틀리면 그 수는 0점이에요.',
+  9: '조개 색은 처음 1.5초 동안 보여요. 기억해 두세요! 맞는 색 줄에 넣으면 +40점, 틀리면 그 수는 0점이에요.',
   10: '터뜨린 점수만큼 문어 왕 체력이 깎여요. 먹물은 옆 버블을 터뜨려서 지우세요!',
 }
 const DAILY_TIP = '오늘은 모두 같은 바다예요. 도움 아이템 없이 최고 점수에 도전하세요!'
@@ -92,18 +94,27 @@ export function openStage(n: number) {
     : `<div class="goalrow"><div class="pass"><small>통과</small><b>${fmt(t.pass)}</b></div><div><small>★★</small><b>${fmt(t.s2)}</b></div><div><small>★★★</small><b>${fmt(t.s3)}</b></div></div>`
   const mission = spec.mission ? `<div class="rule"><span class="ri">${swatch(spec.mission.color, 40)}</span><div><b>미션: ${COLOR_KO[spec.mission.color]} ${spec.mission.count}개 터뜨리기</b><span>성공하면 보너스 +500점</span></div></div>` : ''
   const back = openOverlay(`<div class="panel modal" id="goal-modal">
-    <div class="ribbon"><span class="ol thin">${n === 0 ? '오늘의 바다' : `${ch!.n}-${def.idx} 단계`}</span></div>
     <button class="x" type="button" data-close aria-label="닫기">${X_ICON}</button>
-    <p class="m-sub">${n === 0 ? `${S.progress?.daily.date || ''} · 모두 같은 문제` : `${ch!.n}장 ${ch!.name} · ${esc(def.title)}`}</p>
+    <div class="sea-ballad">
+      <div class="sea-chapter"><b>버블바다</b><span>${n ? `${ch!.n}-${def.idx} 단계${def.boss?' · 보스':''}` : '오늘의 바다'}</span></div>
+      <div class="sea-portrait">${def.boss?octopus(220,115,'angry'):puffer(92,'wink')}</div>
+      <h2>${esc(def.title)}</h2>
+    </div>
+    <div class="sea-compare"><div>목표 점수<b>${fmt(t.pass)}점</b></div><div>나의 최고<b>${best?fmt(best)+'점':'첫 도전'}</b></div></div>
+    <div class="sea-tip">${best && t.pass>best?fmt(t.pass-best)+'점 더 올리면 통과예요!':spec.timeSec?'제한 시간 '+spec.timeSec+'초':'총 '+spec.moves+'회 · 시간 제한 없음'}</div>
+    <div id="cr-preview"></div>
+    <details class="sea-help" ${n===1?'open':''}><summary>별 기준과 훈련 방법</summary>
     ${goal}
     <div class="rule"><span class="ri">${spec.timeSec ? tank(1, spec.timeSec + '초') : '<b class="hand">✋</b>'}</span><div>${limit}</div></div>
     ${mission}
     <div class="rule tipr"><span class="ri">${puffer(44, 'happy')}</span><div><span>${n === 0 ? DAILY_TIP : RULE_TIP[ch!.n]}</span></div></div>
+    </details>
+    <details class="sea-help" ${Object.values(pick).some(Boolean)&&pickable(n)?'open':''}><summary>도움 아이템 · 진주 ${fmt(w.pearls)}개</summary>
     ${pickable(n) ? `<p class="bh">도움 아이템 고르기 <small>(진주 ${fmt(w.pearls)}개)</small></p>
     <div class="boost" id="boost">${BOOSTERS.map((b) => `<button type="button" class="bst ${pick[b.id] ? 'on' : ''} ${(w[b.id] || 0) <= 0 ? 'zero' : ''}" data-b="${b.id}" aria-pressed="${pick[b.id] ? 'true' : 'false'}" aria-label="${b.ko} ${w[b.id] || 0}개">${boosterIcon(b.id, 46)}<em>${w[b.id] || 0}</em><span>${b.ko}</span></button>`).join('')}</div>
     <button class="link" type="button" id="btn-shop">진주로 아이템 사기</button>` : '<p class="bh small">오늘의 바다는 도움 아이템 없이 겨뤄요</p>'}
-    <button class="cb green go" type="button" id="btn-go"><span class="ol thin">출발!</span></button>
-    <p class="m-foot">${best ? `내 최고 기록 <b>${fmt(best)}점</b>` : '첫 도전이에요'}${n && st?.stars ? ` · ${starsRow(st.stars, 16)}` : ''}</p>
+    </details>
+    <button class="cb green go" type="button" id="btn-go">▶　훈련 시작하기</button>
   </div>`)
   back.querySelectorAll<HTMLElement>('[data-b]').forEach((el) =>
     el.addEventListener('click', () => {
@@ -118,6 +129,7 @@ export function openStage(n: number) {
     })
   )
   back.querySelector('#btn-shop')?.addEventListener('click', () => openShop(() => openStage(n)))
+  preview($('cr-preview'),'bubble',n)
   back.querySelector('#btn-go')!.addEventListener('click', () => {
     sfx.unlock()
     sfx.tap()
@@ -150,7 +162,7 @@ export function openShop(after?: () => void) {
   const back = openOverlay(`<div class="panel modal" id="shop-modal">
     <div class="ribbon"><span class="ol thin">보물 상점</span></div>
     <button class="x" type="button" data-close aria-label="닫기">${X_ICON}</button>
-    <p class="m-sub">진주는 게임을 하면 모여요 · 크레딧과는 관계없어요</p>
+    <p class="m-sub">진주는 훈련하면 모여요 · 크레딧과는 관계없어요</p>
     <div class="pearlbig">${pearlIcon(34)}<b id="shop-pearls">${fmt(w.pearls)}</b></div>
     <div class="shop">${BOOSTERS.map((b) => `<div class="shopi"><span class="si">${boosterIcon(b.id, 48)}</span><div class="st"><b>${b.ko}</b><small class="own">보유 <span data-own="${b.id}">${w[b.id] || 0}</span>개</small><span>${b.desc}</span></div>
       <button class="cb buy" type="button" data-buy="${b.id}" ${w.pearls < b.price ? 'disabled' : ''}>${pearlIcon(18)}${b.price}</button></div>`).join('')}</div>
@@ -193,7 +205,7 @@ export async function begin(n: number) {
     const want = n > 0 ? { ...S.settings.pick } : {}
     if (S.token && navigator.onLine) {
       try {
-        const r = await api<{ sessionId: string; seed: number; engineVersion: string; boosters: Boosters; wallet?: Wallet }>('/bubble/sessions', { body: { stage: n, boosters: want }, timeout: 8000 })
+        const r = await api<{ sessionId: string; seed: number; engineVersion: string; boosters: Boosters; wallet?: Wallet }>('/bubble/sessions', { body: { stage: n, boosters: want, engineVersion: BUBBLE_ENGINE_VERSION }, timeout: 8000 })
         if (r.engineVersion === BUBBLE_ENGINE_VERSION) {
           mode = 'ranked'
           seed = r.seed
@@ -214,7 +226,7 @@ export async function begin(n: number) {
       }
     }
     if (mode === 'offline') toast('인터넷 연결이 없어 이번 판은 기록되지 않아요', 2800)
-    c = { n, mode, run: new BubbleRun(n, seed, boosters), sessionId, board: null, ended: false, paused: false, started: false, busy: false, t0: 0, pausedMs: 0, pauseAt: 0, timer: 0, lowWarned: false, speechT: 0 }
+    c = { n, mode, run: new BubbleRun(n, seed, boosters), sessionId, board: null, ended: false, paused: false, started: false, busy: false, t0: 0, pausedMs: 0, pauseAt: 0, timer: 0, lowWarned: false, shellStreak: 0, speechT: 0 }
     ctx = c
   } finally {
     beginning = false
@@ -240,7 +252,7 @@ function renderShell(c: Ctx) {
   const top = Math.max(t.s3 * 1.04, 1)
   const mk = (v: number, on: boolean) => `<span class="pst" style="left:${Math.min(97, (v / top) * 100).toFixed(1)}%">${starIcon(on, 26)}</span>`
   let extra = ''
-  if (spec.boss) extra = `<div class="boss" id="p-boss"><div class="octo-wrap" id="p-octo">${octopus(300, 132)}</div><div class="hp"><b class="ol thin">체력</b><div class="track"><i id="p-hp" style="width:100%"></i></div><b class="ol thin" id="p-hpn">100%</b></div></div>`
+  if (spec.boss) extra = `<div class="boss" id="p-boss"><div class="octo-wrap" id="p-octo">${octopus(300, 132)}</div><div class="boss-info"><div class="hp"><b class="ol thin">체력</b><div class="track"><i id="p-hp" style="width:100%"></i></div><b class="ol thin" id="p-hpn">100%</b></div><div id="p-ink" role="status"></div></div></div>`
   else if (spec.target !== undefined) extra = `<div class="flag" id="p-flag"></div>`
   else if (spec.mission) extra = `<div class="mission" id="p-mission"></div>`
   $('scr-play').innerHTML = `
@@ -273,6 +285,7 @@ function renderShell(c: Ctx) {
       }
     },
     onStep: (len) => {
+      if (len === 1) $('p-praise').classList.remove('show')
       sfx.note(Math.min(15, len + 2))
       if (len >= 2) haptics.fire('place')
     },
@@ -312,6 +325,15 @@ function updateHud(c: Ctx) {
     const f = run.bossHpLeft / spec.boss.hp
     $('p-hp').style.width = (f * 100).toFixed(1) + '%'
     $('p-hpn').textContent = Math.ceil(f * 100) + '%'
+    const mood = run.bossWin ? 'beaten' : f > .75 ? 'smug' : f > .5 ? 'surprised' : f > .25 ? 'angry' : 'worried'
+    if ($('p-boss').dataset.mood !== mood) {
+      $('p-boss').dataset.mood = mood
+      $('p-octo').innerHTML = octopus(300,132,mood)
+    }
+    const left = spec.boss.inkEvery - run.movesUsed % spec.boss.inkEvery
+    const attack = !run.finished && left < run.movesLeft
+    $('p-ink').textContent = attack ? `먹물 공격까지 ${left}회` : run.bossWin ? '문어 왕 격파!' : run.finished ? '도전 완료' : '마지막 기회!'
+    $('p-ink').classList.toggle('urgent', attack && left === 1)
   } else if (spec.target !== undefined) {
     const tg = run.target!
     const nx = run.nextTarget!
@@ -339,7 +361,7 @@ function say(text: string, mood: Mood = 'happy', ms = 2600) {
   clearTimeout(c.speechT)
   c.speechT = window.setTimeout(() => {
     sp.hidden = true
-    if ($('p-masc')) $('p-masc').innerHTML = puffer(64, 'happy')
+    if (ctx === c && $('p-masc')) $('p-masc').innerHTML = puffer(64, !c.run.timed && c.run.movesLeft <= 3 ? 'wow' : 'happy')
   }, ms)
 }
 function praise(text: string) {
@@ -366,7 +388,10 @@ async function runGame(c: Ctx) {
     else if (stageDef(c.n).idx === 1) say(RULE_TIP[chapterOf(c.n).n], 'happy', 4200)
     else if (c.run.def.boss) say('문어 왕이 나타났어요! 힘을 모아 물리쳐요', 'wow', 3200)
   }
+  c.board!.revealShells(c.run.cells.map((_,i)=>i))
+  c.board!.idle()
   c.started = true
+  startActivity()
   c.t0 = performance.now()
   c.timer = window.setInterval(() => tick(c), 250)
 }
@@ -425,9 +450,13 @@ async function doMove(cells: number[]) {
   }
   c.busy = true
   c.board!.play(e, before, cells)
-  feedback(c, e, cells, tgtBefore)
+  feedback(c, e, cells, tgtBefore, before)
   updateHud(c)
-  await sleep(e.kind === 'bomb' ? 360 : 280)
+  if (e.autoShuffle) {
+    say('길이 막혀서 무료로 섞었어요!', 'wink')
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('p-masc').animate([{transform:'scale(1)'},{transform:'scale(1.2) rotate(-12deg)'},{transform:'scale(1)'}],500)
+  }
+  await sleep(e.autoShuffle || e.kind === 'shuffle' ? 800 : e.kind === 'bomb' ? 360 : 280)
   c.busy = false
   if (c.run.finished && !c.ended) {
     await sleep(500)
@@ -435,7 +464,7 @@ async function doMove(cells: number[]) {
   }
 }
 
-function feedback(c: Ctx, e: MoveEvent, cells: number[], tgtBefore: number | null) {
+function feedback(c: Ctx, e: MoveEvent, cells: number[], tgtBefore: number | null, before: Cell[]) {
   const n = cells.length
   if (e.kind === 'shuffle') {
     $('btn-shuffle')?.remove()
@@ -444,6 +473,7 @@ function feedback(c: Ctx, e: MoveEvent, cells: number[], tgtBefore: number | nul
     return
   }
   if (e.kind === 'fail') {
+    c.shellStreak = 0
     sfx.wrong()
     haptics.fire('deny')
     say(`조개 속은 다른 색이었어요. 잘 기억해 두세요!`, 'sad')
@@ -459,7 +489,14 @@ function feedback(c: Ctx, e: MoveEvent, cells: number[], tgtBefore: number | nul
   } else {
     sfx.correct(n)
     haptics.fire(n >= 6 ? 'combo' : 'clear', n)
-    if (n >= 5) praise(`${PRAISE[Math.min(PRAISE.length - 1, n - 5)]} ×${n}`)
+    if (n >= 4) praise(`${n >= 10 ? '전설의 연결!' : n >= 7 ? '바다의 달인!' : PRAISE[n-4]} ×${n}`)
+  }
+  if (e.kind === 'chain' && !e.offTarget) {
+    if (n >= 6) say('긴 연결 성공! 정말 멋져요!', 'wink', 1800)
+    if (cells.some(i => before[i].clam)) {
+      c.shellStreak++
+      say(c.shellStreak > 1 ? `조개 기억 ${c.shellStreak}연속 성공!` : '조개 색을 기억했네요!', 'wink')
+    }
   }
   if (e.bombAt >= 0) say('성게 폭탄이 생겼어요! 눌러서 터뜨려 보세요', 'wow')
   if (e.feverStart) {
@@ -483,19 +520,16 @@ function feedback(c: Ctx, e: MoveEvent, cells: number[], tgtBefore: number | nul
   if (c.run.spec.boss && e.points > 0 && !e.bossWin) {
     const o = $('p-octo')
     if (o) {
-      o.innerHTML = octopus(300, 132, 'hit')
       o.classList.remove('hit')
       void o.offsetWidth
       o.classList.add('hit')
-      setTimeout(() => { if ($('p-octo') && !c.run.bossWin) $('p-octo').innerHTML = octopus(300, 132) }, 520)
     }
   }
   if (e.bossWin) {
-    const o = $('p-octo')
-    if (o) o.innerHTML = octopus(300, 132, 'beaten')
+    say('문어 왕을 물리쳤어요!', 'wink')
     praise('승리!')
   }
-  if (e.autoShuffle) say('이을 수 있는 버블이 없어서 새로 섞었어요', 'happy')
+
   if (e.targetChanged && c.run.target !== null && !c.run.finished) {
     sfx.goal()
     say(`깃발이 바뀌었어요! 이제 ${COLOR_KO[c.run.target]}`, 'wow')
@@ -508,13 +542,15 @@ function pause() {
   const c = ctx
   if (!c || c.ended || c.paused || exitOpen()) return
   c.paused = true
+  setPlaying(false)
   c.pauseAt = performance.now()
   c.board?.cancel()
   const resume = () => {
     if (c.ended || !c.paused) return
     c.pausedMs += performance.now() - c.pauseAt
     c.paused = false
-    c.board?.invalidate()
+    if (!c.ended) setPlaying(true)
+    c.board?.idle()
   }
   openExitDialog({
     info: `${c.n === 0 ? '오늘의 바다' : `${chapterOf(c.n).n}-${c.run.def.idx} 단계`} · ${fmt(c.run.score)}점 · ${c.run.timed ? `산소 ${Math.ceil(Math.max(0, c.run.limitMs - elapsed(c)) / 1000)}초` : `남은 횟수 ${c.run.movesLeft}번`}`,
@@ -548,6 +584,7 @@ document.addEventListener('visibilitychange', () => {
 function stopGame(c: Ctx) {
   closeExitDialog()
   c.ended = true
+  setPlaying(false)
   clearInterval(c.timer)
   clearTimeout(c.speechT)
   c.board?.destroy()
@@ -555,33 +592,14 @@ function stopGame(c: Ctx) {
 }
 
 /* ================================================================ finish */
-interface QueueItem {
-  sessionId: string
-  moves: number[][]
-  score: number
-  engineVersion: string
-  tries: number
-}
-const QKEY = 'bubbleQueue'
 export async function flushBubbleQueue() {
-  if (!S.token || !navigator.onLine) return
-  const q = (await kvGet<QueueItem[]>(QKEY)) || []
-  if (!q.length) return
-  const keep: QueueItem[] = []
-  for (const it of q) {
-    try {
-      await api(`/bubble/sessions/${it.sessionId}/submit`, { body: { moves: it.moves, score: it.score, engineVersion: it.engineVersion }, timeout: 15000 })
-    } catch (e) {
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) continue
-      if (++it.tries < 30) keep.push(it)
-    }
-  }
-  await kvSet(QKEY, keep)
+  if (S.token) await resend('bubble', S.profile?.id)
 }
 
 async function endGame(c: Ctx, banner: string) {
   if (c.ended) return
   c.ended = true
+  setPlaying(false)
   clearInterval(c.timer)
   c.board?.cancel()
   $('scr-play').insertAdjacentHTML('beforeend', `<div class="endban"><span class="ol">${banner}</span></div>`)
@@ -598,16 +616,14 @@ async function endGame(c: Ctx, banner: string) {
     show('result')
     const body = { moves: c.run.responses, score: c.run.score, engineVersion: BUBBLE_ENGINE_VERSION }
     try {
-      server = await api(`/bubble/sessions/${c.sessionId}/submit`, { body, timeout: 12000 })
+      server = await sendTraining('bubble', {activeMs: activeMs(), sessionId: c.sessionId, owner: S.profile?.id, ...body})
       if (server?.wallet && S.progress) S.progress.wallet = server.wallet
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) note = '기록 검증에 실패해 저장되지 않았어요.'
       else if (e instanceof ApiError && e.status < 500 && e.status !== 429) note = '기록을 저장하지 못했어요.'
       else {
         note = '인터넷 연결이 불안정해요 · 연결되면 기록이 자동 저장돼요.'
-        const q = (await kvGet<QueueItem[]>(QKEY)) || []
-        q.push({ sessionId: c.sessionId, moves: c.run.responses, score: c.run.score, engineVersion: BUBBLE_ENGINE_VERSION, tries: 0 })
-        await kvSet(QKEY, q)
+
       }
     }
   } else note = '인터넷 연결이 없어 이번 판은 기록되지 않았어요.'
@@ -646,7 +662,7 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
         ${cmp ? `<p class="cmp" id="res-cmp">${cmp}</p>` : ''}
         <p class="gap">${gap}</p>
         <div class="stats3"><div><small>최장 연결</small><b>${m.longest}개</b></div><div><small>판단 속도</small><b>${m.avgMs ? (m.avgMs / 1000).toFixed(1) + '초' : '-'}</b></div><div><small>얻은 진주</small><b>${pearls !== null && pearls !== undefined ? '+' + pearls : '-'}</b></div></div>
-        ${m.clamOk + m.clamMiss ? `<p class="mini">조개 기억 ${m.clamOk}/${m.clamOk + m.clamMiss}번 성공</p>` : ''}
+        ${m.clamOk + m.clamMiss ? `<p class="mini">조개 기억 ${m.clamOk}/${m.clamOk + m.clamMiss}개 성공 · 정확도 ${Math.round(100*m.clamOk/(m.clamOk+m.clamMiss))}%</p>` : ''}
         ${unlockMsg}${rank}
       </div>
       ${!passed && !daily ? `<div class="tipbox">${puffer(48, 'happy')}<span>${RULE_TIP[chapterOf(n).n]}</span></div>` : ''}
@@ -659,7 +675,7 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
     </div>
     ${exitRow(daily ? [] : passed && next && nextOpen ? [{ id: 'btn-res-map', label: '바다 지도' }] : [{ id: 'btn-res-home', label: '처음 화면', icon: 'home' }])}`
   show('result')
-  if (server && server.status === 'verified' && !server.duplicate && server.rewards?.length) setTimeout(() => void showRewards(server.rewards), 1000)
+  resultPanel($('res-score')?.parentElement!,server,'bubble')
   if (passed || daily) {
     sfx.clear()
     haptics.fire('best')

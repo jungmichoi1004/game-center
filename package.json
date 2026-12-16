@@ -7,7 +7,10 @@
     "dev:sandbox": "wrangler pages dev dist --local --ip 0.0.0.0 --port 3000",
     "preview": "wrangler pages dev dist --local",
     "deploy": "npm run build && wrangler pages deploy dist --project-name brain-touch-games --branch main",
-    "test": "vitest run tests/engine.test.ts",
+    "test": "vitest run tests/engine.test.ts tests/bubble.test.ts tests/stroop.test.ts tests/memory.test.ts tests/hidden.test.ts && node tests/training-regression.mjs && node tests/rankings.mjs && node tests/identity.mjs",
+    "test:training": "node tests/training-queue.mjs && node tests/training-e2e.mjs && node tests/training-cache.mjs && node tests/goals-e2e.mjs && node tests/payouts-e2e.mjs",
+    "test:ranking:ui": "node tests/rankings-e2e.mjs",
+    "test:simulate": "node tests/simulate.mjs",
     "test:api": "vitest run tests/api.int.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "db:migrate:local": "wrangler d1 migrations apply brain-touch-games-db --local",
@@ -28,5 +31,5 @@
     "vitest": "^3.2.7",
     "wrangler": "^4.110.0"
   },
-  "version": "1.0.0"
+  "version": "1.1.1"
 }

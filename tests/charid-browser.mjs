@@ -26,12 +26,21 @@ check('char_id 없음 → charId 없음 (기본 표시)', s === 200 && d.user?.c
 check('25자 char_id → 쓰지 않음', s === 200 && d.user?.charId === null)
 
 // 2) 화면: 얼굴 덮개 + 404 이면 기본 표시로
-const b = await chromium.launch()
+const b = await chromium.launch({executablePath:process.env.CHROME_PATH})
+const fixture = await b.newPage()
+const image = Buffer.from(await fixture.evaluate(()=>{
+  const canvas=document.createElement('canvas')
+  canvas.width=160
+  canvas.height=224
+  canvas.getContext('2d').fillRect(7,2,29,29)
+  return canvas.toDataURL('image/webp').split(',')[1]
+}),'base64')
+await fixture.close()
 const errors = []
 async function open(charId, imgOk) {
   const ctx = await b.newContext({ ...devices['iPhone 13'] })
   await ctx.route('https://world.ilovebrain.kr/static/metaverse/**', (r) =>
-    imgOk ? r.fulfill({ status: 200, contentType: 'image/webp', body: readFileSync('/tmp/char_test.webp') }) : r.fulfill({ status: 404, body: 'nf' }))
+    imgOk ? r.fulfill({ status: 200, contentType: 'image/webp', body: image }) : r.fulfill({ status: 404, body: 'nf' }))
   const p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push(e.message))
   const t = ticket('p' + Math.random().toString(36).slice(2, 6), charId ? { char_id: charId } : {})
@@ -44,7 +53,7 @@ const top = await p.evaluate(() => { const w = document.querySelector('#btn-me .
 check('상단 내 기록 버튼에 얼굴 (배경 그림, 동그랗게 잘림)', !!top?.ok && top.bg && top.clip, JSON.stringify(top))
 check('얼굴 확대 비율 (그림 폭 = 원 지름 × 160/29, 위치 (7,2))', top && top.size.startsWith('551.72%') && top.pos === '5.344% 1.026%', top && `${top.size} / ${top.pos}`)
 await p.evaluate(() => window.__portal.showTab('me')); await p.waitForTimeout(1500)
-check('내 기록 큰 동그라미에 얼굴', await p.locator('#me-body .avatar.xl .cf-wrap img').count() === 1)
+check('내 기록 큰 동그라미에 얼굴', await p.locator('#me-body .me-ring .avatar .cf-wrap img').count() === 1)
 await p.screenshot({ path: '/tmp/charid-me.png', clip: { x: 0, y: 0, width: 390, height: 330 } })
 await p.evaluate(() => window.__portal.showTab('home')); await p.waitForTimeout(300)
 await p.screenshot({ path: '/tmp/charid-top.png', clip: { x: 0, y: 0, width: 390, height: 110 } })

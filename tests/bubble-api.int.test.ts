@@ -5,7 +5,7 @@
  * refuses a finished game that arrives faster than its own move timestamps.
  */
 import { describe, it, expect, beforeAll } from 'vitest'
-import { BUBBLE_ENGINE_VERSION, BubbleRun, findChain, type Boosters } from '../src/bubble/engine'
+import { LEGACY_BUBBLE_VERSION, BUBBLE_ENGINE_VERSION, BubbleRun, findChain, type Boosters } from '../src/bubble/engine'
 import { bubbleTargets } from '../src/bubble/targets'
 
 const BASE = process.env.BASE || 'http://localhost:3000'
@@ -40,7 +40,7 @@ function play(seed: number, stage: number, boosters: Boosters, quality: 'good' |
   run.timeUp()
   return run
 }
-const open = async (token: string, stage: number, boosters: Boosters = {}) => call('/bubble/sessions', { token, body: { stage, boosters } })
+const open = async (token: string, stage: number, boosters: Boosters = {}) => call('/bubble/sessions', { token, body: { stage, boosters, engineVersion: BUBBLE_ENGINE_VERSION } })
 const submit = (token: string, id: string, run: BubbleRun, extra: object = {}) =>
   call(`/bubble/sessions/${id}/submit`, { token, body: { moves: run.responses, score: run.score, engineVersion: BUBBLE_ENGINE_VERSION, ...extra } })
 const lastT = (run: BubbleRun) => run.responses[run.responses.length - 1][0]
@@ -230,6 +230,17 @@ describe('버블바다 API', () => {
     expect(st.data.all.longest).toBeGreaterThanOrEqual(3)
     expect(st.data.recent[0].stage).toBe(0)
   }, 60000)
+
+  it('pins legacy sessions and rejects unknown versions before spending items', async () => {
+    const t = await guest()
+    const bad = await call('/bubble/sessions',{token:t,body:{stage:1,boosters:{shuffle:true},engineVersion:'unknown'}})
+    expect(bad.status).toBe(400)
+    const old = await call('/bubble/sessions',{token:t,body:{stage:1,boosters:{shuffle:true}}})
+    expect(old.data.engineVersion).toBe(LEGACY_BUBBLE_VERSION)
+    expect(old.data.wallet.shuffle).toBe(0)
+    const current = await open(t,1)
+    expect(current.data.engineVersion).toBe(BUBBLE_ENGINE_VERSION)
+  })
 
   it('engine version mismatch refused', async () => {
     const s = (await open(token, 1)).data

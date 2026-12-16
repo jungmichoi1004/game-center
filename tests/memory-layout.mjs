@@ -83,6 +83,7 @@ async function playAndMeasure(page, tag, seen) {
 for (const [tag, dev] of SIZES) {
   const ctx = await browser.newContext({ ...dev })
   const page = await ctx.newPage()
+  await page.addLocatorHandler(page.locator('#rwp-ok'), async l => { await l.click() })
   page.on('pageerror', (e) => errors.push(`${tag}: ${e}`))
   try {
     await page.goto(BASE + '/games/memory?e2e=1')

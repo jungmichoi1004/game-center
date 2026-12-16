@@ -2,9 +2,9 @@
  * BRAIN TOUCH : 숨은그림 — app shell: auth, home, picture map, records, ranking, settings.
  * Shares the guest / 뉴로메트릭 member account (token in IndexedDB) with the other games.
  */
-import { api, ApiError, setToken } from '../net'
-import { consumeMemberTicket } from '../member'
-import { kvDel, kvGet, kvSet } from '../storage'
+import { api } from '../net'
+import { trainingSession } from '../member'
+import { kvGet, kvSet } from '../storage'
 import { AVATAR_COLORS, faceHtml } from '../avatar'
 import { installShell } from '../shell'
 import { CHAPTERS, MODE_KO, STAGE_COUNT, modeOf, sceneNoOf, type ScenesFile } from '../../src/hidden/engine'
@@ -27,39 +27,22 @@ async function loadScenes() {
 }
 
 async function ensureAuth() {
-  const member = await consumeMemberTicket()
-  if (member) S.profile = member
-  S.token = await kvGet<string>('token')
-  if (S.token) setToken(S.token)
-  if (!navigator.onLine) return
-  try {
-    if (!S.token) {
-      const r = await api<{ token: string; user: any }>('/auth/guest', { body: {} })
-      S.token = r.token
-      setToken(S.token)
-      await kvSet('token', S.token)
-      S.profile = r.user
-    } else S.profile = (await api<{ user: any }>('/me')).user
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      await kvDel('token')
-      S.token = null
-      setToken(null)
-      return ensureAuth()
-    }
-  }
+  const session=await trainingSession()
+  if(!session)return
+  S.token=session.token
+  S.profile=session.user
 }
 
 async function loadProgress() {
   if (!S.token || !navigator.onLine) {
-    S.progress = (await kvGet<Progress>('hiddenProgress')) || null
+    S.progress = (await kvGet<Progress>(`hiddenProgress:${S.profile?.id ?? 'offline'}`)) || null
     return
   }
   try {
     S.progress = await api<Progress>('/hidden/progress')
-    await kvSet('hiddenProgress', S.progress)
+    await kvSet(`hiddenProgress:${S.profile?.id ?? 'offline'}`, S.progress)
   } catch {
-    S.progress = (await kvGet<Progress>('hiddenProgress')) || null
+    S.progress = (await kvGet<Progress>(`hiddenProgress:${S.profile?.id ?? 'offline'}`)) || null
   }
 }
 
@@ -289,7 +272,7 @@ async function boot() {
     },
   })
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); nav(b.dataset.tab as Tab) }))
-  S.progress = (await kvGet<Progress>('hiddenProgress')) || null
+  S.progress = (await kvGet<Progress>(`hiddenProgress:${S.profile?.id ?? 'offline'}`)) || null
   await loadScenes()
   const h = location.hash.slice(1)
   const start: Tab = (['map', 'records', 'ranking'].includes(h) ? h : 'home') as Tab
@@ -297,6 +280,11 @@ async function boot() {
   await ensureAuth()
   await S.refresh()
   if (start === 'records' || start === 'ranking') nav(start)
+  const goal = /^stage-(\d{1,3})$/.exec(h)
+  if (goal && stageOf(Number(goal[1]))?.unlocked) {
+    history.replaceState(null,'',location.pathname + location.search)
+    openStage(Number(goal[1]))
+  }
   window.addEventListener('online', () => S.refresh())
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {})
   if (new URLSearchParams(location.search).has('e2e')) (window as any).__hidden = { S, debugState, openStage, begin, nav, toast }

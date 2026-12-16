@@ -47,7 +47,7 @@ ${INAPP_SCRIPT}
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <label id="haptic-label" class="haptic-hack" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 </div>
-<noscript>이 게임을 플레이하려면 JavaScript를 켜 주세요.</noscript>
+<noscript>훈련을 시작하려면 JavaScript를 켜 주세요.</noscript>
 <script type="module" src="/static/bubble.js?v=${BUILD_ID}"></script>
 </body>
 </html>`

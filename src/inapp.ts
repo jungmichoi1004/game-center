@@ -29,7 +29,7 @@ function banner(msg){
 }
 }catch(e){}})();</script>
 <script>(function(){try{
-var V='bt-portal-v19',sw=navigator.serviceWorker;
+var V='bt-portal-v24',sw=navigator.serviceWorker;
 if(!sw||!sw.controller||!window.MessageChannel)return;
 var done=false,ch=new MessageChannel();
 ch.port1.onmessage=function(e){done=true;if(!e.data||e.data.v!==V)fix()};
@@ -37,11 +37,11 @@ sw.controller.postMessage({type:'bt-v'},[ch.port2]);
 setTimeout(function(){if(!done)fix()},2500);
 function fix(){
   try{if(sessionStorage.getItem('bt-swfix'))return;sessionStorage.setItem('bt-swfix','1')}catch(e){return}
-  var a=window.caches?caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n)}))}):Promise.resolve();
-  var b=sw.getRegistrations?sw.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister()}))}):Promise.resolve();
+  var a=window.caches?caches.keys().then(function(k){return Promise.all(k.filter(function(n){return /^bt-portal-v[0-9]+$/.test(n)}).map(function(n){return caches.delete(n)}))}):Promise.resolve();
+  var b=sw.getRegistrations?sw.getRegistrations().then(function(r){return Promise.all(r.filter(function(x){var w=x.active||x.waiting||x.installing;return w&&new URL(w.scriptURL).pathname==='/sw.js'}).map(function(x){return x.unregister()}))}):Promise.resolve();
   Promise.all([a,b]).then(function(){location.reload()},function(){location.reload()});
 }
 }catch(e){}})();</script>`
 
 /** Must equal CACHE in public/sw.js. Old workers (no version reply) are removed once per session by the guard above. */
-export const SW_VERSION = 'bt-portal-v19'
+export const SW_VERSION = 'bt-portal-v24'

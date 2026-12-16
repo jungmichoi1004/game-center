@@ -1,10 +1,12 @@
+import { startActivity, setPlaying, activeMs } from '../activity'
+import { resend, sendTraining } from '../net'
 /**
  * 기억의 마을 — stage flow: goal modal → (new-game intro + practice) → rounds → result.
  * The server re-scores the same taps on submit and decides whether the next
  * stage unlocks; the client only shows what the shared engine computed.
  */
 import { Rng } from '../../src/engine/rng'
-import { showRewards } from '../rewards'
+import { preview, resultPanel } from '../reward-panel'
 import {
   CHAPTERS,
   DAILY,
@@ -28,7 +30,6 @@ import {
 } from '../../src/memory/engine'
 import { memTargets } from '../../src/memory/targets'
 import { api, ApiError } from '../net'
-import { kvGet, kvSet } from '../storage'
 import { Abort, playRound, renderShell, updateHud, waitP, type Ctx, type Mode } from './round'
 import { exitRow, openExitDialog, closeExitDialog, exitOpen } from '../shell'
 import { $, S, closeOverlay, fmt, haptics, ico, item, openOverlay, pct, saveSettings, sfx, show, stageOf, starsHtml, toast } from './state'
@@ -135,7 +136,7 @@ const stepIco = (k: string) => (k === 'eye' ? ico('i-eye') : k === 'q' ? '<b>?</
 
 function tipFor(n: number): string {
   const ks = kindsOf(n)
-  if (n === 0 || ks.length > 1) return '여러 가지 게임이 섞여 나와요. 라운드마다 위쪽 안내를 먼저 읽어 보세요.'
+  if (n === 0 || ks.length > 1) return '여러 가지 훈련이 섞여 나와요. 라운드마다 위쪽 안내를 먼저 읽어 보세요.'
   const k = ks[0]
   if (k === 'where') return '물건마다 <b>"왼쪽 위", "가운데"</b>처럼 자리를 말로 붙여 외우면 쉬워요.'
   if (k === 'seq') return '불이 켜질 때 <b>손가락으로 따라 가리키면</b> 순서가 잘 기억돼요.'
@@ -168,13 +169,15 @@ export function openStage(n: number) {
     <h2 class="m-title">${def.title}</h2>
     <div class="big-goal" id="goal-score">${fmt(t.pass)}</div>
     <p class="lead">${n === 0 ? '하루 몇 번이든 도전할 수 있어요 · 최고 점수로 순위가 정해져요' : next ? `이 점수를 넘어야 <b>다음 단계</b>가 열려요` : '마지막 단계예요 · 별 3개에 도전하세요'}</p>
-    <div class="specs"><span>${ico('i-grid')}<b>${def.rounds.length}</b>라운드</span><span>${ico('i-target')}${games.length > 1 ? `<b>${games.length}</b>가지 게임` : games[0]}</span><span>${ico('i-clock')}시간 제한 없음</span></div>
-    <div class="box glass"><h4>별 기준 ${st?.stars ? `<span class="fr">${starsHtml(st.stars, 18)}</span>` : ''}</h4>${row('★ 통과', t.pass)}${row('★★ 우수', t.s2)}${row('★★★ 완벽', t.s3)}</div>
-    <div class="tip">${ico('i-bolt')}<span>${tipFor(n)}</span></div>
+    <div class="specs"><span>${ico('i-grid')}<b>${def.rounds.length}</b>라운드</span><span>${ico('i-target')}${games.length > 1 ? `<b>${games.length}</b>가지 훈련` : games[0]}</span><span>${ico('i-clock')}시간 제한 없음</span></div>
+    <details class="box glass" style="display:block;padding:10px 14px"><summary style="cursor:pointer;font-weight:700">별 기준과 도움말 ${st?.stars ? `<span class="fr">${starsHtml(st.stars, 18)}</span>` : ''}</summary>${row('★ 통과', t.pass)}${row('★★ 우수', t.s2)}${row('★★★ 완벽', t.s3)}<div class="tip">${ico('i-bolt')}<span>${tipFor(n)}</span></div>
+    </details>
+    <div id="cr-preview"></div>
     <button class="b3 play" type="button" id="btn-go">${ico('i-play')}도전 시작</button>
-    ${kindsOf(n).length === 1 ? '<button class="link" type="button" id="btn-how">게임 설명 보기</button>' : ''}
+    ${kindsOf(n).length === 1 ? '<button class="link" type="button" id="btn-how">훈련 설명 보기</button>' : ''}
     <p class="lead small">${best ? `내 최고 기록 <b>${fmt(best)}점</b>` : '첫 도전이에요'}${usesHearts(def) ? ' · 하트 3개를 다 써도 끝까지 풀어요' : ''}</p>
   </div>`)
+  preview($('cr-preview'),'memory',n)
   back.querySelector('#btn-go')!.addEventListener('click', () => {
     sfx.unlock()
     sfx.tap()
@@ -214,7 +217,7 @@ function showIntro(n: number, kind: Kind, thenPlay: boolean) {
   const ch = CHAPTERS[KIND_INFO[kind].chapter - 1]
   const back = openOverlay(`<div class="modal has-ribbon intro" id="intro-modal">
     <button class="x" type="button" data-close aria-label="닫기">${ico('i-x')}</button>
-    <div class="ribbon">${ico(ch.icon)}새 게임</div>
+    <div class="ribbon">${ico(ch.icon)}새 훈련</div>
     <h2 class="m-title">${h.title}</h2>
     <p class="lead">${ch.n}장 ${ch.place} · ${KIND_INFO[kind].game}</p>
     <div class="how">${h.steps
@@ -276,6 +279,7 @@ export async function begin(n: number) {
     }
     if (mode === 'offline') toast('인터넷 연결이 없어 이번 판은 기록되지 않아요', 2800)
     ctx = newCtx(n, mode, generateRounds(seed, n), sessionId)
+    startActivity()
   } finally {
     beginning = false
   }
@@ -308,10 +312,13 @@ function pause() {
   const c = ctx
   if (!c || c.ended || c.paused || exitOpen()) return
   c.paused = true
+  setPlaying(false)
   $('mv-app').classList.add('paused')
   const quit = () => {
     c.ended = true
+    setPlaying(false)
     c.paused = false
+    if (!c.ended) setPlaying(true)
     $('mv-app').classList.remove('paused')
     if (ctx === c) ctx = null
   }
@@ -322,6 +329,7 @@ function pause() {
     onResume: () => {
       if (c.ended) return
       c.paused = false
+      if (!c.ended) setPlaying(true)
       $('mv-app').classList.remove('paused')
     },
     restart: c.mode === 'practice' ? undefined : { run: () => { quit(); begin(c.n) } },
@@ -350,35 +358,16 @@ document.addEventListener('visibilitychange', () => {
 })
 
 /* ================================================================ finish */
-interface QueueItem {
-  sessionId: string
-  responses: [number[], number][]
-  score: number
-  engineVersion: string
-  tries: number
-}
-const QKEY = 'memoryQueue'
 export async function flushMemoryQueue() {
-  if (!S.token || !navigator.onLine) return
-  const q = (await kvGet<QueueItem[]>(QKEY)) || []
-  if (!q.length) return
-  const keep: QueueItem[] = []
-  for (const it of q) {
-    try {
-      await api(`/memory/sessions/${it.sessionId}/submit`, { body: { responses: it.responses, score: it.score, engineVersion: it.engineVersion }, timeout: 15000 })
-    } catch (e) {
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) continue
-      if (++it.tries < 30) keep.push(it)
-    }
-  }
-  await kvSet(QKEY, keep)
+  if (S.token) await resend('memory', S.profile?.id)
 }
 
 async function finish(c: Ctx) {
   c.ended = true
+  setPlaying(false)
   ctx = null
   if (c.mode === 'practice') {
-    toast('연습 끝! 이제 본 게임이에요')
+    toast('연습 끝! 이제 본 훈련이에요')
     setTimeout(() => begin(c.n), 900)
     return
   }
@@ -392,15 +381,13 @@ async function finish(c: Ctx) {
     show('result')
     const body = { responses: c.run.responses, score: c.run.score, engineVersion: MEMORY_ENGINE_VERSION }
     try {
-      server = await api(`/memory/sessions/${c.sessionId}/submit`, { body, timeout: 12000 })
+      server = await sendTraining('memory', {activeMs: activeMs(), sessionId: c.sessionId, owner: S.profile?.id, ...body})
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) note = '기록 검증에 실패해 저장되지 않았어요.'
       else if (e instanceof ApiError && e.status < 500 && e.status !== 429) note = '기록을 저장하지 못했어요.'
       else {
         note = '인터넷 연결이 불안정해요 · 연결되면 기록이 자동 저장돼요.'
-        const q = (await kvGet<QueueItem[]>(QKEY)) || []
-        q.push({ sessionId: c.sessionId, responses: c.run.responses, score: c.run.score, engineVersion: MEMORY_ENGINE_VERSION, tries: 0 })
-        await kvSet(QKEY, q)
+
       }
     }
   } else note = '인터넷 연결이 없어 이번 판은 기록되지 않았어요.'
@@ -462,7 +449,7 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
     ${exitRow(daily ? [] : passed && next && nextOpen ? [{ id: 'btn-res-map', label: '마을 지도' }] : [{ id: 'btn-res-home', label: '처음 화면', icon: 'home' }])}`
   closeExitDialog()
   show('result')
-  if (server && server.status === 'verified' && !server.duplicate && server.rewards?.length) setTimeout(() => void showRewards(server.rewards), 1000)
+  resultPanel($('res-score')?.parentElement!,server,'memory')
   if (passed) {
     sfx.clear()
     haptics.fire('best')

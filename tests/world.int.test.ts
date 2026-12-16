@@ -68,6 +68,16 @@ async function playGame(token: string) {
   expect(r.status).toBe(200)
   return r.data
 }
+// Random short rounds can finish below the 100 XP threshold.
+async function earnLevel(token:string) {
+  for (let i=0; i<10; i++) {
+    const g = await playGame(token)
+    expect(g.status).toBe('verified')
+    const lv = g.rewards.find((x:any) => String(x.reason).includes('레벨'))
+    if (lv) return lv
+  }
+  throw new Error('레벨 상승 보상 누락')
+}
 const rnd = () => Math.random().toString(36).slice(2, 10)
 
 let prevSettings: any = null
@@ -146,10 +156,7 @@ describe('월드 지갑 지급 (x-service-key, 같은 ref 한 번만, 하루 한
 
   it('한도 0 → 레벨 업 보상은 로컬에만, 월드는 limited (게임은 정상)', async () => {
     await ctl({ cap: 0 })
-    const g = await playGame(tok)
-    expect(g.status).toBe('verified')
-    const lv = (g.rewards || []).find((x: any) => String(x.reason).includes('레벨'))
-    expect(lv, 'first game should level up').toBeTruthy()
+    const lv = await earnLevel(tok)
     expect(lv.world).toMatchObject({ state: 'done', granted: 0, limited: true })
     const log = await mockLog()
     const call1 = log.log.find((x: any) => x.path === '/internal/training/grant' && x.body?.ref?.startsWith('level:'))
@@ -276,8 +283,7 @@ describe('월드 지갑 지급 (x-service-key, 같은 ref 한 번만, 하루 한
     const s6 = wSub(no)
     const t6 = (await call('/auth/member', { body: { ticket: wTicket(no, '상한') } })).data.token
     await ctl({ register: [s6] })
-    const g = await playGame(t6)
-    const lv = (g.rewards || []).find((x: any) => String(x.reason).includes('레벨'))
+    const lv = await earnLevel(t6)
     expect(lv.world.state).toBe('failed')
     const sent = (await mockLog()).log.filter((x: any) => x.path === '/internal/training/grant' && x.body?.sub === s6 && x.body?.ref?.startsWith('level:'))
     expect(sent.length).toBe(0)
@@ -289,6 +295,31 @@ describe('월드 지갑 지급 (x-service-key, 같은 ref 한 번만, 하루 한
     await call('/admin/settings', { method: 'PUT', admin: true, body: { dailyCreditCap: 150 } })
   })
 
+  it('내 기록은 본인에게 확정 지급된 금액만 집계한다', async () => {
+    const path = '/training/payouts?period=all'
+    expect((await call(path)).status).toBe(401)
+    expect((await call('/training/payouts?period=no',{token:tok})).status).toBe(400)
+    const r = await call(path,{token:tok})
+    expect(r.status).toBe(200)
+    expect(r.data.summary.total).toBeGreaterThan(0)
+    expect(r.data.first.paid).toBeGreaterThan(0)
+    expect(r.data.summary.total).toBe((await mockLog()).wallets[sub] - 1000)
+    const byTraining = await call('/training/payouts?period=week',{token:tok})
+    const weekTotal = byTraining.data.distribution.filter((v:any)=>v.day>=byTraining.data.week)
+      .reduce((n:number,v:any)=>n+v.paid,0)
+    expect(weekTotal).toBe(byTraining.data.summary.total)
+    expect(JSON.stringify(r.data)).not.toContain(sub)
+    const items = [...r.data.items]
+    let cursor = r.data.next
+    while (cursor) {
+      const page = await call(path+'&cursor='+cursor,{token:tok})
+      items.push(...page.data.items)
+      cursor = page.data.next
+    }
+    expect(items.length).toBe(r.data.summary.entries)
+    expect(items.reduce((n,x)=>n+x.paid,0)).toBe(r.data.summary.total)
+    expect(items.at(-1).day <= r.data.first.day).toBe(true)
+  })
   it('잔액 조회 (화면 표시용)', async () => {
     const b = await call('/world/balance', { token: tok })
     expect(b.data).toMatchObject({ linked: true, on: true })
@@ -298,8 +329,7 @@ describe('월드 지갑 지급 (x-service-key, 같은 ref 한 번만, 하루 한
 
   it('입장권 짝이 없는 sub(unknown_sub) → 다시 보내지 않음, 게임은 정상', async () => {
     const r = await call('/auth/member', { body: { ticket: wTicket('m-' + rnd(), '미등록') } })
-    const g = await playGame(r.data.token)
-    const lv = (g.rewards || []).find((x: any) => String(x.reason).includes('레벨'))
+    const lv = await earnLevel(r.data.token)
     expect(lv.world.state).toBe('failed')
   })
 
@@ -352,8 +382,7 @@ describe('탈퇴 확인 → 바로 숨김, 30일 뒤 삭제', () => {
     const no = 'm-' + rnd()
     const r = (await call('/auth/member', { body: { ticket: wTicket(no, '정지시험') } })).data
     await ctl({ register: [wSub(no)], statuses: { [wSub(no)]: { status: 'suspended' } } })
-    const g = await playGame(r.token)
-    const lv = (g.rewards || []).find((x: any) => String(x.reason).includes('레벨'))
+    const lv = await earnLevel(r.token)
     expect(lv.world.state).toBe('failed')
     expect((await call('/me', { token: r.token })).status).toBe(200)
   })

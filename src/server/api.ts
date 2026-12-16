@@ -1,3 +1,7 @@
+import { changeLink, linkState } from './identity'
+import { payouts, periods, type Period } from './payouts'
+import { summary } from './summary'
+import { overallSql, rankPage, historySql } from './ranking'
 /**
  * REST API (Hono on Cloudflare Workers/Pages + D1).
  * See docs/API.md for the full specification.
@@ -11,7 +15,11 @@ import { bubbleApi } from './bubble-api'
 import { hiddenApi } from './hidden-api'
 import { meditationApi } from './meditation-api'
 import { creditBalance, earnedToday, grantBoth, worldNote } from './credits'
-import { awardDailyFirst } from './rewards'
+import { sports,blockStats,blockMissions,type Sport } from './reward-plan'
+import { rewardDay } from './credits'
+import { awardForSubmission,rewardPreview } from './rewards'
+import { checkWorldSession } from './world-session'
+import { discover } from './discovery'
 import { linkMember, ticketKind, verifyTicket } from './member-link'
 import { checkStatuses, flushGrants, purgeDue, membersOnly, scheduleJobs, worldApiOn, worldBalance, worldSubOf, NOT_HIDDEN_S } from './world'
 import { cleanNickname, randomToken, randomU32, rateLimit, safeEqual, sha256Hex } from './util'
@@ -36,14 +44,26 @@ type RankedMode = (typeof RANKED_MODES)[number]
 export const api = new Hono<Env>()
 
 api.use('*', async (c, next) => {
-  const u = await resolveUser(c)
   c.header('Cache-Control', 'no-store')
+  // Prior sessions must not prevent a new World ticket or local sign-out.
+  const skip=/\/auth\/logout$/.test(c.req.path) || (membersOnly(c.env) && /\/auth\/(member|neuro)$/.test(c.req.path))
+  const u = skip ? null : await resolveUser(c)
+  if(c.get('worldUnavailable')){
+    console.warn('[center-auth] world_session_unavailable')
+    return c.json({error:'world_session_unavailable'},503)
+  }
+  if(c.get('reenter')&&!/\/auth\/(member|neuro)$/.test(c.req.path)){
+    return c.json({error:'training_relink_required'},403)
+  }
   // 원브레인월드 회원만 이용 (MEMBERS_ONLY=1): 손님 토큰은 막되 지우지 않게 401 이 아닌 403 으로 알림
   if (u && u.provider === 'guest' && membersOnly(c.env) && !/^\/api\/(health|access|auth\/)/.test(c.req.path)) {
     return c.json({ error: 'members_only' }, 403)
   }
   c.set('user', u)
   await next()
+  if(/\/auth\/(member|neuro|logout)$/.test(c.req.path)){
+    console.info('[center-auth]',c.req.path.endsWith('/logout')?'logout':'entry',c.res.status)
+  }
 })
 
 const err = (c: any, status: number, code: string, extra: object = {}) => c.json({ error: code, ...extra }, status)
@@ -62,6 +82,7 @@ function publicUser(u: AuthUser, credits: number) {
   const lv = levelFromXp(u.xp)
   return {
     id: u.id,
+    ...(u.former_id ? {formerId:u.former_id} : {}),
     nickname: u.nickname,
     avatar: u.avatar,
     charId: u.char_id ?? null,
@@ -121,21 +142,89 @@ async function memberAuth(c: Context<Env>) {
   const v = await verifyTicket(body?.ticket, secret)
   if (!v.ok) return err(c, 401, v.error)
   if ((v.payload.sub[0] === 'w') !== (kind === 'world')) return err(c, 401, 'invalid_ticket')
+  if(membersOnly(c.env) && (kind!=='world'||!v.payload.session))return err(c,403,'training_relink_required')
+  if(v.payload.session){
+    const status=await checkWorldSession(c.env,v.payload.sub,v.payload.session)
+    if(status==='unavailable')return err(c,503,'world_session_unavailable')
+    if(status!=='active')return err(c,403,'training_relink_required')
+    if(v.payload.exp<=Date.now())return err(c,401,'ticket_expired')
+  }
+  if(membersOnly(c.env) && !v.payload.lookup){
+    const known=await c.env.DB.prepare("SELECT 1 FROM users WHERE external_id=? AND provider='world'").bind('world:'+v.payload.sub).first()
+    if(!known)return err(c,503,'lookup_unavailable')
+  }
   // each ticket works once (the browser strips it from the address right away)
   const now = Date.now()
   await c.env.DB.prepare('DELETE FROM used_tickets WHERE exp < ?').bind(now).run()
-  const used = await c.env.DB.prepare('INSERT OR IGNORE INTO used_tickets (hash, exp) VALUES (?, ?)').bind(await sha256Hex(body.ticket), v.payload.exp).run()
-  if ((used.meta?.changes ?? 0) === 0) return err(c, 401, 'ticket_used')
+  const hash=await sha256Hex(body.ticket)
+  let merged=false, retryLookup=false
+  if(v.payload.lookup){
+    if(await c.env.DB.prepare('SELECT 1 FROM used_tickets WHERE hash=?').bind(hash).first()) return err(c,401,'ticket_used')
+    try {
+      const d=await discover(c.env.DB,v.payload,c.env.TRAINING_TOKEN_SECRET,hash,body,c.env.TRAINING_TOKEN_SECRET_WORLD)
+      if(d.kind==='preview')return body.discovery===1 ? c.json({preview:d.preview}) : err(c,409,'update_required')
+      if(d.kind==='confirmation')return err(c,409,'neuro_confirmation_required')
+      if(d.kind==='unavailable')return err(c,503,'lookup_unavailable')
+      if(d.kind==='stale')return err(c,409,'link_unavailable')
+      retryLookup=d.kind==='retry'
+      merged=d.kind==='merged'
+    } catch {
+      return err(c,409,'link_unavailable')
+    }
+  }else if(body.decision)return err(c,409,'link_unavailable')
+  if(!merged && v.payload.exp<=Date.now())return err(c,401,'ticket_expired')
+  if(!merged){
+    const used=await c.env.DB.prepare('INSERT OR IGNORE INTO used_tickets (hash, exp) VALUES (?, ?)').bind(hash,v.payload.exp).run()
+    if (!used.meta.changes) return err(c,401,'ticket_used')
+  }
   const cur = requireUser(c)
   const r = await linkMember(c, cur, v.payload, kind)
   if ('error' in r) return err(c, 403, r.error)
-  const u = await c.env.DB.prepare('SELECT id, nickname, avatar, xp, best_score, provider, external_id, char_id FROM users WHERE id = ?').bind(r.userId).first<AuthUser>()
-  return c.json({ token: r.token, user: publicUser(u!, await creditBalance(c.env.DB, r.userId)), created: r.created, upgraded: r.upgraded })
+  const u = await c.env.DB.prepare('SELECT id, nickname, avatar, xp, best_score, provider, external_id, char_id, (SELECT former_id FROM training_links WHERE world_id=users.id) AS former_id FROM users WHERE id = ?').bind(r.userId).first<AuthUser>()
+  return c.json({ ...(merged?{merged:true}:{}), ...(retryLookup?{retryLookup:true}:{}), token: r.token, user: publicUser(u!, await creditBalance(c.env.DB, r.userId)), created: r.created, upgraded: r.upgraded })
 }
+api.post('/auth/logout',async c=>{
+  const m=/^Bearer ([a-f0-9]{64})$/i.exec(c.req.header('authorization')||'')
+  if(m)await c.env.DB.prepare('DELETE FROM user_tokens WHERE token_hash=?').bind(await sha256Hex(m[1].toLowerCase())).run()
+  return c.json({ok:true})
+})
+api.get('/auth/session', c=>requireUser(c)?c.json({ok:true}):err(c,401,'unauthorized'))
 api.post('/auth/neuro', memberAuth)
 api.post('/auth/member', memberAuth)
 
 /* ---------------------------------------------------------------------- me */
+api.get('/training/payouts', async c => {
+  const u = requireUser(c)
+  if (!u) return err(c,401,'unauthorized')
+  const sub = worldSubOf(u)
+  if (!sub) return err(c,403,'world_required')
+  const period = (c.req.query('period') || 'week') as Period
+  const cursor = c.req.query('cursor') || ''
+  if (!periods.includes(period) || (cursor && !/^\d{1,15}\.\d{1,15}$/.test(cursor))) return err(c,400,'invalid_query')
+  return c.json(await payouts(c.env.DB,u.id,sub,period,cursor))
+})
+
+api.post('/training/link',async c=>{
+  const u=requireUser(c)
+  if(!u)return err(c,401,'unauthorized')
+  const body=await c.req.json().catch(()=>null)
+  try{
+    const changed=await changeLink(c.env.DB,u,body?.action,body?.nonce,Date.now())
+    return changed?c.json({ok:true}):err(c,409,'link_unavailable')
+  }catch(e){
+    if(/constraint|fresh_training_snapshot/i.test(String(e)))return err(c,409,'link_unavailable')
+    return err(c,503,'link_failed')
+  }
+})
+
+api.get('/training/summary', async c => {
+  const u = requireUser(c)
+  if (!u) return err(c,401,'unauthorized')
+  const data = await summary(c.env.DB,u.id)
+  const link=await linkState(c.env.DB,u,Date.now())
+  return c.json({user:publicUser(u,data.credits),link, stages:data.stages, flow:data.flow, report:data.report})
+})
+
 api.get('/me', async (c) => {
   const u = requireUser(c)
   if (!u) return err(c, 401, 'unauthorized')
@@ -152,7 +241,24 @@ api.get('/world/balance', async (c) => {
   if (!worldApiOn(c.env)) return c.json({ linked: true, on: false })
   const b = await worldBalance(c.env, u)
   if (!b || 'error' in b) return c.json({ linked: true, on: true, error: (b as any)?.error || 'error' })
-  return c.json({ linked: true, on: true, ...b })
+  // Compare the same 06:00 training window only. Wallet spending changes the balance.
+  const now=Date.now()
+  const start=Date.parse(rewardDay(now)+'T06:00:00+09:00')
+  let reconciliation='unavailable'
+  if(b.resetsAt*1000===start+86400000) {
+    const sums=await c.env.DB.prepare(`SELECT
+      COALESCE(SUM(CASE WHEN status='done' AND updated_at>=? THEN granted ELSE 0 END),0) paid,
+      COUNT(*) FILTER(WHERE status='pending') pending,
+      MAX(updated_at) lastUpdate FROM world_grants WHERE user_id=? AND sub=?`)
+      .bind(start,u.id,worldSubOf(u)).first<{paid:number;pending:number;lastUpdate:number|null}>()
+    if(sums){
+      reconciliation=sums.pending?'pending':sums.paid===b.dayUsed?'matched':
+        now-(sums.lastUpdate||0)<30000?'settling':'mismatch'
+      if(reconciliation==='mismatch') console.warn('[world] training daily total mismatch')
+    }
+  }
+  c.header('Cache-Control','private, no-store')
+  return c.json({ linked: true, on: true, ...b, reconciliation })
 })
 
 api.patch('/me', async (c) => {
@@ -249,32 +355,21 @@ api.post('/sessions/:id/submit', async (c) => {
   })
 
   // Atomic state transition: only the first successful submit flips open→verified.
-  const upd = await c.env.DB.prepare(
+  const writes = [c.env.DB.prepare(
     `UPDATE sessions SET status='verified', submitted_at=?, score=?, moves_count=?, lines_cleared=?, blocks_cleared=?,
        cells_placed=?, max_combo=?, perfect_clears=?, xp_awarded=?, is_best=?, day=?, week=?, month=?
      WHERE id=? AND status='open'`
   )
     .bind(now, st.score, moves.length, st.stats.linesCleared, st.stats.blocksCleared, st.stats.cellsPlaced, st.stats.maxCombo,
-      st.stats.perfectClears, xp, isBest ? 1 : 0, day, kstWeek(now), kstMonth(now), id)
-    .run()
-  if ((upd.meta?.changes ?? 0) === 0) return c.json({ status: 'verified', duplicate: true })
+      st.stats.perfectClears, xp, isBest ? 1 : 0, day, kstWeek(now), kstMonth(now), id)]
 
   const before = levelFromXp(u.xp)
   const after = levelFromXp(u.xp + xp)
-  await c.env.DB.prepare('UPDATE users SET xp = xp + ?, best_score = MAX(best_score, ?), last_seen = ? WHERE id = ?').bind(xp, st.score, now, u.id).run()
+  writes.push(c.env.DB.prepare('UPDATE users SET xp = xp + ?, best_score = MAX(best_score, ?), last_seen = ? WHERE id = ?').bind(xp, st.score, now, u.id))
 
-  const rewards: { reason: string; amount: number }[] = []
-  for (let lv = before.level + 1; lv <= after.level; lv++) {
-    const g = await grantBoth(c, settings, u, settings.levelUpReward, 'level_up', `levelup:${u.id}:${lv}`, now)
-    if (g.granted) rewards.push({ reason: `레벨 ${lv} 달성`, amount: g.granted, world: worldNote(g.world) } as any)
-  }
-  if (isBest && u.best_score > 0) {
-    const g = await grantBoth(c, settings, u, settings.bestRecordReward, 'best_record', `best:${u.id}:${day}`, now)
-    if (g.granted) rewards.push({ reason: '최고 기록 갱신', amount: g.granted, world: worldNote(g.world) } as any)
-  }
-  const dailyFirst = await awardDailyFirst(c, settings, u, now)
-  if (dailyFirst) rewards.push(dailyFirst as any)
-
+  const award = await awardForSubmission(c, settings, u, { activeMs: body?.activeMs, game:'blockflow', score:st.score, block:{...st.stats,isBest}, stage:0, daily:false, passed:true, stars:0, xpGain:xp, now, best:isBest}, id, writes)
+  if (!award) return c.json({status:'verified',duplicate:true})
+  const rewards = award.rewards
   return c.json({
     status: 'verified',
     score: st.score,
@@ -290,28 +385,41 @@ api.post('/sessions/:id/submit', async (c) => {
 
 /* ---------------------------------------------------------------- rankings */
 /**
- * 전체(종합) 순위 = 게임별 순위 점수의 합.
+ * 전체(종합) 순위 = 훈련별 순위 점수의 합.
  *  - 블록 맞추기: 기간 안 한 판 최고 점수 (FLOW)
  *  - 색깔 맞히기·기억의 마을·버블바다·숨은그림: 기간 안 단계별 최고 점수의 합
  * 챌린지(오늘의 기억 등)는 합산하지 않는다. 동점이면 먼저 도달한 사람이 위.
  */
-const OVERALL_GAMES = ['blockflow', 'stroop', 'memory', 'bubble', 'hidden'] as const
-function overallSql(period: string, key: string) {
-  const col = period === 'day' ? 's.day=?' : period === 'week' ? 's.week=?' : period === 'month' ? 's.month=?' : ''
-  const w = (extra = '') => `s.status='verified' AND ${NOT_HIDDEN_S}${extra}${col ? ' AND ' + col : ''}`
-  const perStage = (game: string, table: string, extra = '') =>
-    `SELECT user_id, SUM(best) AS score, MAX(at) AS at, '${game}' AS game FROM (
-       SELECT s.user_id, s.stage, MAX(s.score) AS best, MAX(s.submitted_at) AS at FROM ${table} s WHERE ${w(extra)} GROUP BY s.user_id, s.stage
-     ) GROUP BY user_id`
-  const g = [
-    `SELECT s.user_id, MAX(s.score) AS score, MAX(s.submitted_at) AS at, 'blockflow' AS game FROM sessions s WHERE ${w(" AND s.mode='flow'")} GROUP BY s.user_id`,
-    perStage('stroop', 'stroop_sessions'),
-    perStage('memory', 'memory_sessions', ' AND s.stage > 0'),
-    perStage('bubble', 'bubble_sessions', ' AND s.stage > 0'),
-    perStage('hidden', 'hidden_sessions'),
-  ].join(' UNION ALL ')
-  return { cte: `g AS (${g})`, binds: col ? OVERALL_GAMES.map(() => key) : [] }
-}
+api.get('/rankings/history', async c=>{
+  const u=requireUser(c)
+  if(!u) return err(c,401,'unauthorized')
+  const period=c.req.query('period')||'week'
+  if(!['day','week','month','all'].includes(period))return err(c,400,'invalid_period')
+  const now=Date.now(), day=86400000
+  const dates=Array.from({length:30},(_,i)=>kstDate(now-(29-i)*day))
+  const weeks=Array.from({length:4},(_,i)=>kstWeek(now-(i+1)*7*day))
+  const daily=historySql('day',dates,u.id), weekly=historySql('week',weeks,u.id)
+  const key=period==='month'?kstMonth(now):period==='week'?kstWeek(now):''
+  const prior=overallSql(period,key,true,kstDate(now))
+  const db=c.env.DB
+  const statements=[daily,weekly].map(q=>db.prepare(q.sql).bind(...q.binds))
+  if(period!=='day') statements.push(db.prepare(prior.sql+' WHERE r.user_id=?').bind(...prior.binds,u.id))
+  const [d,w,p]=await db.batch<any>(statements)
+  const days=dates.map(date=>({date,rank:d.results.find(r=>r.bucket===date)?.rank??null}))
+  return c.json({
+    previous:period==='day'?days[28].rank:p.results[0]?.rank??null,
+    days,
+    growth:w.results.filter(r=>r.growth).map(r=>({rank:r.rank,nickname:r.nickname,gain:r.total,mine:r.user_id===u.id})),
+    weeks:weeks.map((week,i)=>{
+      const monday=now-((new Date(now+9*3600000).getUTCDay()+6)%7+7*(i+1))*day
+      const range=kstDate(monday).slice(5).replace('-','/')+' – '+kstDate(monday+6*day).slice(5).replace('-','/')
+      const winner=w.results.find(r=>!r.growth&&r.bucket===week&&r.rank===1)
+      return {week,range,rank:w.results.find(r=>!r.growth&&r.bucket===week&&r.user_id===u.id)?.rank??null,
+        winner:winner?{nickname:winner.nickname,score:winner.total}:null}
+    })
+  })
+})
+
 
 api.get('/rankings/overall', async (c) => {
   const u = requireUser(c)
@@ -319,16 +427,8 @@ api.get('/rankings/overall', async (c) => {
   if (!['day', 'week', 'month', 'all'].includes(period)) return err(c, 400, 'invalid_period')
   const now = Date.now()
   const key = period === 'day' ? kstDate(now) : period === 'week' ? kstWeek(now) : period === 'month' ? kstMonth(now) : null
-  const { cte, binds } = overallSql(period, key || '')
-  const rankedSql = `WITH ${cte},
-    tot AS (SELECT user_id, SUM(score) AS total, COUNT(*) AS games, MAX(at) AS at FROM g WHERE score > 0 GROUP BY user_id),
-    ranked AS (SELECT t.*, ROW_NUMBER() OVER (ORDER BY t.total DESC, t.at ASC, t.user_id ASC) AS rank FROM tot t)
-    SELECT r.rank, r.user_id, r.total, r.games, u.nickname, u.avatar, u.char_id, u.xp FROM ranked r JOIN users u ON u.id = r.user_id`
+  const {sql, binds} = overallSql(period,key || '',true)
   scheduleJobs(c)
-  const top = await c.env.DB.prepare(rankedSql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
-  const me = u ? await c.env.DB.prepare(rankedSql + ' WHERE r.user_id = ?').bind(...binds, u.id).first<any>() : null
-  const n = await c.env.DB.prepare(`WITH ${cte} SELECT COUNT(DISTINCT user_id) AS n FROM g WHERE score > 0`).bind(...binds).first<{ n: number }>()
-  const byGame = u ? await c.env.DB.prepare(`WITH ${cte} SELECT game, score FROM g WHERE user_id = ? AND score > 0`).bind(...binds, u.id).all<{ game: string; score: number }>() : null
   const map = (r: any) => ({
     rank: r.rank,
     userId: r.user_id,
@@ -339,16 +439,8 @@ api.get('/rankings/overall', async (c) => {
     score: r.total,
     games: r.games,
   })
-  const breakdown: Record<string, number> = {}
-  for (const r of byGame?.results || []) breakdown[r.game] = r.score
-  return c.json({
-    period,
-    mode: 'overall',
-    key,
-    participants: n?.n ?? 0,
-    top: (top.results || []).map(map),
-    me: me ? { ...map(me), breakdown } : null,
-  })
+  const page = await rankPage(c.env.DB,sql,binds,u?.id ?? -1,c.req.query(),map)
+  return c.json({period, mode:'overall', key, ...page})
 })
 
 api.get('/rankings', async (c) => {
@@ -392,12 +484,6 @@ api.get('/rankings', async (c) => {
     SELECT r.rank, r.user_id, r.score, r.submitted_at, u.nickname, u.avatar, u.char_id, u.xp
     FROM ranked r JOIN users u ON u.id = r.user_id`
   scheduleJobs(c)
-  const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
-  let me = null
-  if (u) {
-    me = await c.env.DB.prepare(sql + ' WHERE r.user_id = ?').bind(...binds, u.id).first<any>()
-  }
-  const total = await c.env.DB.prepare(`SELECT COUNT(DISTINCT s.user_id) AS n FROM sessions s WHERE ${where}`).bind(...binds).first<{ n: number }>()
   const map = (r: any) => ({
     rank: r.rank,
     userId: r.user_id,
@@ -412,37 +498,30 @@ api.get('/rankings', async (c) => {
     period: mode === 'daily' ? 'challenge' : period,
     mode,
     key,
-    participants: total?.n ?? 0,
-    top: (top.results || []).map(map),
-    me: me ? map(me) : null,
+    ...await rankPage(c.env.DB,sql,binds,u?.id ?? -1,c.req.query(),map),
   })
 })
 
 /* ---------------------------------------------------------------- missions */
-async function missionProgress(db: D1Database, userId: number, day: string) {
-  const agg = await db
-    .prepare(
-      `SELECT COUNT(*) AS games, COALESCE(MAX(score),0) AS bestScoreInGame, COALESCE(MAX(max_combo),0) AS maxCombo,
-              COALESCE(SUM(blocks_cleared),0) AS blocksCleared, COALESCE(SUM(lines_cleared),0) AS linesCleared,
-              COALESCE(SUM(is_best),0) AS newBest
-       FROM sessions WHERE user_id = ? AND status='verified' AND day = ?`
-    )
-    .bind(userId, day)
-    .first<Record<string, number>>()
-  return agg || {}
-}
+api.get('/training/reward-plan',async c=>{
+  const u=requireUser(c)
+  if(!u)return err(c,401,'unauthorized')
+  const game=c.req.query('game') as Sport|undefined
+  const stage=Number(c.req.query('stage')||0)
+  if((game!==undefined && !sports.includes(game))||!Number.isSafeInteger(stage)||stage<0||stage>10000)return err(c,400,'invalid_query')
+  c.header('Cache-Control','private, no-store')
+  return c.json(await rewardPreview(c.env.DB,u,await loadSettings(c.env.DB),game,stage))
+})
 
 async function missionList(c: any, u: AuthUser, settings: ServerSettings) {
-  const now = Date.now()
-  const day = kstDate(now)
-  const defs = missionsForDate(day)
-  const prog = await missionProgress(c.env.DB, u.id, day)
+  const day = rewardDay(Date.now())
+  const defs = blockMissions(day,settings,await blockStats(c.env.DB,u.id,day))
   const claimed = await c.env.DB.prepare("SELECT ref FROM credit_ledger WHERE user_id = ? AND reason='mission' AND day = ?").bind(u.id, day).all()
   const claimedRefs = new Set((claimed.results || []).map((r: any) => r.ref))
   return {
     day,
-    missions: defs.map((m: MissionDef) => {
-      const value = Math.min(prog[m.metric] ?? 0, m.target)
+    missions: defs.map((m) => {
+      const value = m.value
       return {
         id: m.id,
         title: m.title,
@@ -474,7 +553,9 @@ api.post('/missions/:id/claim', async (c) => {
   if (!m) return err(c, 404, 'mission_not_today')
   if (!m.done) return err(c, 400, 'mission_not_completed')
   if (m.claimed) return err(c, 409, 'already_claimed')
-  const g = await grantBoth(c, settings, u, m.reward, 'mission', `mission:${u.id}:${list.day}:${m.id}`, Date.now())
+  const now=Date.now()
+  if(rewardDay(now)!==list.day)return err(c,409,'mission_expired')
+  const g = await grantBoth(c, settings, u, m.reward, 'mission', `mission:${u.id}:${list.day}:${m.id}`, now)
   if (g.duplicate) return err(c, 409, 'already_claimed')
   return c.json({ granted: g.granted, capped: g.granted < m.reward, credits: await creditBalance(c.env.DB, u.id), world: worldNote(g.world) })
 })
@@ -509,7 +590,7 @@ api.get('/rewards', async (c) => {
   const rank = await weeklyRankOf(c.env.DB, u.id, week)
   const amount = rank && rank <= settings.weeklyRankRewards.length ? settings.weeklyRankRewards[rank - 1] : 0
   const claimed = await c.env.DB.prepare('SELECT 1 AS x FROM credit_ledger WHERE ref = ?').bind(`weekly:${u.id}:${week}`).first()
-  const ledger = await c.env.DB.prepare('SELECT amount, reason, ref, created_at FROM credit_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 30').bind(u.id).all()
+  const ledger = await c.env.DB.prepare('SELECT amount, reason, ref, created_at FROM credit_ledger WHERE user_id = ? AND amount<>0 ORDER BY id DESC LIMIT 30').bind(u.id).all()
   return c.json({
     credits: await creditBalance(c.env.DB, u.id),
     creditsAreTest: true,

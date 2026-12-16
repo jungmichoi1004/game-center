@@ -4,8 +4,9 @@
  * for this site's own device token (POST /api/auth/neuro), keep the guest records by upgrading
  * the current guest account, and remove the ticket from the address bar right away.
  */
-import { api, setToken, setMembersOnlyHandler } from './net'
-import { kvGet, kvSet } from './storage'
+import { askToMerge, type Preview } from './discovery'
+import { api, ApiError, linkOwner, setToken, setMembersOnlyHandler } from './net'
+import { kvGet, kvSet, kvDel } from './storage'
 
 const TICKET_RE = /(?:^|[#&])t=([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)/
 
@@ -37,28 +38,182 @@ function takeTicket(): string | null {
   return m[1]
 }
 
+// Member credentials belong to this tab. Only guest saves use persistent storage.
+const tabKey='bt:member-session'
+let activeToken:string|null=null
+let stopped=false
+let paused=false
+let checking:Promise<void>|null=null
+let initialized:Promise<{user:any;token:string}|null>|null=null
+function tabToken(){
+  try{return sessionStorage.getItem(tabKey)}catch{return null}
+}
+function storeTab(value:string){
+  try{sessionStorage.setItem(tabKey,value)}catch{ /* current page can still use its in-memory session */ }
+}
+function stopMember(){
+  stopped=true
+  activeToken=null
+  setToken(null)
+  storeTab('ended')
+  showMembersGate(true)
+}
+
+async function validateResume(){
+  if(!activeToken||stopped||gateShown)return
+  if(checking)return checking
+  const owner=activeToken
+  checking=(async()=>{
+    try{
+      await api('/auth/session',{timeout:6000})
+      if(!paused && !document.hidden && owner===activeToken && !gateShown)document.documentElement.style.visibility=''
+    }catch(e){
+      if(owner===activeToken && !gateShown){
+        if(e instanceof ApiError && (e.status===401||e.status===403))stopMember()
+        else showMembersGate(true,'world_session_unavailable')
+      }
+    }finally{checking=null}
+  })()
+  return checking
+}
+
+function watchSession(){
+  window.setInterval(()=>{if(!document.hidden&&!paused)void validateResume()},30000)
+}
+function cover(){
+  if(activeToken&&!gateShown)document.documentElement.style.visibility='hidden'
+}
+if(typeof window!=='undefined'){
+  window.addEventListener('message',async e=>{
+    if(e.origin!==WORLD_ORIGIN || e.source!==window.parent || !isFramed)return
+    const msg=e.data
+    if(msg?.type==='obw:pause'){paused=true;cover();return}
+    if(msg?.type==='obw:resume'){paused=false;void validateResume();return}
+    if(msg?.type!=='obw:logout'||typeof msg.requestId!=='string')return
+    const token=activeToken||tabToken()
+    stopMember()
+    let ok=true
+    if(token && token!=='ended'){
+      try{
+        const res=await fetch('/api/auth/logout',{method:'POST',headers:{authorization:'Bearer '+token},keepalive:true})
+        ok=res.ok
+      }catch{ok=false}
+    }
+    window.parent.postMessage({type:'obw:logout-result',requestId:msg.requestId,ok},WORLD_ORIGIN)
+  })
+  window.addEventListener('pagehide',cover)
+  window.addEventListener('pageshow',e=>{if(e.persisted)void validateResume()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cover();else void validateResume()})
+  window.addEventListener('offline',()=>{if(activeToken)showMembersGate(true,'world_session_unavailable')})
+}
+
+// One shared initialization for the portal and all five training pages.
+export function trainingSession(){
+  if(stopped)return Promise.resolve(null)
+  return initialized??=startSession()
+}
+async function startSession():Promise<{user:any;token:string}|null>{
+  const entry=await consumeMemberTicket()
+  if(stopped||entry===false)return null
+  if(entry && activeToken)return {user:entry,token:activeToken}
+  const saved=tabToken()
+  if(saved==='ended'){showMembersGate(true);return null}
+  let token=saved||await kvGet<string>('token')
+  if(stopped)return null
+  if(!navigator.onLine){
+    if(saved)showMembersGate(true,'world_session_unavailable')
+    initialized=null
+    return null
+  }
+  if(token){
+    setToken(token)
+    try{
+      const {user}=await api<{user:any}>('/me')
+      if(stopped)return null
+      if(user.provider==='world'||user.provider==='neuro'){
+        activeToken=token
+        if(paused||document.hidden)cover()
+        watchSession()
+      }
+      return {user,token}
+    }catch(e){
+      if(stopped)return null
+      setToken(null)
+      if(saved){
+        if(e instanceof ApiError && [401,403].includes(e.status))stopMember()
+        else showMembersGate(true,'world_session_unavailable')
+        return null
+      }
+      if(!(e instanceof ApiError)||e.status!==401){initialized=null;return null}
+      await kvDel('token')
+    }
+  }
+  if(stopped)return null
+  try{
+    const guest=await api<{token:string;user:any}>('/auth/guest',{body:{}})
+    if(stopped)return null
+    setToken(guest.token)
+    await kvSet('token',guest.token)
+    return guest
+  }catch{initialized=null;return null}
+}
+
+
 let pending: Promise<any | null> | null = null
 /**
  * Call before the page's own auth. If a ticket is in the address, signs in as the member
- * and returns the member profile; otherwise returns null (the page continues as before).
+ * and returns the member profile; returns null without a ticket or false to stop on a failed exchange.
  */
 export function consumeMemberTicket(): Promise<any | null> {
   if (pending) return pending
   pending = (async () => {
+    if(location.hash==='#world-logged-out'){
+      stopMember()
+      return false
+    }
+    const hadTicket=/(?:^|[#&])t=/.test(location.hash)
     const ticket = takeTicket()
-    if (!ticket) return null
-    const prev = await kvGet<string>('token')
-    if (prev) setToken(prev)
+    if (!ticket){
+      if(hadTicket){stopMember();return false}
+      return null
+    }
+    storeTab('ended')
+    setToken(null)
+    const prev=await kvGet<string>('token')
+    if(stopped)return false
+    if(prev)setToken(prev)
     try {
       // 뉴로메트릭(sub "n…")·원브레인월드(sub "w…") 입장권 모두 같은 주소 — 서버가 sub 로 키를 고름
-      const r = await api<{ token: string; user: any }>('/auth/member', { body: { ticket }, timeout: 12000 })
-      await kvSet('token', r.token)
+      type Login={ token:string;user:any;merged?:boolean;retryLookup?:boolean }
+      const first=await api<Login|{preview:Preview}>('/auth/member',{body:{ticket,discovery:1},timeout:12000})
+      let r:Login
+      if('preview' in first){
+        setToken(null)
+        const decision=await askToMerge(first.preview)
+        if(stopped)return false
+        if(decision==='later'&&!first.preview.existing){
+          if(hostKind()==='world')notifyApp('training-close')
+          else window.location.replace(WORLD_LOGIN_URL)
+          showMembersGate(true)
+          return false
+        }
+        r=await api<Login>('/auth/member',{body:{ticket,decision,challenge:first.preview.challenge,consent:decision==='merge'},timeout:12000})
+      }else r=first
+      if(!r.token || !r.user)throw new Error('invalid_login')
+      if(stopped)return false
+      storeTab(r.token)
+      activeToken=r.token
       setToken(r.token)
+      await linkOwner(r.user)
+      if(stopped)return false
+      if(paused||document.hidden)cover()
+      watchSession()
+      if(r.merged || r.retryLookup)window.dispatchEvent(new CustomEvent('training-link-notice',{detail:r.merged?'merged':'retry'}))
       return r.user
-    } catch {
-      // invalid / expired ticket → keep using the existing (guest) account
-      if (prev) setToken(prev)
-      return null
+    } catch(e) {
+      setToken(null)
+      showMembersGate(true,e instanceof ApiError ? e.code : 'world_session_unavailable')
+      return false
     } finally {
       notifyApp('training-ready')
     }
@@ -96,12 +251,15 @@ export function notifyApp(type: string) {
 export const WORLD_LOGIN_URL = 'https://world.ilovebrain.kr/hub'
 let gateShown = false
 /**
- * 원브레인월드 회원만 이용할 수 있을 때(서버 MEMBERS_ONLY) 게임 대신 보여 주는 안내 화면.
+ * 원브레인월드 회원만 이용할 수 있을 때(서버 MEMBERS_ONLY) 훈련 대신 보여 주는 안내 화면.
  * 손님 기록은 지우지 않는다(토큰도 그대로 둠).
  */
-export function showMembersGate() {
+export function showMembersGate(reenter=false,reason='') {
   if (gateShown || typeof document === 'undefined') return
   gateShown = true
+  document.documentElement.style.visibility=''
+  document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close())
+  for(const child of document.body.children)if(child instanceof HTMLElement)child.inert=true
   const inWorld = hostKind() === 'world'
   const el = document.createElement('div')
   el.id = 'members-gate'
@@ -127,8 +285,22 @@ export function showMembersGate() {
       <h1 id="mg-title">트레이닝센터는<br>원브레인월드 회원만<br>이용할 수 있어요</h1>
       <p>원브레인월드에 로그인한 뒤<br>허브에서 「트레이닝센터」를 눌러 주세요.</p>
       ${inWorld ? '<button type="button" id="mg-go">원브레인월드 로그인</button>' : `<a id="mg-go" href="${WORLD_LOGIN_URL}" target="_top" rel="noopener">원브레인월드에서 로그인</a>`}
-      <small>회원이 되시면 게임 기록과 순위가 저장되고<br>크레딧도 받을 수 있어요.</small>
+      <small>회원이 되시면 훈련 기록과 순위가 저장되고<br>크레딧도 받을 수 있어요.</small>
     </div>`
+  if(reenter){
+    el.querySelector('h1')!.textContent='회원 연결을 다시 확인해 주세요'
+    el.querySelector('p')!.textContent='원브레인월드에서 트레이닝센터를 다시 열어 주세요. 문제가 계속되면 뉴로메트릭과 월드의 계정 연결을 확인해 주세요.'
+    const notices:Record<string,string>={
+      world_session_unavailable:'월드 로그인 상태를 확인하지 못했어요. 인터넷 연결을 확인한 뒤 월드에서 다시 입장해 주세요.',
+      lookup_unavailable:'이전 훈련 기록을 확인하지 못했어요. 잠시 뒤 월드에서 다시 입장해 주세요.',
+      neuro_confirmation_required:'뉴로메트릭에서 비밀번호 변경이나 추가 인증이 필요한지 확인한 뒤 월드에서 다시 입장해 주세요.',
+      ticket_expired:'입장 시간이 지났어요. 원브레인월드에서 다시 입장해 주세요.',
+      ticket_used:'이미 사용한 입장권이에요. 원브레인월드에서 다시 입장해 주세요.',
+      rate_limited:'입장 요청이 많아요. 잠시 뒤 월드에서 다시 입장해 주세요.'
+    }
+    if(notices[reason])el.querySelector('p')!.textContent=notices[reason]
+    el.querySelector('small')!.remove()
+  }
   document.body.appendChild(el)
   document.documentElement.style.overflow = 'hidden'
   // 허브 안: 새 창을 열지 않고 월드에 로그인을 부탁 → 월드가 로그인 뒤 이 앱으로 돌려보냄 (월드 지시 2026-12-13)

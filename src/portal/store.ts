@@ -1,7 +1,7 @@
 /**
  * 트레이닝센터 메인(앱스토어형 시안 A)에서 쓰는 쉬운 이름·설명·미리보기 화면.
- * 게임 자체 정보(경로·능력·시간 등)는 games.ts 레지스트리가 기준이고, 여기는 보여 주는 글만 담는다.
- * 미리보기 화면: public/static/shots/<id><1~4>.webp (실제 게임 화면 캡처, 330px 폭)
+ * 훈련 자체 정보(경로·능력·시간 등)는 games.ts 레지스트리가 기준이고, 여기는 보여 주는 글만 담는다.
+ * 미리보기 화면: public/static/shots/<id><1~4>.webp (실제 훈련 화면 캡처, 330px 폭)
  */
 export interface StoreInfo {
   /** 어르신용 쉬운 이름 */
@@ -62,7 +62,7 @@ export const STORE: Record<string, StoreInfo> = {
   rhythm: { name: '리듬 터치', sub: 'RHYTHM · 준비 중', line: '음악에 맞춰 화면을 톡톡 눌러요', good: '순발력', stage: '준비 중', how: [], shots: [] },
 }
 
-/** 메인에 보여 줄 순서 (출시 게임) */
+/** 메인에 보여 줄 순서 (출시 훈련) */
 export const STORE_ORDER = ['memory', 'hidden', 'bubble', 'stroop', 'blockflow', 'meditation']
 
 export const shotUrl = (id: string, n: number) => `/static/shots/${id}${n}.webp`

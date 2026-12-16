@@ -3,6 +3,9 @@
 // Produces screenshots in ./screenshots and exits non-zero on failure.
 import { chromium, devices } from 'playwright'
 import { mkdirSync } from 'node:fs'
+import { build } from 'esbuild'
+const engine = await build({entryPoints:['src/engine/game.ts'],bundle:true,platform:'node',format:'esm',write:false})
+const {applyMove} = await import('data:text/javascript;base64,'+Buffer.from(engine.outputFiles[0].contents).toString('base64'))
 
 const ORIGIN = process.env.BASE || 'http://localhost:3000'
 const BASE = ORIGIN + '/games/block-flow'
@@ -103,8 +106,16 @@ async function run(deviceName, viewport) {
   // drop onto an occupied cell (top-left piece) → returns, no move
   await dropOutside(geo.left + geo.bx + geo.cell * 0.5, geo.top + geo.by + geo.cell * 1.0 + (await page.evaluate(() => window.__bt.view.liftFor('touch', 0))))
   const state3 = await page.evaluate(() => JSON.parse(JSON.stringify(window.__bt.game)))
-  const overlapOk = state3.moves === 1 || state3.cells.filter((v) => v > 0).length > state1.cells.filter((v) => v > 0).length
-  check(`[${tag}] no overlapping placement on occupied cell`, overlapOk && state3.cells[0] === state1.cells[0], `moves=${state3.moves}`)
+  // The first shape can leave (0,0) empty. Snap assistance may select any nearby legal
+  // placement, including a line clear. Compare the entire state to all legal results.
+  const slot = state1.tray.findIndex(Boolean)
+  const expected = JSON.stringify(state3)
+  let overlapOk = expected === JSON.stringify(state1)
+  for (let i = 0; !overlapOk && i < 64; i++) {
+    const attempt = structuredClone(state1)
+    overlapOk = applyMove(attempt,[slot,i>>3,i%8]).ok && JSON.stringify(attempt) === expected
+  }
+  check(`[${tag}] no overlapping placement on occupied cell`, overlapOk, `moves=${state3.moves}`)
 
   // place a couple more pieces via engine-validated drags at first legal spot
   for (let k = 0; k < 2; k++) {

@@ -58,14 +58,14 @@ export interface MissionDef {
 
 /** Pool of daily missions; three are chosen per day deterministically by date. */
 export const MISSION_POOL: MissionDef[] = [
-  { id: 'first_game', title: '오늘 첫 게임 완료', target: 1, reward: 10, metric: 'games' },
-  { id: 'score_1000', title: '한 게임에서 1,000점 달성', target: 1000, reward: 15, metric: 'bestScoreInGame' },
-  { id: 'score_3000', title: '한 게임에서 3,000점 달성', target: 3000, reward: 25, metric: 'bestScoreInGame' },
+  { id: 'first_game', title: '오늘 첫 훈련 완료', target: 1, reward: 10, metric: 'games' },
+  { id: 'score_1000', title: '한 번의 훈련에서 1,000점 달성', target: 1000, reward: 15, metric: 'bestScoreInGame' },
+  { id: 'score_3000', title: '한 번의 훈련에서 3,000점 달성', target: 3000, reward: 25, metric: 'bestScoreInGame' },
   { id: 'combo_3', title: 'COMBO 3 달성', target: 3, reward: 15, metric: 'maxCombo' },
   { id: 'combo_5', title: 'COMBO 5 달성', target: 5, reward: 25, metric: 'maxCombo' },
   { id: 'blocks_100', title: '블록 100개 제거', target: 100, reward: 15, metric: 'blocksCleared' },
   { id: 'lines_20', title: '줄 20개 제거', target: 20, reward: 15, metric: 'linesCleared' },
-  { id: 'games_3', title: '게임 3회 완료', target: 3, reward: 15, metric: 'games' },
+  { id: 'games_3', title: '훈련 3회 완료', target: 3, reward: 15, metric: 'games' },
   { id: 'new_best', title: '개인 최고 기록 갱신', target: 1, reward: 20, metric: 'newBest' },
 ]
 

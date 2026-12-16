@@ -89,19 +89,20 @@ ${INAPP_SCRIPT}
         <p class="brand-slogan">Touch. Match. Flow.</p>
       </div>
 
-      <div id="mode-tabs" class="mode-tabs" role="tablist" aria-label="게임 모드">
+      <div id="mode-tabs" class="mode-tabs" role="tablist" aria-label="훈련 모드">
         <button class="mode-tab is-active" data-mode="flow" role="tab">FLOW</button>
         <button class="mode-tab" data-mode="daily" role="tab">데일리 챌린지</button>
         <button class="mode-tab" data-mode="practice" role="tab">연습</button>
       </div>
       <p id="mode-desc" class="mode-desc"></p>
 
+      <div id="cr-block"></div>
       <div id="start-group" class="start-group">
-        <button id="btn-start" class="btn-primary" type="button">${svg('play')}<span>게임 시작</span></button>
+        <button id="btn-start" class="btn-primary" type="button">${svg('play')}<span>훈련 시작</span></button>
       </div>
       <div id="continue-group" class="start-group" hidden>
         <button id="btn-continue" class="btn-primary" type="button">${svg('play')}<span>이어서 하기</span><small id="continue-info"></small></button>
-        <button id="btn-new" class="btn-secondary" type="button">새 게임 시작</button>
+        <button id="btn-new" class="btn-secondary" type="button">새 훈련 시작</button>
       </div>
       <p id="home-best" class="home-best"></p>
     </main>
@@ -116,7 +117,7 @@ ${INAPP_SCRIPT}
   </section>
 
   <!-- ============ GAME ============ -->
-  <section id="screen-game" class="screen" aria-label="게임 화면">
+  <section id="screen-game" class="screen" aria-label="훈련 화면">
     <header id="hud" class="hud">
       <button id="btn-home" class="bt-exit" type="button" aria-label="나가기 · 잠시 멈춤" data-snd="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></svg><span>나가기</span></button>
       <div class="hud-best" aria-label="최고 점수">${svg('crown', 'crown')}<span id="hud-best">0</span></div>
@@ -125,7 +126,7 @@ ${INAPP_SCRIPT}
       <div id="hud-combo" class="hud-combo" aria-live="polite"><b id="hud-combo-n">x2</b><span class="combo-pips"><i></i><i></i><i></i></span></div>
       <button id="btn-sound" class="hud-btn" type="button" aria-label="소리">${svg('soundOn', 'on')}${svg('soundOff', 'off')}</button>
     </header>
-    <div id="stage" class="stage"><canvas id="game-canvas" aria-label="블록 게임판"></canvas></div>
+    <div id="stage" class="stage"><canvas id="game-canvas" aria-label="블록판"></canvas></div>
   </section>
 
   <!-- ============ OVERLAYS ============ -->
@@ -151,7 +152,7 @@ ${INAPP_SCRIPT}
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <label id="haptic-label" class="haptic-hack" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 </div>
-<noscript>이 게임을 플레이하려면 JavaScript를 켜 주세요.</noscript>
+<noscript>훈련을 시작하려면 JavaScript를 켜 주세요.</noscript>
 <script type="module" src="/static/game.js?v=${BUILD_ID}"></script>
 </body>
 </html>`

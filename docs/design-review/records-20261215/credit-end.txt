@@ -1,0 +1,39 @@
+const rows=[
+['12.20',3,'3단계 첫 통과',10],['12.20',2,'7단계 첫 통과',5],['12.20',0,'오늘 첫 훈련',10],
+['12.19',1,'오늘 첫 훈련',10],['12.18',3,'2단계 첫 통과',10],['12.18',3,'오늘 첫 훈련',10],
+['12.17',2,'6단계 첫 통과',5],['12.17',2,'별 3개 달성',5],['12.17',0,'오늘 첫 훈련',10],
+['12.16',2,'오늘 첫 훈련',10],
+['12.12',1,'오늘 첫 훈련',10],['12.11',0,'오늘 첫 훈련',10],['12.10',3,'오늘 첫 훈련',10],['12.09',2,'오늘 첫 훈련',10],['12.08',1,'오늘 첫 훈련',10],
+['11.30',2,'오늘 첫 훈련',10],['11.29',0,'오늘 첫 훈련',10],['11.28',2,'오늘 첫 훈련',10],['11.27',1,'오늘 첫 훈련',10],['11.26',0,'오늘 첫 훈련',10]]
+const spans=['오늘','이번 주','이번 달','누적']
+let current=1,expanded=false
+function update(){
+ const group=rows.filter(r=>r[0]>=['12.20','12.14','12.01','00.00'][current])
+ const sum=group.reduce((n,v)=>n+v[3],0)
+ document.querySelectorAll('.tabs button').forEach((btn,i)=>{
+ btn.classList.toggle('on',i===current);btn.setAttribute('aria-pressed',String(i===current))
+ btn.onclick=()=>{current=i;expanded=false;update()}
+ })
+ document.querySelector('#panel').innerHTML=`
+ <div class="hero">${coin}<h2>${current===3?'지금까지':spans[current]} 받은 크레딧</h2>
+ <div class="sub">${['12월 20일','12월 14일 – 20일','12월 1일 – 20일','11월 26일 – 12월 20일'][current]}</div>
+ <h1>+${sum} <span>C</span></h1><div class="paid">${ic('check',17)}월드 지급 완료 · ${group.length}건</div>
+ <div class="pair balance"><span class="row">${ic('wallet')} 월드 지갑 잔액</span><b>131,630 C</b></div></div>
+ <div class="first row"><div class="seal">${ic('cup',23)}</div><div class="grow"><div class="pair"><b>처음 받은 크레딧</b><b class="key">+10 C</b></div><small>2026.11.26 · 기억의 마을<br>하루 첫 훈련 보상</small></div></div>
+ ${title('크레딧 지급 내역',expanded?spans[current]+' 전체':'최근 3건')}
+ <div class="card receipt">${group.slice(0,expanded?group.length:3).map(([d,i,why,amount])=>`<div class="line">${thumb(info[i][0])}<div class="grow"><b>${info[i][1]}</b><small>${d} · ${why}</small></div><div class="align"><b class="key">+${amount} C</b><span class="good">지급 완료</span></div></div>`).join('')}
+ ${group.length>3?`<button class="all more" aria-expanded="${expanded}">${expanded?'내역 접기':'지급 내역 '+group.length+'건 모두 보기'} ${ic('down',17)}</button>`:''}</div>
+ <details class="details"><summary>받은 크레딧과 지갑 잔액이 왜 다른가요?</summary><p>받은 크레딧은 선택한 기간에 훈련으로 월드 지갑에 지급된 금액입니다. 지갑 잔액은 다른 곳에서 받은 금액과 사용한 금액까지 반영한 현재 잔액입니다.</p></details>`
+ const all=document.querySelector('.all')
+ if(all)all.onclick=()=>{expanded=!expanded;update();if(!expanded)document.querySelector('.receipt').scrollIntoView({block:'center'})}
+}
+const nav=`<nav>${['투데이','훈련','내 기록','순위'].map((n,i)=>`<div class="${i===2?'here':''}">${ic(['home','grid','bars','cup'][i],23)}${n}</div>`).join('')}</nav>`
+document.querySelector('main').innerHTML=`<section class="shell"><article><div class="caption">디자인 시안 · 모든 금액은 예시입니다</div><div class="wrap">
+<div class="bar"><div class="row">${Art.logoArt('logo').replace('width="120" height="120"','width="32" height="32"')}<strong>내 기록</strong></div><div class="row user">${ava}단호 <span class="key">Lv.7</span></div></div>
+${period.split('<div class="date')[0]}<div id="panel" aria-live="polite"></div>
+${title('이번 주 훈련 습관','12.14 – 12.20')}<div class="card">${stats}${week}</div>${rec}
+${list.replace('훈련별 성과','이번 주 훈련 성과').replace('받은 크레딧','지급 완료액')}
+${chart}
+${title('내 프로필')}<div class="card">${profile}</div>${footer}</div>${nav}</article></section>`
+update()
+</script></html>

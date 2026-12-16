@@ -3,10 +3,10 @@
  * Every finished drag is handed to the play layer, which applies it through the
  * shared engine (the server replays the very same moves).
  */
-import { BubbleRun, RAINBOW, findChain, type Cell, type MoveEvent } from '../../src/bubble/engine'
+import { BubbleRun, RAINBOW, type Cell, type MoveEvent } from '../../src/bubble/engine'
 import { COL, INK, bubbleSvg, clamSvg, iceSvg, inkSvg, rainbowSvg, urchinSvg } from './art'
 
-type AnimKind = 'pop' | 'crack' | 'ring' | 'float' | 'shake' | 'reveal'
+type AnimKind = 'swirl' | 'pearl' | 'pop' | 'crack' | 'ring' | 'float' | 'shake' | 'reveal'
 interface Anim { k: AnimKind; i?: number; x: number; y: number; t0: number; dur: number; key?: string; text?: string; color?: string; size?: number }
 
 export interface BoardHooks {
@@ -41,6 +41,15 @@ export class Board {
   private spawnAt = new Map<number, number>()
   private raf = 0
   private dead = false
+  private shells = new Map<number, number>()
+  revealShells(indices: number[], now = performance.now()) {
+    for (const i of indices) {
+      this.shells.delete(i)
+      if (this.run.cells[i].clam) this.shells.set(i, Math.max(now, this.spawnAt.get(i) ?? 0) + 1500)
+    }
+    this.invalidate()
+  }
+  private wake = 0
   private idleSince = performance.now()
   hint: number[] = []
   demo: number[] | null = null
@@ -62,6 +71,7 @@ export class Board {
     this.layout()
   }
   destroy() {
+    clearTimeout(this.wake)
     this.dead = true
     cancelAnimationFrame(this.raf)
     this.ro.disconnect()
@@ -174,8 +184,9 @@ export class Board {
     const r = this.canvas.getBoundingClientRect()
     return { x: e.clientX - r.left, y: e.clientY - r.top }
   }
-  private idle() {
+  idle() {
     this.idleSince = performance.now()
+    this.invalidate()
     if (this.hint.length) (this.hint = []), this.invalidate()
   }
   private down(e: PointerEvent) {
@@ -273,6 +284,12 @@ export class Board {
   play(e: MoveEvent, before: Cell[], cells: number[]) {
     const now = performance.now()
     this.idle()
+    const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (e.autoShuffle && motion) this.anims.push({ k:'swirl',x:this.W/2,y:this.H/2,t0:now,dur:720 })
+    if (e.kind === 'chain' && motion) for (const i of cells) if (before[i].clam) {
+      const [x,y] = this.center(i)
+      this.anims.push({ k:'pearl', x,y,t0:now,dur:680 })
+    }
     const fullRedraw = e.kind === 'shuffle' || e.autoShuffle
     for (const i of e.popped) {
       const [x, y] = this.center(i)
@@ -297,7 +314,12 @@ export class Board {
       this.anims.push({ k: 'ring', x, y, t0: now, dur: 460 })
     }
     if (fullRedraw) for (let i = 0; i < this.run.size; i++) if (!this.spawnAt.has(i)) this.spawnAt.set(i, now + 380 + (i % this.run.cols) * 25)
+    this.revealShells([...e.refilled,...e.inkAdded,...e.clamOpened], now)
     const last = cells[cells.length - 1]
+    if (e.kind === 'chain' && cells.length >= 5 && !e.offTarget) {
+      const [x,y] = this.center(last)
+      this.anims.push({ k: 'ring', x,y,t0:now,dur:520 })
+    }
     if (e.kind === 'chain' || e.kind === 'bomb') {
       if (e.offTarget) this.floatText(last, '0점', '#C9D6E2', 0.9)
       else if (e.points > 0) this.floatText(last, '+' + e.points.toLocaleString('ko-KR'), e.feverUsed ? '#FFC93C' : '#fff', e.points >= 300 ? 1.25 : 1)
@@ -316,13 +338,12 @@ export class Board {
     })
   }
   private active(now: number) {
-    if (this.anims.length || this.spawnAt.size || this.chain.length || this.bombAt >= 0 || this.demo || this.hint.length || this.fever) return true
-    // wake up for the idle hint
-    if (!this.hint.length && this.hooks.canInput() && now - this.idleSince > 8000) {
-      this.hint = findChain(this.run, { maxLen: 4, budget: 3000 })
-      return this.hint.length > 0
-    }
-    setTimeout(() => this.invalidate(), 1000)
+    clearTimeout(this.wake)
+    if (!this.hint.length && !this.chain.length && this.bombAt < 0 && !this.demo && this.hooks.canInput() && now - this.idleSince >= 5000)
+      this.hint = this.run.visibleMove()
+    if (this.shells.size || this.anims.length || this.spawnAt.size || this.chain.length || this.bombAt >= 0 || this.demo || this.hint.length || this.fever) return true
+    const remaining = 5000 - (now - this.idleSince)
+    this.wake = window.setTimeout(() => this.invalidate(), remaining > 0 ? remaining : 1000)
     return false
   }
   startDemo(path: number[]) {
@@ -385,6 +406,7 @@ export class Board {
       }
       g.globalAlpha = 1
     }
+    for (const [i,end] of this.shells) if (now >= end) this.shells.delete(i)
     // cells
     for (let i = 0; i < this.run.size; i++) {
       const sp = this.spawnAt.get(i)
@@ -406,13 +428,27 @@ export class Board {
       if (this.bombAt === i) sc *= 1.08 + 0.04 * Math.sin(now / 80)
       let a = 1
       if (this.dimOthers !== null && c.t === 0 && !c.clam && c.c !== RAINBOW && c.c !== this.dimOthers && !chainSet.has(i)) a = 0.4
-      this.blit(cellKey(c), x, y, sc, a)
+      if (c.clam && this.shells.has(i)) {
+        this.blit('b'+c.c, x,y,sc,a)
+        this.blit('cl', x+this.R*0.55,y+this.R*0.55,sc*0.54,a)
+      } else this.blit(cellKey(c), x, y, sc, a)
       if (c.ice) this.blit('ice', x, y, sc, a)
     }
     // hint rings
     if (this.hint.length && !this.chain.length) {
-      g.lineWidth = 4
-      g.strokeStyle = `rgba(255,255,255,${0.5 + 0.4 * Math.sin(now / 220)})`
+      const idle = now - this.idleSince
+      g.lineWidth = idle < 8000 ? 2 : 4
+      g.strokeStyle = `rgba(255,255,255,${(idle < 8000 ? 0.42 : 0.8) + 0.18 * Math.sin(now / 260)})`
+      if (idle >= 12000 && this.hint.length === 3) {
+        const t = ((idle - 12000) % 2100) / 1050
+        const k = Math.floor(t)
+        const [x,y] = this.center(this.hint[k]), [u,v] = this.center(this.hint[k+1])
+        this.drawLine(this.hint, this.run.visibleColor(this.hint) ?? 1)
+        g.fillStyle = '#fff'
+        g.beginPath()
+        g.arc(x+(u-x)*(t-k),y+(v-y)*(t-k),this.R*0.32,0,Math.PI*2)
+        g.fill()
+      }
       for (const i of this.hint) {
         const [x, y] = this.center(i)
         g.beginPath()
@@ -439,6 +475,19 @@ export class Board {
       g.textAlign = 'center'
       g.textBaseline = 'middle'
       g.fillText(String(this.chain.length), bx, by + 1)
+      if (ok) {
+        const conditional = this.chain.some(i => this.run.cells[i].clam)
+        const text = (conditional ? '성공 시 +' : '예상 +') + this.run.previewChain(this.chain).toLocaleString('ko-KR') + '점'
+        g.font = 'bold 15px sans-serif'
+        const w = g.measureText(text).width + 20
+        const x = Math.max(4,Math.min(this.W-w-4,bx-w/2))
+        const y = by < 52 ? by+20 : by-49
+        this.rr(x,y,w,28,14)
+        g.fillStyle = '#082546'
+        g.fill()
+        g.fillStyle = '#ffe17a'
+        g.fillText(text,x+w/2,y+15)
+      }
     }
     // effects
     for (const a of this.anims) {
@@ -460,6 +509,30 @@ export class Board {
           g.lineTo(a.x + Math.cos(ang) * r2, a.y + Math.sin(ang) * r2)
           g.stroke()
         }
+        g.globalAlpha = 1
+      } else if (a.k === 'swirl') {
+        g.save()
+        g.translate(a.x,a.y)
+        g.rotate(k*4)
+        g.globalAlpha = Math.sin(k*Math.PI)*0.85
+        g.lineWidth = 5
+        g.strokeStyle = '#a6faff'
+        for (let j=1; j<=4; j++) {
+          g.beginPath()
+          g.arc(0,0,this.R*j*1.4,j,j+4.5)
+          g.stroke()
+        }
+        g.restore()
+      } else if (a.k === 'pearl') {
+        const y = a.y - k*this.S
+        g.globalAlpha = 1-k*k
+        g.fillStyle = '#fff'
+        g.strokeStyle = '#ffbddd'
+        g.lineWidth = 3
+        g.beginPath()
+        g.arc(a.x,y,this.R*.55,0,Math.PI*2)
+        g.fill()
+        g.stroke()
         g.globalAlpha = 1
       } else if (a.k === 'crack') {
         g.globalAlpha = Math.max(0, 1 - k)

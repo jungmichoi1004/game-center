@@ -254,7 +254,9 @@ Genspark 전용 구조가 아닙니다. 일반 Node 22 + wrangler 환경이나 C
 - 조작: 같은 색 3개 이상을 손가락으로 이어 긋기(벌집 6방향). 1~6장 횟수 제한, 7~9장 시간 제한, 10장 횟수 제한
 - 도움 아이템: 무지개 버블(40진주)·섞기(30)·+3번(50). 신규 회원 시작 지급 2/1/1. 진주는 게임 보상이며 크레딧과 무관
 - 검증: 서버 seed + 모든 이동 재생 채점(점수 조작·다른 판·너무 빠른 제출·로봇 속도 거부), 아이템은 세션 시작 시 서버에서 차감
-- 엔진 `b1.0.0` (src/bubble/engine.ts, 브라우저·서버 공용), 목표 점수 `scripts/bubble-calibrate.ts` → `src/bubble/targets.ts` (모의 계산값, 실사용 재보정 권장)
+- 조개 없이 보이는 연결이나 성게 폭탄이 없으면 무료로 섞습니다. 5초, 8초, 12초에 힌트를 강화하며 조개는 등장 후 1.5초간 색을 보여줍니다.
+- 새 세션은 `engineVersion`을 전달합니다. 버전이 없는 기존 탭은 `b1.0.0`으로 처리하고 제출 시 세션에 저장한 규칙으로 검증합니다.
+- 엔진 `b1.1.0` (src/bubble/engine.ts, 브라우저·서버 공용), 목표 점수 `scripts/bubble-calibrate.ts` → `src/bubble/targets.ts` (모의 계산값, 실사용 재보정 권장)
 - API: `GET /api/bubble/progress`, `POST /api/bubble/shop`, `POST /api/bubble/sessions`, `POST /api/bubble/sessions/:id/submit`, `GET /api/bubble/stats`, `GET /api/bubble/rankings?period=daily|day|week|month|all`
 - DB: `bubble_sessions`, `bubble_progress`, `bubble_wallet` (migrations/0006_bubble.sql — 원격 적용 완료)
 - 테스트(샌드박스): 엔진 12, API 7(실서버+D1), 모바일 E2E 49(실제 터치 드래그), 화면 5종 배치 120 — 모두 통과. 실기기 미검증

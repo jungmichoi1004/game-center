@@ -1,3 +1,4 @@
+import { startActivity, setPlaying, activeMs } from './activity'
 /**
  * App controller: screens, game flow, auto-save, server sync, sheets.
  */
@@ -7,19 +8,20 @@ import { SCORE_RULES, comboMultiplierLabel } from '../src/engine/scoring'
 import { levelFromXp, tierFor, kstDate, dailySeed } from '../src/engine/progression'
 import { AudioEngine, type AudioSettings } from './audio'
 import { Haptics } from './haptics'
-import { kvDel, kvGet, kvSet, lsGet, lsSet } from './storage'
-import { api, ApiError, flushQueue, queueSubmit, setToken } from './net'
-import { consumeMemberTicket } from './member'
+import { personalKey, readSave, saveKey, kvDel, kvSet, lsGet, lsSet } from './storage'
+import { api, ApiError, flushQueue, queueSubmit, sendTraining, type PendingSubmit } from './net'
+import { trainingSession } from './member'
 import { GameView, type FxLevel, type Quality } from './view'
 import { THEMES, themeById } from './theme'
 import { AVATAR_COLORS, avatarHtml, esc } from './avatar'
 import { stageDef, stageForLines, linesForStage } from './music'
-import { showRewards } from './rewards'
+import { preview, resultPanel } from './reward-panel'
 import { closeExitDialog, exitOpen, exitRow, installShell, openExitDialog } from './shell'
 
 /* ------------------------------------------------------------------ types */
 type Mode = 'flow' | 'daily' | 'practice'
 interface SaveData {
+  activeMs?: number
   v: 1
   engineVersion: string
   mode: Mode
@@ -80,8 +82,8 @@ const haptics = new Haptics()
 haptics.enabled = settings.vibration
 
 let token: string | null = null
-let profile: Profile | null = lsGet<any>('profileCache', null)
-let localBest: Record<string, number> = lsGet('localBest', { flow: 0, daily: 0, practice: 0 })
+let profile: Profile | null = null
+let localBest: Record<string, number> = {flow:0,daily:0,practice:0}
 let selectedMode: Mode = (lsGet<any>('ui', { mode: 'flow' }).mode as Mode) || 'flow'
 let save: SaveData | null = null
 let game: GameState | null = null
@@ -146,7 +148,7 @@ function renderUndo() {
   const can = practice && !!game && !game.over && !!undoSnap && !undoUsed
   b.disabled = !can
   b.classList.toggle('used', undoUsed)
-  b.setAttribute('aria-label', undoUsed ? '되돌리기 (이번 게임에서 사용함)' : '마지막 블록 되돌리기 (1회)')
+  b.setAttribute('aria-label', undoUsed ? '되돌리기 (이번 훈련에서 사용함)' : '마지막 블록 되돌리기 (1회)')
   $('undo-count').textContent = undoUsed ? '0' : '1'
 }
 
@@ -161,12 +163,12 @@ function undoLast(fromResult = false) {
     const u = undoFromResult
     if (u) {
       // the ended game was already counted – take it back out of the local stats
-      const local = lsGet('localStats', { games: 0, total: 0, maxCombo: 0, blocks: 0, perfects: 0 })
+      const local = lsGet(personalKey('localStats',profile?.id), { games: 0, total: 0, maxCombo: 0, blocks: 0, perfects: 0 })
       local.games = Math.max(0, local.games - 1)
       local.total = Math.max(0, local.total - u.score)
-      lsSet('localStats', local)
+      lsSet(personalKey('localStats',profile?.id), local)
       lastScores.practice = u.prevLast
-      lsSet('lastScores', lastScores)
+      lsSet(personalKey('lastScores',profile?.id), lastScores)
     }
     undoFromResult = null
     showScreen('game')
@@ -184,7 +186,7 @@ function undoLast(fromResult = false) {
 }
 
 /* last score per mode (for “지난번보다 +N점” on the result card); -1 = no previous game */
-const lastScores: Record<Mode, number> = lsGet('lastScores', { flow: -1, daily: -1, practice: -1 })
+let lastScores: Record<Mode, number> = {flow:-1,daily:-1,practice:-1}
 
 function confirmModal(text: string, okLabel = '확인'): Promise<boolean> {
   return new Promise((resolve) => {
@@ -228,43 +230,21 @@ function persistSettings() {
 }
 
 /* ---------------------------------------------------------------- auth */
-async function ensureAuth(): Promise<void> {
-  const member = await consumeMemberTicket()
-  if (member) setProfile(member)
-  token = await kvGet<string>('token')
-  if (token) setToken(token)
-  if (!online) return
-  try {
-    if (!token) {
-      const r = await api<{ token: string; user: Profile }>('/auth/guest', { body: {} })
-      token = r.token
-      setToken(token)
-      await kvSet('token', token)
-      setProfile(r.user)
-    } else {
-      const r = await api<{ user: Profile }>('/me')
-      setProfile(r.user)
-    }
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      // token unknown to server (e.g. DB reset) → start fresh guest
-      await kvDel('token')
-      token = null
-      setToken(null)
-      return ensureAuth()
-    }
-    if (e instanceof ApiError && e.status === 429 && !authRetry) {
-      // shared IP (e.g. many tablets at one center) hit the limit → quietly retry later, game stays playable
-      authRetry = window.setTimeout(() => { authRetry = 0; ensureAuth().then(renderProfile) }, 20000)
-    }
-  }
+async function ensureAuth() {
+  const session=await trainingSession()
+  if(!session)return
+  token=session.token
+  setProfile(session.user)
 }
-let authRetry = 0
 
 function setProfile(p: Profile | null) {
   if (!p) return
+  if (p.id !== profile?.id) {
+    localBest = lsGet(personalKey('localBest',p.id), {flow:0, daily:0, practice:0})
+    lastScores = lsGet(personalKey('lastScores',p.id), {flow:-1, daily:-1, practice:-1})
+  }
   profile = p
-  lsSet('profileCache', p)
+  lsSet('profileCache', {id:p.id})
   renderProfile()
 }
 
@@ -295,6 +275,9 @@ function renderMode() {
   for (const t of document.querySelectorAll<HTMLElement>('.mode-tab')) t.classList.toggle('is-active', t.dataset.mode === selectedMode)
   $('mode-desc').textContent = MODE_DESC[selectedMode]
   renderHomeBest()
+  const offer=document.createElement('div')
+  $('cr-block').replaceChildren(offer)
+  if(selectedMode!=='practice' && profile) preview(offer,'blockflow',0,true)
   renderContinue()
 }
 
@@ -326,7 +309,7 @@ async function startNewGameInner(mode: Mode, busy: () => void, skipConfirm = fal
   audio.unlock()
   if (save && !save.state.over && !skipConfirm) {
     const label = save.mode === 'flow' ? 'FLOW' : save.mode === 'daily' ? '데일리 챌린지' : '연습'
-    const ok = await confirmModal(`진행 중인 ${label} 게임(${fmt(save.state.score)}점)이 사라집니다.\n새 게임을 시작할까요?`, '새 게임')
+    const ok = await confirmModal(`진행 중인 ${label} 훈련(${fmt(save.state.score)}점)이 사라집니다.\n새 훈련을 시작할까요?`, '새 훈련')
     if (!ok) return
   }
   currentMode = mode
@@ -350,7 +333,7 @@ async function startNewGameInner(mode: Mode, busy: () => void, skipConfirm = fal
       /* offline – play unranked */
     }
   }
-  if (mode !== 'practice' && !sessionId) toast('오프라인 상태입니다. 이번 게임은 랭킹에 기록되지 않습니다.', 2800)
+  if (mode !== 'practice' && !sessionId) toast('오프라인 상태입니다. 이번 훈련은 랭킹에 기록되지 않습니다.', 2800)
   game = newGame(seed, mode)
   moves = []
   startedAt = Date.now()
@@ -359,6 +342,7 @@ async function startNewGameInner(mode: Mode, busy: () => void, skipConfirm = fal
   undoSnap = null
   undoUsed = false
   undoFromResult = null
+  startActivity()
   enterGame(true)
   persistNow()
   if (!lsGet('tutorial', { done: false }).done) {
@@ -366,7 +350,7 @@ async function startNewGameInner(mode: Mode, busy: () => void, skipConfirm = fal
     tutorialActive = true
     if (!view.startDemo(450)) {
       tutorialActive = false
-      toast('블록을 끌어서 게임판에 놓아 보세요', 3200)
+      toast('블록을 끌어서 보드에 놓아 보세요', 3200)
     }
   } else if (mode === 'practice' && !lsGet('undoHint', { done: false }).done) {
     lsSet('undoHint', { done: true })
@@ -388,6 +372,7 @@ function continueGame() {
   undoSnap = null
   undoUsed = false
   undoFromResult = null
+  startActivity(save.activeMs)
   enterGame(false)
 }
 
@@ -510,6 +495,7 @@ function buildSave(): SaveData | null {
     sessionId,
     challengeDate,
     startedAt,
+    activeMs: activeMs(),
     savedAt: Date.now(),
   }
 }
@@ -525,24 +511,25 @@ function persistNow() {
   const s = buildSave()
   if (!s) return
   save = JSON.parse(JSON.stringify(s))
-  if (s.state.over) kvDel('save')
-  else kvSet('save', save)
+  if (s.state.over) kvDel(saveKey(profile?.id))
+  else kvSet(saveKey(profile?.id), save)
 }
 
 async function loadSave() {
-  const s = await kvGet<SaveData>('save')
+  const s = await readSave<SaveData>(profile?.id)
   if (s && s.v === 1 && s.engineVersion === ENGINE_VERSION && s.state && !s.state.over) {
     // a daily save from a previous KST day can't be ranked anymore
     if (s.mode === 'daily' && s.challengeDate && s.challengeDate !== kstDate(Date.now())) s.sessionId = null
     save = s
   } else {
     save = null
-    if (s) kvDel('save')
+    if (s) kvDel(saveKey(profile?.id))
   }
 }
 
 /* --------------------------------------------------------------- game over */
 async function onGameOver() {
+  setPlaying(false)
   if (!game) return
   view.setInputEnabled(false)
   audio.gameStop()
@@ -553,27 +540,35 @@ async function onGameOver() {
   const prevBest = bestAtStart
   const isBest = final.score > prevBest
   localBest[mode] = Math.max(localBest[mode] || 0, final.score)
-  lsSet('localBest', localBest)
+  lsSet(personalKey('localBest',profile?.id), localBest)
   const prevLast = lastScores[mode] ?? -1
   lastScores[mode] = final.score
-  lsSet('lastScores', lastScores)
+  lsSet(personalKey('lastScores',profile?.id), lastScores)
   undoFromResult = mode === 'practice' && undoSnap && !undoUsed ? { prevLast, score: final.score } : null
-  const local = lsGet('localStats', { games: 0, total: 0, maxCombo: 0, blocks: 0, perfects: 0 })
+  const local = lsGet(personalKey('localStats',profile?.id), { games: 0, total: 0, maxCombo: 0, blocks: 0, perfects: 0 })
   local.games++
   local.total += final.score
   local.maxCombo = Math.max(local.maxCombo, final.stats.maxCombo)
   local.blocks += final.stats.blocksCleared
   local.perfects += final.stats.perfectClears
-  lsSet('localStats', local)
+  lsSet(personalKey('localStats',profile?.id), local)
 
   const sid = sessionId
+  let fallback: (PendingSubmit & {owner?:number}) | undefined
   if (sid) {
-    await queueSubmit({ sessionId: sid, moves: moves.slice(), score: final.score, engineVersion: ENGINE_VERSION, tries: 0, queuedAt: Date.now() })
+    const pending = {activeMs: activeMs(), owner: profile?.id, sessionId: sid, moves: moves.slice(),
+      score: final.score, engineVersion: ENGINE_VERSION, tries: 0, queuedAt: Date.now()}
+    try { await queueSubmit(pending) }
+    catch { fallback = pending }
   }
   setTimeout(() => {
     audio.gameOver()
     showResult(final, mode, isBest && prevBest > 0, !!sid, prevLast, prevBest)
-    if (sid) flushQueue(onSubmitResult)
+    if (sid && fallback && fallback.owner === profile?.id) {
+      sendTraining('blockflow',fallback).then(data=>onSubmitResult(sid,data)).catch(()=>{
+        if (sid === resultSession) $('result-server').textContent = '기록을 저장하지 못했어요. 인터넷 연결과 기기 저장 공간을 확인해 주세요.'
+      })
+    } else if (sid) flushQueue(onSubmitResult, profile?.id)
   }, 1150)
 }
 
@@ -601,27 +596,29 @@ function showResult(st: GameState, mode: Mode, isBest: boolean, ranked: boolean,
   const modeLabel = mode === 'flow' ? 'FLOW' : mode === 'daily' ? `DAILY · ${challengeDate}` : 'PRACTICE'
   el.innerHTML = `
     <div class="result-card">
-      <p class="result-mode">${esc(modeLabel)}</p>
-      ${isBest ? '<p class="result-best-badge">NEW BEST</p>' : ''}
-      <p class="result-label">점수</p>
-      <p class="result-score" id="result-score">0</p>
-      <p class="result-sub">최고 기록 ${fmt(Math.max(bestFor(mode), st.score))} · STAGE ${stageForLines(st.stats.linesCleared)} 도달</p>
-      ${compareHtml(st.score, prevLast, prevBest, isBest)}
-      <dl class="result-stats">
-        <div><dt>제거한 줄</dt><dd>${fmt(st.stats.linesCleared)}</dd></div>
-        <div><dt>최대 콤보</dt><dd>${st.stats.maxCombo}</dd></div>
-        <div><dt>배치 블록</dt><dd>${fmt(st.moves)}</dd></div>
-        <div><dt>퍼펙트</dt><dd>${st.stats.perfectClears}</dd></div>
-      </dl>
-      <div class="result-server" id="result-server">${
-        mode === 'practice' ? '<span class="muted">연습 모드는 기록되지 않습니다</span>'
-        : ranked ? '<span class="spinner"></span> 서버에서 기록 검증 중…'
-        : '<span class="muted">오프라인 게임 · 랭킹 미반영</span>'
-      }</div>
+      <div class="result-body" role="region" aria-label="점수와 보상" tabindex="0">
+        <p class="result-mode">${esc(modeLabel)}</p>
+        ${isBest ? '<p class="result-best-badge">NEW BEST</p>' : ''}
+        <p class="result-label">점수</p>
+        <p class="result-score" id="result-score">0</p>
+        <p class="result-sub">최고 기록 ${fmt(Math.max(bestFor(mode), st.score))} · STAGE ${stageForLines(st.stats.linesCleared)} 도달</p>
+        ${compareHtml(st.score, prevLast, prevBest, isBest)}
+        <dl class="result-stats">
+          <div><dt>제거한 줄</dt><dd>${fmt(st.stats.linesCleared)}</dd></div>
+          <div><dt>최대 콤보</dt><dd>${st.stats.maxCombo}</dd></div>
+          <div><dt>배치 블록</dt><dd>${fmt(st.moves)}</dd></div>
+          <div><dt>퍼펙트</dt><dd>${st.stats.perfectClears}</dd></div>
+        </dl>
+        <div class="result-server" id="result-server">${
+          mode === 'practice' ? '<span class="muted">연습 모드는 기록되지 않습니다</span>'
+          : ranked ? '<span class="spinner"></span> 서버에서 기록 검증 중…'
+          : '<span class="muted">오프라인 훈련 · 랭킹 미반영</span>'
+        }</div>
+      </div>
       <div class="result-actions">
         ${undoFromResult ? `<button class="btn-secondary undo-result" id="result-undo" type="button">${UNDO_ICON}<span>마지막 블록 되돌리기 (1회)</span></button>` : ''}
         <button class="btn-primary" id="result-retry" type="button">다시 하기</button>
-        <button class="btn-secondary" id="result-home" type="button">게임 처음 화면</button>
+        <button class="btn-secondary" id="result-home" type="button">훈련 처음 화면</button>
       </div>
       ${exitRow([])}
     </div>`
@@ -650,9 +647,10 @@ function hideResult() {
 }
 
 function onSubmitResult(sid: string, data: any) {
+  if (data?.user && data.user.id !== profile?.id) return
   if (data?.user) setProfile(data.user)
   if (sid !== resultSession) {
-    if (data?.status === 'verified' && !data.duplicate) toast('이전 게임 기록이 서버에 반영되었습니다')
+    if (data?.status === 'verified' && !data.duplicate) toast('이전 훈련 기록이 서버에 반영되었습니다')
     return
   }
   const box = document.getElementById('result-server')
@@ -660,9 +658,10 @@ function onSubmitResult(sid: string, data: any) {
   if (data?.status === 'verified') {
     const parts = [`<span class="ok">✓ 기록 검증 완료</span>`]
     if (data.xp) parts.push(`<span class="xp">+${data.xp} XP</span>`)
-    for (const r of data.rewards || []) parts.push(`<span class="cr">+${r.amount} 크레딧 · ${esc(r.reason)}</span>`)
     box.innerHTML = parts.join('')
-    if (data.rewards?.length) setTimeout(() => void showRewards(data.rewards, { onShow: (big) => { if (big) audio.levelUp() } }), data.levelAfter > data.levelBefore ? 1400 : 600)
+    box.nextElementSibling?.classList.contains('cr-result') && box.nextElementSibling.remove()
+    resultPanel(box,data,'blockflow')
+    if (data.rewards?.length && data.levelAfter===data.levelBefore) audio.levelUp()
     if (data.levelAfter > data.levelBefore) {
       setTimeout(() => {
         audio.levelUp()
@@ -675,16 +674,17 @@ function onSubmitResult(sid: string, data: any) {
   }
 }
 
-/** 플레이 중 「나가기」 → 큰 글씨 나가기 창 (게임은 자동 저장되어 있음) */
+/** 플레이 중 「나가기」 → 큰 글씨 나가기 창 (훈련은 자동 저장되어 있음) */
 function openGameExit() {
   if (!game || exitOpen()) return
   view.setInputEnabled(false)
   if (game && !game.over) persistNow()
   const label = currentMode === 'flow' ? 'FLOW' : currentMode === 'daily' ? '데일리 챌린지' : '연습'
+  setPlaying(false)
   openExitDialog({
     info: `${label} · ${fmt(game.score)}점`,
     note: game.over ? undefined : '지금까지 놓은 블록은 저장돼요. 나중에 「이어서 하기」로 계속할 수 있어요.',
-    onResume: () => view.setInputEnabled(true),
+    onResume: () => { setPlaying(true); view.setInputEnabled(true) },
     restart: { run: () => { view.setInputEnabled(true); startNewGame(currentMode, true) } },
     map: { label: 'BLOCK FLOW 처음 화면', icon: 'home', run: () => { view.setInputEnabled(true); goHome() } },
     beforePortal: () => { if (game && !game.over) persistNow() },
@@ -714,6 +714,7 @@ function handleBack(): boolean {
 }
 
 function goHome() {
+  setPlaying(false)
   closeExitDialog()
   view.stopDemo()
   tutorialActive = false
@@ -771,13 +772,19 @@ function needOnline(body: HTMLElement): boolean {
 }
 
 /* -------- ranking */
+let rankRequest = 0
 let rankTab = 'day'
 async function renderRanking(body: HTMLElement) {
   if (!needOnline(body)) return
   const tabs = [['day', '일간'], ['week', '주간'], ['month', '월간'], ['all', '전체'], ['challenge', '챌린지']]
   const q = rankTab === 'challenge' ? '?mode=daily' : `?period=${rankTab}`
-  const d = await api<any>('/rankings' + q)
-  if (sheetOpen !== 'ranking') return
+  const request = ++rankRequest
+  const d = await api<any>('/rankings' + q).catch(() => null)
+  if (sheetOpen !== 'ranking' || request !== rankRequest) return
+  if (!d) {
+    body.innerHTML = '<p class="empty">순위를 불러오지 못했어요. 다시 열어 주세요.</p>'
+    return
+  }
   const top3 = d.top.slice(0, 3)
   const rest = d.top.slice(3)
   const podiumOrder = [top3[1], top3[0], top3[2]]
@@ -789,7 +796,7 @@ async function renderRanking(body: HTMLElement) {
     </li>`
   body.innerHTML = `
     <div class="seg" role="tablist">${tabs.map(([k, l]) => `<button class="seg-btn ${k === rankTab ? 'is-active' : ''}" data-rank="${k}">${l}</button>`).join('')}</div>
-    <p class="sheet-note">${rankTab === 'challenge' ? `${esc(d.key)} 데일리 챌린지 · ` : ''}${fmt(d.participants)}명 참여 · 한 게임 최고 점수 기준 · KST</p>
+    <p class="sheet-note">${rankTab === 'challenge' ? `${esc(d.key)} 데일리 챌린지 · ` : ''}${fmt(d.participants)}명 참여 · 한 번의 훈련 최고 점수 기준 · KST</p>
     ${d.top.length === 0 ? '<p class="empty">아직 기록이 없습니다. 첫 번째 주인공이 되어 보세요!</p>' : `
     <div class="podium">${podiumOrder.map((r: any, i: number) => r ? `
       <div class="podium-col p${[2, 1, 3][i]}">
@@ -816,7 +823,7 @@ async function renderMissions(body: HTMLElement) {
   const d = await api<any>('/missions')
   if (sheetOpen !== 'missions') return
   body.innerHTML = `
-    <p class="sheet-note">${esc(d.day)} · 매일 00:00(KST) 갱신 · 오늘 획득 ${fmt(d.earnedToday)}/${fmt(d.dailyCap)} 크레딧</p>
+    <p class="sheet-note">${esc(d.day)} · 오전 6시 갱신 · 미션 자동 지급 · 한도 사용 ${fmt(d.earnedToday)}/${fmt(d.dailyCap)} 크레딧</p>
     <ul class="mission-list">${d.missions.map((m: any) => `
       <li class="mission ${m.done ? 'done' : ''}">
         <div class="mission-main">
@@ -828,14 +835,16 @@ async function renderMissions(body: HTMLElement) {
           ${m.claimed ? '완료' : `<span class="coin sm"></span>${m.reward}`}
         </button>
       </li>`).join('')}</ul>
-    <p class="sheet-foot">${profile?.provider === 'world' ? '받은 크레딧은 원브레인월드 지갑에 들어가요(하루 최대 1,500).' : '크레딧은 테스트용이며 실제 원브레인월드 자산과 구분됩니다.'} 서버에서 검증된 게임만 미션에 반영됩니다.</p>`
+    <p class="sheet-foot">${profile?.provider === 'world' ? '받은 크레딧은 원브레인월드 지갑에 들어가요(하루 최대 1,500).' : '크레딧은 테스트용이며 실제 원브레인월드 자산과 구분됩니다.'} 블록 맞추기에서 하루 150 C까지 적립돼요. 점수가 있는 검증된 훈련만 미션에 반영됩니다.</p>`
   body.querySelectorAll<HTMLButtonElement>('[data-claim]').forEach((b) =>
     b.addEventListener('click', async () => {
       b.disabled = true
       try {
         const r = await api<any>(`/missions/${b.dataset.claim}/claim`, { body: {} })
+        if (!r.granted) return toast('오늘 적립 한도에 도달했어요.')
+        if (r.world && r.world.state !== 'done') return toast('월드 지급 상태는 내 기록에서 확인해 주세요.')
         audio.levelUp()
-        toast(r.world?.limited ? (r.world.granted ? `+${r.world.granted} 크레딧 · 오늘은 여기까지 받았어요` : '오늘은 여기까지 받았어요') : r.world?.state === 'pending' ? `+${r.granted} 크레딧 (월드 지갑에는 잠시 후 반영)` : r.capped ? `+${r.granted} 크레딧 (일일 한도 적용)` : `+${r.granted} 크레딧 획득!`)
+        toast(r.world?.limited ? (r.world.granted ? `+${r.world.granted} 크레딧 · 오늘은 여기까지 받았어요` : '오늘은 여기까지 받았어요') : r.capped ? `+${r.granted} 크레딧 (일일 한도 적용)` : `+${r.granted} 크레딧 획득!`)
         if (profile) setProfile({ ...profile, credits: r.credits })
       } catch (e) {
         toast(e instanceof ApiError && e.code === 'already_claimed' ? '이미 받은 보상입니다' : '보상 수령에 실패했습니다')
@@ -856,7 +865,7 @@ async function refreshMissionDot() {
 
 /* -------- records */
 async function renderRecords(body: HTMLElement) {
-  const local = lsGet('localStats', { games: 0, total: 0, maxCombo: 0, blocks: 0, perfects: 0 })
+  const local = lsGet(personalKey('localStats',profile?.id), { games: 0, total: 0, maxCombo: 0, blocks: 0, perfects: 0 })
   let d: any = null
   if (online && token) {
     try { d = await api<any>('/stats') } catch { /* offline fallback */ }
@@ -879,19 +888,19 @@ async function renderRecords(body: HTMLElement) {
     <dl class="stat-grid">
       ${card('전체 최고', fmt(d.best))}${card('오늘 최고', fmt(d.todayBest))}
       ${card('이번 주 최고', fmt(d.weekBest))}${card('이번 달 최고', fmt(d.monthBest))}
-      ${card('게임 횟수', fmt(d.games))}${card('평균 점수', fmt(d.average))}
+      ${card('훈련 횟수', fmt(d.games))}${card('평균 점수', fmt(d.average))}
       ${card('최대 콤보', fmt(d.maxCombo))}${card('제거 블록', fmt(d.blocksCleared))}
       ${card('퍼펙트 클리어', fmt(d.perfectClears))}${card('제거한 줄', fmt(d.linesCleared))}
     </dl>
     <h3 class="sheet-h">최근 점수 추이</h3>
-    ${d.recent.length >= 2 ? '<canvas id="records-chart" class="chart"></canvas>' : '<p class="empty small">게임을 2회 이상 완료하면 그래프가 표시됩니다.</p>'}
+    ${d.recent.length >= 2 ? '<canvas id="records-chart" class="chart"></canvas>' : '<p class="empty small">훈련을 2회 이상 완료하면 그래프가 표시됩니다.</p>'}
     ` : '<p class="empty small">서버 기록은 온라인에서 확인할 수 있습니다.</p>'}
     <h3 class="sheet-h">이 기기 기록 (오프라인·연습 포함)</h3>
     <dl class="stat-grid">
       ${card('FLOW 최고', fmt(localBest.flow || 0))}${card('챌린지 최고', fmt(localBest.daily || 0))}
-      ${card('연습 최고', fmt(localBest.practice || 0))}${card('게임 횟수', fmt(local.games))}
+      ${card('연습 최고', fmt(localBest.practice || 0))}${card('훈련 횟수', fmt(local.games))}
     </dl>
-    <p class="sheet-foot">게임 기록은 오락 목적의 플레이 통계이며 인지기능 평가나 의학적 지표가 아닙니다.</p>`
+    <p class="sheet-foot">훈련 기록은 참고용 플레이 통계이며 인지기능 평가나 의학적 지표가 아닙니다.</p>`
   if (d && d.recent.length >= 2) drawChart(document.getElementById('records-chart') as HTMLCanvasElement, d.recent.map((r: any) => r.score))
 }
 
@@ -945,10 +954,12 @@ async function renderRewards(body: HTMLElement) {
   if (sheetOpen !== 'rewards') return
   if (profile) setProfile({ ...profile, credits: d.credits })
   const lvl = profile?.level ?? 1
-  const reasonLabel: Record<string, string> = { mission: '데일리 미션', level_up: '레벨 상승', best_record: '최고 기록', weekly_rank: '주간 랭킹', admin: '관리자', stage_clear: '단계 첫 클리어', star_up: '별 승급', milestone: '돌파 기념', daily_first: '오늘의 첫 훈련', daily_challenge: '오늘의 도전' }
+  const reasonLabel: Record<string, string> = { mission: '데일리 미션', level_up: '레벨 상승', best_record: '최고 기록', weekly_rank: '주간 랭킹', admin: '관리자', stage_clear: '단계 첫 클리어', star_up: '별 승급', milestone: '돌파 기념', balanced:'골고루 훈련하기', steady:'꾸준한 훈련', practice_count:'누적 훈련', daily_first: '오늘의 첫 훈련', daily_challenge: '오늘의 도전' }
   const w = d.weekly
   body.innerHTML = `
     <div class="credit-hero"><span class="coin lg"></span><b>${fmt(d.credits)}</b>${profile?.provider === 'world' ? '' : '<small class="test-badge">TEST 크레딧</small>'}</div>
+    <p class="sheet-note">훈련별 하루 최대 150 C · 오전 6시 초기화<br>3종 완료 시 하루 한 번 +60 C · 첫 훈련 +20 C<br>5회 +10 C · 10회 +20 C · 20회 +30 C</p>
+    <a class="sheet-note" href="/#me">내 기록에서 지급 내역 보기 →</a>
     <h3 class="sheet-h">지난주 랭킹 보상 <small>${esc(w.week)}</small></h3>
     <div class="weekly-box">
       ${w.rank ? `<p>지난주 순위 <b>${w.rank}위</b></p>` : '<p>지난주 FLOW 랭킹 기록이 없습니다</p>'}
@@ -964,14 +975,16 @@ async function renderRewards(body: HTMLElement) {
         <span>${t.name}</span>
         <small>${lvl >= t.unlockLevel ? (t.id === settings.theme ? '사용 중' : '사용 가능') : `Lv.${t.unlockLevel} 해제`}</small>
       </button>`).join('')}</div>
-    <h3 class="sheet-h">크레딧 내역</h3>
+    <h3 class="sheet-h">센터 적립 내역</h3>
     ${d.ledger.length ? `<ul class="ledger">${d.ledger.map((l: any) => `
       <li><span>${reasonLabel[l.reason] || esc(l.reason)}</span><small>${new Date(l.created_at).toLocaleDateString('ko-KR')}</small><b>+${l.amount}</b></li>`).join('')}</ul>`
       : '<p class="empty small">아직 내역이 없습니다.</p>'}
-    <p class="sheet-foot">${profile?.provider === 'world' ? '원브레인월드 회원은 받은 크레딧이 원브레인월드 지갑에 들어가요(하루 최대 1,500, 연결이 열린 뒤부터).' : '실제 원브레인월드 크레딧 API 연동 전까지 모든 크레딧은 테스트용입니다.'}</p>`
+    <p class="sheet-foot">${profile?.provider === 'world' ? '센터 적립액과 실제 월드 지급액은 다를 수 있어요. 내 기록에서 월드 지급액을 확인하세요.' : '실제 원브레인월드 크레딧 API 연동 전까지 모든 크레딧은 테스트용입니다.'}</p>`
   $('weekly-claim')?.addEventListener('click', async () => {
     try {
       const r = await api<any>('/rewards/weekly/claim', { body: {} })
+      if (!r.granted) return toast('남은 한도가 부족해요. 오전 6시 이후 다시 받아 주세요.')
+      if (r.world && r.world.state !== 'done') return toast('월드 지급 상태는 내 기록에서 확인해 주세요.')
       audio.levelUp()
       toast(r.world?.limited ? (r.world.granted ? `+${r.world.granted} 크레딧 · 오늘은 여기까지 받았어요` : '오늘은 여기까지 받았어요') : `+${r.granted} 크레딧 획득!`)
     } catch {
@@ -1016,10 +1029,10 @@ function renderSettings(body: HTMLElement) {
     ${slider('sfxVolume', '효과음 음량')}
     <h3 class="sheet-h">조작 · 진동</h3>
     ${sw('vibration', '진동', haptics.supported ? '' : '이 기기/브라우저는 진동을 지원하지 않습니다')}
-    ${sw('tapAssist', '터치 보조 모드', '블록을 탭해 선택 → 게임판을 탭해 위치 확인 → 한 번 더 탭해 배치')}
+    ${sw('tapAssist', '터치 보조 모드', '블록을 탭해 선택 → 보드을 탭해 위치 확인 → 한 번 더 탭해 배치')}
     <h3 class="sheet-h">보기</h3>
     ${sw('bigText', '큰 글씨', '메뉴·결과·설정 화면의 글자를 크게 보여 줍니다')}
-    <div class="set-row"><span>플레이 방법 다시 보기<small>다음 게임에서 손가락 안내가 다시 나옵니다</small></span>
+    <div class="set-row"><span>플레이 방법 다시 보기<small>다음 훈련에서 손가락 안내가 다시 나옵니다</small></span>
       <button class="btn-secondary small" id="tutorial-reset" type="button">다시 보기</button></div>
     <h3 class="sheet-h">그래픽</h3>
     ${seg('fx', '애니메이션 효과', [['high', '기본'], ['low', '줄임'], ['off', '최소']])}
@@ -1076,7 +1089,7 @@ function renderSettings(body: HTMLElement) {
     lsSet('tutorial', { done: false })
     lsSet('nofitHint', { done: false })
     lsSet('undoHint', { done: false })
-    toast('다음 게임에서 플레이 방법을 다시 보여 드릴게요', 2200)
+    toast('다음 훈련에서 플레이 방법을 다시 보여 드릴게요', 2200)
   })
   $('nick-save').addEventListener('click', async () => {
     const v = ($('nick-input') as HTMLInputElement).value
@@ -1141,7 +1154,7 @@ function bindUi() {
   document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false })
   document.addEventListener('touchmove', (e) => {
     const t = e.target as HTMLElement
-    if (!t.closest('.sheet-body') || (e as TouchEvent).touches.length > 1) e.preventDefault()
+    if (!t.closest('.sheet-body, .result-body') || (e as TouchEvent).touches.length > 1) e.preventDefault()
   }, { passive: false })
 
   document.addEventListener('visibilitychange', () => {
@@ -1149,10 +1162,10 @@ function bindUi() {
     if (hidden) persistNow()
     audio.setHidden(hidden)
     view.setHidden(hidden || !$('screen-game').classList.contains('is-active'))
-    if (!hidden) flushQueue(onSubmitResult)
+    if (!hidden) flushQueue(onSubmitResult, profile?.id)
   })
   window.addEventListener('pagehide', () => persistNow())
-  window.addEventListener('online', () => { online = true; ensureAuth().then(() => flushQueue(onSubmitResult)) })
+  window.addEventListener('online', () => { online = true; ensureAuth().then(() => flushQueue(onSubmitResult, profile?.id)) })
   window.addEventListener('offline', () => { online = false })
 
   // viewport height fix for mobile browser bars
@@ -1181,13 +1194,16 @@ async function boot() {
   installShell({ sfx: { unlock: () => audio.unlock(), tap: () => audio.tap() }, onBack: handleBack, theme: 'bf' })
   bindUi()
   persistSettings()
-  renderProfile()
+  if (profile?.id) {
+    personalKey('localStats',profile.id)
+    await readSave<SaveData>(profile.id)
+  }
+  await ensureAuth()
   await loadSave()
   renderMode()
   document.getElementById('app')!.classList.remove('booting')
-  await ensureAuth()
   renderProfile()
-  flushQueue(onSubmitResult)
+  flushQueue(onSubmitResult, profile?.id)
   refreshMissionDot()
   handleDeepLink()
   window.addEventListener('hashchange', () => handleDeepLink())

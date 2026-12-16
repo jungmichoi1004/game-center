@@ -20,14 +20,15 @@ async function run(deviceName, viewport) {
   page.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${tag} console: ${m.text()}`) })
 
-  await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
+  await page.locator('#tab-home h1').waitFor()
   await page.waitForTimeout(400)
   await page.screenshot({ path: `screenshots/portal_${tag}_home.png` })
-  check(`[${tag}] portal renders title`, (await page.textContent('#tab-home h1')).includes('두뇌 게임') && (await page.textContent('.brand-name b')) === '트레이닝센터')
+  check(`[${tag}] portal renders title`, (await page.textContent('#tab-home h1')).includes('두뇌 훈련') && (await page.textContent('.brand-name b')) === '트레이닝센터')
   const noHScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   check(`[${tag}] no horizontal page scroll`, noHScroll)
   const tiles = await page.locator('#all-games .tile').count()
-  check(`[${tag}] all games listed from registry`, tiles === 9, `${tiles} tiles`)
+  check(`[${tag}] all games listed from registry`, tiles === 8, `${tiles} tiles`)
   const gradientsOk = await page.evaluate(() => {
     const ids = [...document.querySelectorAll('linearGradient')].map((g) => g.id)
     return ids.length > 0 && new Set(ids).size === ids.length

@@ -1,0 +1,96 @@
+import {chromium,webkit} from 'playwright'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+export async function checkFrames({api,env,bundle,device,ticket,worldCall,world,center}){
+const {renderPortal}=await bundle('src/portal/page.ts')
+const engine=process.env.WEBKIT?webkit:chromium
+const browser=await engine.launch({executablePath:process.env.WEBKIT?undefined:process.env.CHROME_PATH})
+try{
+ for(const test of ['logout','reset','closed','switch','storage','expired','resume','logoutAll','offline','reconnect']){
+ const devices={'1':device(),'2':device(1)}
+ const errors=[]
+ const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}})
+ page.on('pageerror',e=>errors.push(e.message))
+ const trace=[]
+ if(test==='storage')await page.addInitScript(()=>{Object.defineProperty(window,'indexedDB',{value:undefined});Storage.prototype.setItem=()=>{throw Error('unavailable')}})
+ await page.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url())
+  if(url.origin===world&&url.pathname==='/api/member/training-ticket'){
+    const location=center+'/#t='+await ticket(devices[await page.evaluate(()=>window.who)])
+    // WebKit's request interception cannot fulfill a 302. The issuer response
+    // itself is asserted in ticket() before navigating the mock frame.
+    if(process.env.WEBKIT)return route.fulfill({contentType:'text/html',body:'<script>location.replace('+JSON.stringify(location)+')</script>'})
+    return route.fulfill({status:302,headers:{location}})
+  }
+  if(url.origin===world)return route.fulfill({contentType:'text/html',body:'<body><script>window.acked=false;addEventListener("message",e=>{if(e.data.type==="obw:logout-result")window.acked=true})</script></body>'})
+  if(url.origin===center){
+   if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:renderPortal()})
+   if(url.pathname.startsWith('/static/portal.'))return route.fulfill({body:readFileSync((process.env.SESSION_BROWSER)+url.pathname),contentType:url.pathname.endsWith('js')?'application/javascript':'text/css'})
+   if(url.pathname.startsWith('/api/')){
+     const r=await api.request(url.pathname.slice(4)+url.search,{method:req.method(),body:req.postData()??undefined,headers:req.headers()},env)
+     trace.push(url.pathname+' '+r.status)
+     return route.fulfill({status:r.status,contentType:'application/json',body:await r.text()})
+   }
+  }
+  return route.fulfill({status:404})
+ })
+ await page.goto(world+'/hub')
+
+ await page.addScriptTag({path:'../onebraincenter/deploy-proxy/dist/static/metaverse/mv-hub-frame.js'})
+ async function open(id){
+   await page.evaluate(id=>{
+     window.who=id
+     const app={id:'train',nm:'트레이닝센터',ticket:'training',url:'https://training.ilovebrain.kr/'}
+     window.HUBF.open(app,{all:[app],me:()=>window.who?{login_id:window.who}:null,icon:()=>'<div class="hf-ic"></div>'})
+   },id)
+   const f=await (await page.waitForSelector('iframe',{state:'attached',timeout:2500})).contentFrame()
+   await f.waitForURL(u=>u.origin===center,{timeout:5000})
+   await f.waitForFunction(()=>window.__portal,undefined,{timeout:5000})
+   return f.evaluate(()=>({id:window.__portal.profile?.id,gate:!!document.querySelector('#members-gate')}))
+ }
+ const before=await open('1')
+
+ assert(before.id&&!before.gate,test+' initial login '+trace.join(','))
+ if(test==='offline'||test==='reconnect'){
+   const f=page.frames().find(x=>x.url().startsWith(center))
+   if(test==='offline'){
+     await f.evaluate(()=>window.dispatchEvent(new Event('offline')))
+     await f.locator('#members-gate').waitFor({timeout:3000})
+     assert.match(await f.innerText('#members-gate'),/인터넷/)
+   }else{
+     await f.goto(center+'/?reload')
+     await f.waitForFunction(()=>window.__portal?.profile?.id,null,{timeout:4000})
+     assert.equal(await f.evaluate(()=>window.__portal.profile.id),before.id)
+   }
+ }else if(test==='resume'||test==='logoutAll'){
+   await page.evaluate(()=>HUBF.close())
+   const f=page.frames().find(x=>x.url().startsWith(center))
+   await f.waitForFunction(()=>document.documentElement.style.visibility==='hidden',null,{timeout:3000})
+   if(test==='logoutAll')await worldCall(devices['1'],'logout-all')
+   await page.evaluate(()=>HUBF.open({id:'train',nm:'트레이닝센터',ticket:'training',url:'https://training.ilovebrain.kr/'}))
+   await f.waitForFunction(()=>document.documentElement.style.visibility!=='hidden',null,{timeout:3000})
+   assert.equal(await f.locator('#members-gate').count(),test==='logoutAll'?1:0)
+ }else {
+   if(test==='expired'){
+     const f=page.frames().find(x=>x.url().startsWith(center))
+     const old=await ticket(devices['1'])
+     await worldCall(devices['1'],'logout')
+     await f.goto(center+'/?again#t='+old)
+     await f.locator('#members-gate').waitFor({timeout:5000})
+   }
+   if(test==='closed')await page.evaluate(()=>HUBF.reset())
+   if(['logout','closed'].includes(test)){
+     await worldCall(devices['1'],'logout')
+     assert.deepEqual(await page.evaluate(()=>HUBF.endSession()),[])
+   }else await page.evaluate(()=>HUBF.reset())
+   const after=await open(test==='switch'?'2':null)
+   if(test==='switch')assert(after.id&&after.id!==before.id&&!after.gate)
+   else assert(!after.id&&after.gate,test)
+   if(test==='storage')assert(!trace.some(t=>t.includes('auth/guest')))
+ }
+ assert.deepEqual(errors,[])
+ console.log('PASS hub',test)
+ await page.close()
+ }
+}finally{await browser.close()}
+}

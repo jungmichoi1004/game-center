@@ -70,8 +70,10 @@ export function rgba(hex: string, a: number): string {
 }
 
 export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rr = Math.min(r, w / 2, h / 2)
   ctx.beginPath()
+  // The inset can exceed the last frame of a shrinking block.
+  if (w <= 0 || h <= 0) return
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2))
   ctx.moveTo(x + rr, y)
   ctx.arcTo(x + w, y, x + w, y + h, rr)
   ctx.arcTo(x + w, y + h, x, y + h, rr)

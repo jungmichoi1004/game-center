@@ -1,6 +1,6 @@
 // 원브레인월드 회원 화면 확인 (2026-12-13)
 //   node tests/world-browser.mjs          — 월드 입장권으로 열기 · 허브 iframe · 내 기록 지갑 표시
-//   GATE=1 node tests/world-browser.mjs   — 서버 MEMBERS_ONLY=1 일 때 손님 안내 화면 (게임 열지 않음)
+//   GATE=1 node tests/world-browser.mjs   — 서버 MEMBERS_ONLY=1 일 때 손님 안내 화면 (훈련 열지 않음)
 import { chromium, devices } from 'playwright'
 import { readFileSync } from 'node:fs'
 import { createHmac } from 'node:crypto'
@@ -15,14 +15,14 @@ const wTicket = (no, nick) => sign({ sub: wSub(no), nick, role: 'member', aud: '
 const nTicket = (nick) => sign({ sub: 'n' + createHmac('sha256', N).update('x' + Math.random()).digest('hex').slice(0, 32), nick, role: 'member', aud: 'training', exp: Date.now() + 600000 }, N)
 const results = []
 const check = (n, ok, info = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${info ? '  — ' + info : ''}`) }
-const b = await chromium.launch()
+const b = await chromium.launch({executablePath:process.env.CHROME_PATH})
 const errors = []
 const proxy = async (p) => p.route('https://training.ilovebrain.kr/**', async (r) => { const u = new URL(r.request().url()); await r.fulfill({ response: await r.fetch({ url: BASE + u.pathname + u.search }) }) })
 
 if (!process.env.GATE) {
   // 1) 월드 입장권으로 직접 열기
   const no = 'b-' + Math.random().toString(36).slice(2, 8)
-  await fetch('http://127.0.0.1:8899/__ctl', { method: 'POST', body: JSON.stringify({ register: [wSub(no)] }) }).catch(() => {})
+  await fetch((process.env.WORLD_MOCK || 'http://127.0.0.1:8899')+'/__ctl', { method: 'POST', body: JSON.stringify({ register: [wSub(no)] }) }).catch(() => {})
   let ctx = await b.newContext({ ...devices['iPhone 13'] })
   let p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push(String(e)))
@@ -35,8 +35,8 @@ if (!process.env.GATE) {
   await p.waitForSelector('.me-name', { timeout: 10000 })
   await p.waitForTimeout(800)
   const me = await p.textContent('#me-body')
-  check('내 기록: 원브레인월드 회원 표시', me.includes('원브레인월드 회원'))
-  check('내 기록: 원브레인월드 크레딧 · 남은 한도 (가짜 월드 서버)', me.includes('원브레인월드 크레딧') && me.includes('남은 한도'), me.replace(/\s+/g, ' ').slice(0, 160))
+  check('내 기록: 원브레인월드 회원 표시', me.includes('원브레인월드 연결'))
+  check('내 기록: 원브레인월드 크레딧 · 남은 한도 (가짜 월드 서버)', me.includes('월드 지갑 잔액') && me.includes('잔여 한도') && me.includes('1,000 C') && me.includes('지급 완료 내역 없음'), me.replace(/\s+/g, ' ').slice(0, 160))
   await p.screenshot({ path: '/tmp/world-me.png' })
   await p.goto(BASE + '/games/block-flow#settings')
   await p.waitForTimeout(1500)
@@ -57,7 +57,7 @@ if (!process.env.GATE) {
   check('허브 iframe: 「허브로」 버튼 없음', (await f?.locator('#btn-app-close').isHidden()) === true)
   await ctx.close()
 } else {
-  // 3) MEMBERS_ONLY=1: 입장권 없이 → 안내 화면, 게임 열지 않음 · 손님 기록 지우지 않음
+  // 3) MEMBERS_ONLY=1: 입장권 없이 → 안내 화면, 훈련 열지 않음 · 손님 기록 지우지 않음
   let ctx = await b.newContext({ ...devices['iPhone 13'] })
   let p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push(String(e)))
@@ -75,16 +75,15 @@ if (!process.env.GATE) {
   const guestCreate = await p.evaluate(async () => (await fetch('/api/auth/guest', { method: 'POST', body: '{}' })).status)
   check('손님 계정 만들기 막힘 (403)', guestCreate === 403)
   await ctx.close()
-  // 회원 입장권(월드)은 들어감
+  // Legacy tickets without a World session require re-entry. Bound tickets are tested in world-session.mjs.
   ctx = await b.newContext({ ...devices['iPhone 13'] })
   p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push(String(e)))
   await p.goto(BASE + '/#t=' + wTicket('g-' + Math.random().toString(36).slice(2, 8), '회원입장'))
-  await p.waitForFunction(() => window.__portal?.profile?.provider === 'world', null, { timeout: 15000 }).catch(() => {})
-  await p.waitForTimeout(800)
-  check('월드 입장권 → 안내 화면 없이 바로 이용', (await p.locator('#members-gate').count()) === 0 && (await p.evaluate(() => window.__portal?.profile?.nickname)) === '회원입장')
+  await p.waitForSelector('#members-gate',{timeout:5000})
+  check('세션 연결 전 월드 입장권 → 월드 재입장 안내',!(await p.evaluate(()=>window.__portal?.profile)))
   await ctx.close()
-  // 뉴로메트릭 앱 안(n 입장권) 기존 경로는 그대로
+  // 회원 전용 센터는 월드에서 입장한다.
   ctx = await b.newContext({ ...devices['iPhone 13'] })
   p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push(String(e)))
@@ -94,7 +93,7 @@ if (!process.env.GATE) {
   await p.goto('https://neuro.ilovebrain.kr/app-stub')
   await p.waitForTimeout(3500)
   const f = p.frames().find((x) => x.url().startsWith('https://training.ilovebrain.kr'))
-  check('뉴로메트릭 앱 안(n 입장권) → 기존처럼 이용', (await f?.evaluate(() => window.__portal?.profile?.nickname)) === '뉴로회원' && (await f.locator('#members-gate').count()) === 0)
+  check('뉴로메트릭 단독 입장권 → 월드 재입장 안내',!!f && await f.isVisible('#members-gate') && !(await f.evaluate(()=>window.__portal?.profile)))
   await ctx.close()
 }
 check('no JS errors', errors.length === 0, errors.slice(0, 2).join(' | '))

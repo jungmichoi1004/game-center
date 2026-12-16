@@ -1,10 +1,12 @@
+import { startActivity, setPlaying, activeMs } from '../activity'
+import { resend, sendTraining } from '../net'
 /**
  * STROOP — stage flow: goal modal → (tutorial + practice) → countdown → play → result.
  * Scoring always goes through the shared engine (StroopRun); the server
  * re-scores the same responses on submit and decides whether the next stage
  * unlocks.
  */
-import { showRewards } from '../rewards'
+import { preview, resultPanel } from '../reward-panel'
 import {
   COLORS,
   FEVER_COMBO,
@@ -24,7 +26,6 @@ import {
   type TrialEvent,
 } from '../../src/stroop/engine'
 import { api, ApiError } from '../net'
-import { kvGet, kvSet } from '../storage'
 import { exitButton, exitRow, openExitDialog, closeExitDialog, exitOpen } from '../shell'
 import { $, S, closeOverlay, color, colorStyle, fmt, haptics, ico, openOverlay, pct, saveSettings, sec, sfx, show, stageOf, starsHtml, toast } from './state'
 
@@ -60,14 +61,16 @@ export function openStage(n: number) {
     <div class="big-goal" id="goal-score">${fmt(t.pass)}</div>
     <p class="lead">${n < STAGE_COUNT ? `이 점수를 넘어야 <b>${n + 1}단계</b>가 열려요` : '마지막 단계예요 · 별 3개에 도전하세요'}</p>
     <div class="specs"><span>${ico('i-clock')}<b>${(d.limitMs / 1000).toFixed(1)}초</b></span><span>${ico('i-list')}<b>${d.trials}</b>문제</span><span>${ico('i-palette')}<b>${d.colors}</b>색</span></div>
-    <div class="box glass"><h4>별 기준 ${st?.stars ? `<span style="float:right">${starsHtml(st.stars, 18)}</span>` : ''}</h4>
+    <details class="box glass" style="display:block;padding:10px 14px"><summary style="cursor:pointer;font-weight:700">별 기준과 도움말 ${st?.stars ? `<span style="float:right">${starsHtml(st.stars, 18)}</span>` : ''}</summary>
       ${row('★ 통과', t.pass)}${row('★★ 우수', t.s2)}${row('★★★ 완벽', t.s3)}
-    </div>
     <div class="tip">${ico('i-bolt')}<span>${ruleTip(d)}</span></div>
+    </details>
+    <div id="cr-preview"></div>
     <button class="b3 play" type="button" id="btn-go">${ico('i-play')}도전 시작</button>
     <button class="link" type="button" id="btn-rules">규칙 보기</button>
     <p class="lead" style="font-size:14px">${best ? `내 최고 기록 <b>${fmt(best)}점</b>` : '첫 도전이에요'} · 하트 3개를 다 써도 끝까지 풀어요</p>
   </div>`)
+  preview($('cr-preview'),'stroop',n)
   back.querySelector('#btn-go')!.addEventListener('click', () => {
     sfx.unlock()
     sfx.tap()
@@ -142,7 +145,7 @@ function tutorialHtml(n: number): { title: string; lead: string; body: string; r
       }
     default:
       return {
-        ribbon: '게임 방법',
+        ribbon: '훈련 방법',
         title: '글자 말고 <em>색</em>을 고르세요',
         lead: '가운데 글자의 <b>색깔</b>과 같은 버튼을 누르세요. 빠르고 정확할수록 점수가 커져요.',
         body: exRow(sigC, word(0, 1), btn(1)) + exRow(sigC, word(3, 2), btn(2)),
@@ -273,6 +276,7 @@ function startRun(n: number, trials: Trial[], mode: Mode, sessionId: string | nu
   const d = stageDef(n)
   clearTimers()
   ctx = { n, d, mode, sessionId, run: new StroopRun(n, trials), accepting: false, paused: false, t0: 0, timers: [], passedShown: false, ended: false }
+  startActivity()
   renderPlay()
   show('play')
   countdown(mode === 'practice' ? 1 : 3, present)
@@ -498,11 +502,13 @@ function pause() {
   const c = ctx
   if (!c || c.paused || c.ended || exitOpen()) return
   c.paused = true
+  setPlaying(false)
   c.accepting = false
   clearTimers()
   document.getElementById('countdown')?.remove()
   const quit = () => {
     c.ended = true
+    setPlaying(false)
     clearTimers()
     if (ctx === c) ctx = null
   }
@@ -513,6 +519,7 @@ function pause() {
     onResume: () => {
       if (c.ended) return
       c.paused = false
+      if (!c.ended) setPlaying(true)
       countdown(1, () => (c.run.finished ? finish() : present()))
     },
     restart: { run: () => { quit(); if (c.mode === 'practice') startPractice(c.n); else begin(c.n) } },
@@ -542,39 +549,18 @@ document.addEventListener('visibilitychange', () => {
 })
 
 /* ---------------------------------------------------------------- finish */
-interface QueueItem {
-  sessionId: string
-  stage: number
-  responses: [number, number][]
-  score: number
-  engineVersion: string
-  tries: number
-}
-const QKEY = 'stroopQueue'
-
 export async function flushStroopQueue() {
-  if (!S.token || !navigator.onLine) return
-  const q = (await kvGet<QueueItem[]>(QKEY)) || []
-  if (!q.length) return
-  const keep: QueueItem[] = []
-  for (const it of q) {
-    try {
-      await api(`/stroop/sessions/${it.sessionId}/submit`, { body: { responses: it.responses, score: it.score, engineVersion: it.engineVersion }, timeout: 15000 })
-    } catch (e) {
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) continue
-      if (++it.tries < 30) keep.push(it)
-    }
-  }
-  await kvSet(QKEY, keep)
+  if (S.token) await resend('stroop', S.profile?.id)
 }
 
 async function finish() {
   const c = ctx
   if (!c || c.ended) return
   c.ended = true
+  setPlaying(false)
   clearTimers()
   if (c.mode === 'practice') {
-    toast('연습 끝! 이제 본 게임이에요')
+    toast('연습 끝! 이제 본 훈련이에요')
     ctx = null
     return later2(() => begin(c.n), 900)
   }
@@ -587,15 +573,13 @@ async function finish() {
     show('result')
     const body = { responses: c.run.responses, score: c.run.score, engineVersion: STROOP_ENGINE_VERSION }
     try {
-      server = await api(`/stroop/sessions/${c.sessionId}/submit`, { body, timeout: 12000 })
+      server = await sendTraining('stroop', {activeMs: activeMs(), sessionId: c.sessionId, owner: S.profile?.id, ...body})
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) note = '기록 검증에 실패해 저장되지 않았어요.'
       else if (e instanceof ApiError && e.status < 500 && e.status !== 429) note = '기록을 저장하지 못했어요.'
       else {
         note = '인터넷 연결이 불안정해요 · 연결되면 기록이 자동 저장돼요.'
-        const q = (await kvGet<QueueItem[]>(QKEY)) || []
-        q.push({ sessionId: c.sessionId, stage: c.n, responses: c.run.responses, score: c.run.score, engineVersion: STROOP_ENGINE_VERSION, tries: 0 })
-        await kvSet(QKEY, q)
+
       }
     }
   } else note = '오프라인 연습이라 기록은 저장되지 않아요.'
@@ -696,7 +680,7 @@ function renderResult(n: number, local: { score: number; stars: number; passed: 
     ${foot}
     ${exitRow(passed && !practice ? [{ id: 'btn-res-map', label: '단계 지도' }] : [{ id: 'btn-res-home', label: '처음 화면', icon: 'home' }])}`
   show('result')
-  if (server && server.status === 'verified' && !server.duplicate && server.rewards?.length) setTimeout(() => void showRewards(server.rewards), 1000)
+  resultPanel($('res-score')?.parentElement!,server,'stroop')
   if (passed && !practice) {
     sfx.clear()
     haptics.fire('best')

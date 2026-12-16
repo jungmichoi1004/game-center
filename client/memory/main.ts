@@ -2,9 +2,9 @@
  * BRAIN TOUCH : 기억의 마을 — app shell: auth, home, village map, records, ranking, settings.
  * Shares the guest account (token in IndexedDB) with the portal, BLOCK FLOW and STROOP.
  */
-import { api, ApiError, setToken } from '../net'
-import { consumeMemberTicket } from '../member'
-import { kvDel, kvGet, kvSet } from '../storage'
+import { api } from '../net'
+import { trainingSession } from '../member'
+import { kvGet, kvSet } from '../storage'
 import { AVATAR_COLORS, AVATAR_GLYPHS, faceHtml } from '../avatar'
 import { CHAPTERS, KIND_INFO, STAGES, chapterOf, stageDef, type Kind } from '../../src/memory/engine'
 import { memTargets } from '../../src/memory/targets'
@@ -17,39 +17,22 @@ const avColor = (i: number) => AVATAR_COLORS[((i % 12) + 12) % 12]
 
 /* ================================================================ auth */
 async function ensureAuth() {
-  const member = await consumeMemberTicket()
-  if (member) S.profile = member
-  S.token = await kvGet<string>('token')
-  if (S.token) setToken(S.token)
-  if (!navigator.onLine) return
-  try {
-    if (!S.token) {
-      const r = await api<{ token: string; user: any }>('/auth/guest', { body: {} })
-      S.token = r.token
-      setToken(S.token)
-      await kvSet('token', S.token)
-      S.profile = r.user
-    } else S.profile = (await api<{ user: any }>('/me')).user
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      await kvDel('token')
-      S.token = null
-      setToken(null)
-      return ensureAuth()
-    }
-  }
+  const session=await trainingSession()
+  if(!session)return
+  S.token=session.token
+  S.profile=session.user
 }
 
 async function loadProgress() {
   if (!S.token || !navigator.onLine) {
-    S.progress = (await kvGet<Progress>('memoryProgress')) || null
+    S.progress = (await kvGet<Progress>(`memoryProgress:${S.profile?.id ?? 'offline'}`)) || null
     return
   }
   try {
     S.progress = await api<Progress>('/memory/progress')
-    await kvSet('memoryProgress', S.progress)
+    await kvSet(`memoryProgress:${S.profile?.id ?? 'offline'}`, S.progress)
   } catch {
-    S.progress = (await kvGet<Progress>('memoryProgress')) || null
+    S.progress = (await kvGet<Progress>(`memoryProgress:${S.profile?.id ?? 'offline'}`)) || null
   }
 }
 
@@ -306,7 +289,7 @@ async function renderRecords() {
     <div class="rows">${(s.recent as any[]).slice(0, 10).map((r) => `<div class="rrow glass"><span class="no ${r.passed ? 'p' : ''}">${r.stage === 0 ? '오늘' : r.stage}</span>
       <div class="mid"><b>${fmt(r.score)}점 ${r.passed || r.stage === 0 ? '' : '<small class="warn">· 목표 미달</small>'}</b><small>${r.stage === 0 ? '오늘의 기억' : `${chapterOf(r.stage).place} ${stageDef(r.stage).idx}단계`} · 정확도 ${pct(r.accuracy)} · ${new Date(r.at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}</small></div>
       <div class="sc">${starsHtml(r.stars, 15)}</div></div>`).join('')}</div>
-    <p class="note">게임 기록은 기억 습관을 돕기 위한 참고 지표이며, 의학적 진단을 대신하지 않습니다.<br>뉴로메트릭 회원 연동은 준비 중입니다.</p>`
+    <p class="note">훈련 기록은 기억 습관을 돕기 위한 참고 지표이며, 의학적 진단을 대신하지 않습니다.</p>`
 }
 
 /* ================================================================ ranking */
@@ -350,7 +333,7 @@ function openSettings() {
     <h2 class="m-title left">설정</h2>
     <label class="sw">효과음<input type="checkbox" id="set-sound" ${S.settings.sound ? 'checked' : ''}></label>
     <label class="sw">진동<input type="checkbox" id="set-haptic" ${S.settings.haptic ? 'checked' : ''}></label>
-    <button class="sw" type="button" id="set-intro">게임 설명 다시 보기 <span class="t3">초기화</span></button>
+    <button class="sw" type="button" id="set-intro">훈련 설명 다시 보기 <span class="t3">초기화</span></button>
     <p class="note">${S.profile?.provider === 'world' ? '닉네임은 원브레인월드 닉네임으로 표시돼요.' : S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 트레이닝센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}</p>
   </div>`, { bottom: true })
   back.querySelector<HTMLInputElement>('#set-sound')!.addEventListener('change', (e) => {
@@ -365,7 +348,7 @@ function openSettings() {
   back.querySelector('#set-intro')!.addEventListener('click', () => {
     S.settings.seenIntro = []
     saveSettings()
-    toast('다음 도전부터 게임 설명을 다시 보여 드려요')
+    toast('다음 도전부터 훈련 설명을 다시 보여 드려요')
   })
 }
 
@@ -385,13 +368,18 @@ async function boot() {
     },
   })
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); nav(b.dataset.tab as Tab) }))
-  S.progress = (await kvGet<Progress>('memoryProgress')) || null
+  S.progress = (await kvGet<Progress>(`memoryProgress:${S.profile?.id ?? 'offline'}`)) || null
   const h = location.hash.slice(1)
   const start: Tab = (['map', 'records', 'ranking'].includes(h) ? h : 'home') as Tab
   nav(start)
   await ensureAuth()
   await S.refresh()
   if (start === 'records' || start === 'ranking') nav(start)
+  const goal = /^stage-(\d{1,3})$/.exec(h)
+  if (goal && stageOf(Number(goal[1]))?.unlocked) {
+    history.replaceState(null,'',location.pathname + location.search)
+    openStage(Number(goal[1]))
+  }
   window.addEventListener('online', () => S.refresh())
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {})
   if (new URLSearchParams(location.search).has('e2e')) (window as any).__memory = { S, debugState, openStage, begin, nav, memTargets, selectChapter: (n: number) => selectChapter(n), get selCh() { return selCh } }

@@ -1,0 +1,159 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>순위 · 시안 비교</title>
+<style>
+*{box-sizing:border-box;margin:0}body{font:16px/1.45 -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;background:#e7ebf1;color:#132648;letter-spacing:-.4px;word-break:keep-all}button,select{font:inherit;color:inherit;border:none;background:none;cursor:pointer;letter-spacing:inherit}svg{vertical-align:middle;flex-shrink:0}header{position:sticky;top:0;z-index:10;text-align:center;padding:14px;background:#101a30;color:#fff}header button{padding:9px 14px;border-radius:20px;font-weight:700}header button.sel{background:white;color:#132648}header p{font-size:14px;color:#c7d6f4;margin-top:9px}
+main{display:flex;justify-content:center;align-items:start;gap:22px;padding:26px 0}.shell{width:390px;max-width:100vw}.label{display:flex;align-items:center;gap:12px;padding:0 2px 17px;font-size:22px;font-weight:800}.label b{display:grid;place-items:center;width:37px;height:37px;border-radius:12px;background:#17315d;color:white}.B .label b{background:#087c68}.C .label b{background:#6642bc}
+article{--bg:#09162f;--card:#13264b;--fg:#f8fbff;--sub:#baccE7;--key:#ffda73;--edge:#ffffff1c;--well:#081831;--ink:#182341;--good:#71e6c2;background:var(--bg);color:var(--fg);box-shadow:0 9px 32px #17294717;overflow:clip;border-radius:22px;position:relative;font-variant-numeric:tabular-nums}
+.B article{--bg:#f2f7f4;--card:#fff;--fg:#173b34;--sub:#506c65;--key:#007663;--well:#eaf4ef;--edge:#dceae3;--ink:white;--good:#007763}
+.C article{--bg:#161329;--card:#25213e;--fg:#fff;--sub:#d0c9e8;--key:#ffe18a;--edge:#ffffff22;--well:#19162e;--ink:#302043;--good:#9eeadf}
+.wrap{padding:0 16px 24px}.row,.bar,.pair,nav,.stat,.tabs,.data,.ic{display:flex;align-items:center;gap:11px}.bar,.pair{justify-content:space-between}.bar{height:66px}.bar strong{font-size:25px;letter-spacing:-1px}.grow{flex:1;min-width:0}.sub,small{color:var(--sub);font-size:15px;font-weight:500}.key{color:var(--key)}.good{color:var(--good)}.card,.hero{padding:17px;border-radius:22px;background:var(--card);border:1px solid var(--edge)}.B .card{box-shadow:0 4px 12px #20503904}.profile{padding:3px 1px 18px}.profile b{font-size:20px}.profile small{display:flex;margin-top:2px}.xp{height:6px;background:var(--edge);border-radius:9px;margin:7px 0 4px}.xp i{display:block;height:100%;border-radius:8px;background:var(--key);width:21%}.avatar{width:54px;height:54px;border-radius:50%;background:#ffcf9c;border:2px solid #ffffff75;overflow:hidden;flex:none}.pill{font-size:14px;font-weight:700;padding:5px 10px;border-radius:22px;background:var(--well);white-space:nowrap}
+.tabs{background:var(--well);padding:5px;border-radius:16px;gap:3px;border:1px solid var(--edge)}.tabs button{flex:1;font-weight:700;border-radius:12px;color:var(--sub);padding:10px 0}.tabs .on{background:var(--key);color:var(--ink);font-weight:800}.date{font-size:15px;font-weight:600;color:var(--sub);margin:14px 2px 10px}.hero{position:relative;overflow:hidden;background:linear-gradient(130deg,#1b386c,#112448)}.hero h1{font-size:34px;line-height:1.22;margin:6px 0}.stat{text-align:center;gap:0}.stat>div{flex:1}.stat>div+div{border-left:1px solid var(--edge)}.stat b{display:block;font-size:23px;margin-top:4px}.stat small{font-size:15px}.bars{display:flex;align-items:end;justify-content:space-between;height:111px;margin:9px 0 0;gap:7px}.bars>div{flex:1;text-align:center;color:var(--sub);font-size:14px}.bars i{display:block;width:70%;margin:0 auto 5px;border-radius:6px;background:linear-gradient(#83c5ff,#4277df)}.bars .hot i{background:linear-gradient(#ffe192,#f2af32)}.bars .hot{color:var(--key);font-weight:800}.pay{margin-top:12px;background:#ffdb7110;border-color:#ffd97647}.pay b{font-size:24px}.pay .pair+.pair{padding-top:12px;margin-top:12px;border-top:1px solid var(--edge)}.B .pay{background:var(--card);border-color:var(--edge)}
+h2{font-size:21px;letter-spacing:-.8px}.heading{margin:26px 1px 12px}.heading small{font-size:14px}.list{padding:0 15px}.data{min-height:82px}.data+.data,.line+.line{border-top:1px solid var(--edge)}.data b{font-size:18px;display:block}.data small{display:block;margin-top:3px}.data strong{font-size:18px}.thumb{width:47px;height:47px;flex:none;overflow:hidden;border-radius:14px}.thumb svg{width:100%;height:100%}.align{text-align:right;white-space:nowrap}.line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:15px 0}.line small{display:block}.more{border-top:1px solid var(--edge);color:var(--key);padding:14px 0;text-align:center;font-weight:700}.next{margin-top:18px;background:linear-gradient(125deg,#233e74,#16284d)}.next h2{margin:7px 0 4px}.btn{margin-top:14px;background:var(--key);color:var(--ink);font-size:18px;font-weight:800;padding:12px;text-align:center;border-radius:14px}.next .thumb{height:59px;width:59px}.B .next{background:#ddf3e8}.C .next{background:linear-gradient(120deg,#4c3481,#292049)}.chart{width:100%;margin:8px 0 0}.axis{display:flex;justify-content:space-around;font-size:14px;color:var(--sub)}.links{margin:18px 0}.links .line{font-weight:650}.note{font-size:14px;text-align:center;color:var(--sub);line-height:1.6}nav{position:sticky;bottom:0;background:var(--bg);padding:12px 6px 15px;border-top:1px solid var(--edge);z-index:3}nav div{flex:1;font-size:14px;font-weight:700;text-align:center;color:var(--sub)}nav svg{display:block;margin:0 auto 5px}nav .here{color:var(--key)}
+.capture header,.single .label{display:none}.single article{border-radius:0}.single main{padding:0}.single .shell{flex-shrink:0}.capture nav{position:relative}.summary article{height:859px}.summary nav{position:absolute;left:0;right:0;bottom:0}.summary article:after{content:'';position:absolute;bottom:78px;left:0;right:0;height:28px;background:linear-gradient(transparent,var(--bg))}
+@media(max-width:1200px){main{flex-wrap:wrap}}@media(max-width:415px){.wrap{padding-inline:14px}.card,.hero{padding:14px}.list{padding:0 13px}header button{padding:8px 12px}.profile small{font-size:14px}.data{gap:8px}}
+.heading{margin:21px 0 11px}.bar .pill{background:var(--card);font-size:15px}.stage{display:flex;align-items:end;text-align:center;position:relative;background:radial-gradient(ellipse at 50% 90%,#385bab,transparent 73%);padding:0 4px;margin:5px 0 13px}.stage>div{flex:1;position:relative}.stage .avatar,.duel .avatar{display:block;margin:5px auto 7px;width:60px;height:60px;border:3px solid var(--rim)}.stage .first .avatar{height:77px;width:77px;box-shadow:0 0 25px #ffd27255}.stage small,.duel b{display:block}.step{background:linear-gradient(var(--rim),var(--end));margin-top:9px;border-radius:12px 12px 3px 3px;font-size:23px;color:#16213c;font-weight:900;display:grid;place-items:center}.stars{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.hero .pair strong{font-size:27px}.hero .pair+.pair{border-top:1px solid var(--edge);margin-top:13px;padding-top:12px}.hero .pair b{font-size:19px}.ranks{padding:6px}.entry{display:flex;align-items:center;padding:10px 9px;gap:10px;font-weight:700}.entry .avatar{width:36px;height:36px}.entry>span:first-child{width:35px;text-align:center}.mine{border-radius:15px;background:var(--key);color:var(--ink)}.duel{display:flex;align-items:center;text-align:center;margin:17px 0 22px}.duel>div{flex:1}.duel .avatar{width:72px;height:72px;border-color:white}.duel strong{font-size:21px}.duel .pill{background:white;color:#096953;padding:5px 8px}.B .hero{background:linear-gradient(130deg,#c8f3e6,#eaf9df);border-color:#bfe6d8;text-align:center}.B h1{font-size:29px}.track{background:#133e3120;border-radius:10px;height:11px;margin:10px 0}.track i{height:100%;display:block;background:var(--key);border-radius:10px}.goal{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:var(--well);padding:12px;border-radius:16px}.goal small{display:block;margin-top:3px}.goal .thumb{display:block;width:46px;height:46px}.goal svg{max-width:100%;max-height:100%}.C .hero{background:radial-gradient(circle at 78% 42%,#8853e4,transparent 43%),linear-gradient(135deg,#39246e,#553398 66%,#312059);border-color:#9574e7}.emblem{width:44%;position:absolute;right:1%;top:7%}.C h1{font-size:43px;margin:11px 0}.C .track{background:#0003}.C .track i{background:linear-gradient(90deg,#937eff,#75f4cc)}.divider{margin:16px 0;border-top:1px solid var(--edge)}.switch{font-weight:700;color:var(--key);padding:8px 0}.choice{margin:14px 0}.note{margin-top:18px}.date{margin:0 0 13px}.summary article{height:925px}.summary nav{z-index:4}.summary .A .entry:nth-child(n+5),.summary .B .entry:nth-child(n+2),.summary .C .entry:nth-child(n+3),.C .stars{display:none}.summary article:after{display:none}.capture.single .wrap{min-height:718px}
+@media(max-width:355px){.entry{padding:10px 3px;gap:6px}.hero .pair strong{font-size:23px}.duel strong{font-size:18px}.duel .pill{padding:4px}.goal{padding:10px 6px;gap:6px}.goal small{font-size:14px}.hero .pair b{font-size:17px}.bar strong{font-size:22px}}
+
+</style>
+<header><div><button data-id="0">전체 비교</button><button data-id="1">A</button><button data-id="2">B</button><button data-id="3">C</button></div><p>순위 디자인 시안 · 가상 기록 · 순위 목록을 전환해 보세요</p></header><main></main>
+<script>"use strict";
+var Art = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // src/portal/art.ts
+  var art_exports = {};
+  __export(art_exports, {
+    gameArt: () => gameArt,
+    logoArt: () => logoArt
+  });
+  var lg = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+  var svg = (inner) => `<svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${inner}</svg>`;
+  function logoArt(uid) {
+    const u = (k) => `lg-${uid}-${k}`;
+    return svg(`<defs>${lg(u("a"), "#6EA8FF", "#3566D6")}${lg(u("b"), "#6FE3F0", "#1A9BB3")}${lg(u("c"), "#B49BFF", "#6D45D9")}${lg(u("d"), "#FFE08A", "#D9A21E")}</defs>
+    <path d="M33 37 L60 60 L87 37 M33 83 L60 60 L87 83" stroke="#A8B5C8" stroke-opacity=".45" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <rect x="14" y="18" width="38" height="38" rx="10" fill="url(#${u("a")})"/><rect x="14" y="64" width="38" height="38" rx="10" fill="url(#${u("c")})"/>
+    <rect x="68" y="64" width="38" height="38" rx="10" fill="url(#${u("b")})"/><circle cx="87" cy="37" r="15" fill="url(#${u("d")})"/>
+    <circle cx="87" cy="37" r="22" fill="none" stroke="#E9B949" stroke-opacity=".5" stroke-width="2.4"/><circle cx="60" cy="60" r="4.2" fill="#F1F5F9"/>`);
+  }
+  function gameArt(id, uid) {
+    const u = (k) => `${id}-${uid}-${k}`;
+    switch (id) {
+      case "blockflow": {
+        const blk = (c, r, f) => {
+          const x = 14 + c * 23.5, y = 14 + r * 23.5, s = 21;
+          return `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${s * 0.22}" fill="url(#${u(f)})"/><rect x="${x + 3}" y="${y + 2.5}" width="${s * 0.5}" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/>`;
+        };
+        const cells = [[0, 0, "a"], [1, 0, "a"], [3, 0, "d"], [0, 1, "a"], [2, 1, "b"], [3, 1, "d"], [0, 2, "c"], [1, 2, "c"], [2, 2, "b"], [3, 2, "b"], [1, 3, "e"], [2, 3, "e"]];
+        return svg(`<defs>${lg(u("a"), "#6EA8FF", "#3566D6")}${lg(u("b"), "#6FE3F0", "#1A9BB3")}${lg(u("c"), "#B49BFF", "#6D45D9")}${lg(u("d"), "#FFD27A", "#E09A2A")}${lg(u("e"), "#FF9DC2", "#D9558D")}</defs>${cells.map(([c, r, f]) => blk(c, r, f)).join("")}`);
+      }
+      case "stroop": {
+        const tile = (x, y, r, a, b, t, col) => `<g transform="rotate(${r} ${x + 22} ${y + 18})"><rect x="${x}" y="${y}" width="44" height="36" rx="9" fill="url(#${u(a)})"/><rect x="${x + 5}" y="${y + 3}" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="${x + 22}" y="${y + 25}" font-size="15" font-weight="900" text-anchor="middle" fill="${col}" font-family="sans-serif">${t}</text></g>`;
+        return svg(`<defs>${lg(u("a"), "#FFFFFF", "#E6E1FF")}${lg(u("b"), "#FF8A96", "#E23B4E")}${lg(u("c"), "#64A8FF", "#2A63D6")}${lg(u("d"), "#4BE596", "#16A35A")}</defs>
+        ${tile(10, 18, -9, "a", "", "\uD30C\uB791", "#2DBE6E")}${tile(64, 12, 8, "a", "", "\uB178\uB791", "#E23B4E")}
+        <rect x="18" y="66" width="38" height="38" rx="11" fill="url(#${u("b")})"/><rect x="64" y="66" width="38" height="38" rx="11" fill="url(#${u("c")})"/>
+        <circle cx="37" cy="85" r="7" fill="#fff" fill-opacity=".9"/><rect x="76" y="78" width="14" height="14" rx="2.5" fill="#fff" fill-opacity=".9"/>`);
+      }
+      case "bubble": {
+        const b = [[34, 40, 18, "a", "h"], [76, 30, 15, "b", "f"], [90, 64, 13, "c", "s"], [30, 84, 12, "d", "l"]];
+        const sym = (k, x, y, r) => k === "h" ? `<path d="M${x} ${y + r * 0.32}c-${r * 0.5}-${r * 0.3}-${r * 0.5}-${r * 0.74}-${r * 0.22}-${r * 0.74}c${r * 0.12} 0 ${r * 0.2} ${r * 0.08} ${r * 0.22} ${r * 0.18}c${r * 0.02}-${r * 0.1} ${r * 0.1}-${r * 0.18} ${r * 0.22}-${r * 0.18}c${r * 0.28} 0 ${r * 0.28} ${r * 0.44}-${r * 0.22} ${r * 0.74}z" fill="#fff"/>` : k === "f" ? `<ellipse cx="${x}" cy="${y}" rx="${r * 0.32}" ry="${r * 0.18}" fill="#fff"/>` : k === "s" ? `<circle cx="${x}" cy="${y}" r="${r * 0.22}" fill="#fff"/>` : `<path d="M${x - r * 0.26} ${y + r * 0.26}C${x - r * 0.3} ${y - r * 0.2} ${x} ${y - r * 0.32} ${x + r * 0.3} ${y - r * 0.3}C${x + r * 0.3} ${y + r * 0.04} ${x + r * 0.1} ${y + r * 0.3} ${x - r * 0.26} ${y + r * 0.26}z" fill="#fff"/>`;
+        let spikes = "";
+        for (let i = 0; i < 12; i++) {
+          const a = i * Math.PI * 2 / 12;
+          spikes += `<path d="M${(78 + Math.cos(a - 0.2) * 17).toFixed(1)} ${(92 + Math.sin(a - 0.2) * 17).toFixed(1)}L${(78 + Math.cos(a) * 23).toFixed(1)} ${(92 + Math.sin(a) * 23).toFixed(1)}L${(78 + Math.cos(a + 0.2) * 17).toFixed(1)} ${(92 + Math.sin(a + 0.2) * 17).toFixed(1)}z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/>`;
+        }
+        return svg(`<defs>${lg(u("a"), "#FF8FA6", "#D9304C")}${lg(u("b"), "#8CC6FF", "#2F7FE0")}${lg(u("c"), "#FFE38A", "#E0A400")}${lg(u("d"), "#8DF0B6", "#22A85E")}</defs>${b.map(([x, y, r, f, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${u(f)})" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="${x - r * 0.35}" cy="${y - r * 0.42}" rx="${r * 0.3}" ry="${r * 0.16}" fill="#fff" fill-opacity=".6"/>${sym(k, x, y + 1, r)}`).join("")}${spikes}<circle cx="78" cy="92" r="18" fill="#FFD84D" stroke="#0B2E4F" stroke-width="2.2"/><circle cx="72" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="84" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="73" cy="90" r="2.2" fill="#0B2E4F"/><circle cx="85" cy="90" r="2.2" fill="#0B2E4F"/><path d="M74 97q4 4 8 0" fill="none" stroke="#0B2E4F" stroke-width="1.8" stroke-linecap="round"/>`);
+      }
+      case "gate":
+        return svg(`<circle cx="60" cy="40" r="26" fill="#FFD9A0" fill-opacity=".55"/><image href="/static/shots/gate-mark.webp" x="4" y="4" width="112" height="112"/>`);
+      case "meditation": {
+        return svg(`<defs><radialGradient id="${u("o")}" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#FFFDF0"/><stop offset=".35" stop-color="#DDF1F8"/><stop offset="1" stop-color="#6FB1D3"/></radialGradient></defs>
+        <circle cx="60" cy="52" r="40" fill="none" stroke="#BFE6F5" stroke-opacity=".28" stroke-width="2.5"/><circle cx="60" cy="52" r="31" fill="none" stroke="#BFE6F5" stroke-opacity=".5" stroke-width="2.5"/>
+        <circle cx="60" cy="52" r="22" fill="url(#${u("o")})"/>
+        <g fill="#0B1A2E" fill-opacity=".9"><circle cx="24" cy="88" r="7"/><path d="M12 108q1-14 12-15t12 15z"/><circle cx="60" cy="92" r="8"/><path d="M47 112q1-16 13-17t13 17z"/><circle cx="96" cy="88" r="7"/><path d="M84 108q1-14 12-15t12 15z"/></g>
+        <g fill="#BFE6F5"><circle cx="24" cy="81" r="2.2"/><circle cx="60" cy="84" r="2.4"/><circle cx="96" cy="81" r="2.2"/></g>`);
+      }
+      case "merge":
+        return svg(`<defs>${lg(u("a"), "#FFD27A", "#E09A2A")}${lg(u("b"), "#FF9F6E", "#E0603A")}</defs>
+        <rect x="12" y="20" width="38" height="38" rx="10" fill="url(#${u("a")})"/><text x="31" y="47" font-size="22" font-weight="800" text-anchor="middle" fill="#fff" font-family="sans-serif">2</text>
+        <rect x="12" y="64" width="38" height="38" rx="10" fill="url(#${u("a")})"/><text x="31" y="91" font-size="22" font-weight="800" text-anchor="middle" fill="#fff" font-family="sans-serif">2</text>
+        <path d="M56 61h14m-6-7 7 7-7 7" stroke="#A8B5C8" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="74" y="38" width="44" height="44" rx="12" fill="url(#${u("b")})"/><text x="96" y="70" font-size="26" font-weight="900" text-anchor="middle" fill="#fff" font-family="sans-serif">4</text>`);
+      case "memory": {
+        const star = (x, y) => `<path transform="translate(${x - 60} ${y - 32})" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/>`;
+        const back = (x, y) => `<rect x="${x}" y="${y}" width="30" height="40" rx="7" fill="url(#${u("a")})"/><circle cx="${x + 15}" cy="${y + 20}" r="5" fill="#fff" fill-opacity=".35"/>`;
+        const front = (x, y) => `<rect x="${x}" y="${y}" width="30" height="40" rx="7" fill="url(#${u("b")})"/>${star(x + 15, y + 10)}`;
+        return svg(`<defs>${lg(u("a"), "#8E9BFF", "#4C5BD9")}${lg(u("b"), "#FFFFFF", "#E6ECF7")}</defs>${back(10, 22)}${front(45, 22)}${back(80, 22)}${back(10, 68)}${back(45, 68)}${front(80, 68)}`);
+      }
+      case "hidden": {
+        return svg(`<defs>${lg(u("a"), "#FFF4E0", "#FCE0B8")}${lg(u("b"), "#8ED6F5", "#4FA9DA")}</defs>
+        <rect x="12" y="16" width="80" height="62" rx="10" fill="url(#${u("a")})" stroke="#4A3426" stroke-width="3.5"/>
+        <rect x="18" y="22" width="68" height="34" rx="5" fill="url(#${u("b")})"/>
+        <path d="M18 56l18-18 14 12 10-8 26 14z" fill="#5DBB6A"/><circle cx="72" cy="31" r="6" fill="#FFC53D"/>
+        <rect x="24" y="62" width="22" height="9" rx="3" fill="#FF8A3D"/><rect x="52" y="62" width="28" height="9" rx="3" fill="#E8D3B2"/>
+        <path d="M84 86l20 20" stroke="#4A3426" stroke-width="12" stroke-linecap="round"/><path d="M84 86l20 20" stroke="#C9773A" stroke-width="6.5" stroke-linecap="round"/>
+        <circle cx="72" cy="74" r="20" fill="#DFF3FB" fill-opacity=".8" stroke="#4A3426" stroke-width="4"/><circle cx="72" cy="74" r="15" fill="none" stroke="#FFC53D" stroke-width="3"/>
+        <path d="M63 67a10 10 0 0 1 8-6" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>`);
+      }
+      case "rhythm": {
+        const bars = [[22, 0.5], [34, 0.8], [46, 1], [58, 0.65], [70, 0.9], [82, 0.55], [94, 0.75]];
+        return svg(`<defs>${lg(u("a"), "#6FE3F0", "#1A9BB3")}${lg(u("b"), "#B49BFF", "#6D45D9")}</defs>${[18, 34, 50].map((r, i) => `<circle cx="60" cy="60" r="${r}" fill="none" stroke="url(#${u(i % 2 ? "b" : "a")})" stroke-width="3" stroke-opacity="${0.9 - i * 0.25}"/>`).join("")}${bars.map(([x, h]) => `<rect x="${x}" y="${60 - 18 * h}" width="6" height="${36 * h}" rx="3" fill="#fff" fill-opacity=".85"/>`).join("")}`);
+      }
+      default:
+        return svg('<rect x="20" y="20" width="80" height="80" rx="18" fill="#2A3956"/>');
+    }
+  }
+  return __toCommonJS(art_exports);
+})();
+</script>
+<script>
+
+const paths={arrow:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',check:'M5 12l5 5L20 7',home:'M3 10l9-7 9 7v11h-7v-7h-4v7H3Z',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',bars:'M3 21h18M5 17v-5M12 17V3M19 17V8',cup:'M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 15v5m-5 1h10',gear:'M9 3l1-2h4l1 2 3 2 2-.2 2 4-2 2v3l2 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 2-2v-3l-2-2 2-4 2 .2ZM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',wallet:'M20 7H5a2 2 0 0 1 0-4h13v4M3 5v14q0 2 2 2h15V7M21 12h-6v5h6z',target:'M20 12a9 9 0 1 1-9-9M16 12a4 4 0 1 1-5-4M12 12l9-9M17 3v4h4'}
+const ic=(k,w=20)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`
+const ava=`<svg class="avatar" viewBox="0 0 52 52"><path fill="#295e90" d="M4 55Q5 38 26 38T48 55"/><rect x="21" y="34" width="10" height="11" rx="4" fill="#ce865d"/><rect x="10" y="8" width="32" height="32" rx="14" fill="#f8b684"/><path fill="#3a292b" d="M9 28Q3 9 17 6Q34-3 43 13L42 29L37 20L29 12Q25 19 12 19Z"/><g fill="none" stroke="#362b36" stroke-width="2"><rect x="12" y="21" width="12" height="9" rx="4"/><rect x="28" y="21" width="12" height="9" rx="4"/><path d="M24 24h4M22 34Q26 37 30 34"/></g><circle cx="19" cy="25" r="1.5"/><circle cx="33" cy="25" r="1.5"/></svg>`
+let uid=0
+const thumb=id=>`<span class="thumb">${Art.gameArt(id,'u'+uid++)}</span>`
+const title=(t,n='')=>`<div class="heading pair"><h2>${t}</h2><small>${n}</small></div>`
+const names=['하늘','봄빛','루나','은하','해솔','소담','지우','단호','별이','초록','가람','바다']
+const scores=[18450,16920,15780,14100,13200,13050,12800,12480,12300,12170,12050,11920]
+const score=n=>scores[n-1].toLocaleString('ko-KR')+'점'
+function face(n){
+if(n===8)return ava
+const bg=['#98e2f6','#ffbcaa','#d6b8ff','#98dfc6','#ffdf92'][n%5],hair=['#4f3341','#23274a','#a24b2c','#593644'][n%4]
+return `<svg class="avatar" style="background:${bg}" viewBox="0 0 52 52"><circle cx="26" cy="24" r="20" fill="${hair}"/><path fill="${hair}" d="M5 56Q6 40 26 40T47 56"/><rect x="10" y="10" width="32" height="31" rx="14" fill="#ffcea1"/><path fill="${hair}" d="${['M8 25Q3 3 27 5Q46 2 44 24L33 11Q31 22 8 25','M7 25Q7 4 25 4T45 24Q29 24 20 12Z','M7 24Q7 3 25 4T45 23L37 15L33 21L26 14L23 20L16 16Z'][n%3]}"/><g fill="#382636"><circle cx="19" cy="26" r="1.8"/><circle cx="33" cy="26" r="1.8"/><path d="M21 32Q26 41 31 32Z"/></g><path d="M13 30h5m16 0h5" stroke="#f2917c" stroke-width="3"/></svg>`}
+const stars=`<svg class="stars" viewBox="0 0 330 225">${[[26,31],[98,14],[76,55],[257,30],[310,65],[217,63],[232,8],[17,85]].map(([x,y],i)=>`<path transform="translate(${x} ${y}) scale(${i%2?.6:1})" fill="${i%2?'#87caff':'#ffdf84'}" d="M0 -8L2 -2L7 0L2 2L0 8L-2 2L-7 0L-2 -2Z"/>`).join('')}</svg>`
+const podium=`<div class="stage">${stars}${[2,1,3].map(n=>`<div class="${n===1?'first':''}" style="--rim:${['','#ffec92','#d6eeff','#ffc09a'][n]};--end:${['','#f8ac30','#8fa9db','#e18353'][n]}">${n===1?'<svg width="38" height="25" viewBox="0 0 38 25"><path fill="#ffda69" d="M1 5L11 11L19 0L27 11L37 5L33 21H5Z M5 23H33V25H5Z"/></svg>':''}${face(n)}<b>${names[n-1]}</b><small>${score(n)}</small><div class="step" style="height:${[0,75,51,39][n]}px">${n}위</div></div>`).join('')}</div>`
+const emblem=`<svg class="emblem" viewBox="0 0 160 160"><defs><linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#fff8ae"/><stop offset=".6" stop-color="#ffc34d"/><stop offset="1" stop-color="#e37b1f"/></linearGradient></defs><circle cx="80" cy="80" r="65" fill="none" stroke="#fff3" stroke-dasharray="4 6" stroke-width="2"/><path fill="url(#gold)" d="M80 23L130 43L126 100L80 141L34 100L30 43Z"/><path fill="#44298a" stroke="#fff7bf" stroke-width="2" d="M80 31L122 48L119 96L80 130L41 96L38 48Z"/><path fill="#a686ff" d="M80 38L114 53L80 116L46 53Z"/><path fill="#704de3" d="M80 38V116L114 53Z"/><path fill="url(#gold)" stroke="#ffef9b" stroke-width="2" d="M80 45L90 66L114 69L96 85L100 108L80 97L60 108L64 85L46 69L70 66Z"/><path fill="#fff6bf" d="M80 45V78L46 69L70 66Z M131 12l3 11 10 3-10 3-3 11-3-11-10-3 10-3Z M19 83l3 9 8 3-8 3-3 9-3-9-8-3 8-3Z"/></svg>`
+function rows(top){return (top?[1,2,3,4,5,6,7,8,9,10]:[6,7,8,9,10,11]).map(n=>`<div class="entry ${n===8?'mine':''}"><span>${n}위</span>${face(n)}<b class="grow">${names[n-1]}${n===8?' (나)':''}</b><span>${score(n)}</span></div>`).join('')}
+const list=`<div class="heading pair"><h2>내 주변 순위</h2><button class="switch" onclick="toggleList(this)">상위 10명 보기</button></div><div class="card ranks">${rows(false)}</div>`
+function toggleList(el){const top=el.textContent.startsWith('상위');el.textContent=top?'내 주변 보기':'상위 10명 보기';el.previousElementSibling.textContent=top?'상위 10명':'내 주변 순위';el.parentElement.nextElementSibling.innerHTML=rows(top)}
+const goal=()=>`<div class="goal">${thumb('blockflow')}<div><b>블록 맞추기</b><small>내 최고 3,250점 → 목표 3,571점</small></div></div>`
+
+function page(v){
+const a=v==='A',b=v==='B'
+const hero=a?podium+`<div class="hero"><div class="pair"><div class="row">${ava}<div><small>단호 · 내 순위</small><div><strong class="key">8위</strong> <b class="good">↑ 3</b></div></div></div><div style="text-align:right"><b>12,480점</b><br><small>어제보다 3계단 ↑</small></div></div><div class="pair">${ic('target',23)}<b class="grow">7위 추월까지</b><b class="key">321점</b></div></div>`:b?`<div class="hero"><b class="key">나의 추월 목표</b><h1>321점 더 올리면 7위</h1><div class="duel">${[8,7].map(n=>`<div>${face(n)}<b>${n}위 ${names[n-1]}</b><strong>${score(n)}</strong></div>`).join('<span class="pill">320점 차</span>')}</div><div class="pair"><b>격차 60% 좁혔어요</b>${ic('target',23)}</div><div class="track"><i style="width:60%"></i></div><div class="pair"><small>어제 800점 차</small><small>지금 320점 차</small></div></div>${title('7위에 도전하는 방법')}<div class="card">${goal()}<p style="margin-top:12px">다른 점수가 그대로라면 최고 기록을 <b class="key">321점</b> 높여 지우를 앞설 수 있어요.</p></div>`:`<div class="hero">${stars}${emblem}<b class="key">주간 TOP 10 도전</b><h1>8위</h1><b style="font-size:21px">단호 · 12,480점</b><div class="divider"></div><div class="pair"><strong style="font-size:20px">현재 10위 안에 있어요</strong><b class="key">D−5</b></div><div style="margin-top:5px">일요일 마감 때 10위 이내면 배지 획득</div></div>${title('지킬 순위와 다음 목표')}<div class="card"><div class="pair"><b>11위보다 앞선 점수</b><h2 class="good">430점</h2></div><small>11위 가람 · 12,050점</small><div class="divider"></div><div class="pair"><b>5위 추월까지</b><h2 class="key">721점</h2></div><small>5위 해솔 · 13,200점</small><div class="track"><i style="width:94.54%"></i></div><div class="pair"><small>내 점수 12,480</small><small>목표 13,201</small></div></div>`
+return `<section class="shell ${v}"><div class="label"><b>${v}</b>${a?'챔피언 시상대':b?'한 계단 추월전':'주간 배지 도전'}</div><article><div class="wrap"><div class="bar"><div class="row">${Art.logoArt('lg'+v).replace('width="120" height="120"','width="33" height="33"')}<strong>종합 순위</strong></div><span class="pill key">${ic('cup',18)} 이번 주</span></div><div class="date pair"><span>12.14 – 12.20</span><span>128명 참여</span></div>${hero}${list}${a?title('7위 도전 목표')+goal():''}<div class="note">종합 점수는 훈련별 기록을 합산해요.<br>동점이면 먼저 달성한 분이 앞서요.</div></div><nav>${['투데이','훈련','내 기록','순위'].map((n,i)=>`<div class="${i===3?'here':''}">${ic(['home','grid','bars','cup'][i],23)}${n}</div>`).join('')}</nav></article></section>`
+}
+function display(k){
+ document.querySelector('main').innerHTML=(k?['ABC'[k-1]]:['A','B','C']).map(page).join('')
+ document.querySelectorAll('header button').forEach((x,i)=>x.classList.toggle('sel',i===k))
+ window.scrollTo(0,0)
+}
+document.querySelectorAll('header button').forEach((x,i)=>x.onclick=()=>display(i))
+display(innerWidth<600?1:0)
+</script></html>

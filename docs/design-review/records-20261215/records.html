@@ -1,0 +1,159 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>내 기록 · 시안 비교</title>
+<style>
+*{box-sizing:border-box;margin:0}body{font:16px/1.45 -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;background:#e7ebf1;color:#132648;letter-spacing:-.4px;word-break:keep-all}button,select{font:inherit;color:inherit;border:none;background:none;cursor:pointer;letter-spacing:inherit}svg{vertical-align:middle;flex-shrink:0}header{position:sticky;top:0;z-index:10;text-align:center;padding:14px;background:#101a30;color:#fff}header button{padding:9px 14px;border-radius:20px;font-weight:700}header button.sel{background:white;color:#132648}header p{font-size:14px;color:#c7d6f4;margin-top:9px}
+main{display:flex;justify-content:center;align-items:start;gap:22px;padding:26px 0}.shell{width:390px;max-width:100vw}.label{display:flex;align-items:center;gap:12px;padding:0 2px 17px;font-size:22px;font-weight:800}.label b{display:grid;place-items:center;width:37px;height:37px;border-radius:12px;background:#17315d;color:white}.B .label b{background:#087c68}.C .label b{background:#6642bc}
+article{--bg:#09162f;--card:#13264b;--fg:#f8fbff;--sub:#baccE7;--key:#ffda73;--edge:#ffffff1c;--well:#081831;--ink:#182341;--good:#71e6c2;background:var(--bg);color:var(--fg);box-shadow:0 9px 32px #17294717;overflow:clip;border-radius:22px;position:relative;font-variant-numeric:tabular-nums}
+.B article{--bg:#f2f7f4;--card:#fff;--fg:#173b34;--sub:#506c65;--key:#007663;--well:#eaf4ef;--edge:#dceae3;--ink:white;--good:#007763}
+.C article{--bg:#161329;--card:#25213e;--fg:#fff;--sub:#d0c9e8;--key:#ffe18a;--edge:#ffffff22;--well:#19162e;--ink:#302043;--good:#9eeadf}
+.wrap{padding:0 16px 24px}.row,.bar,.pair,nav,.stat,.tabs,.data,.ic{display:flex;align-items:center;gap:11px}.bar,.pair{justify-content:space-between}.bar{height:66px}.bar strong{font-size:25px;letter-spacing:-1px}.grow{flex:1;min-width:0}.sub,small{color:var(--sub);font-size:15px;font-weight:500}.key{color:var(--key)}.good{color:var(--good)}.card,.hero{padding:17px;border-radius:22px;background:var(--card);border:1px solid var(--edge)}.B .card{box-shadow:0 4px 12px #20503904}.profile{padding:3px 1px 18px}.profile b{font-size:20px}.profile small{display:flex;margin-top:2px}.xp{height:6px;background:var(--edge);border-radius:9px;margin:7px 0 4px}.xp i{display:block;height:100%;border-radius:8px;background:var(--key);width:21%}.avatar{width:54px;height:54px;border-radius:50%;background:#ffcf9c;border:2px solid #ffffff75;overflow:hidden;flex:none}.pill{font-size:14px;font-weight:700;padding:5px 10px;border-radius:22px;background:var(--well);white-space:nowrap}
+.tabs{background:var(--well);padding:5px;border-radius:16px;gap:3px;border:1px solid var(--edge)}.tabs button{flex:1;font-weight:700;border-radius:12px;color:var(--sub);padding:10px 0}.tabs .on{background:var(--key);color:var(--ink);font-weight:800}.date{font-size:15px;font-weight:600;color:var(--sub);margin:14px 2px 10px}.hero{position:relative;overflow:hidden;background:linear-gradient(130deg,#1b386c,#112448)}.hero h1{font-size:34px;line-height:1.22;margin:6px 0}.stat{text-align:center;gap:0}.stat>div{flex:1}.stat>div+div{border-left:1px solid var(--edge)}.stat b{display:block;font-size:23px;margin-top:4px}.stat small{font-size:15px}.bars{display:flex;align-items:end;justify-content:space-between;height:111px;margin:9px 0 0;gap:7px}.bars>div{flex:1;text-align:center;color:var(--sub);font-size:14px}.bars i{display:block;width:70%;margin:0 auto 5px;border-radius:6px;background:linear-gradient(#83c5ff,#4277df)}.bars .hot i{background:linear-gradient(#ffe192,#f2af32)}.bars .hot{color:var(--key);font-weight:800}.pay{margin-top:12px;background:#ffdb7110;border-color:#ffd97647}.pay b{font-size:24px}.pay .pair+.pair{padding-top:12px;margin-top:12px;border-top:1px solid var(--edge)}.B .pay{background:var(--card);border-color:var(--edge)}
+h2{font-size:21px;letter-spacing:-.8px}.heading{margin:26px 1px 12px}.heading small{font-size:14px}.list{padding:0 15px}.data{min-height:82px}.data+.data,.line+.line{border-top:1px solid var(--edge)}.data b{font-size:18px;display:block}.data small{display:block;margin-top:3px}.data strong{font-size:18px}.thumb{width:47px;height:47px;flex:none;overflow:hidden;border-radius:14px}.thumb svg{width:100%;height:100%}.align{text-align:right;white-space:nowrap}.line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:15px 0}.line small{display:block}.more{border-top:1px solid var(--edge);color:var(--key);padding:14px 0;text-align:center;font-weight:700}.next{margin-top:18px;background:linear-gradient(125deg,#233e74,#16284d)}.next h2{margin:7px 0 4px}.btn{margin-top:14px;background:var(--key);color:var(--ink);font-size:18px;font-weight:800;padding:12px;text-align:center;border-radius:14px}.next .thumb{height:59px;width:59px}.B .next{background:#ddf3e8}.C .next{background:linear-gradient(120deg,#4c3481,#292049)}.chart{width:100%;margin:8px 0 0}.axis{display:flex;justify-content:space-around;font-size:14px;color:var(--sub)}.links{margin:18px 0}.links .line{font-weight:650}.note{font-size:14px;text-align:center;color:var(--sub);line-height:1.6}nav{position:sticky;bottom:0;background:var(--bg);padding:12px 6px 15px;border-top:1px solid var(--edge);z-index:3}nav div{flex:1;font-size:14px;font-weight:700;text-align:center;color:var(--sub)}nav svg{display:block;margin:0 auto 5px}nav .here{color:var(--key)}
+.B .hero{background:linear-gradient(130deg,#d3f3e4,#effbf1);border-color:#c6e9d9}.B .hero h1{font-size:30px}.week{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;padding-top:19px}.week b{border-radius:50%;width:34px;height:34px;display:grid;place-items:center;background:#ffffffc9;color:#647c72;margin:5px auto 0}.week b.done{background:#08846e;color:white}.week b.now{outline:2px solid #08846e;outline-offset:3px}.B .tabs .on{background:white;color:var(--key);box-shadow:0 2px 6px #063d3019}.B .tabs{background:#dfebe5}.B .stat{margin-top:14px}.B .stat b{color:#007562}.B .thumb{border-radius:50%}.B .data{min-height:89px}.B .heading h2{font-size:22px}.art{position:absolute;top:2px;right:4px;width:119px}.C .hero{background:radial-gradient(ellipse at 89% 15%,#9466ed 0,transparent 55%),linear-gradient(128deg,#5231a3,#382474);padding:20px}.C .hero h1{font-size:39px;color:#ffe18a}.C .hero small{color:#f1eaff}.C .hero .art{width:129px;top:6px}.C .hero .pair{border-top:1px solid #ffffff40;margin-top:18px;padding-top:13px}.C .tabs .on{background:#af96ff;color:#20163d}.C .stat{padding:15px 0}.C .data{min-height:77px}.C .profile{padding:0 0 16px}.C .keyText{color:#cbb7ff}
+.capture header,.single .label{display:none}.single article{border-radius:0}.single main{padding:0}.single .shell{flex-shrink:0}.capture nav{position:relative}.summary article{height:859px}.summary nav{position:absolute;left:0;right:0;bottom:0}.summary article:after{content:'';position:absolute;bottom:78px;left:0;right:0;height:28px;background:linear-gradient(transparent,var(--bg))}
+@media(max-width:1200px){main{flex-wrap:wrap}}@media(max-width:415px){.wrap{padding-inline:14px}.card,.hero{padding:14px}.list{padding:0 13px}header button{padding:8px 12px}.profile small{font-size:14px}.data{gap:8px}}
+.profile small.pair{display:flex;justify-content:space-between}.data small,.line small{font-size:15.5px}.data .align small{font-size:15px}.B .hero h1{letter-spacing:-1px}.B .stat{padding:13px 6px}.B .data{min-height:87px}
+@media(max-width:360px){.profile .pair{gap:4px}.profile small{font-size:13px}.profile b{font-size:17px}.profile .avatar{width:42px;height:42px}.thumb{height:36px;width:36px}.data .grow small,.data .align small{font-size:14px}.data b{font-size:17px}.art,.C .hero .art{width:95px}.week b{width:27px;height:27px}.stat b{font-size:20px}.stat small{font-size:14px}.tabs button{font-size:15px}}
+</style>
+<header><div><button data-id="0">전체 비교</button><button data-id="1">A</button><button data-id="2">B</button><button data-id="3">C</button></div><p>내 기록 디자인 시안 · 예시 데이터 · 실제 지급과 무관합니다</p></header><main></main>
+<script>"use strict";
+var Art = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // src/portal/art.ts
+  var art_exports = {};
+  __export(art_exports, {
+    gameArt: () => gameArt,
+    logoArt: () => logoArt
+  });
+  var lg = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+  var svg = (inner) => `<svg viewBox="0 0 120 120" width="120" height="120" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${inner}</svg>`;
+  function logoArt(uid) {
+    const u = (k) => `lg-${uid}-${k}`;
+    return svg(`<defs>${lg(u("a"), "#6EA8FF", "#3566D6")}${lg(u("b"), "#6FE3F0", "#1A9BB3")}${lg(u("c"), "#B49BFF", "#6D45D9")}${lg(u("d"), "#FFE08A", "#D9A21E")}</defs>
+    <path d="M33 37 L60 60 L87 37 M33 83 L60 60 L87 83" stroke="#A8B5C8" stroke-opacity=".45" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <rect x="14" y="18" width="38" height="38" rx="10" fill="url(#${u("a")})"/><rect x="14" y="64" width="38" height="38" rx="10" fill="url(#${u("c")})"/>
+    <rect x="68" y="64" width="38" height="38" rx="10" fill="url(#${u("b")})"/><circle cx="87" cy="37" r="15" fill="url(#${u("d")})"/>
+    <circle cx="87" cy="37" r="22" fill="none" stroke="#E9B949" stroke-opacity=".5" stroke-width="2.4"/><circle cx="60" cy="60" r="4.2" fill="#F1F5F9"/>`);
+  }
+  function gameArt(id, uid) {
+    const u = (k) => `${id}-${uid}-${k}`;
+    switch (id) {
+      case "blockflow": {
+        const blk = (c, r, f) => {
+          const x = 14 + c * 23.5, y = 14 + r * 23.5, s = 21;
+          return `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${s * 0.22}" fill="url(#${u(f)})"/><rect x="${x + 3}" y="${y + 2.5}" width="${s * 0.5}" height="2.1" rx="1" fill="#fff" fill-opacity=".38"/>`;
+        };
+        const cells = [[0, 0, "a"], [1, 0, "a"], [3, 0, "d"], [0, 1, "a"], [2, 1, "b"], [3, 1, "d"], [0, 2, "c"], [1, 2, "c"], [2, 2, "b"], [3, 2, "b"], [1, 3, "e"], [2, 3, "e"]];
+        return svg(`<defs>${lg(u("a"), "#6EA8FF", "#3566D6")}${lg(u("b"), "#6FE3F0", "#1A9BB3")}${lg(u("c"), "#B49BFF", "#6D45D9")}${lg(u("d"), "#FFD27A", "#E09A2A")}${lg(u("e"), "#FF9DC2", "#D9558D")}</defs>${cells.map(([c, r, f]) => blk(c, r, f)).join("")}`);
+      }
+      case "stroop": {
+        const tile = (x, y, r, a, b, t, col) => `<g transform="rotate(${r} ${x + 22} ${y + 18})"><rect x="${x}" y="${y}" width="44" height="36" rx="9" fill="url(#${u(a)})"/><rect x="${x + 5}" y="${y + 3}" width="22" height="3" rx="1.5" fill="#fff" fill-opacity=".4"/><text x="${x + 22}" y="${y + 25}" font-size="15" font-weight="900" text-anchor="middle" fill="${col}" font-family="sans-serif">${t}</text></g>`;
+        return svg(`<defs>${lg(u("a"), "#FFFFFF", "#E6E1FF")}${lg(u("b"), "#FF8A96", "#E23B4E")}${lg(u("c"), "#64A8FF", "#2A63D6")}${lg(u("d"), "#4BE596", "#16A35A")}</defs>
+        ${tile(10, 18, -9, "a", "", "\uD30C\uB791", "#2DBE6E")}${tile(64, 12, 8, "a", "", "\uB178\uB791", "#E23B4E")}
+        <rect x="18" y="66" width="38" height="38" rx="11" fill="url(#${u("b")})"/><rect x="64" y="66" width="38" height="38" rx="11" fill="url(#${u("c")})"/>
+        <circle cx="37" cy="85" r="7" fill="#fff" fill-opacity=".9"/><rect x="76" y="78" width="14" height="14" rx="2.5" fill="#fff" fill-opacity=".9"/>`);
+      }
+      case "bubble": {
+        const b = [[34, 40, 18, "a", "h"], [76, 30, 15, "b", "f"], [90, 64, 13, "c", "s"], [30, 84, 12, "d", "l"]];
+        const sym = (k, x, y, r) => k === "h" ? `<path d="M${x} ${y + r * 0.32}c-${r * 0.5}-${r * 0.3}-${r * 0.5}-${r * 0.74}-${r * 0.22}-${r * 0.74}c${r * 0.12} 0 ${r * 0.2} ${r * 0.08} ${r * 0.22} ${r * 0.18}c${r * 0.02}-${r * 0.1} ${r * 0.1}-${r * 0.18} ${r * 0.22}-${r * 0.18}c${r * 0.28} 0 ${r * 0.28} ${r * 0.44}-${r * 0.22} ${r * 0.74}z" fill="#fff"/>` : k === "f" ? `<ellipse cx="${x}" cy="${y}" rx="${r * 0.32}" ry="${r * 0.18}" fill="#fff"/>` : k === "s" ? `<circle cx="${x}" cy="${y}" r="${r * 0.22}" fill="#fff"/>` : `<path d="M${x - r * 0.26} ${y + r * 0.26}C${x - r * 0.3} ${y - r * 0.2} ${x} ${y - r * 0.32} ${x + r * 0.3} ${y - r * 0.3}C${x + r * 0.3} ${y + r * 0.04} ${x + r * 0.1} ${y + r * 0.3} ${x - r * 0.26} ${y + r * 0.26}z" fill="#fff"/>`;
+        let spikes = "";
+        for (let i = 0; i < 12; i++) {
+          const a = i * Math.PI * 2 / 12;
+          spikes += `<path d="M${(78 + Math.cos(a - 0.2) * 17).toFixed(1)} ${(92 + Math.sin(a - 0.2) * 17).toFixed(1)}L${(78 + Math.cos(a) * 23).toFixed(1)} ${(92 + Math.sin(a) * 23).toFixed(1)}L${(78 + Math.cos(a + 0.2) * 17).toFixed(1)} ${(92 + Math.sin(a + 0.2) * 17).toFixed(1)}z" fill="#FFB21E" stroke="#0B2E4F" stroke-width="1.6" stroke-linejoin="round"/>`;
+        }
+        return svg(`<defs>${lg(u("a"), "#FF8FA6", "#D9304C")}${lg(u("b"), "#8CC6FF", "#2F7FE0")}${lg(u("c"), "#FFE38A", "#E0A400")}${lg(u("d"), "#8DF0B6", "#22A85E")}</defs>${b.map(([x, y, r, f, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${u(f)})" stroke="#0B2E4F" stroke-width="2"/><ellipse cx="${x - r * 0.35}" cy="${y - r * 0.42}" rx="${r * 0.3}" ry="${r * 0.16}" fill="#fff" fill-opacity=".6"/>${sym(k, x, y + 1, r)}`).join("")}${spikes}<circle cx="78" cy="92" r="18" fill="#FFD84D" stroke="#0B2E4F" stroke-width="2.2"/><circle cx="72" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="84" cy="89" r="4.6" fill="#fff" stroke="#0B2E4F" stroke-width="1.4"/><circle cx="73" cy="90" r="2.2" fill="#0B2E4F"/><circle cx="85" cy="90" r="2.2" fill="#0B2E4F"/><path d="M74 97q4 4 8 0" fill="none" stroke="#0B2E4F" stroke-width="1.8" stroke-linecap="round"/>`);
+      }
+      case "gate":
+        return svg(`<circle cx="60" cy="40" r="26" fill="#FFD9A0" fill-opacity=".55"/><image href="/static/shots/gate-mark.webp" x="4" y="4" width="112" height="112"/>`);
+      case "meditation": {
+        return svg(`<defs><radialGradient id="${u("o")}" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#FFFDF0"/><stop offset=".35" stop-color="#DDF1F8"/><stop offset="1" stop-color="#6FB1D3"/></radialGradient></defs>
+        <circle cx="60" cy="52" r="40" fill="none" stroke="#BFE6F5" stroke-opacity=".28" stroke-width="2.5"/><circle cx="60" cy="52" r="31" fill="none" stroke="#BFE6F5" stroke-opacity=".5" stroke-width="2.5"/>
+        <circle cx="60" cy="52" r="22" fill="url(#${u("o")})"/>
+        <g fill="#0B1A2E" fill-opacity=".9"><circle cx="24" cy="88" r="7"/><path d="M12 108q1-14 12-15t12 15z"/><circle cx="60" cy="92" r="8"/><path d="M47 112q1-16 13-17t13 17z"/><circle cx="96" cy="88" r="7"/><path d="M84 108q1-14 12-15t12 15z"/></g>
+        <g fill="#BFE6F5"><circle cx="24" cy="81" r="2.2"/><circle cx="60" cy="84" r="2.4"/><circle cx="96" cy="81" r="2.2"/></g>`);
+      }
+      case "merge":
+        return svg(`<defs>${lg(u("a"), "#FFD27A", "#E09A2A")}${lg(u("b"), "#FF9F6E", "#E0603A")}</defs>
+        <rect x="12" y="20" width="38" height="38" rx="10" fill="url(#${u("a")})"/><text x="31" y="47" font-size="22" font-weight="800" text-anchor="middle" fill="#fff" font-family="sans-serif">2</text>
+        <rect x="12" y="64" width="38" height="38" rx="10" fill="url(#${u("a")})"/><text x="31" y="91" font-size="22" font-weight="800" text-anchor="middle" fill="#fff" font-family="sans-serif">2</text>
+        <path d="M56 61h14m-6-7 7 7-7 7" stroke="#A8B5C8" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="74" y="38" width="44" height="44" rx="12" fill="url(#${u("b")})"/><text x="96" y="70" font-size="26" font-weight="900" text-anchor="middle" fill="#fff" font-family="sans-serif">4</text>`);
+      case "memory": {
+        const star = (x, y) => `<path transform="translate(${x - 60} ${y - 32})" d="M60 32l3.5 7 7.5 1-5.5 5 1.4 7.6L60 49l-6.9 3.6 1.4-7.6-5.5-5 7.5-1z" fill="#F0BE4A"/>`;
+        const back = (x, y) => `<rect x="${x}" y="${y}" width="30" height="40" rx="7" fill="url(#${u("a")})"/><circle cx="${x + 15}" cy="${y + 20}" r="5" fill="#fff" fill-opacity=".35"/>`;
+        const front = (x, y) => `<rect x="${x}" y="${y}" width="30" height="40" rx="7" fill="url(#${u("b")})"/>${star(x + 15, y + 10)}`;
+        return svg(`<defs>${lg(u("a"), "#8E9BFF", "#4C5BD9")}${lg(u("b"), "#FFFFFF", "#E6ECF7")}</defs>${back(10, 22)}${front(45, 22)}${back(80, 22)}${back(10, 68)}${back(45, 68)}${front(80, 68)}`);
+      }
+      case "hidden": {
+        return svg(`<defs>${lg(u("a"), "#FFF4E0", "#FCE0B8")}${lg(u("b"), "#8ED6F5", "#4FA9DA")}</defs>
+        <rect x="12" y="16" width="80" height="62" rx="10" fill="url(#${u("a")})" stroke="#4A3426" stroke-width="3.5"/>
+        <rect x="18" y="22" width="68" height="34" rx="5" fill="url(#${u("b")})"/>
+        <path d="M18 56l18-18 14 12 10-8 26 14z" fill="#5DBB6A"/><circle cx="72" cy="31" r="6" fill="#FFC53D"/>
+        <rect x="24" y="62" width="22" height="9" rx="3" fill="#FF8A3D"/><rect x="52" y="62" width="28" height="9" rx="3" fill="#E8D3B2"/>
+        <path d="M84 86l20 20" stroke="#4A3426" stroke-width="12" stroke-linecap="round"/><path d="M84 86l20 20" stroke="#C9773A" stroke-width="6.5" stroke-linecap="round"/>
+        <circle cx="72" cy="74" r="20" fill="#DFF3FB" fill-opacity=".8" stroke="#4A3426" stroke-width="4"/><circle cx="72" cy="74" r="15" fill="none" stroke="#FFC53D" stroke-width="3"/>
+        <path d="M63 67a10 10 0 0 1 8-6" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>`);
+      }
+      case "rhythm": {
+        const bars = [[22, 0.5], [34, 0.8], [46, 1], [58, 0.65], [70, 0.9], [82, 0.55], [94, 0.75]];
+        return svg(`<defs>${lg(u("a"), "#6FE3F0", "#1A9BB3")}${lg(u("b"), "#B49BFF", "#6D45D9")}</defs>${[18, 34, 50].map((r, i) => `<circle cx="60" cy="60" r="${r}" fill="none" stroke="url(#${u(i % 2 ? "b" : "a")})" stroke-width="3" stroke-opacity="${0.9 - i * 0.25}"/>`).join("")}${bars.map(([x, h]) => `<rect x="${x}" y="${60 - 18 * h}" width="6" height="${36 * h}" rx="3" fill="#fff" fill-opacity=".85"/>`).join("")}`);
+      }
+      default:
+        return svg('<rect x="20" y="20" width="80" height="80" rx="18" fill="#2A3956"/>');
+    }
+  }
+  return __toCommonJS(art_exports);
+})();
+</script>
+<script>
+
+const paths={arrow:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',check:'M5 12l5 5L20 7',home:'M3 10l9-7 9 7v11h-7v-7h-4v7H3Z',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',bars:'M3 21h18M5 17v-5M12 17V3M19 17V8',cup:'M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 15v5m-5 1h10',gear:'M9 3l1-2h4l1 2 3 2 2-.2 2 4-2 2v3l2 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 2-2v-3l-2-2 2-4 2 .2ZM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',wallet:'M20 7H5a2 2 0 0 1 0-4h13v4M3 5v14q0 2 2 2h15V7M21 12h-6v5h6z',target:'M20 12a9 9 0 1 1-9-9M16 12a4 4 0 1 1-5-4M12 12l9-9M17 3v4h4'}
+const ic=(k,w=20)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`
+const ava=`<svg class="avatar" viewBox="0 0 52 52"><path fill="#295e90" d="M4 55Q5 38 26 38T48 55"/><rect x="21" y="34" width="10" height="11" rx="4" fill="#ce865d"/><rect x="10" y="8" width="32" height="32" rx="14" fill="#f8b684"/><path fill="#3a292b" d="M9 28Q3 9 17 6Q34-3 43 13L42 29L37 20L29 12Q25 19 12 19Z"/><g fill="none" stroke="#362b36" stroke-width="2"><rect x="12" y="21" width="12" height="9" rx="4"/><rect x="28" y="21" width="12" height="9" rx="4"/><path d="M24 24h4M22 34Q26 37 30 34"/></g><circle cx="19" cy="25" r="1.5"/><circle cx="33" cy="25" r="1.5"/></svg>`
+const leaf=`<svg class="art" viewBox="0 0 120 115"><circle cx="68" cy="60" r="46" fill="#fff" opacity=".6"/><ellipse cx="63" cy="98" rx="35" ry="5" fill="#c3e7d8"/><path d="M63 74Q60 43 76 27" stroke="#106c56" stroke-width="5" fill="none"/><path d="M63 58Q32 61 27 30Q60 25 63 58" fill="#4ab980"/><path d="M64 44Q65 12 101 15Q101 47 64 44" fill="#008872"/><path d="M39 63H88L81 91Q62 102 45 91Z" fill="#f4965e"/><rect x="34" y="58" width="58" height="11" rx="5" fill="#ffb16f"/><circle cx="55" cy="77" r="2.3"/><circle cx="71" cy="77" r="2.3"/><path d="M59 81q4 5 8 0" fill="none" stroke="#653e27" stroke-width="2"/><path d="M25 9l3 7 7 3-7 3-3 7-3-7-7-3 7-3zM98 43l3 6 6 3-6 3-3 6-3-6-6-3 6-3z" fill="#ffc03b"/></svg>`
+const coin=`<svg class="art" viewBox="0 0 130 120"><defs><linearGradient id="coin" x2=".55" y2="1"><stop stop-color="#fff9b3"/><stop offset=".52" stop-color="#ffdb65"/><stop offset="1" stop-color="#ff9d34"/></linearGradient></defs><ellipse cx="68" cy="98" rx="49" ry="9" fill="#301673" opacity=".4"/>${[91,82,73].map(y=>`<rect x="22" y="${y-10}" width="63" height="18" rx="9" fill="url(#coin)" stroke="#cb7726"/><ellipse cx="53" cy="${y-8}" rx="31" ry="7" fill="#ffdf73"/>`).join('')}<g transform="rotate(18 77 54)"><circle cx="76" cy="58" r="34" fill="#d8761a"/><circle cx="76" cy="54" r="34" fill="url(#coin)" stroke="#fff49a" stroke-width="2"/><circle cx="76" cy="54" r="26" fill="#f5a231" stroke="#ffe78b" stroke-width="3"/><path d="M85 44a13 13 0 1 0 0 20" stroke="#fff3aa" stroke-width="8" stroke-linecap="round" fill="none"/></g><path d="M27 17l3 10 9 3-9 3-3 10-3-10-9-3 9-3zM110 69l2 8 8 2-8 2-2 8-2-8-8-2 8-2z" fill="white"/></svg>`
+const info=[['memory','기억의 마을','기억력',3,9,20,'4 / 30단계'],['hidden','숨은그림','관찰력',2,6,10,'9 / 100단계'],['bubble','버블바다','순발력',3,8,25,'7 / 30단계'],['stroop','색깔 맞히기','집중력',3,7,30,'3 / 15단계'],['blockflow','블록 맞추기','사고력',1,5,0,'최고 3,210점']]
+let uid=0
+const thumb=id=>`<span class="thumb">${Art.gameArt(id,'u'+uid++)}</span>`
+const title=(t,n='')=>`<div class="heading pair"><h2>${t}</h2><small>${n}</small></div>`
+const period=`<div class="tabs">${['오늘','이번 주','이번 달','누적'].map((n,i)=>`<button class="${i===1?'on':''}">${n}</button>`).join('')}</div><div class="date pair"><span>12월 14일 – 20일</span><span>한국 시간</span></div>`
+const stats=`<div class="stat">${['훈련 완료','훈련 시간','연속 훈련'].map((x,i)=>`<div><small>${x}</small><b>${['12회','35분','5일'][i]}</b></div>`).join('')}</div>`
+const wallet=`<div class="card pay"><div class="pair"><span class="row">${ic('wallet',22)} 받은 크레딧</span><b class="key">+85 C</b></div><div class="pair sub"><span>월드 지갑 잔액</span><strong>131,630 C</strong></div></div>`
+const bars=`<div class="bars">${[0,0,2,3,1,2,4].map((n,i)=>`<div class="${i===6?'hot':''}">${n||''}<i style="height:${n*14+3}px"></i>${'월화수목금토일'[i]}</div>`).join('')}</div>`
+const week=`<div class="week">${Array.from('월화수목금토일').map((x,i)=>`<div><small>${x}</small><b class="${i>1?'done':''} ${i===6?'now':''}">${i>1?ic('check'):i+14}</b></div>`).join('')}</div>`
+const rec=`<div class="card next"><div class="row"><div class="grow"><b class="key">다음 보상 도전</b><h2>기억의 마을 5단계</h2><span>처음 통과하면 <b class="key">+5 C</b></span></div>${thumb('memory')}</div><div class="btn">훈련 시작하기 ${ic('arrow',17)}</div></div>`
+const history=title('크레딧 지급 내역','최근 3건')+`<div class="list card">${[['색깔 맞히기','3단계 첫 통과',10],['버블바다','7단계 첫 통과',5],['기억의 마을','오늘 첫 훈련',10]].map(([n,d,v])=>`<div class="line"><div><b>${n}</b><small>12.20 · ${d}</small></div><div class="align"><b class="key">+${v} C</b><small class="good">지급 완료</small></div></div>`).join('')}<div class="more">전체 지급 내역 보기 ${ic('arrow',16)}</div></div>`
+const chart=title('일일 최고점','버블바다 '+ic('down',16))+`<div class="card"><div class="pair"><b style="font-size:23px">2,480점</b><span class="sub">이번 주 최고</span></div><svg class="chart" viewBox="0 0 320 107"><path d="M0 28H320M0 62H320M0 96H320" stroke="var(--edge)" stroke-dasharray="4 4"/><path d="M114 72L206 50L297 20V96H114Z" fill="var(--good)" opacity=".11"/><path d="M114 72L206 50L297 20" stroke="var(--good)" stroke-width="3" fill="none"/>${[[114,72,1820],[206,50,2100],[297,20,2480]].map(([x,y,n])=>`<circle cx="${x}" cy="${y}" r="5" fill="var(--good)"/><text x="${x}" y="${y-10}" text-anchor="middle" fill="var(--fg)" font-size="14">${n.toLocaleString('en')}</text>`).join('')}</svg><div class="axis">${Array.from('월화수목금토일').map(d=>'<span>'+d+'</span>').join('')}</div></div>`
+
+function page(v){
+const a=v==='A',b=v==='B',c=v==='C'
+const profile=`<div class="profile row">${ava}<div class="grow"><div class="pair"><b>단호 <span class="key keyText" style="font-size:16px">Lv.7</span></b><small>원브레인월드 회원</small></div><div class="xp"><i></i></div><small class="pair"><span>STARTER</span><span>92 / 445 XP</span></small></div></div>`
+const list=title(c?'훈련별 지급액':'훈련별 성과',c?'이번 주':'받은 크레딧')+`<div class="list card">${(c?[...info].sort((l,r)=>r[5]-l[5]):info).map(([id,n,d,count,min,pay,level])=>`<div class="data">${thumb(id)}<div class="grow"><b>${n}</b><small>${count}회 · ${min}분 · ${d}</small></div><div class="align"><strong class="${pay?'key':'good'}">${pay?'+'+pay+' C':'완료 '+ic('check',16)}</strong><small>${level}</small></div></div>`).join('')}<div class="more">훈련별 상세 기록 ${ic('arrow',16)}</div></div>`
+const h=a?`<div class="hero">${stats}${bars}</div>${wallet}`:b?`<div class="hero">${leaf}<b class="key">이번 주 훈련 습관</b><h1>5일 연속</h1>오늘도 해냈어요!${week}</div><div class="card stat"><div><small>완료</small><b>12회</b></div><div><small>시간</small><b>35분</b></div><div><small>받은 크레딧</small><b>+85 C</b></div></div>`:`<div class="hero">${coin}<b>이번 주 받은 크레딧</b><h1>+85 C</h1><small>월드 지갑 지급 완료</small><div class="pair"><span>지갑 잔액</span><b style="font-size:21px">131,630 C</b></div></div>`
+const footer=`<div class="card list links">${['데일리 미션','크레딧 받는 방법','프로필 그림 · 소리 설정'].map((n,i)=>`<div class="line">${ic(['target','wallet','gear'][i])}<span class="grow">${n}</span>${ic('arrow',17)}</div>`).join('')}</div><p class="note">훈련 기록은 일상 속 두뇌 활동을 돌아보기 위한<br>참고 자료입니다.</p>`
+return `<section class="shell ${v}"><div class="label"><b>${v}</b>${a?'성과 한눈에':b?'매일의 습관':'크레딧 중심'}</div><article><div class="wrap"><div class="bar"><div class="row">${Art.logoArt('lg'+v).replace('width="120" height="120"','width="33" height="33"')}<strong>내 기록</strong></div>${ic('gear',23)}</div>${profile}${period}${h}${a?list+rec+chart+history:b?rec+list+chart+'<div class="pair card pay"><span>월드 지갑 잔액</span><b class="key">131,630 C</b></div>'+history:history+title('나의 훈련 습관')+'<div class="card">'+stats+bars+'</div>'+list+rec+chart}${footer}</div><nav>${['투데이','훈련','내 기록','순위'].map((n,i)=>`<div class="${i===2?'here':''}">${ic(['home','grid','bars','cup'][i],23)}${n}</div>`).join('')}</nav></article></section>`
+}
+function display(k){
+ document.querySelector('main').innerHTML=(k?['ABC'[k-1]]:['A','B','C']).map(page).join('')
+ document.querySelectorAll('header button').forEach((x,i)=>x.classList.toggle('sel',i===k))
+ window.scrollTo(0,0)
+}
+document.querySelectorAll('header button').forEach((x,i)=>x.onclick=()=>display(i))
+display(innerWidth<600?1:0)
+</script></html>

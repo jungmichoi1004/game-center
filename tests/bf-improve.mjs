@@ -136,7 +136,7 @@ async function realDrag(p, ctx, slot) {
   const m1 = await p.evaluate(() => window.__bt.game.moves)
   await p.tap('#result-undo'); await p.waitForTimeout(600)
   check(!(await p.evaluate(() => window.__bt.game.over)) && (await p.evaluate(() => window.__bt.game.moves)) === m1 - 1, '④ undo from result resumes the game one move back')
-  check(await p.evaluate(() => JSON.parse(localStorage.getItem('bt:localStats')).games) === 0, '④ undone game removed from local stats')
+  check(await p.evaluate(() => JSON.parse(localStorage.getItem('bt:localStats:' + JSON.parse(localStorage.getItem('bt:profileCache')).id)).games) === 0, '④ undone game removed from local stats')
   const s1b = await p.evaluate(BOT)
   await p.waitForSelector('#result.show', { timeout: 5000 }); await p.waitForTimeout(900)
   check(/첫 기록/.test(await p.textContent('#result')) && !(await p.isVisible('#result-undo')), '⑤ still "첫 기록" after undo; no 2nd undo offered', `score=${s1b}`)

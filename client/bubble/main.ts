@@ -2,9 +2,9 @@
  * BRAIN TOUCH : 버블바다 — app shell: auth, title, sea map, records, ranking, settings.
  * Shares the guest / 뉴로메트릭 member account (token in IndexedDB) with the other games.
  */
-import { api, ApiError, setToken } from '../net'
-import { consumeMemberTicket } from '../member'
-import { kvDel, kvGet, kvSet } from '../storage'
+import { api } from '../net'
+import { trainingSession } from '../member'
+import { kvGet, kvSet } from '../storage'
 import { AVATAR_COLORS, AVATAR_GLYPHS, faceHtml } from '../avatar'
 import { CHAPTERS, STAGES, chapterOf, stageDef } from '../../src/bubble/engine'
 import { bubbleTargets } from '../../src/bubble/targets'
@@ -18,39 +18,22 @@ const avColor = (i: number) => AVATAR_COLORS[((i % 12) + 12) % 12]
 
 /* ================================================================ auth */
 async function ensureAuth() {
-  const member = await consumeMemberTicket()
-  if (member) S.profile = member
-  S.token = await kvGet<string>('token')
-  if (S.token) setToken(S.token)
-  if (!navigator.onLine) return
-  try {
-    if (!S.token) {
-      const r = await api<{ token: string; user: any }>('/auth/guest', { body: {} })
-      S.token = r.token
-      setToken(S.token)
-      await kvSet('token', S.token)
-      S.profile = r.user
-    } else S.profile = (await api<{ user: any }>('/me')).user
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      await kvDel('token')
-      S.token = null
-      setToken(null)
-      return ensureAuth()
-    }
-  }
+  const session=await trainingSession()
+  if(!session)return
+  S.token=session.token
+  S.profile=session.user
 }
 
 async function loadProgress() {
   if (!S.token || !navigator.onLine) {
-    S.progress = (await kvGet<Progress>('bubbleProgress')) || null
+    S.progress = (await kvGet<Progress>(`bubbleProgress:${S.profile?.id ?? 'offline'}`)) || null
     return
   }
   try {
     S.progress = await api<Progress>('/bubble/progress')
-    await kvSet('bubbleProgress', S.progress)
+    await kvSet(`bubbleProgress:${S.profile?.id ?? 'offline'}`, S.progress)
   } catch {
-    S.progress = (await kvGet<Progress>('bubbleProgress')) || null
+    S.progress = (await kvGet<Progress>(`bubbleProgress:${S.profile?.id ?? 'offline'}`)) || null
   }
 }
 
@@ -248,7 +231,7 @@ async function renderRecords() {
     <div class="rows">${(s.recent as any[]).slice(0, 12).map((r) => `<div class="rrow panel"><span class="no ${r.passed ? 'p' : ''}">${r.stage === 0 ? '오늘' : `${chapterOf(r.stage).n}-${stageDef(r.stage).idx}`}</span>
       <div class="mid"><b>${fmt(r.score)}점 ${r.passed || r.stage === 0 ? '' : '<small class="warn">· 목표 미달</small>'}</b><small>${r.stage === 0 ? '오늘의 바다' : chapterOf(r.stage).name} · 최장 ${r.longest}개${r.boosters.length ? ' · 아이템 사용' : ''} · ${new Date(r.at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}</small></div>
       <div class="sc">${starsRow(r.stars, 15)}</div></div>`).join('')}</div>
-    <p class="note light">게임 기록은 두뇌 습관을 돕기 위한 참고 지표이며, 의학적 진단을 대신하지 않습니다.</p>`
+    <p class="note light">훈련 기록은 두뇌 습관을 돕기 위한 참고 지표이며, 의학적 진단을 대신하지 않습니다.</p>`
 }
 
 /* ================================================================ ranking */
@@ -294,7 +277,7 @@ function openSettings() {
     <label class="sw">진동<input type="checkbox" id="set-haptic" ${S.settings.haptic ? 'checked' : ''}></label>
     <label class="sw">큰 글씨<input type="checkbox" id="set-big" ${S.settings.big ? 'checked' : ''}></label>
     <button class="sw" type="button" id="set-demo">손가락 시연 다시 보기 <span class="t3">1-1 단계에서</span></button>
-    <p class="note">${S.profile?.provider === 'world' ? '닉네임은 원브레인월드 닉네임으로 표시돼요.' : S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 트레이닝센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}<br>진주는 게임 안 보상이에요. 크레딧과는 관계없어요.</p>
+    <p class="note">${S.profile?.provider === 'world' ? '닉네임은 원브레인월드 닉네임으로 표시돼요.' : S.profile?.provider === 'neuro' ? '닉네임은 뉴로메트릭 앱의 대화명으로 표시돼요.' : '닉네임 · 아바타는 트레이닝센터 메인 &gt; 내 정보에서 바꿀 수 있어요.'}<br>진주는 훈련 안 보상이에요. 크레딧과는 관계없어요.</p>
   </div>`, { bottom: true })
   back.querySelector<HTMLInputElement>('#set-sound')!.addEventListener('change', (e) => {
     S.settings.sound = (e.target as HTMLInputElement).checked
@@ -331,13 +314,18 @@ async function boot() {
     },
   })
   document.querySelectorAll<HTMLElement>('#tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => { sfx.unlock(); nav(b.dataset.tab as Tab) }))
-  S.progress = (await kvGet<Progress>('bubbleProgress')) || null
+  S.progress = (await kvGet<Progress>(`bubbleProgress:${S.profile?.id ?? 'offline'}`)) || null
   const h = location.hash.slice(1)
   const start: Tab = (['map', 'records', 'ranking'].includes(h) ? h : 'home') as Tab
   nav(start)
   await ensureAuth()
   await S.refresh()
   if (start === 'records' || start === 'ranking') nav(start)
+  const goal = /^stage-(\d{1,3})$/.exec(h)
+  if (goal && stageOf(Number(goal[1]))?.unlocked) {
+    history.replaceState(null,'',location.pathname + location.search)
+    openStage(Number(goal[1]))
+  }
   window.addEventListener('online', () => S.refresh())
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {})
   if (new URLSearchParams(location.search).has('e2e')) (window as any).__bubble = { S, debugState, openStage, begin, nav, bubbleTargets }

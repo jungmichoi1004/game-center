@@ -1,4 +1,4 @@
-// 나가기 · 뒤로 가기 · 버튼 소리 — 4개 게임 공통 검사 (샌드박스 모의 기기)
+// 나가기 · 뒤로 가기 · 버튼 소리 — 4개 훈련 공통 검사 (샌드박스 모의 기기)
 import { chromium, devices } from 'playwright'
 const BASE = process.env.BASE || 'http://localhost:3000'
 const DEV = process.env.DEV || 'iPhone 13'
@@ -76,10 +76,10 @@ async function exitBtnOk(tag, sel) {
   await page.locator('#btn-pause').click()
   await dialogOk(tag)
   await sleep(2400)
-  check(`[${tag}] 카운트다운 중 나가기 창 → 게임이 시작되지 않고 멈춰 있음`, (await page.evaluate(() => window.__bubble.debugState()?.started)) === false)
+  check(`[${tag}] 카운트다운 중 나가기 창 → 훈련이 시작되지 않고 멈춰 있음`, (await page.evaluate(() => window.__bubble.debugState()?.started)) === false)
   await page.locator('#btn-resume').click()
   await page.waitForFunction(() => window.__bubble.debugState()?.started, null, { timeout: 8000 })
-  check(`[${tag}] 계속하기 → 게임 시작`, true)
+  check(`[${tag}] 계속하기 → 훈련 시작`, true)
   // 휴대폰 뒤로 가기
   await page.goBack()
   await sleep(400)
@@ -176,13 +176,13 @@ async function exitBtnOk(tag, sel) {
   check(`[${tag}] 저장 안내 문구`, (await page.textContent('#pause-modal')).includes('저장'))
   await page.tap('#btn-resume')
   await sleep(200)
-  check(`[${tag}] 계속하기 → 같은 게임`, (await page.evaluate(() => window.__bt.game.score)) === score && (await page.locator('#app.in-game').count()) === 1)
+  check(`[${tag}] 계속하기 → 같은 훈련`, (await page.evaluate(() => window.__bt.game.score)) === score && (await page.locator('#app.in-game').count()) === 1)
   await page.goBack()
   await sleep(400)
   check(`[${tag}] 뒤로 가기 → 나가기 창`, (await visible('#pause-modal')) && page.url().includes('/games/block-flow'))
   await page.tap('#btn-quit')
   await sleep(400)
-  check(`[${tag}] 게임 처음 화면 + 이어서 하기`, (await visible('#btn-continue')))
+  check(`[${tag}] 훈련 처음 화면 + 이어서 하기`, (await visible('#btn-continue')))
   // 결과 화면 나가기 줄
   await page.tap('#btn-continue')
   await sleep(400)

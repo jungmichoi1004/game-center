@@ -147,7 +147,8 @@ async function run(deviceName) {
   check(`[${tag}] home now recommends stage 2`, (await page.textContent('#btn-play')).includes('2단계'))
 
   // portal lists STROOP and opens it
-  await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(() => window.__portal)
   await page.tap('#all-games .tile[data-game="stroop"]')
   await page.waitForSelector('#game-sheet:not([hidden])')
   check(`[${tag}] portal sheet links to /games/stroop`, (await page.locator('#sheet-body a[href="/games/stroop"]').count()) === 1)

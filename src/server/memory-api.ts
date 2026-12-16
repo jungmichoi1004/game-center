@@ -1,3 +1,4 @@
+import { rankPage, bestStages, dailyRanking } from './ranking'
 /**
  * BRAIN TOUCH : 기억의 마을 API (mounted at /api/memory).
  *
@@ -212,7 +213,7 @@ memoryApi.post('/sessions/:id/submit', async (c) => {
   const firstClear = !daily && passed && !before?.cleared_at
   const xp = xpForMemory(run.score, stars, firstClear)
   const k = (kind: string) => m.kinds[kind as keyof typeof m.kinds]
-  const upd = await c.env.DB.prepare(
+  const writes = [c.env.DB.prepare(
     `UPDATE memory_sessions SET status='verified', submitted_at=?, score=?, stars=?, passed=?, accuracy=?, mem_index=?, span_seq=?, span_digits=?, span_path=?,
        where_units=?, where_correct=?, seq_units=?, seq_correct=?, digits_units=?, digits_correct=?, pairs_units=?, pairs_correct=?, path_units=?, path_correct=?,
        shop_units=?, shop_correct=?, names_units=?, names_correct=?, appt_units=?, appt_correct=?, change_units=?, change_correct=?,
@@ -221,21 +222,19 @@ memoryApi.post('/sessions/:id/submit', async (c) => {
   )
     .bind(now, run.score, stars, passed ? 1 : 0, m.accuracy, m.memIndex, m.spanSeq || null, m.spanDigits || null, m.spanPath || null,
       ...KINDS.flatMap((kd) => [k(kd)?.units ?? null, k(kd)?.correct ?? null]),
-      m.maxCombo, m.heartsLeft, xp, kstDate(now), kstWeek(now), kstMonth(now), id)
-    .run()
-  if ((upd.meta?.changes ?? 0) === 0) return c.json({ status: 'verified', duplicate: true })
+      m.maxCombo, m.heartsLeft, xp, kstDate(now), kstWeek(now), kstMonth(now), id)]
 
   if (!daily)
-    await c.env.DB.prepare(
+    writes.push(c.env.DB.prepare(
       `INSERT INTO memory_progress (user_id, stage, best_score, stars, plays, cleared_at, updated_at) VALUES (?,?,?,?,1,?,?)
        ON CONFLICT(user_id, stage) DO UPDATE SET best_score = MAX(best_score, excluded.best_score), stars = MAX(stars, excluded.stars),
          plays = plays + 1, cleared_at = COALESCE(cleared_at, excluded.cleared_at), updated_at = excluded.updated_at`
     )
-      .bind(u.id, sess.stage, run.score, stars, passed ? now : null, now)
-      .run()
-  await c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id).run()
+      .bind(u.id, sess.stage, run.score, stars, passed ? now : null, now))
+  writes.push(c.env.DB.prepare('UPDATE users SET xp = xp + ?, last_seen = ? WHERE id = ?').bind(xp, now, u.id))
 
-  const award = await awardForSubmission(c, settings, u, { game: 'memory', stage: sess.stage, daily: daily, passed: passed, stars, xpGain: xp, now })
+  const award = await awardForSubmission(c, settings, u, { activeMs: body?.activeMs, score:run.score, best:prevBest>0 && run.score>prevBest, game: 'memory', stage: sess.stage, daily: daily, passed: passed, stars, xpGain: xp, now }, id, writes)
+  if (!award) return c.json({status:'verified',duplicate:true})
   const last = await c.env.DB.prepare("SELECT score FROM memory_sessions WHERE user_id=? AND stage=? AND status='verified' AND id<>? ORDER BY submitted_at DESC LIMIT 1")
     .bind(u.id, sess.stage, id)
     .first<{ score: number }>()
@@ -318,12 +317,8 @@ memoryApi.get('/rankings', async (c) => {
   const map = (x: any) => ({ rank: x.rank, userId: x.user_id, nickname: x.nickname, avatar: x.avatar, charId: x.char_id ?? null, level: levelFromXp(x.xp).level, score: x.total, stars: x.stars ?? 0, topStage: x.top_stage ?? 0 })
   if (period === 'daily') {
     const key = dailyKey(now)
-    const sql = `WITH b AS (SELECT user_id, MAX(score) AS total, MIN(submitted_at) AS at FROM memory_sessions WHERE status='verified' AND stage=0 AND challenge_date=? AND ${NOT_HIDDEN} GROUP BY user_id),
-      r AS (SELECT b.*, ROW_NUMBER() OVER (ORDER BY total DESC, at ASC, user_id ASC) AS rank FROM b)
-      SELECT r.rank, r.user_id, r.total, u.nickname, u.avatar, u.char_id, u.xp FROM r JOIN users u ON u.id = r.user_id`
-    const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(key).all<any>()
-    const me = await c.env.DB.prepare(sql + ' WHERE r.user_id = ?').bind(key, u.id).first<any>()
-    return c.json({ period, key, participants: top.results?.length ?? 0, top: (top.results || []).map(map), me: me ? map(me) : null })
+    const sql = dailyRanking('memory_sessions')
+    return c.json({ period, key, ...await rankPage(c.env.DB,sql,[key],u.id,c.req.query(),map) })
   }
   let where = `s.status='verified' AND s.stage > 0 AND ${NOT_HIDDEN_S}`
   const binds: any[] = []
@@ -333,14 +328,11 @@ memoryApi.get('/rankings', async (c) => {
   else if (period === 'month') (key = kstMonth(now)), (where += ' AND s.month=?'), binds.push(key)
   else if (period !== 'all') return err(c, 400, 'invalid_period')
   const sql = `
-    WITH per AS (SELECT s.user_id, s.stage, MAX(s.score) AS best, MAX(s.stars) AS st, MAX(s.submitted_at) AS at FROM memory_sessions s WHERE ${where} GROUP BY s.user_id, s.stage),
+    WITH per AS (${bestStages('memory_sessions',where)}),
     tot AS (SELECT user_id, SUM(best) AS total, SUM(st) AS stars, MAX(stage) AS top_stage, MAX(at) AS at FROM per GROUP BY user_id),
     ranked AS (SELECT t.*, ROW_NUMBER() OVER (ORDER BY t.total DESC, t.stars DESC, t.at ASC, t.user_id ASC) AS rank FROM tot t)
     SELECT r.rank, r.user_id, r.total, r.stars, r.top_stage, u.nickname, u.avatar, u.char_id, u.xp FROM ranked r JOIN users u ON u.id = r.user_id`
-  const top = await c.env.DB.prepare(sql + ' ORDER BY r.rank LIMIT 50').bind(...binds).all<any>()
-  const me = await c.env.DB.prepare(sql + ' WHERE r.user_id = ?').bind(...binds, u.id).first<any>()
-  const n = await c.env.DB.prepare(`SELECT COUNT(DISTINCT s.user_id) AS n FROM memory_sessions s WHERE ${where}`).bind(...binds).first<{ n: number }>()
-  return c.json({ period, key, participants: n?.n ?? 0, top: (top.results || []).map(map), me: me ? map(me) : null })
+  return c.json({ period, key, ...await rankPage(c.env.DB,sql,binds,u.id,c.req.query(),map) })
 })
 
 export { AVAILABLE_STAGES }
