@@ -736,8 +736,9 @@ export class GameView {
         g.fill()
         g.restore()
       }
-      this.drawPiece(sh, p.color, pos.x + ox - (sh.w * this.trayCellFor(slot) * (sc - 1)) / 2, pos.y - (sh.h * this.trayCellFor(slot) * (sc - 1)) / 2, this.trayCellFor(slot) * sc, alpha * (fits || s.over ? 1 : 0.32), !fits && !s.over)
-      if (!fits && !s.over && alpha > 0.5) this.drawNoFit(slot)
+      this.drawPiece(sh, p.color, pos.x + ox - (sh.w * this.trayCellFor(slot) * (sc - 1)) / 2, pos.y - (sh.h * this.trayCellFor(slot) * (sc - 1)) / 2, this.trayCellFor(slot) * sc, alpha * (fits ? 1 : 0.32), !fits)
+      // also at game over: the player sees which pieces had no place (the reason the game ended)
+      if (!fits && alpha > 0.5) this.drawNoFit(slot)
     }
     // returning pieces
     for (const a of returning.values()) {
@@ -886,7 +887,10 @@ export class GameView {
     const g = this.ctx
     const px = Math.round(13 * this.textScale)
     const cx = this.trayX + this.slotW * (slot + 0.5)
-    const y = this.trayY + this.trayH - px * 0.9
+    // just under the piece (the tray can be tall now), but inside the tray
+    const p = this.trayPiecePos(slot)
+    const sh = this.state?.tray[slot] ? SHAPES[this.state!.tray[slot]!.shape] : SHAPES[0]
+    const y = Math.min(this.trayY + this.trayH - px * 0.9, p.y + sh.h * this.trayCellFor(slot) + px * 1.2)
     g.save()
     g.font = `700 ${px}px ${FONT}`
     g.textAlign = 'center'

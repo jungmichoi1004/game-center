@@ -30,7 +30,12 @@ export function setSessionTroubleHandler(fn: () => void) {
   onSessionTrouble = fn
 }
 
+/** current auth token (for small side requests that must not affect the session checks) */
+let lastKnown: string | null = null
+export const currentToken = () => token ?? lastKnown
+
 export function setToken(t: string | null) {
+  if (t) lastKnown = t
   if (token !== t) linkedOwner=null
   token = t
 }

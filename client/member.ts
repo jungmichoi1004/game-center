@@ -7,6 +7,7 @@
 import { askToMerge, type Preview } from './discovery'
 import { api, ApiError, linkOwner, setToken, setMembersOnlyHandler, setSessionTroubleHandler } from './net'
 import { kvGet, kvSet, kvDel } from './storage'
+import { logEvent, gameFromPath, mark } from './events'
 
 const TICKET_RE = /(?:^|[#&])t=([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)/
 
@@ -151,8 +152,8 @@ if(typeof window!=='undefined'){
   window.addEventListener('message',async e=>{
     if(e.origin!==WORLD_ORIGIN || e.source!==window.parent || !isFramed)return
     const msg=e.data
-    if(msg?.type==='obw:pause'){paused=true;cover();return}
-    if(msg?.type==='obw:resume'){paused=false;returned();return}
+    if(msg?.type==='obw:pause'){paused=true;mark('world-pause');cover();return}
+    if(msg?.type==='obw:resume'){paused=false;mark('world-resume');returned();return}
     if(msg?.type!=='obw:logout'||typeof msg.requestId!=='string')return
     const token=activeToken||tabToken()
     stopMember()
@@ -348,6 +349,7 @@ let gateShown = false
 export function showMembersGate(reenter=false,reason='') {
   if (gateShown || typeof document === 'undefined') return
   gateShown = true
+  logEvent(gameFromPath(), 'gate', { reenter, reason, failures, netTries })
   document.documentElement.style.visibility=''
   document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close())
   for(const child of document.body.children)if(child instanceof HTMLElement)child.inert=true
