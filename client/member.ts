@@ -5,7 +5,7 @@
  * the current guest account, and remove the ticket from the address bar right away.
  */
 import { askToMerge, type Preview } from './discovery'
-import { api, ApiError, linkOwner, setToken, setMembersOnlyHandler } from './net'
+import { api, ApiError, linkOwner, setToken, setMembersOnlyHandler, setSessionTroubleHandler } from './net'
 import { kvGet, kvSet, kvDel } from './storage'
 
 const TICKET_RE = /(?:^|[#&])t=([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)/
@@ -59,25 +59,57 @@ function stopMember(){
   showMembersGate(true)
 }
 
+/*
+ * World sign-in check.
+ * A clear "no" from the server (401/403) ends the member page at once.
+ * "Could not check" (phone network blip, slow answer, World busy) is NOT a sign-out:
+ * the page keeps working and checks again a few times. Only when it keeps failing is the
+ * re-entry screen shown. While the page is covered (coming back from the background)
+ * the retries are quick so the player is not left on a blank screen for long.
+ */
+let failures=0
+let retryTimer=0
+const PLAYING_RETRY=[3000,6000,12000,20000] // 5th failure in a row (~40s+) shows the screen
+const COVERED_RETRY=[1000,2000,4000]        // 4th failure in a row (~7s+) shows the screen
+const covered=()=>document.documentElement.style.visibility==='hidden'
+function sessionTrouble(){
+  if(!activeToken||stopped||gateShown)return
+  const isCovered=covered()
+  // Offline while playing: nothing to check yet; the 'online' event checks again.
+  if(!isCovered && !navigator.onLine)return
+  failures++
+  const plan=isCovered?COVERED_RETRY:PLAYING_RETRY
+  if(failures>plan.length){showMembersGate(true,'world_session_unavailable');return}
+  clearTimeout(retryTimer)
+  retryTimer=window.setTimeout(()=>{if(!paused)void validateResume()},plan[failures-1])
+}
+
 async function validateResume(){
   if(!activeToken||stopped||gateShown)return
   if(checking)return checking
   const owner=activeToken
   checking=(async()=>{
     try{
-      await api('/auth/session',{timeout:6000})
-      if(!paused && !document.hidden && owner===activeToken && !gateShown)document.documentElement.style.visibility=''
+      await api('/auth/session',{timeout:9000})
+      if(owner!==activeToken)return
+      failures=0
+      clearTimeout(retryTimer)
+      if(!paused && !document.hidden && !gateShown)document.documentElement.style.visibility=''
     }catch(e){
       if(owner===activeToken && !gateShown){
         if(e instanceof ApiError && (e.status===401||e.status===403))stopMember()
-        else showMembersGate(true,'world_session_unavailable')
+        // a 503 world_session_unavailable was already counted by the net.ts handler
+        else if(!(e instanceof ApiError && (e.code==='world_session_unavailable'||e.code==='session_changed')))sessionTrouble()
       }
     }finally{checking=null}
   })()
   return checking
 }
 
+let watching=false
 function watchSession(){
+  if(watching)return
+  watching=true
   window.setInterval(()=>{if(!document.hidden&&!paused)void validateResume()},30000)
 }
 function cover(){
@@ -104,7 +136,8 @@ if(typeof window!=='undefined'){
   window.addEventListener('pagehide',cover)
   window.addEventListener('pageshow',e=>{if(e.persisted)void validateResume()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cover();else void validateResume()})
-  window.addEventListener('offline',()=>{if(activeToken)showMembersGate(true,'world_session_unavailable')})
+  // Losing the network for a moment must not stop a game: check again once it is back.
+  window.addEventListener('online',()=>void validateResume())
 }
 
 // One shared initialization for the portal and all five training pages.
@@ -308,6 +341,7 @@ export function showMembersGate(reenter=false,reason='') {
   ;(el.querySelector('#mg-go') as HTMLElement).focus({ preventScroll: true })
 }
 setMembersOnlyHandler(showMembersGate)
+setSessionTroubleHandler(sessionTrouble)
 
 /** 회원 종류 이름 (화면 문구용) */
 export const memberLabel = (provider?: string) => (provider === 'world' ? '원브레인월드' : provider === 'neuro' ? '뉴로메트릭' : '')

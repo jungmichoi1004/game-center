@@ -1,7 +1,7 @@
 import {chromium,webkit} from 'playwright'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-export async function checkFrames({api,env,bundle,device,ticket,worldCall,world,center}){
+export async function checkFrames({api,env,bundle,device,ticket,worldCall,world,center,setWorldDown}){
 const {renderPortal}=await bundle('src/portal/page.ts')
 const engine=process.env.WEBKIT?webkit:chromium
 const browser=await engine.launch({executablePath:process.env.WEBKIT?undefined:process.env.CHROME_PATH})
@@ -54,9 +54,24 @@ try{
  if(test==='offline'||test==='reconnect'){
    const f=page.frames().find(x=>x.url().startsWith(center))
    if(test==='offline'){
+     // A short network loss or one failed World check must not stop the game.
      await f.evaluate(()=>window.dispatchEvent(new Event('offline')))
-     await f.locator('#members-gate').waitFor({timeout:3000})
+     await page.waitForTimeout(1500)
+     assert.equal(await f.locator('#members-gate').count(),0,'offline blip shows gate')
+     setWorldDown(true)
+     await f.evaluate(()=>window.dispatchEvent(new Event('online')))
+     await page.waitForTimeout(1500)
+     assert.equal(await f.locator('#members-gate').count(),0,'one failed check shows gate')
+     setWorldDown(false)
+     await page.waitForTimeout(4000) // retry after 3s succeeds
+     assert.equal(await f.locator('#members-gate').count(),0,'recovered check shows gate')
+     assert(trace.filter(t=>t==='/api/auth/session 200').length>=1,trace.join(','))
+     // World stays unreachable: after several failed checks the re-entry screen appears.
+     setWorldDown(true)
+     await f.evaluate(()=>window.dispatchEvent(new Event('online')))
+     await f.locator('#members-gate').waitFor({timeout:60000})
      assert.match(await f.innerText('#members-gate'),/인터넷/)
+     setWorldDown(false)
    }else{
      await f.goto(center+'/?reload')
      await f.waitForFunction(()=>window.__portal?.profile?.id,null,{timeout:4000})

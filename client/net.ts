@@ -23,6 +23,12 @@ let onMembersOnly: ((reenter?:boolean,reason?:string) => void) | null = null
 export function setMembersOnlyHandler(fn: (reenter?:boolean,reason?:string) => void) {
   onMembersOnly = fn
 }
+/** called when the server could not reach World for a moment (503 world_session_unavailable).
+ *  This is not a sign-out: the member module re-checks a few times before it stops the page. */
+let onSessionTrouble: (() => void) | null = null
+export function setSessionTroubleHandler(fn: () => void) {
+  onSessionTrouble = fn
+}
 
 export function setToken(t: string | null) {
   if (token !== t) linkedOwner=null
@@ -57,7 +63,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     })
     const data: any = await res.json().catch(() => ({}))
     if(currentToken!==token)throw new ApiError(0,'session_changed',{})
-    if(res.status===503 && data?.error==='world_session_unavailable')onMembersOnly?.(true,data.error)
+    if(res.status===503 && data?.error==='world_session_unavailable')onSessionTrouble?.()
     if (res.status === 403 && data?.error === 'members_only') onMembersOnly?.()
     if (res.status === 403 && data?.error === 'training_relink_required') onMembersOnly?.(true)
     if (!res.ok) throw new ApiError(res.status, data?.error || 'http_' + res.status, data)
