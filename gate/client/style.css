@@ -214,6 +214,13 @@ body[data-gate]:not([data-gate="idle"]) .lane { display:none; }
 @media (max-width:380px) { .qtool { font-size:13.5px; gap:4px; } .qtool svg { width:18px; height:18px; } #q-foot { gap:6px; } }
 
 /* ── v8: 일주문 통과 빛 · 석탑 마당 도착 ── */
+/* v11 햇살: 해가 있는 앞쪽을 볼 때 나무 사이로 빛줄기가 천천히 흔들린다 */
+#rays { position:fixed; inset:0; z-index:2; pointer-events:none; opacity:0; transition:opacity .6s linear;
+  background:repeating-conic-gradient(from 168deg at 50% -8%, rgba(255,238,200,0) 0deg, rgba(255,238,200,.55) 2.2deg, rgba(255,238,200,0) 5deg, rgba(255,238,200,0) 9deg);
+  -webkit-mask-image:linear-gradient(180deg, rgba(0,0,0,.9) 0%, rgba(0,0,0,.35) 45%, transparent 80%); mask-image:linear-gradient(180deg, rgba(0,0,0,.9) 0%, rgba(0,0,0,.35) 45%, transparent 80%);
+  transform-origin:50% -8%; animation:rays 14s ease-in-out infinite alternate; }
+@keyframes rays { from { transform:rotate(-2.5deg) } to { transform:rotate(2.5deg) } }
+@media (prefers-reduced-motion: reduce) { #rays { animation:none } }
 #passage { position:fixed; inset:0; z-index:11; pointer-events:none; opacity:0;
   background:radial-gradient(ellipse at 50% 48%, #fffaf0, #fff1d2 45%, rgba(255,226,160,.92) 100%); }
 #finish .card { animation:fadein .6s ease; }

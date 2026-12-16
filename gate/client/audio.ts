@@ -77,6 +77,29 @@ export class Sound {
     this.amb.stream.gain.setTargetAtTime(stream * 0.9, t, 0.6)
     this.amb.bamboo.gain.setTargetAtTime(bamboo * 0.85, t, 0.6)
   }
+  /** v11 새 지저귐(소리 파일 없이 합성): 짧게 올라갔다 내려오는 휘파람 몇 번 */
+  chirp(n = 3) {
+    const ctx = this.ctx, dest = this.gains.nature; if (!ctx || !dest) return
+    let t = ctx.currentTime + 0.05
+    for (let i = 0; i < n; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'
+      const f = 2600 + Math.random() * 1400
+      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.45, t + 0.06); o.frequency.exponentialRampToValueAtTime(f * 0.92, t + 0.12)
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.13)
+      o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.15); t += 0.13 + Math.random() * 0.14
+    }
+  }
+  /** 학 울음(낮고 긴 「꾸루룩」 두 번) */
+  crane() {
+    const ctx = this.ctx, dest = this.gains.nature; if (!ctx || !dest) return
+    for (const t0 of [0.1, 0.75]) {
+      const t = ctx.currentTime + t0, o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter()
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(620, t); o.frequency.linearRampToValueAtTime(760, t + 0.12); o.frequency.linearRampToValueAtTime(560, t + 0.45)
+      lp.type = 'lowpass'; lp.frequency.value = 1500
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5)
+      o.connect(lp); lp.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.55)
+    }
+  }
   chime() { this.play('sfx_chime', this.gains.sfx, { gain: 0.8 }) }
   bell() { this.play('sfx_bell', this.gains.sfx, { gain: 0.9 }) }
   lotus() { this.play('sfx_lotus', this.gains.sfx, { gain: 0.8 }) }

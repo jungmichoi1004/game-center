@@ -4,7 +4,8 @@
 import * as THREE from 'three'
 import type { Loaded } from './assets'
 import { Player, blobTexture } from './player'
-import { Batch } from './billboard'
+import { Batch, windTime } from './billboard'
+import { Life } from './life'
 import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
@@ -149,6 +150,8 @@ export class World {
   private hop: { from: number; to: number; t: number } | null = null
   get airborne() { return this.jumpY > 0 || this.jumpV > 0 }
   readonly obstacles: Obstacle[]
+  /** v11 새 떼·나비·학 */
+  readonly life: Life
   private obNear = new Set<Obstacle>()
   private obBlockT = 0
   private inPuddle: Obstacle | null = null
@@ -332,14 +335,14 @@ export class World {
     const one = (_im: HTMLImageElement, x: number, d: number, h: number, aspect: number) => { const p = toWorld(d, x); return [{ x: p.X, z: p.Z, y: groundAt(p.X, p.Z), w: h * aspect, h, uv: [0, 0, 1, 1], lod: 0, tint: 1 }] }
     this.batches.push(
       new Batch(this.scene, tex(img.forest_far), course.forest, 5, 0.16, 0.22),   // 먼 숲 판: 가장자리를 흐리게 지워 사각형 테두리가 안 보이게
-      new Batch(this.scene, tex(img.trees), course.trees, 6),
-      new Batch(this.scene, tex(img.bamboo), course.bamboo, 6),
+      new Batch(this.scene, tex(img.trees), course.trees, 6, 0, 0, 0.014),
+      new Batch(this.scene, tex(img.bamboo), course.bamboo, 6, 0, 0, 0.022),
       new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 5.7, REST.pavilion, 6.2 / atlas.single.pavilion, atlas.single.pavilion), 6),
       new Batch(this.scene, tex(img.pagoda), one(img.pagoda, -3.5, REST.pagoda, 4.2, atlas.single.pagoda), 6),
       new Batch(this.scene, tex(img.deer), one(img.deer, 3.3, this.deer.d, 1.5, atlas.single.deer), 7),
       new Batch(this.scene, tex(img.stream_rocks), course.rocks, 7),
       new Batch(this.scene, tex(img.lantern), course.lanterns, 7),
-      new Batch(this.scene, tex(img.smalls), course.smalls, 8),
+      new Batch(this.scene, tex(img.smalls), course.smalls, 8, 0, 0, 0.05),
       // v8 경내: 연못 연꽃, 마당의 큰 석탑, 오른쪽 정자(종각 자리)
       new Batch(this.scene, tex(img.lotus), course.pondLotus, 7),
       new Batch(this.scene, tex(img.pagoda), one(img.pagoda, 0, PAGODA_D, 6.8, atlas.single.pagoda), 6),
@@ -396,6 +399,7 @@ export class World {
 
     // v10 장애물
     this.obstacles = buildObstacles(this.scene, img, atlas.single.stream_rocks)
+    this.life = new Life(this.scene)
 
     // 수행자
     this.player = new Player({ walk: img.walk, hapjang: img.hapjang, sit: img.sit }, aniso)
@@ -481,6 +485,7 @@ export class World {
   get stopD() { return this.stage === 1 ? STOP_D : STOP2_D }
 
   restart() {
+    this.life.reset()
     this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
     this.jumpY = 0; this.jumpV = 0; this.hop = null; this.obNear.clear(); this.inPuddle = null
     for (const o of this.obstacles) if (o.kind === 'bigtree' && o.obj) { o.open = false; o.openT = undefined; o.obj.visible = true; o.obj.userData.p0 && o.obj.position.copy(o.obj.userData.p0) }
@@ -494,6 +499,7 @@ export class World {
 
   update(dt: number) {
     this.time += dt
+    windTime.value += dt
     const busy = this.player.clip === 'hapjang' || this.player.clip === 'sit' || !!this.bowPending
     if (this.bowPending && this.fp < 0.3) { const done = this.bowPending; this.bowPending = null; this.player.hapjang().then(done) }
     // 걷기 속도(부드럽게 출발/정지)
@@ -604,6 +610,8 @@ export class World {
     const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY, CAM1.lookY, k) + bob + this.jumpY * lerp(0.3, 0.9, k)
     this.camera.position.set(cp.X, camY, cp.Z)
     this.camera.lookAt(lp.X, lookY, lp.Z)
+    this.camera.updateMatrixWorld()
+    this.life.update(dt, this.time, this.d, this.camera)   // 카메라가 자리 잡은 뒤(학이 시선 앞에 나타나도록)
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
     this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))
     this.keeper.update(dt, this.camera.position)

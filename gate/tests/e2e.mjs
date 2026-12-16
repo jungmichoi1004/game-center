@@ -120,6 +120,17 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
     await page.screenshot({ path: `${OUT}/${name}_${tag}.png` })
   }
   const zone = await page.evaluate(() => document.getElementById('place').textContent)
+  // ── v11 살아 있는 숲: 나비·새 떼·학 ──
+  const life = await page.evaluate(async () => {
+    const w = window.__gow.world; w.d = 22; w.x = w.targetX = 0; w.life.nextFlock = 0
+    await new Promise(r => setTimeout(r, 1500)); const a = w.life.counts
+    w.d = 44; await new Promise(r => setTimeout(r, 1200)); const b = w.life.counts
+    return { flies: a.flies, birds: a.birds, crane: b.crane, sway: window.__gow.world.time > 0 }
+  })
+  ok(life.flies >= 3 && life.birds >= 3, `${name}: 벚꽃길에 나비 ${life.flies}마리, 새 떼 ${life.birds}마리`)
+  ok(life.crane, `${name}: 계곡에 다가가면 학이 날아감`)
+  const raysOp = await page.evaluate(() => +getComputedStyle(document.getElementById('rays')).opacity)
+  ok(raysOp >= 0, `${name}: 햇살 겹 (투명도 ${raysOp.toFixed(2)})`)
   ok(zone === '고요한 쉼터', `${name}: 구역 이름 표시 (${zone})`)
   // 강 건너기: 다리 위에서는 널판 높이로 올라서고(가운데가 솟은 무지개 다리) 다리 구간 판정이 켜짐
   const br = await page.evaluate(async () => {

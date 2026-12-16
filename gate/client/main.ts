@@ -2,7 +2,9 @@
 import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
 import { World } from './world'
-import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE } from './course'
+import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from './course'
+/** 구역별 햇살 세기(숲길 입구·벚꽃길·계곡·대숲·쉼터·일주문 길·전나무·연못·돌계단·석탑 마당) */
+const ZONES_SUN = [0.55, 0.4, 0.25, 0.5, 0.3, 0.45, 0.6, 0.25, 0.3, 0.25]
 import { ICON } from './icons'
 import { createGateUi, type Phase } from './gateui'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
@@ -76,6 +78,8 @@ function startWorld(l: Loaded) {
   world = new World($<HTMLCanvasElement>('scene'), l, tier)
   world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다'); bump($('lotus-chip')) }
   world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
+  world.life.onFlock = () => sound?.chirp(2 + Math.floor(Math.random() * 3))
+  world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
   world.onArrive = () => { sound?.bell(); setWalkUi(); void gate.arrive() }
   world.onLost = () => { cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
@@ -107,7 +111,7 @@ function startWorld(l: Loaded) {
   world.walking = false
   setWalkUi(); syncViewUi()
   setTimeout(() => showHint(), 1600)
-  let wasAuto = false
+  let wasAuto = false, lastRays = -1
   last = performance.now()
   gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); resize(); syncQualityUi() })
   const loop = (now: number) => {
@@ -127,6 +131,11 @@ function startWorld(l: Loaded) {
     const prog = inner ? (world.d - STOP_D) / (STOP2_D - STOP_D) : world.d / STOP_D
     $('progress-bar').style.width = `${Math.max(0, Math.min(100, prog * 100))}%`
     $('passage').style.opacity = world.passage > 0.002 ? world.passage.toFixed(3) : '0'
+    // v11 햇살: 해(앞쪽)를 바라볼 때, 나무가 많은 구간에서 더 진하게. 낮은 화질에서는 끈다
+    const zi = ZONES_SUN[Math.min(ZONES_SUN.length - 1, zoneIndex(world.d))]
+    const face = Math.max(0, Math.cos(world.yaw))
+    const rays = world.tier === 'low' ? 0 : zi * face * face * (world.arrived ? 0.5 : 1)
+    if (Math.abs(rays - lastRays) > 0.02) { $('rays').style.opacity = rays.toFixed(2); lastRays = rays }
     if (gov.fps) {
       const s = world.stats()
       const txt = `${Math.round(gov.fps)} fps · ${TIER_LABEL[s.tier]} · ${s.w}×${s.h}`
