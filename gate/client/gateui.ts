@@ -21,6 +21,8 @@ export interface GateDeps {
   onPhase: (p: Phase) => void
   /** 문이 열린 뒤 「문 안으로 들어가기」 */
   onEnter: () => void
+  /** v14 석탑의 물음(제2관문)을 푼 뒤 「여정 마치기」 */
+  onFinish: () => void
 }
 
 export function createGateUi(deps: GateDeps) {
@@ -30,6 +32,13 @@ export function createGateUi(deps: GateDeps) {
   let hintsUsed = 0, tries = 0
   let wrong = new Set<number>()
   let introToken = 0
+  /** 1 = 일주문 도인의 물음, 2 = 석탑의 물음(v14) */
+  let mode: 1 | 2 = 1
+  function setMode(m: 1 | 2) {
+    mode = m
+    $('q-kicker').textContent = m === 1 ? `제1관문 · ${WORLD1.gate}` : '제2관문 · 석탑의 물음'
+    $('btn-again').textContent = m === 1 ? '문 안으로 들어가기' : '여정 마치기'
+  }
   let sayTimer = 0
 
   const setPhase = (p: Phase) => { phase = p; document.body.dataset.gate = p; deps.onPhase(p) }
@@ -121,13 +130,17 @@ export function createGateUi(deps: GateDeps) {
     setPhase('opening')
     await sleep(700)
     closeSheet()
-    say('그렇습니다. 문이 열립니다.', 2600)
-    const w = deps.world()
-    w?.openGate(); deps.sound()?.gateOpen()
+    if (mode === 1) {
+      say('그렇습니다. 문이 열립니다.', 2600)
+      deps.world()?.openGate(); deps.sound()?.gateOpen()
+    } else {
+      say('석탑이 은은하게 빛납니다. 마음이 맑아집니다.', 2600)
+      deps.sound()?.bell()
+    }
     $('glow-burst').classList.remove('show'); void $('glow-burst').offsetWidth; $('glow-burst').classList.add('show')
     await sleep(2600)
     // 풀이 보여주기
-    $('q-res-title').textContent = '문이 열렸습니다'
+    $('q-res-title').textContent = mode === 1 ? '문이 열렸습니다' : '석탑의 물음을 풀었습니다'
     $('q-res-title').className = 'qres-title ok'
     $('q-answer').textContent = shown.q.choices[shown.q.answer]
     $('q-explain').textContent = shown.q.explain
@@ -183,7 +196,7 @@ export function createGateUi(deps: GateDeps) {
     closeSheet(); deps.onPhase(phase)
   })
   $('btn-stay').addEventListener('click', () => { closeSheet(); deps.onPhase(phase) })
-  $('btn-again').addEventListener('click', () => { closeSheet(); deps.onEnter() })
+  $('btn-again').addEventListener('click', () => { closeSheet(); if (mode === 1) deps.onEnter(); else { setPhase('idle'); deps.onFinish() } })
 
   // 신고
   $('btn-report').addEventListener('click', () => { if (shown) $('report-sheet').classList.remove('hide') })
@@ -203,16 +216,29 @@ export function createGateUi(deps: GateDeps) {
     if (phase !== 'intro') return
     setPhase('asking')
     // 말풍선을 먼저 읽게 한 뒤 물음 창을 올린다(작은 화면에서 말풍선과 창이 겹치지 않게)
-    say(`${WORLD1.gate}을 지나려면 마음의 물음 하나에 답해 주십시오.`)
+    say(mode === 1 ? `${WORLD1.gate}을 지나려면 마음의 물음 하나에 답해 주십시오.` : '석탑의 물음에 답하면 첫 여정이 마무리됩니다.')
     const tok = introToken
     setTimeout(() => { if (tok !== introToken || phase !== 'asking') return; hideSay(); openSheet(); speakNow() }, 1900)
   }
 
   return {
     get phase() { return phase },
+    get mode() { return mode },
+    /** v14 석탑 마당에 닿아 합장한 뒤: 석탑에 새겨진 두 번째 물음 */
+    async arrive2() {
+      const tok = ++introToken
+      setMode(2)
+      newQuestion(); $('q-text').classList.remove('small')
+      setPhase('intro')
+      $('btn-skip').classList.remove('hide')
+      say('석탑에 글귀가 새겨져 있습니다. 가만히 읽어 봅니다.', 2800)
+      await sleep(2800); if (tok !== introToken) return
+      finishIntro()
+    },
     /** 일주문 앞에 멈춘 순간 */
     async arrive() {
       const tok = ++introToken
+      setMode(1)
       newQuestion(); $('q-text').classList.remove('small')
       setPhase('intro')
       $('btn-skip').classList.remove('hide')
@@ -238,7 +264,7 @@ export function createGateUi(deps: GateDeps) {
     reset() {
       introToken++; closeSheet(); hideSay()
       $('sit-panel').classList.add('hide'); $('btn-skip').classList.add('hide'); $('report-sheet').classList.add('hide')
-      shown = null; setPhase('idle')
+      shown = null; setMode(1); setPhase('idle')
     },
   }
 }

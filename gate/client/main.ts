@@ -263,6 +263,7 @@ const gate = createGateUi({
   voice: () => voice,
   toast,
   onPhase: syncAsk,
+  onFinish: showFinish,
   onEnter: () => {
     if (!world) return
     // 도인이 다시 합장하며 배웅하고, 수행자는 열린 문 안으로 걸어 들어간다
@@ -293,6 +294,12 @@ async function courtyard() {
   await world.hapjang()
   await sleep(600)
   if (!world || world.stage !== 2 || !world.arrived) return
+  // v14 제2관문: 석탑에 새겨진 물음 → 풀면 여정 마침 카드
+  void gate.arrive2()
+}
+function showFinish() {
+  if (!world) return
+  document.body.dataset.gate = 'finish'
   const sec = Math.round((performance.now() - journeyStart) / 1000)
   $('finish-lotus').textContent = `${world.lotusCount} / ${world.lotusTotal}송이`
   $('finish-credit').textContent = `+${journeyCredit()}`
@@ -306,7 +313,7 @@ function syncAsk(p: Phase) {
   const b = $('btn-ask')
   const show = (p === 'asking' || p === 'done') && !gate.sheetOpen
   b.classList.toggle('hide', !show)
-  b.textContent = p === 'done' ? '풀이 보기 · 문 안으로' : '물음 다시 보기'
+  b.textContent = p === 'done' ? (gate.mode === 1 ? '풀이 보기 · 문 안으로' : '풀이 보기 · 여정 마치기') : '물음 다시 보기'
 }
 $('btn-ask').addEventListener('click', () => { gate.reopen(); syncAsk(gate.phase) })
 

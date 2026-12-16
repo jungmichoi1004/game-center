@@ -260,6 +260,18 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.waitForFunction(() => window.__gow.world.arrived && window.__gow.world.stage === 2, null, { timeout: 8000 })
   await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 8000 })
   ok(true, `${name}: 석탑 마당 도착 → 석탑 앞 합장`)
+  // v14 제2관문: 석탑에 새겨진 물음 → 정답 → 「여정 마치기」 → 마침 카드
+  await page.waitForSelector('#gate-quiz.show', { timeout: 25000 })
+  await page.waitForTimeout(500)
+  const q2 = await page.evaluate(() => ({ text: document.getElementById('q-text').textContent, kicker: document.getElementById('q-kicker').textContent, choices: [...document.querySelectorAll('.qchoice span')].map(e => e.textContent) }))
+  ok(/제2관문/.test(q2.kicker) && q2.text !== q.text && q2.choices.length === 4, `${name}: 석탑의 물음(제2관문) 「${q2.text.slice(0, 20)}…」`)
+  const qq2 = BANK.find(x => x.q === q2.text)
+  const idx2 = qq2 ? q2.choices.indexOf(qq2.choices[qq2.answer]) : 0
+  await page.tap(`.qchoice[data-i="${idx2}"]`)
+  await page.waitForSelector('#gate-quiz.show #q-result:not(.hide)', { timeout: 15000 })
+  ok(await page.evaluate(() => document.getElementById('btn-again').textContent === '여정 마치기'), `${name}: 석탑의 물음 풀이 → 「여정 마치기」`)
+  await page.screenshot({ path: `${OUT}/${name}_17b_gate2.png` })
+  await page.tap('#btn-again')
   await page.waitForSelector('#finish:not(.hide)', { timeout: 15000 })
   const fin = await page.evaluate(() => ({ lotus: document.getElementById('finish-lotus').textContent, time: document.getElementById('finish-time').textContent, ctrl: getComputedStyle(document.getElementById('controls')).display }))
   ok(/\/ 10송이/.test(fin.lotus) && fin.time.length > 1 && fin.ctrl === 'none', `${name}: 여정 마침 카드 (연꽃 ${fin.lotus}, ${fin.time})`)
