@@ -299,7 +299,7 @@ async function courtyard() {
   sound?.bell(); setWalkUi()
   document.body.dataset.gate = 'finish'
   await sleep(900)
-  bubble('천왕문 앞에서 두 손을 모읍니다', 2800)
+  bubble('천왕문 앞 큰스님께 두 손 모아 예를 올립니다', 2800)
   await world.hapjang()
   await sleep(600)
   if (!world || world.stage !== 2 || !world.arrived) return

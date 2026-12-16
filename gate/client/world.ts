@@ -49,6 +49,8 @@ const FOG_BAMBOO = new THREE.Color('#9fb197')
 const FOG_TEMPLE = new THREE.Color('#d3d0c4')     // v8 경내: 따뜻한 회백색
 /** 도인 자리: 멈추는 곳보다 3.4m 앞, 길 오른쪽(수행자와 마주 보는 거리) */
 export const KEEPER = { x: 1.45, d: STOP_D + 3.4, h: 1.86 }
+/** v17 천왕문 큰스님(덩치 큰 어른 스님) — 석탑 마당 멈춤 자리 앞 */
+export const BIGMONK = { x: 1.5, d: STOP2_D + 3.4, h: 2.0 }
 const CAM3 = { y: 2.75, back: 5.4, lookY: 1.25, ahead: 8 }
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
@@ -137,6 +139,7 @@ export class World {
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 260)
   readonly renderer: THREE.WebGLRenderer
   readonly player: Player
+  private readonly tall: number
   d = 0; x = 0; targetX = 0; speed = 0
   walking = false
   /** v9: 달리기(걷는 중 손가락을 더 밀면) */
@@ -212,6 +215,9 @@ export class World {
   private waterTex2: THREE.Texture
   private pondTex!: THREE.Texture
   readonly keeper: Keeper
+  /** v17 천왕문 큰스님 */
+  readonly bigmonk: Keeper
+  private greetBig = false
   private greetKeeper = false
   private gateGlow: THREE.Sprite
   private gateOpenMat: THREE.MeshBasicMaterial
@@ -441,6 +447,9 @@ export class World {
     this.keeper = new Keeper(img.keeper_bow, KEEPER.h, aniso)
     { const kp = toWorld(KEEPER.d, KEEPER.x); this.keeper.group.position.set(kp.X, groundAt(kp.X, kp.Z), kp.Z) }
     this.scene.add(this.keeper.group)
+    this.bigmonk = new Keeper(img.bigmonk_bow, BIGMONK.h, aniso, sprites.bigmonk_bow as typeof sprites.keeper_bow, 1)
+    { const bp = toWorld(BIGMONK.d, BIGMONK.x); this.bigmonk.group.position.set(bp.X, groundAt(bp.X, bp.Z), bp.Z) }
+    this.scene.add(this.bigmonk.group)
 
     // v10 장애물
     this.obstacles = buildObstacles(this.scene, img, atlas.single.stream_rocks)
@@ -451,6 +460,8 @@ export class World {
     // 수행자
     // v17: 고른 아이(없으면 동자승)
     this.player = new Player(char?.images ?? { walk: img.walk, hapjang: img.hapjang, sit: img.sit }, aniso, char?.cfgs, char?.h)
+    // v18: 큰스님처럼 키 큰 주인공은 카메라를 조금 뒤·위로(아이 키 1.32m 기준)
+    this.tall = Math.max(0, (char?.h ?? 1.32) - 1.32)
     this.scene.add(this.player.group)
 
     this.applyTier(tier)
@@ -491,13 +502,17 @@ export class World {
     if (this.player.clip === 'hapjang' || this.bowPending) return Promise.resolve()
     // 도인이 가까이(앞 22m 안) 있으면 도인도 합장으로 답례한다
     const near = KEEPER.d - this.d
-    this.greetKeeper = near > -2 && near < 22
+    this.greetKeeper = this.stage === 1 && near > -2 && near < 22
     if (this.greetKeeper) this.keeper.bow()
+    // v17 경내에서는 천왕문 큰스님이 답례
+    const near2 = BIGMONK.d - this.d
+    this.greetBig = this.stage === 2 && near2 > -2 && near2 < 22
+    if (this.greetBig) this.bigmonk.bow()
     return new Promise(res => { this.bowPending = res })
   }
   /** 도인과 마주하여 서로 합장(수행자 동작과 도인 답례가 모두 끝나면 resolve) */
   async greet() {
-    await Promise.all([this.hapjang(), this.keeper.done()])
+    await Promise.all([this.hapjang(), this.keeper.done(), this.bigmonk.done()])
   }
   get onBridge() { return onBridge(this.d) }
 
@@ -543,7 +558,7 @@ export class World {
     for (const o of this.obstacles) if (o.kind === 'bigtree' && o.obj) { o.open = false; o.openT = undefined; o.obj.visible = true; o.obj.userData.p0 && o.obj.position.copy(o.obj.userData.p0) }
     this.gateOpenT = -1; this.gateOpened = false; this.gateOpenMat.opacity = 0
     this.gate2OpenT = -1; this.gate2OpenMat.opacity = 0; this.gate2Glow.material.opacity = 0
-    this.keeper.reset()
+    this.keeper.reset(); this.bigmonk.reset()
     if (this.player.clip === 'sit') void this.player.stand()
     this.d = 0; this.x = 0; this.targetX = 0; this.speed = 0; this.fp = 0; this.yaw = 0; this.autoTo = -1; this.minD = -3; this.walking = false; this.running = false
     this.arrived = false; this.zone = -1; this.deer.shown = false; this.keeperSeen = false; this.wasOnBridge = false; this.lotusCount = 0
@@ -649,7 +664,7 @@ export class World {
     const sway = Math.sin(ph) * BOB_X * amp
     // 카메라는 길을 따라 뒤(back)에 서서 길 앞쪽(ahead)을 본다 → 굽이에서는 자연스럽게 돌아가고,
     // 오르막에서는 앞쪽 땅이 높아져 시선이 언덕 위로 들린다.
-    const ahead = lerp(CAM3.ahead, CAM1.ahead, k), back = lerp(CAM3.back, CAM1.back, k)
+    const ahead = lerp(CAM3.ahead, CAM1.ahead, k), back = lerp(CAM3.back + this.tall * 1.6, CAM1.back, k)
     // v9: 몸이 돌아간 만큼(yaw) 카메라도 수행자 뒤에서 같은 쪽을 바라본다(길 좌표에서 돌림 → 굽이도 자연스럽게)
     // 옆이나 뒤를 볼 때 카메라가 길 밖 숲(나무 둥치) 속으로 들어가지 않게 길 폭 안으로 붙잡는다
     // (카메라를 수행자 바로 뒤 같은 선 위에서 당겨 온다 → 수행자는 항상 화면 가운데)
@@ -662,8 +677,8 @@ export class World {
     const ah = ahead * lerp(0.45, 1, camNear)
     const lp = toWorld(this.d + ah * cy, lerp(lerp(this.x * 0.7, this.x, k), this.x, side) + ah * sy + sway * cy)
     const hy = py
-    const camY = hy + lerp(lerp(1.95, CAM3.y, camNear), CAM1.y, k) + bob + this.jumpY * lerp(0.45, 1, k)
-    const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY, CAM1.lookY, k) + bob + this.jumpY * lerp(0.3, 0.9, k)
+    const camY = hy + lerp(lerp(1.95, CAM3.y, camNear) + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k)
+    const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.3, 0.9, k)
     this.camera.position.set(cp.X, camY, cp.Z)
     this.camera.lookAt(lp.X, lookY, lp.Z)
     this.camera.updateMatrixWorld()
@@ -673,6 +688,8 @@ export class World {
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
     this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))
     this.keeper.update(dt, this.camera.position)
+    this.bigmonk.group.visible = this.stage === 2
+    if (this.stage === 2) this.bigmonk.update(dt, this.camera.position)
 
     // v8: 일주문 통과 — 카메라가 문에 닿기 전부터 빛이 차오르고, 문을 지나면 걷히며 경내가 보인다
     if (this.stage === 2) {

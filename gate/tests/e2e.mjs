@@ -287,6 +287,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.waitForSelector('#gate-quiz.show #q-result:not(.hide)', { timeout: 15000 })
   ok(await page.evaluate(() => document.getElementById('btn-again').textContent === '여정 마치기'), `${name}: 천왕문의 물음 풀이 → 「여정 마치기」`)
   ok(await page.evaluate(() => window.__gow.world.gate2Opened), `${name}: 천왕문이 열림(v16)`)
+  ok(await page.evaluate(() => { const b = window.__gow.world.bigmonk; return b.greeted && b.group.visible }), `${name}: 천왕문 큰스님이 서서 답례함(v17)`)
   await page.screenshot({ path: `${OUT}/${name}_17b_gate2.png` })
   await page.tap('#btn-again')
   await page.waitForSelector('#finish:not(.hide)', { timeout: 15000 })

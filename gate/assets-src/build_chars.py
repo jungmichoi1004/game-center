@@ -19,8 +19,18 @@ CHARS = [
     ('hiker', '우비 소녀', 1.30),
     ('scholar', '꼬마 선비', 1.30),
     ('island', '섬 소녀', 1.32),
+    ('hanbok', '한복 소녀', 1.30),
+    ('traveler', '꼬마 나그네', 1.30),
+    ('runner', '달리기 소녀', 1.32),
+    ('nun', '꼬마 비구니', 1.28),
+    ('wood', '나무꾼 소년', 1.32),
+    ('kite', '연 소년', 1.30),
+    ('bigmonk', '큰스님', 1.95),
 ]
-SRC = {'monk': 'monk', 'tiger': 'tigergirl', 'hiker': 'hikergirl', 'scholar': 'scholar', 'island': 'islandgirl'}
+SRC = {'monk': 'monk', 'tiger': 'tigergirl', 'hiker': 'hikergirl', 'scholar': 'scholar', 'island': 'islandgirl',
+       'hanbok': 'girl', 'traveler': 'boy', 'runner': 'runner', 'nun': 'nun', 'wood': 'woodboy', 'kite': 'kiteboy', 'bigmonk': 'bigmonk'}
+# 얼굴 그림: 키에서 머리가 차지하는 몫(어른은 작다)
+FACE = {'bigmonk': 0.17}
 
 
 def face(cid):
@@ -28,9 +38,15 @@ def face(cid):
     k = key(f'{RAW}/{SRC[cid]}.webp'); W, H = k.size
     front = cut(k.crop((0, 0, W // 2, H)))
     m = np.asarray(front)[..., 3] > 128
+    # 연(kite)처럼 몸과 떨어진 물건은 빼고, 가장 큰 덩어리(몸)만 본다
+    from scipy import ndimage
+    lab, n = ndimage.label(ndimage.binary_opening(m, iterations=7))
+    if n > 1:
+        big = 1 + int(np.argmax(ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))))
+        m = m & ndimage.binary_dilation(lab == big, iterations=9)
     ys, xs = np.nonzero(m)
     top = ys.min(); h = ys.max() - top
-    side = int(h * 0.30)                      # 아이 키의 약 1/4 이 머리 → 조금 넉넉하게
+    side = int(h * FACE.get(cid, 0.30))       # 아이 키의 약 1/4 이 머리 → 조금 넉넉하게
     row = m[top:top + side]
     cx = int(np.nonzero(row)[1].mean())
     box = (cx - side // 2, max(0, top - side // 12), cx + side // 2, max(0, top - side // 12) + side)

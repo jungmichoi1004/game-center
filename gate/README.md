@@ -201,3 +201,8 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - 시작 화면에서 함께 걸을 아이를 고른다(5명). 동자승 그림은 처음 받기에 들어 있고, 다른 아이 그림(약 0.5MB)은 고를 때 따로 받는다. 고른 아이는 기기에 기억(`gow.char`).
 - 그림 만들기: `python3 assets-src/build_chars.py [id...]` → `walk_{id}.webp` 등 + `client/chars.json`, 얼굴 `face_{id}.webp`.
 - 숲 바닥 소품 8종과 산토끼(`hare.webp`)는 `assets-src/build_child.py` 가 props2.webp·hare.webp 로 만든다.
+
+## v18 사람 12명 · 천왕문 큰스님
+- 고르기 줄에 7명 추가: 한복 소녀(hanbok)·꼬마 나그네(traveler)·달리기 소녀(runner)·꼬마 비구니(nun)·나무꾼 소년(wood)·연 소년(kite)·큰스님(bigmonk, 1.95m). 줄은 옆으로 밀어 넘긴다.
+- 큰스님은 석탑 마당(2단계)에서 천왕문 앞에 서 있다가 합장하면 답례(`bigmonk_bow.webp`, `world.bigmonk`).
+- 키가 1.32m보다 크면 카메라를 그만큼 뒤·위로 물린다(`world.tall`).

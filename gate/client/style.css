@@ -294,8 +294,10 @@ body[data-gate]:not([data-gate="idle"]) #stick, body[data-gate]:not([data-gate="
 #journal-list { margin:0; padding-left:20px; font-size:15px; line-height:1.8; max-height:34vh; overflow:auto; }
 #journal-list:empty::before { content:'아직 마친 여정이 없습니다. 첫 여정을 떠나 보세요.'; opacity:.6; }
 /* v17 아이 고르기 */
-#char-pick { display:flex; justify-content:space-between; gap:6px; margin-bottom:12px; }
-#char-pick .char { flex:1 1 0; min-width:0; padding:0; border:0; background:none; color:#fff3dc; font-size:12px; font-weight:700;
+#char-pick { display:flex; gap:8px; margin:0 -6vw 12px; padding:4px 6vw 2px; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg, transparent 0, #000 6vw, #000 calc(100% - 6vw), transparent 100%); mask-image:linear-gradient(90deg, transparent 0, #000 6vw, #000 calc(100% - 6vw), transparent 100%); }
+#char-pick::-webkit-scrollbar { display:none; }
+#char-pick .char { flex:0 0 auto; width:min(17vw, 70px); scroll-snap-align:center; padding:0; border:0; background:none; color:#fff3dc; font-size:12px; font-weight:700;
   display:flex; flex-direction:column; align-items:center; gap:4px; text-shadow:0 1px 3px rgba(0,0,0,.7); cursor:pointer; }
 #char-pick .char img { width:min(15vw, 64px); height:min(15vw, 64px); border-radius:50%; object-fit:cover; background:rgba(255,240,210,.85);
   border:2px solid rgba(255,240,200,.55); box-shadow:0 2px 8px rgba(0,0,0,.35); transition:transform .15s, border-color .15s; }

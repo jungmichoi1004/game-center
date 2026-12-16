@@ -31,15 +31,20 @@ def cells(path, cols, rows):
             cell = k.crop((c * W // cols, rr * H // rows, (c + 1) * W // cols, (rr + 1) * H // rows))
             m = np.asarray(cell)[..., 3] > 128
             ys, xs = np.nonzero(m)
-            top = ys.min(); hx = np.nonzero(m[top:top + 50])[1].mean()   # 머리 가운데로 좌우를 맞춘다
-            out.append(dict(im=cell, top=top, feet=ys.max(), hx=hx, x0=xs.min(), x1=xs.max()))
+            # v17: 몸만 따로(연처럼 실로 이어진 소품은 가는 실을 끊고 가장 큰 덩어리 = 몸) → 키·머리 위치는 몸 기준
+            from scipy import ndimage
+            lab, n = ndimage.label(ndimage.binary_opening(m, iterations=7))
+            body = lab == (np.argmax(ndimage.sum(m, lab, range(1, n + 1))) + 1) if n > 1 else m
+            bys = np.nonzero(body)[0]
+            top = bys.min(); hx = np.nonzero(body[top:top + 50])[1].mean()   # 머리 가운데로 좌우를 맞춘다
+            out.append(dict(im=cell, top=top, ftop=ys.min(), feet=ys.max(), hx=hx, x0=xs.min(), x1=xs.max()))
     return out
 
 def atlas(name, src, cols=4, rows=2, fps=8.0, ref_n=None, extra=None, out=None):
     cs = cells(src, cols, rows)
     ref = cs[:ref_n] if ref_n else cs
     s = CHAR_H / float(np.median([c['feet'] - c['top'] for c in ref]))
-    L = max(c['hx'] - c['x0'] for c in cs); R = max(c['x1'] - c['hx'] for c in cs); U = max(c['feet'] - c['top'] for c in cs)
+    L = max(c['hx'] - c['x0'] for c in cs); R = max(c['x1'] - c['hx'] for c in cs); U = max(c['feet'] - c['ftop'] for c in cs)
     FW = int(np.ceil(((L + R) * s + 2 * PAD) / 4) * 4); FH = int(np.ceil((U * s + 2 * PAD) / 4) * 4)
     rows_n = int(np.ceil(len(cs) / cols))
     at = Image.new('RGBA', (FW * cols, FH * rows_n), (0, 0, 0, 0))
@@ -71,6 +76,9 @@ def main():
     sprites['walk'] = atlas('walk', f'{RAW}/{CHAR}_walk.webp', fps=round(8 / 1.5, 3), extra=dict(steps=[0, 4], air=2))
     sprites['hapjang'] = atlas('hapjang', f'{RAW}/{CHAR}_hap.webp', fps=2.6, ref_n=1)
     sprites['sit'] = atlas('sit', f'{RAW}/{CHAR}_sit.webp', fps=3.2, ref_n=1, extra=dict(hold=2))
+    # v17 천왕문 큰스님: 정면 합장 답례 8장(4x2) → bigmonk_bow
+    if os.path.exists(f'{RAW}/bigmonk_bow.webp'):
+        sprites['bigmonk_bow'] = atlas('bigmonk_bow', f'{RAW}/bigmonk_bow.webp', fps=2.4, ref_n=1)
     json.dump(sprites, open(sp_path, 'w'), indent=1)
 
     meta_path = os.path.join(CLIENT, 'atlas.json')

@@ -231,8 +231,14 @@ export function createGateUi(deps: GateDeps) {
       newQuestion(); $('q-text').classList.remove('small')
       setPhase('intro')
       $('btn-skip').classList.remove('hide')
-      say('천왕문 기둥에 글귀가 새겨져 있습니다. 가만히 읽어 봅니다.', 2800)
-      await sleep(2800); if (tok !== introToken) return
+      // v17 천왕문 큰스님: 아이의 합장에 답례(이미 끝났으면 바로)한 뒤 한마디
+      const w = deps.world()
+      if (w) await w.bigmonk.done()
+      if (tok !== introToken) return
+      say('허허, 여기까지 잘 왔구나.', 2400)
+      await sleep(2400); if (tok !== introToken) return
+      say('큰스님이 천왕문 기둥의 글귀를 가리킵니다. 가만히 읽어 봅니다.', 2600)
+      await sleep(2600); if (tok !== introToken) return
       finishIntro()
     },
     /** 일주문 앞에 멈춘 순간 */

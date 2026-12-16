@@ -71,3 +71,10 @@
 | floor.webp | 숲 바닥 소품 8종 |
 | hare.webp | 산토끼(앉음·뜀) |
 모두 녹색(#00B140) 배경, 저장소 밖 원본은 프로젝트 파일 gate-v8/ai-art.
+
+## v18 (ChatGPT, 2026-12-16)
+| 파일 | 내용 |
+|---|---|
+| girl/boy/runner/nun/woodboy/kiteboy/bigmonk(_walk/_hap/_sit).webp | 7명 뒤에서 본 걷기·합장·앉기 8장 |
+| bigmonk_bow.webp | 큰스님 앞모습 답례 8장(천왕문 문지기) |
+모두 녹색(#00B140) 배경, 원본은 프로젝트 파일 gate-v8/ai-art.

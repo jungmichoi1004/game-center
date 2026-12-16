@@ -53,6 +53,8 @@ export function setupCharPick(el: HTMLElement, onPick?: (c: CharInfo) => void) {
   }
   const sync = () => el.querySelectorAll<HTMLButtonElement>('.char').forEach(b => b.classList.toggle('on', b.dataset.id === cur.id))
   sync()
+  // 고른 아이가 줄 밖에 있으면 보이게 옮겨 둔다
+  requestAnimationFrame(() => { const b = el.querySelector<HTMLElement>('.char.on'); if (b) el.scrollLeft = b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2 })
   void loadChar(cur.id)?.catch(() => {})
   return () => cur
 }
