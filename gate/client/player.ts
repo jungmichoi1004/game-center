@@ -94,8 +94,9 @@ export class Player {
   }
 
   /** speed: 걸음 빠르기(1 = 영상 원래 속도). 화면 이동 속도와 같은 값을 넣어야 발이 미끄러지지 않는다 */
-  update(dt: number, speed: number) {
+  update(dt: number, speed: number, air = false) {
     const c = this.clips[this.cur]
+    if (air && this.cur === 'walk') return
     if (this.cur === 'sit') {
       const N = c.cfg.frames, HOLD = 5
       if (this.sitDir > 0) {
@@ -133,6 +134,13 @@ export class Player {
       }
       this.setFrame(f)
     }
+  }
+
+  /** v10 점프: 그림만 위로 띄우고(그림자는 땅에), 다리를 벌린 걸음 한 장면으로 멈춘다 */
+  setAir(lift: number) {
+    for (const c of Object.values(this.clips)) c.mesh.position.y = lift
+    if (lift > 0.01 && this.cur === 'walk') { if (this.frame !== 9) this.setFrame(9); this.t = 9 }
+    const s = 1 - Math.min(0.45, lift * 0.5); this.group.children[this.group.children.length - 1].scale.set(s, s, s)
   }
 
   setAniso(a: number) { for (const c of Object.values(this.clips)) { c.tex.anisotropy = a; c.tex.needsUpdate = true } }

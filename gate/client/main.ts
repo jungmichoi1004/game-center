@@ -91,6 +91,12 @@ function startWorld(l: Loaded) {
   world.onCourtyard = () => { void courtyard() }
   world.onBridgeEnter = () => { if (!bridgeSaid) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
   world.onKeeperSeen = () => toast('일주문 앞에 도인이 서 있습니다', 3000)
+  // v10 장애물 안내(꾸짖지 않고, 어떻게 하면 되는지만)
+  const OB_NEAR = { rock: '앞에 바윗돌 · 화면을 톡 치면 뛰어넘습니다', log: '길을 가로지른 나무 · 톡 쳐서 뛰어넘으세요', puddle: '물웅덩이 · 톡 쳐서 뛰어넘으면 젖지 않아요', bigtree: '큰 나무가 쓰러져 길을 막았습니다 · 합장해 보세요' }
+  world.onObstacleNear = o => toast(OB_NEAR[o.kind], 3200)
+  world.onBlocked = o => bubble(o.kind === 'bigtree' ? '너무 높아 넘을 수 없습니다 · 합장해 보세요' : '톡 쳐서 뛰어넘거나 옆으로 돌아가세요', 2400)
+  world.onPuddle = () => { sound?.step(); bubble('철벅! 발이 조금 젖었습니다', 1800) }
+  world.onLand = () => sound?.step()
   world.keeper.onDeepest = () => sound?.chime()
   world.player.onBow = () => sound?.chime()
   world.bobScale = localStorage.getItem(BKEY) === '0' ? 0 : 1
@@ -154,12 +160,15 @@ $('btn-hapjang').addEventListener('click', async () => {
   if (!world || world.player.clip === 'hapjang') return
   $('btn-hapjang').setAttribute('disabled', '')
   bubble('합장합니다')
+  const tree = !!world.nearTree()
   await world.hapjang()
+  // v10: 큰 쓰러진 나무 앞에서 합장하면 길이 열린다
+  if (tree && world.openTree()) { sound?.chime(); toast('쓰러진 나무가 비켜나 길이 열렸습니다', 3000) }
   $('btn-hapjang').removeAttribute('disabled')
 })
 const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): 화면 폭(약 390px)을 끌면 약 235°
-const WALK_PX = 22, RUN_PX = 95, KNOB_MAX = 62
-let drag: { id: number; ox: number; oy: number; lx: number } | null = null
+const WALK_PX = 22, RUN_PX = 70, KNOB_MAX = 62   // v10.1: 달리기를 더 쉽게(95→70px)
+let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number } | null = null
 let hintTimer = 0
 const canDrive = () => !!world && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
 function showHint(ms = 7000) {
@@ -168,9 +177,12 @@ function showHint(ms = 7000) {
 }
 function hideHint() { clearTimeout(hintTimer); $('hint').classList.remove('show') }
 const stage = $('scene')
+// v10 점프: 화면을 톡 치면(짧게 눌렀다 떼기) 점프. 한 손가락으로 걷는 중에는 다른 손가락으로 톡
+const tryJump = () => { if (world && canDrive()) world.jump() }
 stage.addEventListener('pointerdown', e => {
-  if (!world || drag) return
-  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX }
+  if (!world) return
+  if (drag) { if (e.pointerId !== drag.id) tryJump(); return }
+  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX, t: performance.now(), moved: 0 }
   try { stage.setPointerCapture(e.pointerId) } catch {}
   const st = $('stick'); st.style.left = `${e.clientX}px`; st.style.top = `${e.clientY}px`
   $('stick-knob').style.transform = ''; st.classList.remove('walk', 'run'); setWalkUi()
@@ -179,6 +191,7 @@ stage.addEventListener('pointerdown', e => {
 stage.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id || !world) return
   const dx = e.clientX - drag.lx; drag.lx = e.clientX
+  drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.ox, e.clientY - drag.oy))
   const ok = canDrive()
   if (ok) world.yaw += dx * TURN
   const up = drag.oy - e.clientY
@@ -191,7 +204,9 @@ stage.addEventListener('pointermove', e => {
 })
 const endDrag = (e: PointerEvent) => {
   if (!drag || e.pointerId !== drag.id) return
+  const tap = e.type === 'pointerup' && performance.now() - drag.t < 280 && drag.moved < 14
   drag = null; setWalkUi()
+  if (tap) tryJump()
   if (world) { world.walking = false; world.running = false }
 }
 stage.addEventListener('pointerup', endDrag)
@@ -201,6 +216,7 @@ const keys = new Set<string>()
 window.addEventListener('keydown', e => {
   if (!world) return
   if (e.key === 'h' && gate.phase === 'idle') $('btn-hapjang').click()
+  else if (e.key === ' ') { tryJump(); e.preventDefault() }
   else if (e.key === 'v') $('btn-view').click()
   else if (/^Arrow/.test(e.key) || e.key === 'Shift') { keys.add(e.key); e.preventDefault() }
 })

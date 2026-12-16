@@ -9,7 +9,7 @@ let pass = 0, fail = 0
 const answerPos = []
 const ok = (c, m) => { if (c) { pass++; console.log('PASS', m) } else { fail++; console.log('FAIL', m) } }
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
-for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devices['Galaxy S9+']], ['small360', { ...devices['Galaxy S9+'], viewport: { width: 360, height: 640 } }]]) {
+for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devices['Galaxy S9+']], ['small360', { ...devices['Galaxy S9+'], viewport: { width: 360, height: 640 } }]].filter(([n]) => !process.env.ONLY || process.env.ONLY.split(',').includes(n))) {
   const ctx = await browser.newContext({ ...dev })
   const page = await ctx.newPage()
   const errors = []
@@ -31,7 +31,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   ok(c1.walking && !c1.running && c1.d > 0.05 && c1.stick, `${name}: 위로 밀면 걷기 (반투명 원 표시, d=${c1.d.toFixed(2)})`)
   await page.mouse.move(cx, cy0 - 130, { steps: 4 }); await page.waitForTimeout(1200)
   const c2 = await page.evaluate(() => { const w = window.__gow.world; return { running: w.running, speed: w.speed } })
-  ok(c2.running && c2.speed > 1.05, `${name}: 더 밀면 달리기 (속도 ${c2.speed.toFixed(2)}배)`)
+  ok(c2.running && c2.speed > 1.5, `${name}: 더 밀면 달리기 (속도 ${c2.speed.toFixed(2)}배, 목표 3.2배)`)
   await page.screenshot({ path: `${OUT}/${name}_1b_run.png` })
   await page.mouse.move(cx + 100, cy0 - 130, { steps: 8 }); await page.waitForTimeout(300)
   const c3 = await page.evaluate(() => window.__gow.world.yaw)
@@ -52,6 +52,49 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.waitForTimeout(1500)
   const lim = await page.evaluate(() => { const w = window.__gow.world; w.walking = false; const x = w.x; w.yaw = 0; w.d = 5; w.x = w.targetX = 0; return x })
   ok(lim > 1.1 && lim <= 1.3, `${name}: 다리 위에서 옆으로 걸어도 난간 안쪽에서 멈춤 (x=${lim.toFixed(2)}m)`)
+  // ── v10 장애물·점프 ──
+  // 톡 치면 점프(제자리)
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 8; w.x = w.targetX = 0; w.yaw = 0; w.walking = false; w.speed = 0 })
+  await page.waitForTimeout(300)
+  await page.tap('#scene', { position: { x: 180, y: 420 } })
+  const jumped = await page.waitForFunction(() => window.__gow.world.jumpY > 0.2, null, { timeout: 6000 }).then(() => true).catch(() => false)
+  ok(jumped, `${name}: 화면을 톡 치면 점프`)
+  await page.waitForFunction(() => !window.__gow.world.airborne, null, { timeout: 8000 }).catch(() => {})
+  // 바윗돌: 걸어가면 앞에서 멈춤
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 19.6; w.x = w.targetX = 0.6; w.yaw = 0; w.walking = true })
+  await page.waitForFunction(() => window.__gow.world.d > 20.3, null, { timeout: 15000 }).catch(() => {})
+  await page.waitForTimeout(1500)
+  const rb = await page.evaluate(() => window.__gow.world.d)
+  ok(rb > 20.2 && rb < 20.4, `${name}: 바윗돌 앞에서 멈춤 (d=${rb.toFixed(2)}, 바위 21m)`)
+  await page.screenshot({ path: `${OUT}/${name}_1d_rock.png` })
+  // 바윗돌 앞에서 톡 → 폴짝 넘어감
+  await page.evaluate(() => { window.__gow.world.walking = false; window.__gow.world.jump() })
+  await page.waitForFunction(() => !window.__gow.world.airborne && window.__gow.world.jumpY === 0, null, { timeout: 10000 }).catch(() => {})
+  const ra = await page.evaluate(() => window.__gow.world.d)
+  ok(ra > 21.6, `${name}: 바윗돌 앞에서 톡 → 뛰어넘음 (d=${ra.toFixed(2)})`)
+  // 물웅덩이: 그냥 지나가면 느려짐
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 34.4; w.x = w.targetX = 0; w.yaw = 0; w.walking = true })
+  const wet = await page.waitForFunction(() => window.__gow.world['inPuddle'] != null, null, { timeout: 10000 }).then(() => true).catch(() => false)
+  ok(wet, `${name}: 물웅덩이를 그냥 지나가면 발이 젖고 걸음이 느려짐`)
+  // 큰 쓰러진 나무: 넘을 수 없음 → 합장하면 길이 열림
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 80; w.x = w.targetX = 0; w.yaw = 0; w.walking = true })
+  await page.waitForFunction(() => window.__gow.world.d > 81, null, { timeout: 15000 }).catch(() => {})
+  await page.waitForTimeout(1500)
+  const tb = await page.evaluate(() => { const w = window.__gow.world; w.jump(); return w.d })
+  await page.waitForFunction(() => !window.__gow.world.airborne, null, { timeout: 8000 }).catch(() => {})
+  const tb2 = await page.evaluate(() => window.__gow.world.d)
+  ok(tb > 80.9 && tb < 81.2 && tb2 < 81.2, `${name}: 큰 쓰러진 나무는 뛰어도 못 넘음 (d=${tb2.toFixed(2)})`)
+  await page.screenshot({ path: `${OUT}/${name}_1e_bigtree.png` })
+  await page.evaluate(() => { window.__gow.world.walking = false })
+  await page.tap('#btn-hapjang')
+  const opened = await page.waitForFunction(() => window.__gow.world.obstacles.some(o => o.kind === 'bigtree' && o.open), null, { timeout: 25000 }).then(() => true).catch(() => false)
+  ok(opened, `${name}: 큰 나무 앞에서 합장 → 나무가 비켜나 길이 열림`)
+  await page.waitForFunction(() => window.__gow.world.player.clip === 'walk', null, { timeout: 15000 }).catch(() => {})
+  await page.evaluate(() => { window.__gow.world.walking = true })
+  const passTree = await page.waitForFunction(() => window.__gow.world.d > 83, null, { timeout: 15000 }).then(() => true).catch(() => false)
+  ok(passTree, `${name}: 길이 열린 뒤 지나감`)
+  await page.screenshot({ path: `${OUT}/${name}_1f_treeopen.png` })
+  await page.evaluate(() => { const w = window.__gow.world; w.walking = false; w.yaw = 0; w.x = w.targetX = 0 })
   await page.evaluate(() => { const w = window.__gow.world; w.d = 1; w.walking = true })
   // 걸음-화면 속도 일치: 영상 1주기(1.5초)에 정확히 보폭 1.5m 이동하는지(계산)
   // 걸음-화면 일치: 걷기 영상이 1주기(18프레임, 두 걸음) 돌 때 화면이 몇 m 움직이는지 잰다(기준 1.5m).

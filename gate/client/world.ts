@@ -11,7 +11,9 @@ import sprites from './sprites.json'
 import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist } from './track'
 
 /** v9: 달리기 빠르기(걷기의 배수) — 걷기 영상도 같은 배율로 빨라져 발이 미끄러지지 않는다 */
-export const RUN_MUL = 1.9
+export const RUN_MUL = 3.2   // v10.1: 휴대폰 의견「달리기가 느리다」→ 1.9 에서 3.2 로
+/** v10 점프: 높이 약 0.78m, 공중 약 0.8초 */
+const JUMP_V = 3.9, GRAVITY = 9.8
 /** 그 자리에서 길 옆으로 갈 수 있는 거리(다리·돌길·계단은 좁게, 마당은 넓게) */
 function sideLimit(d: number) {
   if (onBridge(d)) return 1.25
@@ -22,6 +24,7 @@ function sideLimit(d: number) {
   return 2.2
 }
 import { Keeper } from './keeper'
+import { buildObstacles, type Obstacle } from './obstacles'
 import { MAX_PETALS, TIERS, type Tier, type TierCfg } from './quality'
 
 const GW = 9                                   // 가운데 땅(길 포함) 폭
@@ -139,6 +142,22 @@ export class World {
   yaw = 0
   /** v9: 이 거리까지는 저절로 길 방향으로 걷는다(일주문 통과 등) */
   autoTo = -1
+  /** v10 점프 높이(m)와 위로 솟는 빠르기 */
+  jumpY = 0
+  private jumpV = 0
+  /** 낮은 장애물 앞에서 톡: 그 장애물 너머까지 폴짝 건너뛴다(한 손가락으로도 넘을 수 있게) */
+  private hop: { from: number; to: number; t: number } | null = null
+  get airborne() { return this.jumpY > 0 || this.jumpV > 0 }
+  readonly obstacles: Obstacle[]
+  private obNear = new Set<Obstacle>()
+  private obBlockT = 0
+  private inPuddle: Obstacle | null = null
+  onJump: (() => void) | null = null
+  onLand: (() => void) | null = null
+  onObstacleNear: ((o: Obstacle) => void) | null = null
+  onBlocked: ((o: Obstacle) => void) | null = null
+  onPuddle: ((o: Obstacle) => void) | null = null
+  onTreeOpen: (() => void) | null = null
   /** 1구간 출발점 뒤로는 못 감 */
   private minD = -3
   arrived = false
@@ -375,6 +394,9 @@ export class World {
     { const kp = toWorld(KEEPER.d, KEEPER.x); this.keeper.group.position.set(kp.X, groundAt(kp.X, kp.Z), kp.Z) }
     this.scene.add(this.keeper.group)
 
+    // v10 장애물
+    this.obstacles = buildObstacles(this.scene, img, atlas.single.stream_rocks)
+
     // 수행자
     this.player = new Player({ walk: img.walk, hapjang: img.hapjang, sit: img.sit }, aniso)
     this.scene.add(this.player.group)
@@ -427,6 +449,23 @@ export class World {
   }
   get onBridge() { return onBridge(this.d) }
 
+  /** v10 점프(땅에 있을 때만). 걷는 중이면 앞으로 날아가고, 서 있으면 제자리에서 뛴다 */
+  jump() {
+    const busy = this.player.clip !== 'walk' || !!this.bowPending
+    if (this.airborne || busy || this.arrived || this.autoTo >= 0) return false
+    this.jumpV = JUMP_V
+    // 바로 앞(1.6m 안)에 넘을 수 있는 낮은 장애물(바윗돌·나무·웅덩이)이 있고 그쪽을 보고 있으면 너머로 건너뛴다
+    const cy = Math.cos(this.yaw)
+    const o = cy > 0.5 ? this.obstacles
+      .filter(o => o.kind !== 'bigtree' && o.stage === this.stage && this.x > o.x0 - 0.3 && this.x < o.x1 + 0.3)
+      .find(o => { const a = o.d - this.d; return a > 0 && a < o.depth / 2 + 1.6 }) : undefined
+    this.hop = o ? { from: this.d, to: o.d + o.depth / 2 + 0.45, t: 0 } : null
+    this.onJump?.(); return true
+  }
+  /** 합장 앞에 큰 쓰러진 나무가 있으면(앞 6m 안) 길을 연다 */
+  nearTree() { return this.obstacles.find(o => o.kind === 'bigtree' && !o.open && o.d - this.d > -0.5 && o.d - this.d < 6.5) ?? null }
+  openTree() { const o = this.nearTree(); if (!o) return false; o.open = true; o.openT = 0; this.onTreeOpen?.(); return true }
+
   /** 오답 뒤 잠시 앉아 명상 / 다시 일어서기 */
   sit() { this.player.sit() }
   stand() { return this.player.stand() }
@@ -443,6 +482,8 @@ export class World {
 
   restart() {
     this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
+    this.jumpY = 0; this.jumpV = 0; this.hop = null; this.obNear.clear(); this.inPuddle = null
+    for (const o of this.obstacles) if (o.kind === 'bigtree' && o.obj) { o.open = false; o.openT = undefined; o.obj.visible = true; o.obj.userData.p0 && o.obj.position.copy(o.obj.userData.p0) }
     this.gateOpenT = -1; this.gateOpened = false; this.gateOpenMat.opacity = 0
     this.keeper.reset()
     if (this.player.clip === 'sit') void this.player.stand()
@@ -459,7 +500,8 @@ export class World {
     const auto = this.autoTo > this.d && !this.arrived
     if (this.autoTo >= 0 && !auto) this.autoTo = -1
     const target = busy || this.arrived ? 0 : auto ? 1 : this.walking ? (this.running ? RUN_MUL : 1) : 0
-    this.speed += (target - this.speed) * Math.min(1, dt * 2.5)
+    // 달리기로 올릴 때는 빨리(약 0.3초) 붙고, 멈출 때는 부드럽게
+    this.speed += (target - this.speed) * Math.min(1, dt * (target > this.speed && target > 1 ? 5 : 2.5))
     // 도착·저절로 걷기 때는 몸을 길 방향으로 천천히 되돌린다
     if (auto || this.arrived) { const w = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw)); this.yaw = w - w * Math.min(1, dt * 2.2) }
     if (this.speed < 0.003 && target === 0) this.speed = 0
@@ -472,8 +514,50 @@ export class World {
     const mul = lerp(1, FP_SPEED_MUL, k) * (1 - Math.min(0.15, Math.max(0, gradeAt(this.d))) * 1.6)
     // 이동: 화면 이동량 = 걸음 영상 재생 속도 × 보폭 (같은 값 사용)
     // v9: 몸이 향한 쪽으로 걷는다(길을 따라 앞뒤 cos, 옆으로 sin). 길 밖으로는 못 나간다
-    const step = this.speed * WALK_SPEED * mul * dt, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw)
-    this.d = Math.max(this.minD, Math.min(this.stopD, this.d + step * cy))
+    // v10 점프(위로 솟았다가 떨어짐)
+    if (this.airborne) {
+      this.jumpV -= GRAVITY * dt; this.jumpY += this.jumpV * dt
+      if (this.jumpY <= 0) { this.jumpY = 0; this.jumpV = 0; this.hop = null; this.onLand?.() }
+    }
+    // v10 물웅덩이: 그냥 지나가면 걸음이 느려진다(뛰어넘으면 괜찮음)
+    const pud = this.obstacles.find(o => o.kind === 'puddle' && Math.abs(this.d - o.d) < o.depth / 2 && this.x > o.x0 - 0.2 && this.x < o.x1 + 0.2) ?? null
+    if (pud && this.jumpY < 0.05 && pud !== this.inPuddle) this.onPuddle?.(pud)
+    this.inPuddle = pud && this.jumpY < 0.05 ? pud : (pud ? this.inPuddle : null)
+    const wet = this.inPuddle ? 0.55 : 1
+    const step = this.speed * WALK_SPEED * mul * wet * dt, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw)
+    {
+      // v10 장애물: 넘을 높이보다 낮게 있으면 들어가지 못하고 그 자리에 멈춘다(옆으로는 움직일 수 있음)
+      let nd = Math.max(this.minD, Math.min(this.stopD, this.d + step * cy))
+      const nx = this.x + step * sy
+      this.obBlockT -= dt
+      if (this.hop) {   // 건너뛰기: 공중에 있는 동안(약 0.8초) 장애물 너머 자리로 옮겨 간다
+        const h = this.hop; h.t = Math.min(1, h.t + dt / (2 * JUMP_V / GRAVITY))
+        nd = Math.max(nd, h.from + (h.to - h.from) * smooth(h.t))
+      } else for (const o of this.obstacles) {
+        if (o.kind === 'puddle' || o.open || this.jumpY >= o.h) continue
+        const reach = o.depth / 2 + 0.3
+        const inX = nx > o.x0 - 0.3 && nx < o.x1 + 0.3
+        if (inX && Math.abs(nd - o.d) < reach && Math.abs(this.d - o.d) >= reach - 1e-6) {
+          nd = this.d
+          if (this.obBlockT <= 0 && this.speed > 0.2) { this.obBlockT = 2.5; this.onBlocked?.(o) }
+        }
+      }
+      this.d = nd
+      for (const o of this.obstacles) {
+        const ahead = o.d - this.d
+        if (!o.open && !this.obNear.has(o) && ahead > 0 && ahead < 6 && cy > 0.4) { this.obNear.add(o); this.onObstacleNear?.(o) }
+      }
+      // 멀리 있는(앞 45m 밖·뒤 12m 밖) 장애물은 그리지 않는다(draw call 절약)
+      for (const o of this.obstacles) if (o.obj && !(o.openT !== undefined && o.openT >= 1)) { const a = o.d - this.d; o.obj.visible = a < 45 && a > -12 }
+      // 큰 나무가 비켜나는 움직임(1.8초): 오른쪽 비탈로 밀려 내려가며 사라짐
+      for (const o of this.obstacles) if (o.openT !== undefined && o.obj && o.openT < 1) {
+        if (!o.obj.userData.p0) o.obj.userData.p0 = o.obj.position.clone()
+        o.openT = Math.min(1, o.openT + dt / 1.8)
+        const e = smooth(o.openT), f = frame(o.d)
+        o.obj.position.copy(o.obj.userData.p0).add(new THREE.Vector3(Math.cos(f.th), 0, Math.sin(f.th)).multiplyScalar(e * 4.5)).add(new THREE.Vector3(0, -e * 1.6, 0))
+        if (o.openT >= 1) o.obj.visible = false
+      }
+    }
     {
       const lim = sideLimit(this.d)
       this.x += step * sy
@@ -487,8 +571,10 @@ export class World {
     const pw = toWorld(this.d, this.x)
     const py = walkY(this.d)
     this.player.group.position.set(pw.X, py, pw.Z)
+    this.player.setAir(this.jumpY)
     this.player.group.rotation.y = -pw.f.th - this.yaw
-    this.player.update(dt, this.speed * mul)
+    // 걷기 영상은 2.2배까지만 빨리 돌린다(그 이상은 다리가 너무 바쁘게 보임). 달리기 전용 영상이 생기면 교체
+    this.player.update(dt, Math.min(2.2, this.speed) * mul * wet, this.airborne)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
 
     // 카메라
@@ -514,8 +600,8 @@ export class World {
     const ah = ahead * lerp(0.45, 1, camNear)
     const lp = toWorld(this.d + ah * cy, lerp(lerp(this.x * 0.7, this.x, k), this.x, side) + ah * sy + sway * cy)
     const hy = py
-    const camY = hy + lerp(lerp(1.95, CAM3.y, camNear), CAM1.y, k) + bob
-    const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY, CAM1.lookY, k) + bob
+    const camY = hy + lerp(lerp(1.95, CAM3.y, camNear), CAM1.y, k) + bob + this.jumpY * lerp(0.45, 1, k)
+    const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY, CAM1.lookY, k) + bob + this.jumpY * lerp(0.3, 0.9, k)
     this.camera.position.set(cp.X, camY, cp.Z)
     this.camera.lookAt(lp.X, lookY, lp.Z)
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
