@@ -6,7 +6,7 @@ const {renderPortal}=await bundle('src/portal/page.ts')
 const engine=process.env.WEBKIT?webkit:chromium
 const browser=await engine.launch({executablePath:process.env.WEBKIT?undefined:process.env.CHROME_PATH})
 try{
- for(const test of ['logout','reset','closed','switch','storage','expired','resume','logoutAll','offline','reconnect']){
+ for(const test of ['logout','reset','closed','switch','storage','expired','resume','logoutAll','offline','reconnect','reloadBlip']){
  const devices={'1':device(),'2':device(1)}
  const errors=[]
  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}})
@@ -51,7 +51,7 @@ try{
  const before=await open('1')
 
  assert(before.id&&!before.gate,test+' initial login '+trace.join(','))
- if(test==='offline'||test==='reconnect'){
+ if(test==='offline'||test==='reconnect'||test==='reloadBlip'){
    const f=page.frames().find(x=>x.url().startsWith(center))
    if(test==='offline'){
      // A short network loss or one failed World check must not stop the game.
@@ -72,6 +72,14 @@ try{
      await f.locator('#members-gate').waitFor({timeout:60000})
      assert.match(await f.innerText('#members-gate'),/인터넷/)
      setWorldDown(false)
+   }else if(test==='reloadBlip'){
+     // Opening the next page while World cannot be reached for a moment must not show the gate.
+     setWorldDown(true)
+     setTimeout(()=>setWorldDown(false),1500)
+     await f.goto(center+'/?reload')
+     await f.waitForFunction(()=>window.__portal?.profile?.id,null,{timeout:15000})
+     assert.equal(await f.locator('#members-gate').count(),0,'reload blip shows gate')
+     assert(trace.some(t=>t==='/api/me 503'),trace.join(','))
    }else{
      await f.goto(center+'/?reload')
      await f.waitForFunction(()=>window.__portal?.profile?.id,null,{timeout:4000})

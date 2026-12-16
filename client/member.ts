@@ -153,6 +153,10 @@ async function startSession():Promise<{user:any;token:string}|null>{
   if(saved==='ended'){showMembersGate(true);return null}
   let token=saved||await kvGet<string>('token')
   if(stopped)return null
+  // Opening a game page re-checks the member. A phone that is briefly offline or one slow
+  // World answer must not show the re-entry screen at once: wait and try a few times first.
+  if(!navigator.onLine && saved)await waitOnline(8000)
+  if(stopped)return null
   if(!navigator.onLine){
     if(saved)showMembersGate(true,'world_session_unavailable')
     initialized=null
@@ -161,7 +165,7 @@ async function startSession():Promise<{user:any;token:string}|null>{
   if(token){
     setToken(token)
     try{
-      const {user}=await api<{user:any}>('/me')
+      const {user}=saved?await meWithRetry():await api<{user:any}>('/me')
       if(stopped)return null
       if(user.provider==='world'||user.provider==='neuro'){
         activeToken=token
@@ -191,6 +195,27 @@ async function startSession():Promise<{user:any;token:string}|null>{
   }catch{initialized=null;return null}
 }
 
+
+function waitOnline(ms:number){
+  return new Promise<void>(done=>{
+    const t=window.setTimeout(finish,ms)
+    function finish(){clearTimeout(t);window.removeEventListener('online',finish);done()}
+    window.addEventListener('online',finish)
+  })
+}
+/** /me for a member page: a clear 401/403 ends at once, "could not check" is tried again. */
+async function meWithRetry(){
+  const waits=[1000,2000,4000]
+  for(let i=0;;i++){
+    try{return await api<{user:any}>('/me',{timeout:9000})}
+    catch(e){
+      const clear=e instanceof ApiError && (e.status===401||e.status===403)
+      if(clear||stopped||i>=waits.length)throw e
+      await new Promise(r=>setTimeout(r,waits[i]))
+      if(!navigator.onLine)await waitOnline(8000)
+    }
+  }
+}
 
 let pending: Promise<any | null> | null = null
 /**
