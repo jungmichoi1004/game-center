@@ -26,6 +26,13 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.tap('#btn-journal'); await page.waitForTimeout(300)
   ok(await page.evaluate(() => document.querySelectorAll('#journal-sum li').length === 3), `${name}: 수행일지 열기`)
   await page.tap('#btn-close-journal'); await page.waitForTimeout(200)
+  // ── v17 아이 고르기: 마지막 아이를 고르면 그 아이 그림을 따로 받아 그 아이로 출발 ──
+  const picks = await page.evaluate(() => [...document.querySelectorAll('#char-pick .char')].map(b => b.dataset.id))
+  ok(picks.length >= 1 && picks[0] === 'monk', `${name}: 아이 고르기 ${picks.length}명 (${picks.join(',')})`)
+  const pick = picks[picks.length - 1]
+  await page.tap(`#char-pick .char[data-id="${pick}"]`); await page.waitForTimeout(300)
+  ok(await page.evaluate(id => document.querySelector(`#char-pick .char[data-id="${id}"]`).classList.contains('on') && localStorage.getItem('gow.char') === id, pick), `${name}: '${pick}' 고름 표시 + 기억`)
+  await page.screenshot({ path: `${OUT}/${name}_0c_pick.png` })
   await page.tap('#btn-start')
   await page.waitForFunction(() => document.getElementById('title').classList.contains('hide'), null, { timeout: 15000 })
   await page.waitForTimeout(2500)

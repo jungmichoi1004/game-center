@@ -196,3 +196,8 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - **다람쥐** 4마리(d 22·59·99·151): 도토리를 들고 앉아 있다가 7.5m 앞까지 오면 숲 쪽으로 달아남(짧은 새소리)
 - **나무·바위 종류 늘림**(대표님 의견 「소품이 너무 똑같다」): 새 나무 8종(곧은 소나무·단풍·자작·참나무·살구꽃·은행·굽은 소나무·전나무) + 바위·소품 6종(이끼 바위·바위 무더기·너럭바위·그루터기·돌탑·철쭉 바위). `props2.webp` 한 장(draw call +1)
   - 옛 배치(자리)는 그대로 두고 `course.ts variety()` 가 따로 시드로 나무 약 45%·들판 바위 절반을 새 그림으로 바꾸고, 숲가에 바위를 조금 더 놓는다. 구역마다 섞는 나무가 다름(벚꽃길=살구·단풍, 경내=전나무 등)
+
+## v17 아이 고르기 · 숲 소품 · 산토끼
+- 시작 화면에서 함께 걸을 아이를 고른다(5명). 동자승 그림은 처음 받기에 들어 있고, 다른 아이 그림(약 0.5MB)은 고를 때 따로 받는다. 고른 아이는 기기에 기억(`gow.char`).
+- 그림 만들기: `python3 assets-src/build_chars.py [id...]` → `walk_{id}.webp` 등 + `client/chars.json`, 얼굴 `face_{id}.webp`.
+- 숲 바닥 소품 8종과 산토끼(`hare.webp`)는 `assets-src/build_child.py` 가 props2.webp·hare.webp 로 만든다.

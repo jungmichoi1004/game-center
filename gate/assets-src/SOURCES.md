@@ -63,3 +63,11 @@
 | squirrel.webp | 다람쥐 앉음·달림 |
 | cheonwang.webp · cheonwang_open.webp | 천왕문 닫힘·열림(같은 구도) |
 | trees_a.webp · trees_b.webp · props.webp | 새 나무 8종 · 바위/소품 6종 |
+
+## v17 (ChatGPT, 2026-12-16)
+| 파일 | 내용 |
+|---|---|
+| tigergirl/hikergirl/scholar/islandgirl(+_walk/_hap/_sit).webp | 아이 4명 앞뒤 시트와 뒤에서 본 걷기·합장·앉기 8장 |
+| floor.webp | 숲 바닥 소품 8종 |
+| hare.webp | 산토끼(앉음·뜀) |
+모두 녹색(#00B140) 배경, 저장소 밖 원본은 프로젝트 파일 gate-v8/ai-art.

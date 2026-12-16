@@ -35,7 +35,7 @@ def cells(path, cols, rows):
             out.append(dict(im=cell, top=top, feet=ys.max(), hx=hx, x0=xs.min(), x1=xs.max()))
     return out
 
-def atlas(name, src, cols=4, rows=2, fps=8.0, ref_n=None, extra=None):
+def atlas(name, src, cols=4, rows=2, fps=8.0, ref_n=None, extra=None, out=None):
     cs = cells(src, cols, rows)
     ref = cs[:ref_n] if ref_n else cs
     s = CHAR_H / float(np.median([c['feet'] - c['top'] for c in ref]))
@@ -49,7 +49,7 @@ def atlas(name, src, cols=4, rows=2, fps=8.0, ref_n=None, extra=None):
         ox = round(PAD + L * s - c['hx'] * s); oy = round(FH - PAD - c['feet'] * s)
         fr.alpha_composite(im, (max(ox, 0), max(oy, 0)), (max(-ox, 0), max(-oy, 0)))
         at.paste(fr, ((i % cols) * FW, (i // cols) * FH))
-    at.save(os.path.join(OUT, f'{name}.webp'), 'WEBP', quality=86, method=6, exact=False)
+    at.save(os.path.join(OUT, out or f'{name}.webp'), 'WEBP', quality=86, method=6, exact=False)
     m = dict(fw=FW, fh=FH, cols=cols, rows=rows_n, frames=len(cs), fps=fps, anchorX=round((PAD + L * s) / FW, 4),
              feetY=round(PAD / FH, 4), charH=round(CHAR_H / FH, 4), atlasW=FW * cols, atlasH=FH * rows_n)
     if extra: m.update(extra)
@@ -64,67 +64,90 @@ def save(im, name, maxh):
     im.save(os.path.join(OUT, name), 'WEBP', quality=84, method=6, exact=False)
     print(name, im.size, os.path.getsize(os.path.join(OUT, name)) // 1024, 'KB'); return im
 
-sp_path = os.path.join(CLIENT, 'sprites.json')
-sprites = json.load(open(sp_path))
-# 걷기 8장: 1·5번째가 발 닿는 장면. 12장 원본(18프레임/1.5초)과 같은 보폭이 되게 초당 5.33장.
-sprites['walk'] = atlas('walk', f'{RAW}/{CHAR}_walk.webp', fps=round(8 / 1.5, 3), extra=dict(steps=[0, 4], air=2))
-sprites['hapjang'] = atlas('hapjang', f'{RAW}/{CHAR}_hap.webp', fps=2.6, ref_n=1)
-sprites['sit'] = atlas('sit', f'{RAW}/{CHAR}_sit.webp', fps=3.2, ref_n=1, extra=dict(hold=2))
-json.dump(sprites, open(sp_path, 'w'), indent=1)
+def main():
+    sp_path = os.path.join(CLIENT, 'sprites.json')
+    sprites = json.load(open(sp_path))
+    # 걷기 8장: 1·5번째가 발 닿는 장면. 12장 원본(18프레임/1.5초)과 같은 보폭이 되게 초당 5.33장.
+    sprites['walk'] = atlas('walk', f'{RAW}/{CHAR}_walk.webp', fps=round(8 / 1.5, 3), extra=dict(steps=[0, 4], air=2))
+    sprites['hapjang'] = atlas('hapjang', f'{RAW}/{CHAR}_hap.webp', fps=2.6, ref_n=1)
+    sprites['sit'] = atlas('sit', f'{RAW}/{CHAR}_sit.webp', fps=3.2, ref_n=1, extra=dict(hold=2))
+    json.dump(sprites, open(sp_path, 'w'), indent=1)
 
-meta_path = os.path.join(CLIENT, 'atlas.json')
-meta = json.load(open(meta_path))
-# 다람쥐: 왼쪽 반 = 앉음, 오른쪽 반 = 달림 → 두 칸 가로 아틀라스(칸 크기 같게)
-k = key(f'{RAW}/squirrel.webp'); W, H = k.size
-a, b = cut(k.crop((0, 0, int(W * 0.36), H))), cut(k.crop((int(W * 0.36), 0, W, H)))
-ch = max(a.height, b.height); cw = max(a.width, b.width)
-sq = Image.new('RGBA', (cw * 2, ch), (0, 0, 0, 0))
-sq.alpha_composite(a, ((cw - a.width) // 2, ch - a.height)); sq.alpha_composite(b, (cw + (cw - b.width) // 2, ch - b.height))
-sq = save(sq, 'squirrel.webp', 360)
-meta['single']['squirrel'] = round(sq.width / 2 / sq.height, 4)
-# 천왕문: 닫힘/열림 같은 틀로 잘라 겹쳐도 어긋나지 않게
-c0, c1 = key(f'{RAW}/cheonwang.webp'), key(f'{RAW}/cheonwang_open.webp')
-bb0 = c0.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox(); bb1 = c1.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox()
-bb = (min(bb0[0], bb1[0]) - 4, min(bb0[1], bb1[1]) - 4, max(bb0[2], bb1[2]) + 4, max(bb0[3], bb1[3]) + 4)
-g0 = save(c0.crop(bb), 'cheonwang.webp', 1000); save(c1.crop(bb), 'cheonwang_open.webp', 1000)
-meta['single']['cheonwang'] = round(g0.width / g0.height, 4)
-json.dump(meta, open(meta_path, 'w'), indent=1)
+    meta_path = os.path.join(CLIENT, 'atlas.json')
+    meta = json.load(open(meta_path))
+    # 다람쥐: 왼쪽 반 = 앉음, 오른쪽 반 = 달림 → 두 칸 가로 아틀라스(칸 크기 같게)
+    k = key(f'{RAW}/squirrel.webp'); W, H = k.size
+    a, b = cut(k.crop((0, 0, int(W * 0.36), H))), cut(k.crop((int(W * 0.36), 0, W, H)))
+    ch = max(a.height, b.height); cw = max(a.width, b.width)
+    sq = Image.new('RGBA', (cw * 2, ch), (0, 0, 0, 0))
+    sq.alpha_composite(a, ((cw - a.width) // 2, ch - a.height)); sq.alpha_composite(b, (cw + (cw - b.width) // 2, ch - b.height))
+    sq = save(sq, 'squirrel.webp', 360)
+    meta['single']['squirrel'] = round(sq.width / 2 / sq.height, 4)
+    # v17 산토끼: 왼쪽 앉음 · 오른쪽 뜀 → 다람쥐와 같은 두 칸 아틀라스
+    if os.path.exists(f'{RAW}/hare.webp'):
+        from scipy import ndimage
+        hk = np.asarray(key(f'{RAW}/hare.webp')); m = hk[..., 3] > 24
+        lab, n = ndimage.label(ndimage.binary_dilation(m, iterations=3))
+        sz = ndimage.sum(m, lab, range(1, n + 1)); big = sorted(np.argsort(sz)[::-1][:2] + 1, key=lambda i: np.nonzero(lab == i)[1].mean())
+        parts = []
+        for i in big:
+            b = hk.copy(); b[..., 3] = np.where(lab == i, hk[..., 3], 0); parts.append(cut(Image.fromarray(b, 'RGBA')))
+        a, b = parts; ch = max(a.height, b.height); cw = max(a.width, b.width)
+        hs = Image.new('RGBA', (cw * 2, ch), (0, 0, 0, 0))
+        hs.alpha_composite(a, ((cw - a.width) // 2, ch - a.height)); hs.alpha_composite(b, (cw + (cw - b.width) // 2, ch - b.height))
+        hs = save(hs, 'hare.webp', 360)
+        meta['single']['hare'] = round(hs.width / 2 / hs.height, 4)
+    # 천왕문: 닫힘/열림 같은 틀로 잘라 겹쳐도 어긋나지 않게
+    c0, c1 = key(f'{RAW}/cheonwang.webp'), key(f'{RAW}/cheonwang_open.webp')
+    bb0 = c0.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox(); bb1 = c1.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox()
+    bb = (min(bb0[0], bb1[0]) - 4, min(bb0[1], bb1[1]) - 4, max(bb0[2], bb1[2]) + 4, max(bb0[3], bb1[3]) + 4)
+    g0 = save(c0.crop(bb), 'cheonwang.webp', 1000); save(c1.crop(bb), 'cheonwang_open.webp', 1000)
+    meta['single']['cheonwang'] = round(g0.width / g0.height, 4)
+    json.dump(meta, open(meta_path, 'w'), indent=1)
 
-# ── v16 나무·바위 종류 늘리기: props2.webp(한 장) + atlas.json props2 ──
-def split_cols(im, n):
-    """서로 떨어진 덩어리(연결 요소) 중 큰 것 n개를 왼쪽부터. 가지가 겹쳐 세로 빈틈이 없어도 나뉜다.
-    각 덩어리는 자기 모양(마스크)만 남겨 옆 나무 가지가 섞이지 않게 한다."""
-    from scipy import ndimage
-    a = np.asarray(im)
-    m = a[..., 3] > 24
-    lab, k = ndimage.label(ndimage.binary_dilation(m, iterations=3))
-    sizes = ndimage.sum(m, lab, range(1, k + 1))
-    big = sorted(np.argsort(sizes)[::-1][:n] + 1, key=lambda i: np.nonzero(lab == i)[1].mean())
-    out = []
-    for i in big:
-        b = a.copy(); b[..., 3] = np.where(lab == i, a[..., 3], 0)
-        out.append(cut(Image.fromarray(b, 'RGBA')))
-    return out
+    # ── v16 나무·바위 종류 늘리기: props2.webp(한 장) + atlas.json props2 ──
+    def split_cols(im, n):
+        """서로 떨어진 덩어리(연결 요소) 중 큰 것 n개를 왼쪽부터. 가지가 겹쳐 세로 빈틈이 없어도 나뉜다.
+        각 덩어리는 자기 모양(마스크)만 남겨 옆 나무 가지가 섞이지 않게 한다."""
+        from scipy import ndimage
+        a = np.asarray(im)
+        m = a[..., 3] > 24
+        lab, k = ndimage.label(ndimage.binary_dilation(m, iterations=3))
+        sizes = ndimage.sum(m, lab, range(1, k + 1))
+        big = sorted(np.argsort(sizes)[::-1][:n] + 1, key=lambda i: np.nonzero(lab == i)[1].mean())
+        out = []
+        for i in big:
+            b = a.copy(); b[..., 3] = np.where(lab == i, a[..., 3], 0)
+            out.append(cut(Image.fromarray(b, 'RGBA')))
+        return out
 
-def grid_items(im, cols, rows):
-    W, H = im.size
-    return [split_cols(im.crop((c * W // cols, r * H // rows, (c + 1) * W // cols, (r + 1) * H // rows)), 1)[0] for r in range(rows) for c in range(cols)]
+    def grid_items(im, cols, rows):
+        W, H = im.size
+        return [split_cols(im.crop((c * W // cols, r * H // rows, (c + 1) * W // cols, (r + 1) * H // rows)), 1)[0] for r in range(rows) for c in range(cols)]
 
-names_a = ['pine2', 'maple', 'birch', 'oak']; names_b = ['apricot', 'ginkgo', 'pine3', 'fir']
-names_p = ['boulder', 'rocks3', 'slab', 'stump', 'cairn', 'rockazalea']
-items = list(zip(names_a, split_cols(key(f'{RAW}/trees_a.webp'), 4))) + list(zip(names_b, split_cols(key(f'{RAW}/trees_b.webp'), 4)))
-items = [(n, im.resize((round(im.width * 560 / im.height), 560), Image.LANCZOS)) for n, im in items]
-items += [(n, im.resize((round(im.width * 250 / im.height), 250), Image.LANCZOS)) for n, im in zip(names_p, grid_items(key(f'{RAW}/props.webp'), 3, 2))]
-AW, G = 2048, 6
-x = y = rowh = 0; pos = []
-for n, im in items:
-    if x + im.width > AW: x = 0; y += rowh + G; rowh = 0
-    pos.append((n, im, x, y)); x += im.width + G; rowh = max(rowh, im.height)
-AH = y + rowh
-sheet = Image.new('RGBA', (AW, AH), (0, 0, 0, 0))
-for n, im, px, py in pos: sheet.alpha_composite(im, (px, py))
-sheet.save(os.path.join(OUT, 'props2.webp'), 'WEBP', quality=84, method=6, exact=False)
-print('props2.webp', sheet.size, os.path.getsize(os.path.join(OUT, 'props2.webp')) // 1024, 'KB')
-meta = json.load(open(meta_path))
-meta['props2'] = {n: [round(px / AW, 5), round(1 - (py + im.height) / AH, 5), round((px + im.width) / AW, 5), round(1 - py / AH, 5), round(im.width / im.height, 4)] for n, im, px, py in pos}
-json.dump(meta, open(meta_path, 'w'), indent=1)
+    names_a = ['pine2', 'maple', 'birch', 'oak']; names_b = ['apricot', 'ginkgo', 'pine3', 'fir']
+    names_p = ['boulder', 'rocks3', 'slab', 'stump', 'cairn', 'rockazalea']
+    items = list(zip(names_a, split_cols(key(f'{RAW}/trees_a.webp'), 4))) + list(zip(names_b, split_cols(key(f'{RAW}/trees_b.webp'), 4)))
+    items = [(n, im.resize((round(im.width * 560 / im.height), 560), Image.LANCZOS)) for n, im in items]
+    items += [(n, im.resize((round(im.width * 250 / im.height), 250), Image.LANCZOS)) for n, im in zip(names_p, grid_items(key(f'{RAW}/props.webp'), 3, 2))]
+    # v17 숲 바닥 소품 8종(진달래·고사리·들국화·버섯·석등·이끼 통나무·나리·열매 덤불)
+    names_f = ['f_azalea', 'f_fern', 'f_aster', 'f_mushroom', 'f_lantern', 'f_log', 'f_lily', 'f_berry']
+    if os.path.exists(f'{RAW}/floor.webp'):
+        items += [(n, im.resize((round(im.width * 230 / im.height), 230), Image.LANCZOS)) for n, im in zip(names_f, grid_items(key(f'{RAW}/floor.webp'), 4, 2))]
+    AW, G = 2048, 6
+    x = y = rowh = 0; pos = []
+    for n, im in items:
+        if x + im.width > AW: x = 0; y += rowh + G; rowh = 0
+        pos.append((n, im, x, y)); x += im.width + G; rowh = max(rowh, im.height)
+    AH = y + rowh
+    sheet = Image.new('RGBA', (AW, AH), (0, 0, 0, 0))
+    for n, im, px, py in pos: sheet.alpha_composite(im, (px, py))
+    sheet.save(os.path.join(OUT, 'props2.webp'), 'WEBP', quality=84, method=6, exact=False)
+    print('props2.webp', sheet.size, os.path.getsize(os.path.join(OUT, 'props2.webp')) // 1024, 'KB')
+    meta = json.load(open(meta_path))
+    meta['props2'] = {n: [round(px / AW, 5), round(1 - (py + im.height) / AH, 5), round((px + im.width) / AW, 5), round(1 - py / AH, 5), round(im.width / im.height, 4)] for n, im, px, py in pos}
+    json.dump(meta, open(meta_path, 'w'), indent=1)
+
+
+if __name__ == '__main__':
+    main()

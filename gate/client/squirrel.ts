@@ -4,10 +4,16 @@ import * as THREE from 'three'
 import { toWorld, groundAt } from './track'
 import atlas from './atlas.json'
 
-const SPOTS: { d: number; x: number }[] = [{ d: 22, x: 3.3 }, { d: 59, x: -3.4 }, { d: 99, x: 3.1 }, { d: 151, x: -3.2 }]
-const H = 0.5                       // 앉은 키(m) — 아이 키 1.32m
-const NEAR = 7.5                    // 이만큼 다가오면 달아남
-const RUN_T = 1.5, RUN_V = 3.4
+/** v17: 같은 방식으로 산토끼도 쓴다(그림 왼쪽 앉음 · 오른쪽 뜀) */
+export interface Critter { key: string; spots: { d: number; x: number }[]; h: number; near: number; runT: number; runV: number; hopH: number; hopF: number; far: number }
+export const SQUIRREL: Critter = {
+  key: 'squirrel', spots: [{ d: 22, x: 3.3 }, { d: 59, x: -3.4 }, { d: 99, x: 3.1 }, { d: 151, x: -3.2 }],
+  h: 0.5, near: 7.5, runT: 1.5, runV: 3.4, hopH: 0.08, hopF: 16, far: 26,       // 앉은 키 0.5m — 아이 키 1.32m
+}
+export const HARE: Critter = {
+  key: 'hare', spots: [{ d: 41, x: -3.8 }, { d: 104, x: 3.9 }, { d: 141, x: -3.6 }],
+  h: 0.55, near: 9, runT: 1.7, runV: 5.2, hopH: 0.2, hopF: 9, far: 22,
+}
 
 interface Sq { d: number; x: number; mesh: THREE.Mesh; tex: THREE.Texture; state: 0 | 1 | 2; t: number; dir: number }
 
@@ -16,9 +22,9 @@ export class Squirrels {
   private camR = new THREE.Vector3()
   onRun: (() => void) | null = null
 
-  constructor(scene: THREE.Scene, img: HTMLImageElement) {
-    const aspect = (atlas.single as Record<string, number>).squirrel ?? 1.7
-    for (const s of SPOTS) {
+  constructor(scene: THREE.Scene, img: HTMLImageElement, private k: Critter = SQUIRREL) {
+    const aspect = (atlas.single as Record<string, number>)[k.key] ?? 1.7, H = k.h
+    for (const s of k.spots) {
       const tex = new THREE.Texture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.repeat.set(0.5, 1); tex.needsUpdate = true
       const geo = new THREE.PlaneGeometry(H * aspect, H); geo.translate(0, H / 2, 0)
       const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, depthWrite: false }))
@@ -30,8 +36,8 @@ export class Squirrels {
   }
 
   reset() {
-    for (const s of this.list) {
-      s.state = 0; s.t = 0; s.mesh.visible = true; s.tex.offset.x = 0
+    for (const [i, s] of this.list.entries()) {
+      s.state = 0; s.t = 0; s.mesh.visible = true; s.tex.offset.x = 0; s.x = this.k.spots[i].x
       const p = toWorld(s.d, s.x); s.mesh.position.set(p.X, groundAt(p.X, p.Z), p.Z)
     }
   }
@@ -42,15 +48,15 @@ export class Squirrels {
     for (const s of this.list) {
       if (s.state === 2) continue
       const ahead = s.d - pd
-      s.mesh.visible = ahead > -6 && ahead < 26
+      s.mesh.visible = ahead > -6 && ahead < this.k.far
       if (!s.mesh.visible) continue
-      if (s.state === 0 && ahead < NEAR) { s.state = 1; s.t = 0; s.tex.offset.x = 0.5; this.onRun?.() }
+      if (s.state === 0 && ahead < this.k.near) { s.state = 1; s.t = 0; s.tex.offset.x = 0.5; this.onRun?.() }
       if (s.state === 1) {
         s.t += dt
-        s.x += s.dir * RUN_V * dt
-        const p = toWorld(s.d, s.x), hop = Math.abs(Math.sin(s.t * 16)) * 0.08
+        s.x += s.dir * this.k.runV * dt
+        const p = toWorld(s.d, s.x), hop = Math.abs(Math.sin(s.t * this.k.hopF)) * this.k.hopH
         s.mesh.position.set(p.X, groundAt(p.X, p.Z) + hop, p.Z)
-        if (s.t > RUN_T) { s.state = 2; s.mesh.visible = false; continue }
+        if (s.t > this.k.runT) { s.state = 2; s.mesh.visible = false; continue }
       }
       // 카메라를 바라보는 판(세로축만 돌림). 달릴 때는 화면에서 가는 쪽으로 얼굴을 돌린다(그림은 오른쪽을 봄)
       s.mesh.rotation.set(0, Math.atan2(cam.position.x - s.mesh.position.x, cam.position.z - s.mesh.position.z), 0)

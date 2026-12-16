@@ -126,7 +126,8 @@ export class Life {
       this.onFlock?.()
     }
     for (const b of this.birds) { b.x += b.vx * dt; b.y += Math.sin(t * 1.3 + b.ph) * dt * 0.4 }
-    this.birds = this.birds.filter(b => Math.abs(b.x) < 40)
+    // 반대편 하늘 끝(40m)을 지난 새만 지운다(예전엔 |x|<40 이라 34m+ 바깥에서 출발한 4~6번째 새가 바로 사라져 떼가 늘 3마리 이하였다)
+    this.birds = this.birds.filter(b => b.x * Math.sign(b.vx) < 40)
     // ── 나비: 플레이어 앞 4~16m 꽃밭 위를 팔랑팔랑
     const want = this.flowery(pd) ? 6 : this.flowery(pd + 12) ? 3 : 0
     while (this.flies.length < want) {

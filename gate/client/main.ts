@@ -4,6 +4,8 @@ import { Sound, type Channel } from './audio'
 import { World } from './world'
 import { Voice } from './voice'
 import { setupHome, addJournal } from './home'
+import { setupCharPick, loadChar, charCfg } from './chars'
+import type { PlayerChar } from './player'
 import { ITEM_INFO, TEACHINGS, iconCanvas, type ItemKind } from './items'
 import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from './course'
 /** 구역별 햇살 세기(숲길 입구·벚꽃길·계곡·대숲·쉼터·일주문 길·전나무·연못·돌계단·석탑 마당) */
@@ -65,7 +67,11 @@ $('btn-start').addEventListener('click', async () => {
   sound = new Sound(loaded.sounds)
   voice.unlock()                          // 아이폰: 첫 터치 안에서 음성도 깨워 둔다
   const unlocking = sound.unlock()        // 터치 이벤트 안에서 바로 호출(아이폰 소리 허용)
-  startWorld(loaded)
+  // v17: 고른 아이의 그림(대개 타이틀에서 미리 받아 둠). 못 받으면 동자승으로 간다.
+  const ch = pickedChar(); let pc: PlayerChar | undefined
+  const pl = loadChar(ch.id)
+  if (pl) { try { pc = { images: await pl, cfgs: charCfg(ch.id), h: ch.h } } catch { toast('그림을 받지 못해 동자승으로 떠납니다') } }
+  startWorld(loaded, pc)
   await unlocking.catch(() => {})
   sound.startLoops()
   syncSoundUi()
@@ -77,9 +83,9 @@ $('btn-start').addEventListener('click', async () => {
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
 })
 
-function startWorld(l: Loaded) {
+function startWorld(l: Loaded, pc?: PlayerChar) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
-  world = new World($<HTMLCanvasElement>('scene'), l, tier)
+  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc)
   world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); bump($('lotus-chip')); addCredit(1) }
   // v13 아이템
   world.onItem = k => {
@@ -91,6 +97,7 @@ function startWorld(l: Loaded) {
   world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
   world.life.onFlock = () => sound?.chirp(2 + Math.floor(Math.random() * 3))
   world.squirrels.onRun = () => sound?.chirp(1)
+  world.hares.onRun = () => toast('산토끼 한 마리가 숲으로 깡충 뛰어갑니다', 2400)
   world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
   world.onArrive = () => { sound?.bell(); setWalkUi(); void gate.arrive() }
@@ -382,4 +389,5 @@ $<HTMLInputElement>('opt-bob').addEventListener('change', e => {
 $('btn-reload').addEventListener('click', () => location.reload())
 
 // v15 첫 화면 메뉴(세계지도·수행일지·보관함·설정 등)
+const pickedChar = setupCharPick($('char-pick'))
 setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit })

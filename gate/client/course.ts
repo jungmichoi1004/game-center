@@ -257,6 +257,9 @@ type P2 = keyof typeof atlas.props2
 const P2_H: Record<P2, [number, number]> = {
   pine2: [9, 12], maple: [6, 8.5], birch: [7.5, 10], oak: [7.5, 10], apricot: [5, 7], ginkgo: [6.5, 9], pine3: [6.5, 9], fir: [9.5, 13],
   boulder: [0.9, 1.6], rocks3: [0.6, 1.0], slab: [0.35, 0.6], stump: [0.5, 0.8], cairn: [0.7, 1.1], rockazalea: [1.0, 1.6],
+  // v17 숲 바닥 소품
+  f_azalea: [0.6, 0.95], f_fern: [0.5, 0.8], f_aster: [0.35, 0.55], f_mushroom: [0.32, 0.5], f_lantern: [1.05, 1.35], f_log: [0.34, 0.48],
+  f_lily: [0.6, 0.9], f_berry: [0.55, 0.85],
 }
 function variety(c: Course) {
   const R = mulberry(20261217)
@@ -288,6 +291,21 @@ function variety(c: Course) {
     if (sm.uv !== rockUv || R() > 0.6) return true
     c.trees2.push(mk(pick({ boulder: 2, rocks3: 3, slab: 2, stump: 2, cairn: 1, rockazalea: 1 }), sm.x, -sm.z, sm.lod, sm.tint)); return false
   })
+  // v17 길가 풀·꽃 일부(약 30%)를 숲 바닥 소품으로: 구간마다 어울리는 것
+  const FLOOR_MIX = (d: number): Partial<Record<P2, number>> =>
+    d >= GATE_D ? { f_fern: 3, f_azalea: 2, f_mushroom: 1, f_aster: 1 }
+      : d < 16 ? { f_fern: 2, f_aster: 2, f_mushroom: 1, f_berry: 1 }
+      : d < 40 ? { f_azalea: 3, f_aster: 2, f_lily: 1 }
+      : d < 88 ? { f_fern: 2, f_lily: 2, f_mushroom: 2, f_log: 1, f_aster: 1 }
+      : { f_berry: 3, f_aster: 2, f_mushroom: 1, f_log: 1 }
+  c.smalls = c.smalls.filter(sm => {
+    if (sm.uv === rockUv || R() > 0.3) return true
+    const d = -sm.z, k = pick(FLOOR_MIX(d))
+    if (k === 'f_log' && Math.abs(sm.x) < 2.6) return true             // 통나무는 길에서 조금 떨어진 곳에만
+    c.trees2.push(mk(k, sm.x, d, sm.lod, sm.tint)); return false
+  })
+  // 작은 석등: 일주문 앞 길과 경내 숲길 양옆에 드문드문
+  for (const d of [GATE_D - 9, GATE_D + 8, GATE_D + 17]) for (const side of [-1, 1]) c.trees2.push(mk('f_lantern', side * r(2.35, 2.6), d + r(-0.4, 0.4), 0, r(0.92, 1.0)))
   // 숲가에 바위·그루터기를 조금 더(나무 줄 사이 빈 곳, 1구간만)
   for (const side of [-1, 1]) for (let d = -4; d < STOP_D; d += r(9, 16)) {
     if (d > RIVER.d0 - 3 && d < RIVER.d1 + 3) continue

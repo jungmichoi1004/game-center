@@ -1,0 +1,219 @@
+{
+ "list": [
+  {
+   "id": "monk",
+   "name": "동자승",
+   "h": 1.32
+  },
+  {
+   "id": "tiger",
+   "name": "호랑이 꼬마",
+   "h": 1.16
+  },
+  {
+   "id": "hiker",
+   "name": "우비 소녀",
+   "h": 1.3
+  },
+  {
+   "id": "scholar",
+   "name": "꼬마 선비",
+   "h": 1.3
+  },
+  {
+   "id": "island",
+   "name": "섬 소녀",
+   "h": 1.32
+  }
+ ],
+ "clips": {
+  "tiger": {
+   "walk": {
+    "fw": 224,
+    "fh": 464,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 5.333,
+    "anchorX": 0.5041,
+    "feetY": 0.0216,
+    "charH": 0.9483,
+    "atlasW": 896,
+    "atlasH": 928,
+    "steps": [
+     0,
+     4
+    ],
+    "air": 2
+   },
+   "hapjang": {
+    "fw": 220,
+    "fh": 460,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 2.6,
+    "anchorX": 0.5086,
+    "feetY": 0.0217,
+    "charH": 0.9565,
+    "atlasW": 880,
+    "atlasH": 920
+   },
+   "sit": {
+    "fw": 300,
+    "fh": 460,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 3.2,
+    "anchorX": 0.5034,
+    "feetY": 0.0217,
+    "charH": 0.9565,
+    "atlasW": 1200,
+    "atlasH": 920,
+    "hold": 2
+   }
+  },
+  "island": {
+   "walk": {
+    "fw": 192,
+    "fh": 468,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 5.333,
+    "anchorX": 0.4873,
+    "feetY": 0.0214,
+    "charH": 0.9402,
+    "atlasW": 768,
+    "atlasH": 936,
+    "steps": [
+     0,
+     4
+    ],
+    "air": 2
+   },
+   "hapjang": {
+    "fw": 180,
+    "fh": 464,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 2.6,
+    "anchorX": 0.4584,
+    "feetY": 0.0216,
+    "charH": 0.9483,
+    "atlasW": 720,
+    "atlasH": 928
+   },
+   "sit": {
+    "fw": 264,
+    "fh": 460,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 3.2,
+    "anchorX": 0.4928,
+    "feetY": 0.0217,
+    "charH": 0.9565,
+    "atlasW": 1056,
+    "atlasH": 920,
+    "hold": 2
+   }
+  },
+  "hiker": {
+   "walk": {
+    "fw": 216,
+    "fh": 464,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 5.333,
+    "anchorX": 0.5029,
+    "feetY": 0.0216,
+    "charH": 0.9483,
+    "atlasW": 864,
+    "atlasH": 928,
+    "steps": [
+     0,
+     4
+    ],
+    "air": 2
+   },
+   "hapjang": {
+    "fw": 176,
+    "fh": 468,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 2.6,
+    "anchorX": 0.4993,
+    "feetY": 0.0214,
+    "charH": 0.9402,
+    "atlasW": 704,
+    "atlasH": 936
+   },
+   "sit": {
+    "fw": 240,
+    "fh": 460,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 3.2,
+    "anchorX": 0.5021,
+    "feetY": 0.0217,
+    "charH": 0.9565,
+    "atlasW": 960,
+    "atlasH": 920,
+    "hold": 2
+   }
+  },
+  "scholar": {
+   "walk": {
+    "fw": 196,
+    "fh": 472,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 5.333,
+    "anchorX": 0.4897,
+    "feetY": 0.0212,
+    "charH": 0.9322,
+    "atlasW": 784,
+    "atlasH": 944,
+    "steps": [
+     0,
+     4
+    ],
+    "air": 2
+   },
+   "hapjang": {
+    "fw": 188,
+    "fh": 460,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 2.6,
+    "anchorX": 0.4925,
+    "feetY": 0.0217,
+    "charH": 0.9565,
+    "atlasW": 752,
+    "atlasH": 920
+   },
+   "sit": {
+    "fw": 252,
+    "fh": 460,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 3.2,
+    "anchorX": 0.5031,
+    "feetY": 0.0217,
+    "charH": 0.9565,
+    "atlasW": 1008,
+    "atlasH": 920,
+    "hold": 2
+   }
+  }
+ }
+}

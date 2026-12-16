@@ -3,10 +3,10 @@
 // · 화면 이동 속도 = 걷기 영상의 보폭 ÷ 걸음 주기 → 발이 미끄러지지 않는다.
 import * as THREE from 'three'
 import type { Loaded } from './assets'
-import { Player, blobTexture } from './player'
+import { Player, blobTexture, type PlayerChar } from './player'
 import { Batch, windTime } from './billboard'
 import { Life } from './life'
-import { Squirrels } from './squirrel'
+import { Squirrels, HARE } from './squirrel'
 import { Items, type ItemKind } from './items'
 import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D, GATE2_D } from './course'
 import atlas from './atlas.json'
@@ -156,6 +156,8 @@ export class World {
   /** v11 새 떼·나비·학 */
   readonly life: Life
   readonly squirrels: Squirrels
+  /** v17 산토끼(다람쥐와 같은 방식) */
+  readonly hares: Squirrels
   /** v13 아이템 */
   readonly items: Items
   /** 동행의 바람(남은 초) · 마음의 방패(남은 개수) */
@@ -230,7 +232,7 @@ export class World {
   private ambT = 0
   private bowPending: (() => void) | null = null
 
-  constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier) {
+  constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier, char?: PlayerChar) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
     this.tier = tier; this.cfg = TIERS[tier]
     const img = loaded.images
@@ -444,9 +446,11 @@ export class World {
     this.obstacles = buildObstacles(this.scene, img, atlas.single.stream_rocks)
     this.life = new Life(this.scene)
     this.squirrels = new Squirrels(this.scene, img.squirrel)
+    this.hares = new Squirrels(this.scene, img.hare, HARE)
 
     // 수행자
-    this.player = new Player({ walk: img.walk, hapjang: img.hapjang, sit: img.sit }, aniso)
+    // v17: 고른 아이(없으면 동자승)
+    this.player = new Player(char?.images ?? { walk: img.walk, hapjang: img.hapjang, sit: img.sit }, aniso, char?.cfgs, char?.h)
     this.scene.add(this.player.group)
 
     this.applyTier(tier)
@@ -533,7 +537,7 @@ export class World {
 
   restart() {
     this.items.reset(); this.boostT = 0; this.shields = 0
-    this.life.reset(); this.squirrels.reset()
+    this.life.reset(); this.squirrels.reset(); this.hares.reset()
     this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
     this.jumpY = 0; this.jumpV = 0; this.hop = null; this.obNear.clear(); this.inPuddle = null
     for (const o of this.obstacles) if (o.kind === 'bigtree' && o.obj) { o.open = false; o.openT = undefined; o.obj.visible = true; o.obj.userData.p0 && o.obj.position.copy(o.obj.userData.p0) }
@@ -664,6 +668,7 @@ export class World {
     this.camera.lookAt(lp.X, lookY, lp.Z)
     this.camera.updateMatrixWorld()
     this.squirrels.update(dt, this.d, this.camera)
+    this.hares.update(dt, this.d, this.camera)
     this.life.update(dt, this.time, this.d, this.camera)   // 카메라가 자리 잡은 뒤(학이 시선 앞에 나타나도록)
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
     this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))

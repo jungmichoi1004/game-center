@@ -8,6 +8,8 @@ type ClipName = typeof CLIPS[number]
 export const CHAR_HEIGHT = 1.32      // 월드 단위(미터 느낌) — v16 일곱 살 동자승(어른 도인보다 작게)
 
 type Cfg = typeof sprites[ClipName] & { steps?: number[]; air?: number; hold?: number }
+/** v17 고른 아이: 그림 3장, 그림 설정, 키 */
+export interface PlayerChar { images?: Record<ClipName, HTMLImageElement>; cfgs?: Partial<Record<ClipName, Cfg>>; h?: number }
 interface Clip { mesh: THREE.Mesh; tex: THREE.Texture; cfg: Cfg }
 
 export class Player {
@@ -29,15 +31,16 @@ export class Player {
   private mats: THREE.MeshBasicMaterial[] = []
   private blobMat: THREE.MeshBasicMaterial
 
-  constructor(images: Record<ClipName, HTMLImageElement>, aniso: number) {
+  /** v17: 고른 아이의 그림 설정(chars.json)과 키. 없으면 동자승(sprites.json). */
+  constructor(images: Record<ClipName, HTMLImageElement>, aniso: number, cfgs?: Partial<Record<ClipName, Cfg>>, height = CHAR_HEIGHT) {
     for (const name of CLIPS) {
-      const cfg = sprites[name] as Cfg
+      const cfg = (cfgs?.[name] ?? sprites[name]) as Cfg
       const tex = new THREE.Texture(images[name])
       tex.colorSpace = THREE.SRGBColorSpace
       tex.repeat.set(1 / cfg.cols, 1 / cfg.rows)
       tex.anisotropy = aniso
       tex.needsUpdate = true
-      const h = CHAR_HEIGHT / cfg.charH
+      const h = height / cfg.charH
       const w = h * cfg.fw / cfg.fh
       const geo = new THREE.PlaneGeometry(w, h)
       geo.translate(w * (0.5 - cfg.anchorX), h * (0.5 - cfg.feetY), 0)

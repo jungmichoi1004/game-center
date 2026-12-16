@@ -1,0 +1,58 @@
+// v17 주인공 고르기: 타이틀 화면에서 아이를 골라 그 아이의 그림(걷기/합장/앉기)으로 여행한다.
+// 동자승 그림은 처음 받기(loadAll)에 들어 있고, 다른 아이는 고를 때 그 아이 것만 따로 받는다(3장, 약 0.4MB).
+import chars from './chars.json'
+import { assetUrl } from './assets'
+
+export interface CharInfo { id: string; name: string; h: number }
+type Clips = Record<'walk' | 'hapjang' | 'sit', HTMLImageElement>
+export const CHARS = chars.list as CharInfo[]
+const KEY = 'gow.char'
+
+export function savedChar(): CharInfo {
+  const id = localStorage.getItem(KEY)
+  return CHARS.find(c => c.id === id) ?? CHARS[0]
+}
+
+const cache = new Map<string, Promise<Clips>>()
+function img(file: string): Promise<HTMLImageElement> {
+  const im = new Image(); im.decoding = 'async'; im.src = assetUrl(file)
+  return im.decode().then(() => im)
+}
+/** 동자승이 아닌 아이의 그림 3장을 받는다(한 번 받으면 다시 받지 않음) */
+export function loadChar(id: string): Promise<Clips> | null {
+  if (id === 'monk') return null
+  let p = cache.get(id)
+  if (!p) {
+    p = Promise.all([img(`walk_${id}.webp`), img(`hapjang_${id}.webp`), img(`sit_${id}.webp`)])
+      .then(([walk, hapjang, sit]) => ({ walk, hapjang, sit }))
+    p.catch(() => cache.delete(id))
+    cache.set(id, p)
+  }
+  return p
+}
+/** chars.json 의 그림 설정(동자승은 undefined → sprites.json) */
+export function charCfg(id: string) {
+  return (chars.clips as Record<string, unknown>)[id] as Record<'walk' | 'hapjang' | 'sit', never> | undefined
+}
+
+/** 타이틀 화면의 아이 고르기 줄 */
+export function setupCharPick(el: HTMLElement, onPick?: (c: CharInfo) => void) {
+  let cur = savedChar()
+  el.innerHTML = ''
+  for (const c of CHARS) {
+    const b = document.createElement('button')
+    b.className = 'char'; b.dataset.id = c.id
+    b.setAttribute('aria-label', c.name)
+    b.innerHTML = `<img src="${assetUrl(`face_${c.id}.webp`)}" alt=""><span>${c.name}</span>`
+    b.addEventListener('click', () => {
+      cur = c; localStorage.setItem(KEY, c.id); sync()
+      void loadChar(c.id)?.catch(() => {})
+      onPick?.(c)
+    })
+    el.appendChild(b)
+  }
+  const sync = () => el.querySelectorAll<HTMLButtonElement>('.char').forEach(b => b.classList.toggle('on', b.dataset.id === cur.id))
+  sync()
+  void loadChar(cur.id)?.catch(() => {})
+  return () => cur
+}
