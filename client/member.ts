@@ -62,44 +62,66 @@ function stopMember(){
 /*
  * World sign-in check.
  * A clear "no" from the server (401/403) ends the member page at once.
- * "Could not check" (phone network blip, slow answer, World busy) is NOT a sign-out:
- * the page keeps working and checks again a few times. Only when it keeps failing is the
- * re-entry screen shown. While the page is covered (coming back from the background)
- * the retries are quick so the player is not left on a blank screen for long.
+ * "Could not check" is NOT a sign-out:
+ *  - no answer at all (phone network not ready yet, e.g. right after coming back from
+ *    KakaoTalk or another app, or a request frozen while the app was in the background):
+ *    keep playing and keep checking; this alone never shows the re-entry screen.
+ *  - the server answered but could not reach World (503): check again, and show the
+ *    re-entry screen only after 5 of these in a row (~40s+).
+ * Nothing is counted while the page is hidden or paused; coming back starts a fresh check.
+ * The page is covered while hidden so the last member's screen is not shown before the
+ * check; if the check cannot get an answer the cover is lifted and checking continues.
  */
 let failures=0
+let netTries=0
+let checkingAway=false
 let retryTimer=0
-const PLAYING_RETRY=[3000,6000,12000,20000] // 5th failure in a row (~40s+) shows the screen
-const COVERED_RETRY=[1000,2000,4000]        // 4th failure in a row (~7s+) shows the screen
-const covered=()=>document.documentElement.style.visibility==='hidden'
-function sessionTrouble(){
-  if(!activeToken||stopped||gateShown)return
-  const isCovered=covered()
-  // Offline while playing: nothing to check yet; the 'online' event checks again.
-  if(!isCovered && !navigator.onLine)return
-  failures++
-  const plan=isCovered?COVERED_RETRY:PLAYING_RETRY
-  if(failures>plan.length){showMembersGate(true,'world_session_unavailable');return}
+const SERVER_RETRY=[3000,6000,12000,20000] // 5th World failure in a row shows the screen
+const NET_RETRY=[2000,4000,8000,15000,30000]
+const away=()=>document.hidden||paused
+function uncover(){
+  if(!away() && !gateShown)document.documentElement.style.visibility=''
+}
+function schedule(ms:number){
   clearTimeout(retryTimer)
-  retryTimer=window.setTimeout(()=>{if(!paused)void validateResume()},plan[failures-1])
+  retryTimer=window.setTimeout(()=>{if(!away())void validateResume()},ms)
+}
+function sessionTrouble(kind:'server'|'network'='server'){
+  if(!activeToken||stopped||gateShown)return
+  if(away())return // the visibility / resume handlers check again on return
+  uncover()
+  if(kind==='network'){
+    schedule(NET_RETRY[Math.min(netTries++,NET_RETRY.length-1)])
+    return
+  }
+  failures++
+  if(failures>SERVER_RETRY.length){showMembersGate(true,'world_session_unavailable');return}
+  schedule(SERVER_RETRY[failures-1])
 }
 
-async function validateResume(){
+async function validateResume():Promise<void>{
   if(!activeToken||stopped||gateShown)return
-  if(checking)return checking
+  // a check that began in the background may have been frozen: run a fresh one after it
+  if(checking)return checkingAway&&!away()?checking.then(():Promise<void>=>validateResume()):checking
   const owner=activeToken
+  const startedAway=away()
+  checkingAway=startedAway
   checking=(async()=>{
     try{
       await api('/auth/session',{timeout:9000})
       if(owner!==activeToken)return
       failures=0
+      netTries=0
       clearTimeout(retryTimer)
-      if(!paused && !document.hidden && !gateShown)document.documentElement.style.visibility=''
+      uncover()
     }catch(e){
       if(owner===activeToken && !gateShown){
         if(e instanceof ApiError && (e.status===401||e.status===403))stopMember()
         // a 503 world_session_unavailable was already counted by the net.ts handler
-        else if(!(e instanceof ApiError && (e.code==='world_session_unavailable'||e.code==='session_changed')))sessionTrouble()
+        else if(e instanceof ApiError && (e.code==='world_session_unavailable'||e.code==='session_changed')){/* counted */}
+        // started or ended in the background: the request may have been frozen; check again on return
+        else if(startedAway||away()){/* visibility / resume handler checks again */}
+        else sessionTrouble(e instanceof ApiError && e.status>0?'server':'network')
       }
     }finally{checking=null}
   })()
@@ -135,7 +157,7 @@ if(typeof window!=='undefined'){
   })
   window.addEventListener('pagehide',cover)
   window.addEventListener('pageshow',e=>{if(e.persisted)void validateResume()})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)cover();else void validateResume()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cover();else{netTries=0;void validateResume()}})
   // Losing the network for a moment must not stop a game: check again once it is back.
   window.addEventListener('online',()=>void validateResume())
 }
@@ -205,7 +227,8 @@ function waitOnline(ms:number){
 }
 /** /me for a member page: a clear 401/403 ends at once, "could not check" is tried again. */
 async function meWithRetry(){
-  const waits=[1000,2000,4000]
+  // ~30s in all: a phone coming back from another app can take a while to get its network back
+  const waits=[1000,2000,4000,8000,15000]
   for(let i=0;;i++){
     try{return await api<{user:any}>('/me',{timeout:9000})}
     catch(e){
