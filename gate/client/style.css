@@ -151,6 +151,8 @@ body[data-gate]:not([data-gate="idle"]) .lane { display:none; }
   background-image:repeating-linear-gradient(83deg, rgba(150,120,70,.18) 0 1px, transparent 1px 7px), repeating-linear-gradient(-7deg, rgba(150,120,70,.12) 0 1px, transparent 1px 11px); }
 .qhead { display:flex; justify-content:space-between; align-items:flex-start; }
 .qkicker { font-size:12.5px; letter-spacing:.26em; color:#a8803a; font-weight:800; }
+#btn-listen { margin-left:auto; margin-right:6px; }
+#btn-listen.hide { display:none; }
 #q-meta { font-size:13px; opacity:.6; margin-top:3px; letter-spacing:.04em; }
 #btn-q-close { border:0; background:none; width:44px; height:44px; margin:-8px -8px 0 0; display:flex; align-items:center; justify-content:center; opacity:.6; }
 #q-text { margin:10px 0 12px; font-size:clamp(19px, 5.2vw, 22px); line-height:1.55; font-weight:800; word-break:keep-all; }

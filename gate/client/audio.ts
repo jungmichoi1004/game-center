@@ -127,6 +127,11 @@ export class Sound {
     this.play('sfx_steps', this.gains.sfx, { offset: this.stepIdx * m.slot, dur: m.len, rate: 0.94 + Math.random() * 0.12, gain: 0.5 })
   }
 
+  /** v12 도인이 말하는 동안 배경음악을 줄인다 */
+  duck(on: boolean) {
+    const g = this.gains.music; if (!g || !this.ctx) return
+    g.gain.setTargetAtTime(this.vol.music * (on ? 0.3 : 1), this.ctx.currentTime, 0.25)
+  }
   setVol(c: Channel, v: number) {
     this.vol[c] = v
     if (this.gains[c] && this.ctx) this.gains[c].gain.setTargetAtTime(v, this.ctx.currentTime, 0.05)

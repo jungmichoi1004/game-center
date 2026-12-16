@@ -178,6 +178,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
     ctrl: getComputedStyle(document.getElementById('controls')).display }))
   ok(q.text.length > 10 && q.n === 4, `${name}: 문지기 물음 + 보기 4개 「${q.text.slice(0, 24)}…」`)
   ok(q.ctrl === 'none', `${name}: 물음 중에는 걷기 버튼 숨김`)
+  ok(await page.evaluate((t) => window.__voice.last === t, q.text), `${name}: 도인 목소리로 물음 읽기`)
   await page.screenshot({ path: `${OUT}/${name}_10_quiz.png` })
   // 정답 위치 찾기(테스트 전용: 화면 문구로 원문과 대조)
   const qq = BANK.find(x => x.q === q.text)
@@ -213,6 +214,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.waitForSelector('#gate-quiz.show #q-result:not(.hide)', { timeout: 8000 })
   await page.waitForTimeout(500)
   ok(await page.evaluate(() => document.getElementById('q-explain').textContent.length > 20), `${name}: 정답 → 문이 열리고 풀이 표시`)
+  ok(await page.evaluate(() => window.__voice.last.startsWith('답은')), `${name}: 풀이도 도인 목소리로 읽기`)
   await page.screenshot({ path: `${OUT}/${name}_13_explain.png` })
   // ── v8: 문 안으로 → 일주문 통과 → 전나무 숲길 → 연못 돌길 → 돌계단 → 석탑 마당 ──
   await page.tap('#btn-again'); await page.waitForTimeout(600)

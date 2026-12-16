@@ -2,6 +2,7 @@
 // 꾸짖지 않는다. 기다리기를 강요하지 않는다(앉아 있는 동안에도 바로 다시 답할 수 있음).
 import type { World } from './world'
 import type { Sound } from './audio'
+import type { Voice } from './voice'
 import { ICON } from './icons'
 import { pickQuestion, present, markSeen, record, report, WORLD1, type Shown } from './quiz'
 
@@ -14,6 +15,8 @@ export type Phase = 'idle' | 'intro' | 'asking' | 'sitting' | 'opening' | 'done'
 export interface GateDeps {
   world: () => World | null
   sound: () => Sound | null
+  /** v12 도인 목소리 */
+  voice: () => Voice | null
   toast: (t: string, ms?: number) => void
   onPhase: (p: Phase) => void
   /** 문이 열린 뒤 「문 안으로 들어가기」 */
@@ -34,6 +37,7 @@ export function createGateUi(deps: GateDeps) {
   function say(text: string, ms = 0) {
     const el = $('keeper-say')
     $('keeper-say-text').textContent = text
+    deps.voice()?.say(text)
     el.classList.remove('hide'); void el.offsetWidth; el.classList.add('show')
     clearTimeout(sayTimer)
     if (ms) sayTimer = window.setTimeout(() => hideSay(), ms)
@@ -75,6 +79,15 @@ export function createGateUi(deps: GateDeps) {
     $<HTMLButtonElement>('btn-lamp').disabled = left <= 0
   }
 
+  /** 지금 창에 보이는 것(물음 또는 풀이)을 도인 목소리로 */
+  function speakNow(force = false) {
+    if (!shown) return
+    const v = deps.voice(); if (!v) return
+    if (phase === 'done') v.say(`답은, ${shown.q.choices[shown.q.answer]}. ${shown.q.explain}`, force)
+    else v.say(shown.q.q, force)
+  }
+  $('btn-listen').addEventListener('click', () => speakNow(true))
+
   function openSheet() {
     $('gate-quiz').classList.remove('hide')
     requestAnimationFrame(() => $('gate-quiz').classList.add('show'))
@@ -91,7 +104,7 @@ export function createGateUi(deps: GateDeps) {
   // ── 고르기 ──
   async function choose(i: number) {
     if (phase !== 'asking' || !shown || wrong.has(i)) return
-    deps.sound()?.moktak()
+    deps.sound()?.moktak(); deps.voice()?.stop()
     tries++
     const btn = $('q-choices').querySelector<HTMLButtonElement>(`button[data-i="${i}"]`)
     $('q-choices').querySelectorAll('button').forEach(b => (b as HTMLButtonElement).disabled = true)
@@ -125,6 +138,7 @@ export function createGateUi(deps: GateDeps) {
     $('q-text').classList.add('small')
     setPhase('done')
     openSheet()
+    speakNow()
   }
 
   async function miss(i: number, btn: HTMLButtonElement | null) {
@@ -151,7 +165,7 @@ export function createGateUi(deps: GateDeps) {
     await deps.world()?.stand()
     render()
     setPhase('asking')
-    hideSay(); openSheet()
+    hideSay(); openSheet(); speakNow()
   }
 
   // ── 버튼 ──
@@ -191,7 +205,7 @@ export function createGateUi(deps: GateDeps) {
     // 말풍선을 먼저 읽게 한 뒤 물음 창을 올린다(작은 화면에서 말풍선과 창이 겹치지 않게)
     say(`${WORLD1.gate}을 지나려면 마음의 물음 하나에 답해 주십시오.`)
     const tok = introToken
-    setTimeout(() => { if (tok !== introToken || phase !== 'asking') return; hideSay(); openSheet() }, 1900)
+    setTimeout(() => { if (tok !== introToken || phase !== 'asking') return; hideSay(); openSheet(); speakNow() }, 1900)
   }
 
   return {

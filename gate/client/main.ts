@@ -2,6 +2,7 @@
 import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
 import { World } from './world'
+import { Voice } from './voice'
 import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from './course'
 /** 구역별 햇살 세기(숲길 입구·벚꽃길·계곡·대숲·쉼터·일주문 길·전나무·연못·돌계단·석탑 마당) */
 const ZONES_SUN = [0.55, 0.4, 0.25, 0.5, 0.3, 0.45, 0.6, 0.25, 0.3, 0.25]
@@ -60,6 +61,7 @@ $('btn-start').addEventListener('click', async () => {
   if (!loaded) return
   $('btn-start').setAttribute('disabled', '')
   sound = new Sound(loaded.sounds)
+  voice.unlock()                          // 아이폰: 첫 터치 안에서 음성도 깨워 둔다
   const unlocking = sound.unlock()        // 터치 이벤트 안에서 바로 호출(아이폰 소리 허용)
   startWorld(loaded)
   await unlocking.catch(() => {})
@@ -240,9 +242,17 @@ function keyDrive(dt: number) {
   if (up || keyWalk) { world.walking = up; world.running = up && keys.has('Shift'); keyWalk = up }
 }
 // ── 제1관문(일주문) ──
+// v12 도인 목소리
+const voice = new Voice()
+voice.onSpeaking = on => sound?.duck(on)
+$('btn-listen').classList.toggle('hide', !voice.available)
+$<HTMLInputElement>('opt-voice').checked = voice.on
+$<HTMLInputElement>('opt-voice').addEventListener('change', e => voice.setOn((e.target as HTMLInputElement).checked))
+;(window as unknown as { __voice: Voice }).__voice = voice
 const gate = createGateUi({
   world: () => world,
   sound: () => sound,
+  voice: () => voice,
   toast,
   onPhase: syncAsk,
   onEnter: () => {
