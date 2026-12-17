@@ -746,8 +746,19 @@ body[data-hidden="1"] #fx { background:radial-gradient(ellipse at 50% 20%, rgba(
 .sf-small .sf-ghost { min-height:38px; font-size:13.5px; }
 .sf-shutter { flex:0 0 76px; height:76px; border-radius:50%; border:6px solid #fff; background:#fff; box-shadow:inset 0 0 0 5px #2a1e15; }
 .sf-note { margin:0; text-align:center; font-size:13px; color:#d8c6a8; }
-.sf-sliders { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px 14px; font-size:13px; }
-.sf-sliders label { display:flex; align-items:center; gap:6px; white-space:nowrap; }
-.sf-sliders input { flex:1; min-width:0; accent-color:#f0a050; }
+/* v33.1 큰 칸 버튼(다듬기·자리 맞추기) */
+.sf-tabs { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+.sf-tab { min-height:76px; border:2px solid rgba(255,230,190,.55); border-radius:16px; background:rgba(255,255,255,.06); color:#ffeccb; font-size:15px; font-weight:800; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; padding:6px 2px; }
+.sf-tab svg { width:28px; height:28px; }
+.sf-tab.on { background:#f0be5a; border-color:#f0be5a; color:#2a1a0a; }
+.sf-tab:active { transform:scale(.97); }
+.sf-big { min-height:58px; font-size:18px; border-radius:18px; }
+.sf-side { flex:0 0 32%; }
+#sf-make small, .sf-main small { display:block; font-size:12.5px; font-weight:600; opacity:.9; margin-top:1px; }
+.sf-faces { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+.sf-faces button { border:3px solid transparent; border-radius:16px; background:none; padding:0; color:#ffeccb; font-size:15px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px; }
+.sf-faces canvas { width:100%; aspect-ratio:5/4; border-radius:12px; display:block; }
+.sf-faces button.on { border-color:#f0be5a; color:#f0be5a; }
+#sf-pop { position:absolute; z-index:2; min-width:132px; min-height:56px; padding:0 18px; border:4px solid #fff; border-radius:18px; background:#c0502c; color:#fff; font-size:19px; font-weight:800; box-shadow:0 4px 14px rgba(0,0,0,.45); }
 #sf-msg { margin:0; min-height:0; text-align:center; font-size:13.5px; color:#ffd6a0; }
 #sf-msg:empty { display:none; }
