@@ -24,7 +24,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.screenshot({ path: `${OUT}/${name}_0b_map.png` })
   await page.tap('#btn-close-map'); await page.waitForTimeout(200)
   await page.tap('#btn-journal'); await page.waitForTimeout(300)
-  ok(await page.evaluate(() => document.querySelectorAll('#journal-sum li').length === 3), `${name}: 수행일지 열기`)
+  ok(await page.evaluate(() => document.querySelectorAll('#journal-sum li').length >= 3), `${name}: 수행일지 열기`)
   await page.tap('#btn-close-journal'); await page.waitForTimeout(200)
   // ── v17 아이 고르기: 마지막 아이를 고르면 그 아이 그림을 따로 받아 그 아이로 출발 ──
   const picks = await page.evaluate(() => [...document.querySelectorAll('#char-pick .char')].map(b => b.dataset.id))

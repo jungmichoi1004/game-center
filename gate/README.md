@@ -244,4 +244,5 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - 가르침 101개(`content/teachings.json`, T12~ 는 kind·level·season·tod·special), 문제 은행 429개 + 세계 문제 74개 = 503개. 모두 ai_draft — 운영 출제·공개 전 전문가 검수 필요. 원본 초안·만들기 스크립트: `assets-src/content6/`.
 - 지혜의 도서관(`client/library.ts`): 들은 가르침을 분야별 책장으로 다시 읽기·듣기·물음·나누기. 오답 복습: 틀린 문제 풀이·「왜 아닌가」·같은 개념 새 물음, 관문에도 15% 섞어 냄(`quiz.ts REVIEW_RATE`).
 - 수행일지: 분야별 막대, 정답률, 찾은 숨은 곳, 가장 빠른 여정. 세계지도: 통과한 관문 수·숨은 곳·만난 분.
-- 시험: `tests/expand.mjs`(미리보기 20/20).
+- 시험(에뮬레이터, iPhone 13): `tests/expand.mjs` 20/20, e2e 70/70, learn 38/38, bank-ask 30/30, race 25/25.
+- v31.1: 하늘 겹(꽃잎·낙엽·눈·반딧불)을 transform 으로만 움직여 화면 전체 다시 칠하기 없앰(밤에 느려지던 것), 설정 창이 작은 화면에서 위가 잘리던 것 → 창 안 스크롤 + 제목 줄 고정, 이미 들은 가르침 물음은 관문에서 다시 내지 않음.

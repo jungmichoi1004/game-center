@@ -92,6 +92,9 @@ svg { width:24px; height:24px; display:block; }
 .sheet { width:min(100%, 480px); background:var(--paper); border-radius:22px 22px 0 0; padding:18px 20px max(20px, env(safe-area-inset-bottom));
   box-shadow:0 -6px 30px rgba(20,15,8,.25); border-top:2px solid var(--gold); }
 .sheet h2 { margin:0 0 10px; font-size:20px; display:flex; justify-content:space-between; align-items:center; }
+/* v31.1 설정 줄이 늘어 작은 화면에서 창 위(닫기)가 잘리던 것: 창 안에서 스크롤, 제목 줄은 위에 붙임 */
+#settings .sheet { max-height:92vh; max-height:92dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+#settings .sheet h2 { position:sticky; top:-18px; z-index:2; background:var(--paper); margin:-18px -20px 10px; padding:18px 20px 4px; }
 .sheet h2 button { border:0; background:none; width:44px; height:44px; display:flex; align-items:center; justify-content:center; }
 .row { display:flex; align-items:center; gap:12px; min-height:48px; font-size:16px; }
 .row label { width:96px; white-space:nowrap; }
