@@ -183,11 +183,14 @@ function openSheet(id: string) {
     ${g.features.length ? `<h3 class="d-h">이런 게 있어요</h3><ul class="d-feats">${g.features.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
     ${best > 0 ? `<p class="d-best">내 최고 기록 <b>${fmt(best)}</b></p>` : ''}
     <div class="d-actions">
-      ${live
+      ${id === 'gate' && live
+        ? `<button class="btn-primary" type="button" id="gate-go">${play}여행 떠나기</button><p class="d-soon" id="gate-note">원브레인월드 회원으로 들어가요. 새 창 없이 바로 이동해요.</p>`
+        : live
         ? `${hasSave(id) ? `<a class="btn-primary" href="${g.path}?resume=1">${play}이어서 하기</a><a class="btn-secondary" href="${g.path}">훈련 처음 화면으로</a>` : `<a class="btn-primary" href="${g.path}">${play}훈련 시작</a>`}`
         : `<button class="btn-secondary" type="button" id="notify-btn">나오면 알려 주세요</button><p class="d-soon">준비 중인 훈련이에요.</p>`}
     </div>`
   $('notify-btn')?.addEventListener('click', () => saveNotify(id))
+  $('gate-go')?.addEventListener('click', () => void goGate())
   if (notifyList().has(id) && $('notify-btn')) $('notify-btn').textContent = '알림 신청됨 · 나오면 알려 드려요'
   $('sheet-backdrop').hidden = false
   $('game-sheet').hidden = false
@@ -504,6 +507,8 @@ function bind() {
     const t = e.target as HTMLElement
     const nb = t.closest<HTMLElement>('[data-notify]')
     if (nb) { saveNotify(nb.dataset.notify!); return }
+    const gp = t.closest<HTMLElement>('[data-play="gate"]')
+    if (gp) { e.preventDefault(); openSheet('gate'); return }
     if (t.closest('[data-play]') || t.closest('a')) return
     const card = t.closest<HTMLElement>('[data-game]')
     if (card) openSheet(card.dataset.game!)
@@ -609,3 +614,20 @@ if (hostKind() === 'world') {
     if (e.source === parent && e.origin === 'https://world.ilovebrain.kr' && e.data?.type === 'obw:app-home') home()
   })
 }
+
+/** 불사의 문: 이 서버가 서명한 짧은 입장권을 받아 불사의 문으로 이동 (원브레인월드 회원만) */
+async function goGate() {
+  const btn = document.getElementById('gate-go') as HTMLButtonElement | null
+  const note = document.getElementById('gate-note')
+  if (btn) btn.disabled = true
+  try {
+    const r = await api<{ url: string }>('/gate/ticket', { method: 'POST', timeout: 8000 })
+    if (r?.url && /^https:\/\//.test(r.url)) { location.href = r.url; return }
+    throw new Error('no_url')
+  } catch (e: any) {
+    const code = e?.code || e?.message || ''
+    if (note) note.textContent = code === 'world_member_only' ? '원브레인월드 회원으로 들어오면 함께 걸을 수 있어요.' : code === 'gate_off' ? '불사의 문이 곧 열려요. 조금만 기다려 주세요.' : '연결이 잠시 어려워요. 잠시 뒤 다시 눌러 주세요.'
+    if (btn) btn.disabled = false
+  }
+}
+
