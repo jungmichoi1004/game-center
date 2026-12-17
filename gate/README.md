@@ -235,3 +235,13 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - 다른 참가자는 `Together.source` 로 함께 걷기 그리기를 그대로 쓴다. 관문 물음은 `quiz.setRaceDeck`·`racePool`(그 세계 가장 쉬운 난이도의 4지선다·참거짓).
 - 서버 `/api/race*` + `migrations/0005_race.sql`(races, race_players, race_cheers). 시간·순위는 서버 시각, 빠르기 상한 6m/s, 도착은 서버가 정답 확인.
 - 시험: `tests/race.mjs`(미리보기), `tests/race-api.mjs`, `tests/race-live.mjs`(로컬 wrangler, DEVELOP §7-1).
+
+## v31 세계·학습 확장 (2026-12-17, 개발 6단계)
+- 시간대·계절: `client/sky.ts` — 한국 시각으로 새벽·낮·저녁·밤, 달력으로 봄·여름·가을·겨울(설정에서 고정 가능, 주소 `?tod=night&season=winter`). 화면 색(CSS filter) + `#sky-fx` 겹(별·달·반딧불·꽃잎·낙엽·눈). 고요의 설산(7)은 늘 겨울, 5·10세계는 계절 겹 없음.
+- 이동 방식: `paths.ts` crossing `raft`(3세계 뗏목)·`lotus`(8세계 연꽃 발판)·`crane`(10세계 학 타기), `lantern`(5세계 동굴 등불, 밤에는 모든 세계), `corridor`(9세계 회랑). 그리기: `client/rides.ts`, 높이: `track.ts rideAt`.
+- 숨겨진 장소: `client/places.ts` — 세계마다 길 옆 숨은 암자 1곳(길 끝까지 붙어 그쪽을 바라보면 찾음), 처음 찾으면 크레딧 +5(서버 장부 `hermit:<사람>:<세계>`, 세계마다 한 번). 지도에 ★, 수행일지에 기록.
+- 특별한 만남: 길가(구역 3)에서 계절·시간대에 맞는 특별 가르침(`special` 문구)을 가진 스님·도인을 만남(60%, `?special=1` 이면 늘).
+- 가르침 101개(`content/teachings.json`, T12~ 는 kind·level·season·tod·special), 문제 은행 429개 + 세계 문제 74개 = 503개. 모두 ai_draft — 운영 출제·공개 전 전문가 검수 필요. 원본 초안·만들기 스크립트: `assets-src/content6/`.
+- 지혜의 도서관(`client/library.ts`): 들은 가르침을 분야별 책장으로 다시 읽기·듣기·물음·나누기. 오답 복습: 틀린 문제 풀이·「왜 아닌가」·같은 개념 새 물음, 관문에도 15% 섞어 냄(`quiz.ts REVIEW_RATE`).
+- 수행일지: 분야별 막대, 정답률, 찾은 숨은 곳, 가장 빠른 여정. 세계지도: 통과한 관문 수·숨은 곳·만난 분.
+- 시험: `tests/expand.mjs`(미리보기 20/20).
