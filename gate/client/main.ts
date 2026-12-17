@@ -5,6 +5,8 @@ import { World } from './world'
 import { Voice } from './voice'
 import { setupHome, addJournal } from './home'
 import { setupCharPick, loadChar, charCfg } from './chars'
+import { journeyQuiz } from './quiz'
+import { initNet, sendJourney, pendingCredit, getMe, onMe } from './net'
 import type { PlayerChar } from './player'
 import { ITEM_INFO, TEACHINGS, iconCanvas, type ItemKind } from './items'
 import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from './course'
@@ -77,7 +79,7 @@ $('btn-start').addEventListener('click', async () => {
   syncSoundUi()
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
-  journeyStart = performance.now()
+  journeyStart = performance.now(); journeyQuiz.length = 0
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
   setTimeout(() => { sound?.chime(); bubble('알아차림의 숲으로 들어갑니다') }, 900)
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
@@ -288,7 +290,7 @@ function walkAgain() {
   if (!world) return
   gate.reset(); world.restart()
   setTimeout(() => showHint(5000), 1200)
-  journeyStart = performance.now()
+  journeyStart = performance.now(); journeyQuiz.length = 0
   $('finish').classList.add('hide'); $('btn-journey').classList.add('hide')
   if (viewPref === 'first') setTimeout(() => { if (world && !world.arrived) { world.view = 'first'; syncViewUi() } }, 2500)
   else world.view = 'third'
@@ -317,6 +319,8 @@ function showFinish() {
   $('finish-time').textContent = sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`
   $('finish').classList.remove('hide')
   addJournal({ at: new Date().toISOString(), sec, lotus: world.lotusCount, credit: journeyCredit() })
+  // v20 서버에 여정 저장(끊겨 있으면 기기에 두었다가 다음에)
+  sendJourney({ sec, lotus: world.lotusCount, items: { ...world.items.got }, char: pickedChar().id, ver: __VER__, quiz: journeyQuiz.slice(0, 4) })
 }
 $('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
 $('btn-finish-again').addEventListener('click', walkAgain)
@@ -334,8 +338,13 @@ $('btn-settings').addEventListener('click', () => { syncSoundUi(); syncQualityUi
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hide'))
 // ── v13 수행 주머니 · 크레딧(지금은 이 기기에만 저장. 서버 연결은 나중에) ──
 const CKEY = 'gow.credits'
-const totalCredit = () => +(localStorage.getItem(CKEY) || 0)
-function addCredit(n: number) { if (n > 0) localStorage.setItem(CKEY, String(totalCredit() + n)) }
+const localCredit = () => +(localStorage.getItem(CKEY) || 0)
+/** v20 서버에 기록이 있으면 서버 합계 + 아직 못 보낸 여정, 없으면 이 기기 합계 */
+const totalCredit = () => {
+  const m = getMe(); if (!m) return localCredit()
+  return m.credits + pendingCredit(j => j.lotus + (j.items.golden ?? 0) * ITEM_INFO.golden.credit + (j.items.gem ?? 0) * ITEM_INFO.gem.credit)
+}
+function addCredit(n: number) { if (n > 0) localStorage.setItem(CKEY, String(localCredit() + n)) }
 const journeyCredit = () => world ? world.lotusCount + world.items.credits : 0
 const BAG: ItemKind[] = ['golden', 'gem', 'shield', 'wind', 'scroll']
 const iconUrl = {} as Record<ItemKind, string>
@@ -393,3 +402,14 @@ $('btn-reload').addEventListener('click', () => location.reload())
 // v15 첫 화면 메뉴(세계지도·수행일지·보관함·설정 등)
 const pickedChar = setupCharPick($('char-pick'))
 setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit })
+
+// ── v20 서버 연결: 회원 표시 · 밀린 기록 보내기 ──
+onMe(m => {
+  const el = $('member-line')
+  el.classList.toggle('hide', !m)
+  if (m) el.textContent = m.member ? `${m.nickname ? m.nickname + ' 님 · ' : ''}원브레인월드 회원 · 크레딧 ${totalCredit()}` : `손님으로 걷는 중 · 크레딧 ${totalCredit()}`
+})
+void initNet().then(err => {
+  if (err) toast(err === 'ticket_expired' ? '입장권 시간이 지났습니다. 트레이닝센터에서 다시 들어와 주세요' : '회원 확인을 못 했습니다. 손님으로 걷고, 기록은 이 기기에 둡니다', 3600)
+})
+

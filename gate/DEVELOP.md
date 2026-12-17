@@ -151,6 +151,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3100/
 | v17 | 시작 화면 아이 고르기(동자승·호랑이 꼬마·우비 소녀·꼬마 선비·섬 소녀, 고른 아이 그림만 따로 받음), 숲 바닥 소품 8종(진달래·고사리·들국화·버섯·석등·이끼 통나무·나리·열매 덤불), 산토끼, 새 떼가 3마리로 잘리던 문제 고침 | 개발 브랜치(`claude/gate-char-select`) · **배포 안 함** |
 | v18 | 고를 수 있는 사람 12명(한복 소녀·꼬마 나그네·달리기 소녀·꼬마 비구니·나무꾼 소년·연 소년·큰스님 추가, 고르기 줄은 옆으로 넘김), 큰스님이 천왕문 앞 문지기로 서서 답례, 키 큰 주인공은 카메라를 조금 뒤·위로 | 개발 브랜치(`claude/gate-12chars`) · **배포 안 함** |
 | v19 | 장애물을 ChatGPT 그림으로(이끼 통나무·바위 두 개·큰 쓰러진 나무, 길을 가로지르는 세운 판), 꿩(가까이 가면 날아오름)·너구리, 움직이는 안개(계곡·대숲·전나무 숲·연못에서 짙게, 화질 낮음에서는 끔) | 개발 브랜치(`claude/gate-stage1-finish`) · **배포 안 함** |
+| v20 | 서버 연결(코드만): `functions/api` (손님 토큰·여정 저장·크레딧 서버 계산·문제 신고·회원 입장권 aud "gate"), DB `gate-of-wisdom-db` (`migrations/0001_init.sql`), 게임은 끊겨도 기기 저장 후 다음에 보냄, 시작 화면에 회원/손님 표시 | 개발 브랜치(`claude/gate-server`) · **배포 안 함**, DB·비밀키 아직 없음 |
 
 **에뮬레이터:** e2e 78/78 PASS(v7). **휴대폰 확인 안 된 것:** v3~v7 전부(소리, 다리, 도인 인사, 굽이 어지러움, fps, 첫 로딩).
 
@@ -175,7 +176,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3100/
 | 자연음 | ✅ | 숲·계곡·대숲·다리 발소리 |
 | **장애물** | 일부(v10) | 돌·쓰러진 나무·웅덩이·큰 나무(합장). 그림은 ChatGPT 그림(v19). 나뭇가지·움직이는 장애물은 아직 |
 | 아이템 발견 | 일부(v13) | 연꽃 + 5종. 친구·정원 아이템은 2단계 이후 |
-| **소량의 크레딧** | 일부(v13) | 기기에 저장. 서버(D1)·원브레인월드 연동은 아직 |
+| **소량의 크레딧** | 일부(v13·v20) | 서버 장부(v20, 여정마다 서버가 다시 계산). 원브레인월드로 실제 지급은 아직(대표님·월드 합의 후) |
 | 산사 도착 / 합장과 절 / 기본 문지기 | ✅ | 도인 서로 합장(v7). **절(큰절)** 동작은 없음 |
 | 문제 풀이 / 오답 명상 / 관문 개방 | ✅ | v4 |
 | **다음 구간 이동** | 일부(v8·v14) | 문 통과 → 경내 → 석탑 마당, 석탑의 물음(제2관문 대신). 천왕문 그림·제2세계 연결은 아직 |
@@ -191,6 +192,21 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3100/
 7. 2단계(§57): 실제 접속자·인연
 
 ---
+
+## 7-1. 서버 켜는 순서 (v20, 대표님 승인 후 Mac 에서)
+
+서버 코드는 `functions/api/[[path]].ts`. DB 가 없으면 서버는 503 `server_off` 를 돌려주고 게임은 기기 저장으로 그대로 돈다.
+
+1. DB 만들기: `cd gate && npx wrangler d1 create gate-of-wisdom-db` → 나온 `database_id` 를 `wrangler.jsonc` 에 넣는다:
+   `"d1_databases": [{ "binding": "DB", "database_name": "gate-of-wisdom-db", "database_id": "<id>", "migrations_dir": "migrations" }]`
+2. 표 만들기: `npx wrangler d1 migrations apply gate-of-wisdom-db --remote`
+3. (회원 입장) 입장권 서명 키: `npx wrangler pages secret put GATE_TICKET_SECRET --project-name gate-of-wisdom` (32자 이상, 트레이닝센터 쪽에도 같은 값). 키 값은 화면·파일에 남기지 않는다.
+4. 배포는 지금처럼 대표님 승인 후 `npm run deploy`.
+
+로컬 시험: `/tmp/gtest` 처럼 dist·functions·migrations 를 복사하고 가짜 id 로 wrangler.jsonc 를 만든 뒤
+`npx wrangler d1 migrations apply gate-of-wisdom-db --local` → `npx wrangler pages dev dist --port 3200` →
+`API=http://127.0.0.1:3200 SECRET=<.dev.vars 값> node tests/api.mjs`, 게임 시험은 `BASE='http://127.0.0.1:3200/?api=1'`.
+게임은 localhost·미리보기 주소에서는 서버를 부르지 않는다(`?api=1` 이면 부름).
 
 ## 8. 자원 원본 백업 위치
 

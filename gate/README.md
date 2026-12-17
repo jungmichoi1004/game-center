@@ -211,3 +211,9 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - 장애물 그림 `ob_log/ob_rock/ob_tree.webp` (원본 `obstacles.webp` 한 장을 `assets-src/build_child.py`가 잘라 만듦, 통나무는 가운데 껍질을 이어 길게). `client/obstacles.ts`에서 길을 가로지르는 세운 판으로 놓는다.
 - 꿩·너구리는 다람쥐와 같은 방식(`client/squirrel.ts`의 `PHEASANT`, `RACCOON`, 그림 왼쪽 앉음·오른쪽 뜀). 꿩은 `lift`로 날아오른다.
 - 안개 `client/mist.ts`: 판 9장을 한 번에 그림(draw call 1). 구역마다 짙기(`MIST_DENS`), 화질 낮음이면 끈다.
+
+## v20 서버 연결 (코드만, 아직 켜지 않음)
+- `functions/api/[[path]].ts`: `/api/guest` 손님 토큰, `/api/enter` 회원 입장권(aud `gate`, HMAC, `GATE_TICKET_SECRET`), `/api/me`, `/api/journey`(기기가 만든 id 로 한 번만, 크레딧은 서버가 연꽃·아이템 수로 다시 계산, 60초 미만·하루 30번 넘으면 0), `/api/report`.
+- DB 표: `migrations/0001_init.sql` (players, tokens, journeys, credit_ledger, quiz_log, reports).
+- 게임 `client/net.ts`: 보낼 것은 `gow.outbox` 에 먼저 담고 보냄. 주소 `#t=<입장권>` 이면 회원으로 들어가고 주소에서 지움.
+- 켜는 순서는 DEVELOP.md §7-1.

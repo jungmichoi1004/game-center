@@ -7,6 +7,8 @@
     "typecheck": "../node_modules/.bin/tsc --noEmit -p tsconfig.json",
     "assets": "python3 assets-src/build_sprites.py && python3 assets-src/build_images.py && python3 assets-src/build_audio.py",
     "dev:sandbox": "wrangler pages dev dist --ip 0.0.0.0 --port 3100",
+    "db:migrate": "wrangler d1 migrations apply gate-of-wisdom-db --remote",
+    "test:api": "node tests/api.mjs",
     "deploy": "npm run build && wrangler pages deploy dist --project-name gate-of-wisdom --branch main"
   },
   "dependencies": {

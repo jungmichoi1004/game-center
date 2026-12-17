@@ -43,7 +43,10 @@ export function present(q: Question, rnd = Math.random): Shown {
 }
 
 /** 문제별 기록(정답률 살피기용, 지금은 이 기기에만 저장) */
+/** v20 이번 여정에서 푼 문제(여정 마칠 때 서버로 함께 보냄) */
+export const journeyQuiz: { id: string; ok: boolean; tries: number; hints: number }[] = []
 export function record(id: string, correct: boolean, tries: number, hints: number) {
+  journeyQuiz.push({ id, ok: correct, tries, hints })
   const s = load<Record<string, { n: number; ok: number; tries: number; hints: number }>>(STATS, {})
   const r = s[id] ?? { n: 0, ok: 0, tries: 0, hints: 0 }
   r.n++; if (correct) r.ok++; r.tries += tries; r.hints += hints
