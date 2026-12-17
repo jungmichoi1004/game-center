@@ -411,3 +411,69 @@ body[data-learn="replay"] .lleave { display:none; }
 #learn-list li button { flex:none; min-height:40px; padding:0 12px; border-radius:20px; font-size:13.5px; font-weight:700; }
 #learn-list li.empty { display:block; font-size:13.5px; line-height:1.6; opacity:.75; }
 @keyframes lrise { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:none; } }
+
+/* v29 4단계: 문제 유형 · 힌트/크레딧 · 친구에게 묻기 · 보충 학습 */
+.qbadges { display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; align-items:center; }
+.qcredit { font-size:12px; font-weight:700; color:#7a5512; background:rgba(214,176,97,.2); border-radius:10px; padding:2px 8px; }
+.qdraft { font-size:12px; font-weight:700; color:#8a3b2a; background:rgba(200,90,60,.12); border:1px dashed rgba(170,80,50,.5); border-radius:10px; padding:1px 8px; }
+.askchip { font-size:12px; font-weight:700; color:#1f5f74; background:rgba(111,211,208,.18); border:1px solid rgba(31,95,116,.3); border-radius:12px; padding:2px 9px; display:inline-flex; align-items:center; gap:4px; min-height:26px; }
+.askchip svg { width:14px; height:14px; }
+#q-how { margin:-4px 0 10px; font-size:13.5px; color:#7a5512; }
+#q-choices.ox { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+#q-choices.ox .qchoice { flex-direction:column; justify-content:center; text-align:center; min-height:84px; font-weight:800; }
+#q-choices.ox .qchoice i { width:40px; height:40px; font-size:22px; }
+.qchoice.sel i { border-style:dashed; }
+.qchoice.on { border-color:#b38a3c; background:#fff3d4; box-shadow:inset 0 0 0 1px #d6b061; }
+.qchoice.on i { background:#b38a3c; color:#fff; border-color:#b38a3c; border-style:solid; }
+.qchoice .fr { margin-left:auto; flex:none; font-style:normal; font-size:12px; font-weight:800; color:#1f5f74; background:rgba(111,211,208,.22); border-radius:10px; padding:2px 7px; }
+.qchoice.fr-top { box-shadow:0 0 0 2px #6fd3d0; }
+#q-submit { display:flex; gap:8px; margin-top:10px; }
+#q-submit button { flex:1; min-height:50px; border-radius:25px; font-size:16px; font-weight:800; }
+#q-submit #btn-order-reset { flex:none; width:84px; }
+#q-submit button:disabled { opacity:.45; }
+.qtool span { display:flex; flex-direction:column; align-items:center; line-height:1.15; }
+.qtool small { font-size:11px; font-weight:600; opacity:.7; }
+.qtool small em, #btn-sit-new em { font-style:normal; }
+.qtool.lamp span { display:block; text-align:center; }
+.qtool.lamp small { display:block; }
+.qtool.swap { flex:.85; }
+#btn-sit-new em::before { content:'· '; } #btn-sit-new em::after { content:' 크레딧'; font-size:12px; }
+#breath span { display:flex; flex-direction:column; align-items:center; }
+#breath small { font-size:12px; letter-spacing:0; opacity:.85; margin-top:2px; }
+#q-why { margin:6px 0 0; padding-left:18px; font-size:14px; line-height:1.6; }
+#q-why li { margin-bottom:6px; } #q-why b { display:block; font-weight:700; opacity:.8; }
+@media (max-width:380px) { .qtool small { font-size:10px; } }
+
+.asksheet { position:relative; max-height:92vh; overflow-y:auto; }
+.asksheet .kicker, #study .kicker { font-size:13px; letter-spacing:.25em; color:#a8803a; font-weight:700; }
+.asksheet .x { position:absolute; right:10px; top:10px; width:44px; height:44px; border:0; background:none; display:flex; align-items:center; justify-content:center; }
+.asksheet .ask-making, .asksheet .ask-error, .asksheet .ask-ready { display:none; }
+#ask-sheet[data-state=making] .ask-making, #ask-sheet[data-state=error] .ask-error, #ask-sheet[data-state=ready] .ask-ready { display:block; }
+#ask-card { display:block; width:58%; max-width:220px; margin:2px auto 10px; border-radius:10px; box-shadow:0 4px 14px rgba(60,40,10,.2); min-height:120px; background:#efe0bf; }
+.askshare { display:grid; grid-template-columns:repeat(auto-fit, minmax(84px, 1fr)); gap:8px; }
+.askshare button { min-height:56px; border-radius:14px; border:1px solid #d9c59a; background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+.askshare b { font-size:14.5px; } .askshare small { font-size:11px; opacity:.6; }
+.askshare .kakao { background:#fee500; border-color:#e6cf00; color:#191600; }
+.asklink { margin:8px 0 0; font-size:11.5px; opacity:.55; word-break:break-all; }
+.askdemo { margin:6px 0 0; font-size:12.5px; color:#8a3b2a; }
+.askwait { margin-top:14px; padding-top:12px; border-top:1px solid rgba(179,138,60,.3); }
+.askwait h3 { margin:0 0 6px; font-size:16.5px; }
+.askmeta { display:flex; justify-content:space-between; font-size:14px; font-weight:700; color:#5a4630; font-variant-numeric:tabular-nums; }
+#ask-bars { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:6px; }
+#ask-bars li { display:grid; grid-template-columns:22px 1fr 64px 40px; align-items:center; gap:6px; font-size:13.5px; cursor:pointer; min-height:34px; }
+#ask-bars li i { font-style:normal; font-weight:800; color:#7a4a1e; }
+#ask-bars .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#ask-bars .bar { height:10px; border-radius:5px; background:rgba(179,138,60,.18); overflow:hidden; }
+#ask-bars .bar s { display:block; height:100%; background:linear-gradient(90deg,#6fd3d0,#2a7f9a); text-decoration:none; transition:width .4s; }
+#ask-bars b { text-align:right; font-variant-numeric:tabular-nums; }
+#ask-bars li.seq { grid-template-columns:1fr auto; } #ask-bars li.empty { display:block; opacity:.6; cursor:default; }
+.asknote { margin:8px 0 0; font-size:12.5px; opacity:.65; }
+.askacts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+.askacts button { min-height:48px; border-radius:24px; font-size:15px; font-weight:800; }
+.askacts button:disabled { opacity:.45; }
+#study .studylead { margin:0 0 10px; font-size:14px; opacity:.75; }
+#study-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; }
+#study-list li { background:rgba(255,253,246,.9); border:1px solid #e3d3ad; border-radius:12px; padding:10px 12px; }
+#study-list b { font-size:13px; color:#a8803a; } #study-list p { margin:4px 0 0; font-size:15px; line-height:1.6; }
+#btn-study-go { min-height:52px; border-radius:26px; font-size:16px; font-weight:800; margin-top:14px; }
+.gold.wide { width:100%; }

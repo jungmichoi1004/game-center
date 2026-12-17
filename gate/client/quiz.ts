@@ -10,28 +10,59 @@ import w7 from '../content/w7.json'
 import w8 from '../content/w8.json'
 import w9 from '../content/w9.json'
 import w10 from '../content/w10.json'
+import bankFile from '../content/bank.json'
 import { learnedConcepts, learnLog } from './learnlog'
 
 export interface Ref { t: string; check?: boolean }
+/** v29 문제 유형(원본 지시서 §31): 4·5지선다 / 참·거짓 / 복수 정답 / 순서 배열 */
+export type QType = 'choice' | 'ox' | 'multi' | 'order'
 export interface Question {
   id: string; concept: string; field: string; level: number; q: string
-  choices: string[]; answer: number; hints: string[]; explain: string; refs: Ref[]
+  choices: string[]; answer: number | number[] | null; hints: string[]; explain: string; refs: Ref[]
   status: string; version: number
+  type?: QType; topic?: string
+  /** 보기마다 「왜 아닌가」(정답 자리는 빈 글) */
+  why?: string[]
 }
-export interface Shown { q: Question; choices: string[]; answer: number; order: number[] }
+/** 화면에 보이는 꼴. choice·ox: answer = 보이는 정답 자리. multi: answers = 보이는 정답 자리들. order: answers = 바른 차례의 보이는 자리 */
+export interface Shown { q: Question; choices: string[]; answer: number; answers: number[]; order: number[]; type: QType }
 
 const SEEN = 'gow.seen', REPORTS = 'gow.reports', STATS = 'gow.qstats'
 const LIVE = new Set(['ai_verified', 'expert_reviewed'])
+const qs = new URLSearchParams(location.search)
+/** v29 검수 전(ai_draft) 문제를 낼까: 미리보기 주소(claude)나 ?drafts=1 에서만. 운영에서는 관리자가 승인한 것만 나온다(§33) */
+export const DRAFTS = qs.get('drafts') === '1' || (qs.get('drafts') !== '0' && /claudeusercontent|claude\.ai|claude\.site/.test(location.hostname))
+/** 관리자 페이지에서 바꾼 검수 상태(서버가 있을 때 받아 옴) — 파일의 status 보다 앞선다 */
+let review: Record<string, string> = {}
+const statusOf = (q: Question) => review[q.id] ?? q.status
+const isLive = (q: Question) => LIVE.has(statusOf(q)) || (DRAFTS && statusOf(q) === 'ai_draft')
+export const isDraft = (q: Question) => !LIVE.has(statusOf(q))
 // v26 세계마다 문제 파일 하나(content/w1~w10.json). 지금 걷는 세계의 문제에서 고른다
 const FILES = [w1, w2, w3, w4, w5, w6, w7, w8, w9, w10]
-const banks = FILES.map(f => (f.questions as Question[]).filter(q => LIVE.has(q.status)))
+/** v29 전문 문제 은행(content/bank.json): 세계가 깊어질수록 높은 난이도가 섞인다 */
+export const BANK_ALL = bankFile.questions as unknown as Question[]
+export const ALL_QUESTIONS: Question[] = [...FILES.flatMap(f => f.questions as Question[]), ...BANK_ALL]
+/** 세계별로 낼 난이도(1 입문 · 2 초급 · 3 중급 · 4 고급 · 5 심화) */
+export const LEVELS: number[][] = [[1, 2, 3], [1, 2, 3], [2, 3], [2, 3, 4], [2, 3, 4], [3, 4], [3, 4, 5], [3, 4, 5], [3, 4, 5], [4, 5]]
+/** 세계별로 은행 문제가 나올 비율(나머지는 그 세계 문제) */
+export const BANK_SHARE = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65]
+let banks: Question[][] = [], bankPool: Question[][] = []
+function rebuild() {
+  banks = FILES.map(f => (f.questions as Question[]).filter(isLive))
+  bankPool = LEVELS.map(lv => BANK_ALL.filter(q => isLive(q) && lv.includes(q.level)))
+}
+rebuild()
 export let BANK: Question[] = banks[0]
+let worldN = 1
 /** 지금 세계의 이름·제1관문 이름(gateui 가 읽는다) */
 export const WORLD1 = { name: w1.name, gate: w1.gate, keeper: '도인' }
 export function useWorldBank(n: number) {
   const f = FILES[n - 1] ?? w1
-  BANK = banks[n - 1] ?? banks[0]; WORLD1.name = f.name; WORLD1.gate = f.gate
+  worldN = FILES[n - 1] ? n : 1
+  BANK = banks[worldN - 1]; WORLD1.name = f.name; WORLD1.gate = f.gate
 }
+/** v29 서버의 검수 상태 반영(관리자가 승인·뺀 문제) */
+export function applyReview(map: Record<string, string>) { review = { ...map }; rebuild(); BANK = banks[worldN - 1] }
 
 const load = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) || '') as T } catch { return d } }
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 저장 공간 부족 등 무시 */ } }
@@ -41,7 +72,11 @@ const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.str
  *  방금(한 시간 안) 배운 가르침이 있고 아직 그 개념 문제를 안 만났으면 꼭 한 번 낸다 */
 export const LINK_RATE = 0.25
 const LINKED = 'gow.learn.linked'
+/** 시험용: 다음 물음을 이 문제로(window.__quiz.forceNext) */
+let forced: string | null = null
+export function forceNext(id: string | null) { forced = id }
 export function pickQuestion(exclude?: string, rnd = Math.random): Question {
+  if (forced) { const f = ALL_QUESTIONS.find(q => q.id === forced); forced = null; if (f) return f }
   let seen = load<string[]>(SEEN, [])
   const linked = learnedConcepts()
   if (linked.size) {
@@ -55,6 +90,9 @@ export function pickQuestion(exclude?: string, rnd = Math.random): Question {
       if (pool.length) { if (fresh) save(LINKED, Date.now()); return pool[Math.floor(rnd() * pool.length)] }
     }
   }
+  // v29 전문 문제 은행: 세계마다 정한 비율로, 그 세계 난이도에 맞는 안 본 문제
+  const extra = bankPool[worldN - 1].filter(q => !seen.includes(q.id) && q.id !== exclude)
+  if (extra.length && rnd() < BANK_SHARE[worldN - 1]) return extra[Math.floor(rnd() * extra.length)]
   let pool = BANK.filter(q => !seen.includes(q.id) && q.id !== exclude)
   if (!pool.length) { seen = exclude ? [exclude] : []; save(SEEN, seen); pool = BANK.filter(q => q.id !== exclude) }
   const early = seen.length < 4
@@ -70,17 +108,37 @@ export function markSeen(id: string) {
 }
 
 /** 보기 순서 섞기(Fisher–Yates). 정답 위치가 늘 같은 자리에 오지 않게 한다. */
+export const typeOf = (q: Question): QType => q.type ?? 'choice'
 export function present(q: Question, rnd = Math.random): Shown {
+  const type = typeOf(q)
   const order = q.choices.map((_, i) => i)
-  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
-  return { q, order, choices: order.map(i => q.choices[i]), answer: order.indexOf(q.answer) }
+  // 참·거짓은 「맞습니다 / 아닙니다」 자리를 그대로 둔다
+  if (type !== 'ox') for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
+  const choices = order.map(i => q.choices[i])
+  if (type === 'multi') { const a = (q.answer as number[]).map(i => order.indexOf(i)).sort((x, y) => x - y); return { q, order, choices, answer: a[0], answers: a, type } }
+  if (type === 'order') { const a = q.choices.map((_, k) => order.indexOf(k)); return { q, order, choices, answer: a[0], answers: a, type } }
+  const answer = order.indexOf(q.answer as number)
+  return { q, order, choices, answer, answers: [answer], type }
+}
+/** 고른 답이 맞는가. choice·ox: 보이는 자리 하나, multi: 고른 자리들(순서 상관없음), order: 고른 차례 */
+export function isRight(sh: Shown, pick: number | number[]): boolean {
+  if (sh.type === 'multi') { const p = [...(pick as number[])].sort((x, y) => x - y); return p.length === sh.answers.length && p.every((v, i) => v === sh.answers[i]) }
+  if (sh.type === 'order') { const p = pick as number[]; return p.length === sh.answers.length && p.every((v, i) => v === sh.answers[i]) }
+  return pick === sh.answer
+}
+/** 원문 기준 정답 글(풀이 화면용) */
+export function answerText(q: Question): string {
+  const t = typeOf(q)
+  if (t === 'multi') return (q.answer as number[]).map(i => q.choices[i]).join(' · ')
+  if (t === 'order') return q.choices.join(' → ')
+  return q.choices[q.answer as number]
 }
 
 /** 문제별 기록(정답률 살피기용, 지금은 이 기기에만 저장) */
 /** v20 이번 여정에서 푼 문제(여정 마칠 때 서버로 함께 보냄) */
-export const journeyQuiz: { id: string; ok: boolean; tries: number; hints: number }[] = []
-export function record(id: string, correct: boolean, tries: number, hints: number) {
-  journeyQuiz.push({ id, ok: correct, tries, hints })
+export const journeyQuiz: { id: string; ok: boolean; tries: number; hints: number; ms?: number }[] = []
+export function record(id: string, correct: boolean, tries: number, hints: number, ms?: number) {
+  journeyQuiz.push({ id, ok: correct, tries, hints, ...(ms ? { ms: Math.min(ms, 600000) } : {}) })
   const s = load<Record<string, { n: number; ok: number; tries: number; hints: number }>>(STATS, {})
   const r = s[id] ?? { n: 0, ok: 0, tries: 0, hints: 0 }
   r.n++; if (correct) r.ok++; r.tries += tries; r.hints += hints

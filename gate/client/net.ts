@@ -2,9 +2,9 @@
 // 원칙: 서버가 없거나 끊겨도 게임은 그대로(기기 저장). 보낼 것은 기기에 모아 두었다가 다음에 보낸다.
 // 미리보기·로컬 시험 주소에서는 서버를 부르지 않는다(?api=1 이면 부름).
 
-const TKEY = 'gow.token', OUTBOX = 'gow.outbox', LBOX = 'gow.learnbox', RSENT = 'gow.reports.sent', MEKEY = 'gow.me'
+const TKEY = 'gow.token', OUTBOX = 'gow.outbox', LBOX = 'gow.learnbox', SBOX = 'gow.spendbox', RSENT = 'gow.reports.sent', MEKEY = 'gow.me'
 export interface Me { member: boolean; nickname: string | null; credits: number; journeys: number; bestSec: number | null }
-export interface JourneyOut { id: string; sec: number; lotus: number; items: Record<string, number>; char?: string; ver?: string; quiz: { id: string; ok: boolean; tries: number; hints: number }[] }
+export interface JourneyOut { id: string; sec: number; lotus: number; items: Record<string, number>; char?: string; ver?: string; quiz: { id: string; ok: boolean; tries: number; hints: number; ms?: number }[] }
 
 const qs = new URLSearchParams(location.search)
 const host = location.hostname
@@ -71,6 +71,14 @@ export async function flush() {
       lb.shift(); save(LBOX, lb)
       if (r?.me) setMe(r.me)
     }
+    // v29 크레딧 쓰기(힌트·문제 바꾸기): 서버가 남은 크레딧을 확인해 장부에 적는다
+    const sb = load<SpendOut[]>(SBOX, [])
+    while (sb.length) {
+      const r = await call('POST', '/spend', sb[0], tok)
+      if (!r?.ok && r?.status !== 400 && r?.status !== 409) break
+      sb.shift(); save(SBOX, sb)
+      if (r?.me) setMe(r.me)
+    }
     const reps = load<unknown[]>('gow.reports', []), sent = Math.min(+(localStorage.getItem(RSENT) || 0), reps.length)
     if (reps.length > sent) {
       const r = await call('POST', '/report', { list: reps.slice(sent, sent + 20) }, tok)
@@ -119,4 +127,38 @@ export function sendLearn(l: Omit<LearnOut, 'id' | 'at'>) {
   const id = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
   const box = load<LearnOut[]>(LBOX, []); box.push({ id, at: Date.now(), ...l }); save(LBOX, box.slice(-30))
   void flush()
+}
+
+// ── v29 크레딧 쓰기 ──
+export interface SpendOut { id: string; kind: string; cost: number; qid: string; at: number }
+export function sendSpend(s: Omit<SpendOut, 'id' | 'at'>) {
+  const id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+  const box = load<SpendOut[]>(SBOX, []); box.push({ id, at: Date.now(), ...s }); save(SBOX, box.slice(-50))
+  void flush()
+}
+/** 아직 서버에 못 보낸 쓰기 합(서버 합계에서 빼서 보여 줌) */
+export const pendingSpend = () => load<SpendOut[]>(SBOX, []).reduce((a, s) => a + s.cost, 0)
+
+// ── v29 문제 검수 상태(관리자 승인) ──
+export async function fetchReview(): Promise<Record<string, string> | null> {
+  const r = await call('GET', '/content/review')
+  return r?.ok && r.review && typeof r.review === 'object' ? r.review as Record<string, string> : null
+}
+
+// ── v29 친구에게 묻기(§38~40, §52) ──
+export interface AskMade { key: string; createdAt: number; deadline: number; now: number }
+export interface AskTally { state: 'open' | 'closed'; counts: number[]; n: number; createdAt: number; deadline: number; now: number }
+export async function askCreate(a: { qid: string; version: number; order: number[]; nick?: string; world: number; mode: 'free' | 'race' }): Promise<AskMade | null> {
+  const tok = await token(); if (!tok) return null
+  const r = await call('POST', '/ask', a, tok)
+  return r?.ok && typeof r.key === 'string' ? r as AskMade : null
+}
+export async function askTally(key: string): Promise<AskTally | null> {
+  const tok = await token(); if (!tok) return null
+  const r = await call('GET', `/ask/${encodeURIComponent(key)}/tally`, undefined, tok)
+  return r?.ok && Array.isArray(r.counts) ? r as AskTally : null
+}
+export async function askClose(key: string, solved: boolean) {
+  const tok = await token(); if (!tok) return
+  await call('POST', `/ask/${encodeURIComponent(key)}/close`, { solved }, tok)
 }

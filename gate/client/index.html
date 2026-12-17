@@ -150,22 +150,28 @@
 <section id="gate-quiz" class="hide" aria-label="문지기의 물음">
   <div class="hanji" role="dialog" aria-labelledby="q-text">
     <header class="qhead">
-      <div><div class="qkicker" id="q-kicker">제1관문 · 일주문</div><div id="q-meta"></div></div>
+      <div><div class="qkicker" id="q-kicker">제1관문 · 일주문</div><div id="q-meta"></div>
+        <div class="qbadges"><span id="q-credit" class="qcredit"></span><span id="q-draft" class="qdraft hide">검수 전 시험 문제</span>
+          <button id="ask-chip" class="askchip hide" data-icon="friends"><span id="ask-chip-n">친구 0명</span> · <span id="ask-chip-time">00:00</span></button></div></div>
       <button id="btn-listen" data-icon="sound" aria-label="도인 목소리로 다시 듣기"></button>
       <button id="btn-q-close" data-icon="close" aria-label="물음 창 내리기"></button>
     </header>
     <h2 id="q-text"></h2>
+    <p id="q-how" class="hide"></p>
     <div id="q-hint" class="hide"></div>
     <ol id="q-choices"></ol>
+    <div id="q-submit" class="hide"><button id="btn-order-reset" class="ghost hide">다시</button><button id="btn-submit" class="gold">정답 제출</button></div>
     <div id="q-result" class="hide">
       <div id="q-res-title" class="qres-title"></div>
       <div class="qanswer" data-icon="check"><span id="q-answer"></span></div>
       <p id="q-explain"></p>
+      <details id="q-why-box" class="hide"><summary>다른 보기는 왜 아닐까요</summary><ul id="q-why"></ul></details>
       <details><summary>더 읽을거리</summary><ul id="q-refs"></ul></details>
     </div>
     <footer id="q-foot">
-      <button id="btn-lamp" class="qtool lamp" data-icon="lamp"><span>지혜의 등불 <em id="lamp-n">2</em></span></button>
-      <button id="btn-friend" class="qtool" data-icon="friends"><span>친구에게 묻기</span></button>
+      <button id="btn-lamp" class="qtool lamp" data-icon="lamp"><span>힌트 받기 <em id="lamp-n">2</em><small id="hint-cost"></small></span></button>
+      <button id="btn-friend" class="qtool" data-icon="friends"><span>친구에게 묻기<small>무료</small></span></button>
+      <button id="btn-swap" class="qtool swap" aria-label="문제 바꾸기"><span>문제 바꾸기<small><em>15</em> 크레딧</small></span></button>
       <button id="btn-report" class="qtool small" data-icon="flag" aria-label="이 문제가 이상해요"></button>
     </footer>
     <div id="q-after" class="btns hide">
@@ -175,13 +181,57 @@
 </section>
 
 <section id="sit-panel" class="hide" aria-label="잠시 숨 고르기">
-  <div id="breath" aria-hidden="true"><i></i><span>숨</span></div>
+  <div id="breath" aria-hidden="true"><i></i><span>숨<small id="breath-sec"></small></span></div>
   <div class="sitbtns">
     <button id="btn-sit-again" class="gold">다시 답하기</button>
     <div class="pair">
       <button id="btn-sit-lamp" class="ghost" data-icon="lamp"><span>등불 켜고</span></button>
       <button id="btn-sit-new" class="ghost">다른 물음</button>
     </div>
+  </div>
+</section>
+
+<section id="ask-sheet" class="sheet-bg hide" data-state="making">
+  <div class="sheet asksheet" role="dialog" aria-labelledby="ask-title">
+    <button id="ask-close" class="x" data-icon="close" aria-label="닫기"></button>
+    <div class="kicker">친구에게 묻기</div>
+    <h2 id="ask-title">지혜를 구합니다</h2>
+    <p class="ask-making">링크를 만들고 있습니다…</p>
+    <p class="ask-error">지금은 링크를 만들지 못했습니다. 연결을 확인해 주세요. <button id="ask-retry" class="ghost">다시 해 보기</button></p>
+    <div class="ask-ready">
+      <img id="ask-card" alt="공유할 문제 그림">
+      <div class="askshare">
+        <button id="ask-kakao" class="kakao hide"><b>카카오톡</b><small>친구·단체방</small></button>
+        <button id="ask-share"><b id="ask-share-label">카카오톡·SNS로 보내기</b><small>휴대폰 공유</small></button>
+        <button id="ask-sms"><b>문자</b><small>SMS</small></button>
+        <button id="ask-copy"><b>링크 복사</b><small>붙여 넣기</small></button>
+        <button id="ask-img"><b>문제 그림</b><small>저장·공유</small></button>
+      </div>
+      <p id="ask-link" class="asklink"></p>
+      <p id="ask-demo" class="askdemo hide">미리보기: 서버가 없어 가상의 친구 몇 명이 답합니다. 실제 친구의 답은 운영 서버에서 모입니다.</p>
+      <div class="askwait">
+        <h3 id="ask-wait-title">친구들의 지혜를 기다리고 있습니다</h3>
+        <div class="askmeta"><span id="ask-time">경과 시간 00:00</span><span id="ask-n">참여 인원 0명</span></div>
+        <ol id="ask-bars"></ol>
+        <p class="asknote">친구의 답은 자동으로 제출되지 않습니다. 보기를 누르면 그 답을 표시해 드려요.</p>
+        <div class="askacts">
+          <button id="ask-major" class="gold">다수 의견으로 도전</button>
+          <button id="ask-self" class="ghost">직접 풀기</button>
+          <button id="ask-more" class="ghost">조금 더 기다리기</button>
+          <button id="ask-hint" class="ghost">힌트 받기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="study" class="sheet-bg hide">
+  <div class="sheet" role="dialog" aria-labelledby="study-title">
+    <div class="kicker" id="study-kicker"></div>
+    <h2 id="study-title">보충 학습</h2>
+    <p class="studylead">답을 서두르지 말고, 이 물음이 묻는 개념을 먼저 살펴봅니다.</p>
+    <ul id="study-list"></ul>
+    <button id="btn-study-go" class="gold wide">새 물음 받기</button>
   </div>
 </section>
 

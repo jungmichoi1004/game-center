@@ -9,13 +9,17 @@
  *  - POST /api/report   : 「이 문제가 이상해요」
  *  - POST /api/presence : v24 함께 걷기 — 내 자리(길 위 거리·옆·동작)를 알리고, 지금 가까이 있는 다른 수행자 몇 명을 받는다
  *  - POST /api/learn    : v28 인연의 가르침 — 배움 하나(기기가 만든 id 로 한 번만). 크레딧은 같은 가르침 하루 한 번, 하루 3번까지
+ *  - v29 4단계: POST /api/spend(힌트·문제 바꾸기 크레딧), GET /api/content/review(관리자 승인 상태),
+ *          친구에게 묻기 POST /api/ask · GET /api/ask/:key(친구 페이지, 로그인 없음) · POST /api/ask/:key/answer · GET /api/ask/:key/tally · POST /api/ask/:key/close,
+ *          관리자 /api/admin/*(x-admin-key = ADMIN_KEY, 24자 이상)
  *  - DB 바인딩(DB)이 없으면 모든 요청에 503 server_off → 게임은 기기 저장으로 그대로 돈다.
  * 키·토큰 값은 로그에 남기지 않는다.
  */
 import { Hono } from 'hono'
 import { handle } from 'hono/cloudflare-pages'
+import { QUESTIONS, WORLD_FILES, typeOf, shownAnswer } from '../../server/bank'
 
-interface Bindings { DB?: D1Database; GATE_TICKET_SECRET?: string }
+interface Bindings { DB?: D1Database; GATE_TICKET_SECRET?: string; ADMIN_KEY?: string }
 type Env = { Bindings: Bindings; Variables: { pid: number } }
 
 export const TICKET_AUD = 'gate'
@@ -149,6 +153,7 @@ app.post('/enter', async c => {
 app.use('/me', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
 app.use('/journey', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
 app.use('/learn', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
+app.use('/spend', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
 app.use('/report', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
 
 // 함께 걷기는 2초마다 부르므로 토큰 사용 시각은 고치지 않는다(쓰기 줄이기)
@@ -183,8 +188,8 @@ app.post('/journey', async c => {
   if (credit > 0) stmts.push(db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind('journey:' + b.id, pid, credit, 'journey', t))
   if (Array.isArray(b.quiz)) for (const q of b.quiz.slice(0, 4)) {
     if (!q || typeof q !== 'object' || typeof q.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(q.id)) continue
-    stmts.push(db.prepare('INSERT INTO quiz_log (player_id, journey_id, qid, ok, tries, hints, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(pid, b.id, q.id, q.ok ? 1 : 0, int(q.tries, 0, 20) ?? 0, int(q.hints, 0, 20) ?? 0, t))
+    stmts.push(db.prepare('INSERT INTO quiz_log (player_id, journey_id, qid, ok, tries, hints, at, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(pid, b.id, q.id, q.ok ? 1 : 0, int(q.tries, 0, 20) ?? 0, int(q.hints, 0, 20) ?? 0, t, int(q.ms, 0, 600000)))
   }
   await db.batch(stmts)
   return c.json({ ok: true, credit, me: await me(db, pid) })
@@ -259,6 +264,186 @@ app.post('/presence', async c => {
     ok: true, now: t, online: cnt?.n ?? 1, you: mine?.tag ?? null,
     others: (rows.results ?? []).map(r => ({ id: r.tag, d: r.d, x: r.x, stage: r.stage, clip: r.clip, moving: !!r.moving, char: r.char_id, name: r.name, bowAgo: r.bow_at ? t - r.bow_at : null, age: t - r.at, learn: r.learn ?? null })),
   })
+})
+
+
+// ── v29 크레딧 쓰기(§37): 1단계 힌트 5 · 2단계 힌트 10 · 문제 바꾸기 15. 남은 크레딧이 모자라면 409 ──
+export const SPEND_COST: Record<string, number> = { hint1: 5, hint2: 10, swap: 15 }
+app.post('/spend', async c => {
+  const b = await c.req.json().catch(() => null) as { id?: unknown; kind?: unknown; cost?: unknown; qid?: unknown } | null
+  if (!b || typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.id) || typeof b.kind !== 'string' || !(b.kind in SPEND_COST)) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const cost = SPEND_COST[b.kind], db = c.env.DB!, pid = c.get('pid'), t = now(), ref = 'spend:' + b.id
+  if (await db.prepare('SELECT 1 FROM credit_ledger WHERE ref = ?').bind(ref).first()) return c.json({ ok: true, dup: true, me: await me(db, pid) })
+  const qid = typeof b.qid === 'string' ? b.qid.slice(0, 40) : ''
+  // 남은 크레딧이 있을 때만 줄인다(동시에 두 번 들어와도 음수가 되지 않게 UPDATE 조건으로 확인)
+  const r = await db.prepare('UPDATE players SET credits = credits - ?, last_at = ? WHERE id = ? AND credits >= ?').bind(cost, t, pid, cost).run()
+  if (!r.meta.changes) return c.json({ ok: false, error: 'not_enough', me: await me(db, pid) }, 409)
+  await db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind(ref, pid, -cost, `${b.kind}:${qid}`, t).run()
+  return c.json({ ok: true, me: await me(db, pid) })
+})
+
+// ── v29 문제 검수 상태: 관리자 페이지에서 승인·보류·뺀 문제(게임이 받아서 출제에 반영) ──
+app.get('/content/review', async c => {
+  const rows = await c.env.DB!.prepare('SELECT qid, status FROM content_review').all<{ qid: string; status: string }>()
+  const review: Record<string, string> = {}
+  for (const r of rows.results ?? []) review[r.qid] = r.status
+  c.header('cache-control', 'public, max-age=60')
+  return c.json({ ok: true, review })
+})
+
+// ── v29 친구에게 묻기(§38~40, §52) ──
+const ASK_DEFAULTS: Record<string, number> = { ask_free_sec: 1800, ask_race_sec: 60 }
+const ASKS_PER_DAY = 30, ANSWERS_PER_ASK = 300
+async function setting(db: D1Database, k: string) {
+  const r = await db.prepare('SELECT v FROM settings WHERE k = ?').bind(k).first<{ v: string }>()
+  const v = r ? +r.v : NaN
+  return Number.isFinite(v) && v > 0 ? v : ASK_DEFAULTS[k]
+}
+function newKey() {
+  const b = crypto.getRandomValues(new Uint8Array(24))
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+const keyOk = (k: string) => /^[A-Za-z0-9_-]{32}$/.test(k)
+const isPerm = (o: unknown, n: number): o is number[] => Array.isArray(o) && o.length === n && o.every(v => Number.isInteger(v)) && new Set(o).size === n && o.every((v: number) => v >= 0 && v < n)
+
+app.use('/ask', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
+app.post('/ask', async c => {
+  const b = await c.req.json().catch(() => null) as { qid?: unknown; version?: unknown; order?: unknown; world?: unknown; mode?: unknown } | null
+  const q = typeof b?.qid === 'string' ? QUESTIONS.get(b.qid) : undefined
+  if (!b || !q || !isPerm(b.order, q.choices.length)) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM asks WHERE player_id = ? AND created_at > ?').bind(pid, t - 24 * 3600e3).first<{ n: number }>()
+  if ((n?.n ?? 0) >= ASKS_PER_DAY) return c.json({ ok: false, error: 'too_many' }, 429)
+  const mode = b.mode === 'race' ? 'race' : 'free'
+  const sec = await setting(db, mode === 'race' ? 'ask_race_sec' : 'ask_free_sec')
+  const p = await db.prepare('SELECT world_sub, nickname FROM players WHERE id = ?').bind(pid).first<{ world_sub: string | null; nickname: string | null }>()
+  const nick = p?.world_sub && p.nickname ? p.nickname.slice(0, 12) : null
+  const key = newKey(), deadline = t + sec * 1000
+  // 같은 수행자의 앞선 열린 물음은 닫는다(종료된 문제의 답이 새 문제로 넘어가지 않게, 열쇠도 서로 다름)
+  await db.batch([
+    db.prepare('UPDATE asks SET closed_at = ? WHERE player_id = ? AND closed_at IS NULL').bind(t, pid),
+    db.prepare('INSERT INTO asks (key_hash, player_id, qid, qver, ord, nick, world, mode, created_at, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(await sha256Hex(key), pid, q.id, q.version, JSON.stringify(b.order), nick, int(b.world, 1, 10) ?? 1, mode, t, deadline),
+  ])
+  return c.json({ ok: true, key, createdAt: t, deadline, now: t })
+})
+async function askRow(db: D1Database, key: string) {
+  if (!keyOk(key)) return null
+  return db.prepare('SELECT * FROM asks WHERE key_hash = ?').bind(await sha256Hex(key)).first<any>()
+}
+const askOpen = (a: any, t: number) => !a.closed_at && t < a.deadline
+// 친구 페이지: 로그인 없이. 열려 있는 동안에는 정답·해설을 보내지 않는다
+app.get('/ask/:key', async c => {
+  const db = c.env.DB!, t = now(), a = await askRow(db, c.req.param('key'))
+  const q = a ? QUESTIONS.get(a.qid) : undefined
+  if (!a || !q) return c.json({ ok: false, error: 'not_found' }, 404)
+  const ord = JSON.parse(a.ord) as number[], w = WORLD_FILES[a.world - 1] ?? WORLD_FILES[0]
+  const open = askOpen(a, t)
+  const voter = c.req.query('v')
+  let mine: string | null = null
+  if (voter && /^[a-f0-9]{16,64}$/.test(voter)) mine = (await db.prepare('SELECT pick FROM ask_answers WHERE key_hash = ? AND voter_hash = ?').bind(a.key_hash, await sha256Hex(voter)).first<{ pick: string }>())?.pick ?? null
+  const base = { ok: true, state: open ? 'open' : 'closed', nick: a.nick, world: a.world, worldName: w.name, gate: w.gate, createdAt: a.created_at, deadline: a.deadline, now: t, mine,
+    q: { text: q.q, type: typeOf(q), field: q.field, level: q.level, choices: ord.map(i => q.choices[i]) } }
+  if (open) return c.json(base)
+  return c.json({ ...base, solved: !!a.solved, answer: shownAnswer(q, ord), explain: q.explain, why: q.why ? ord.map(i => q.why![i] ?? '') : null, refs: q.refs.map(r => r.t) })
+})
+app.post('/ask/:key/answer', async c => {
+  const db = c.env.DB!, t = now(), a = await askRow(db, c.req.param('key'))
+  const q = a ? QUESTIONS.get(a.qid) : undefined
+  if (!a || !q) return c.json({ ok: false, error: 'not_found' }, 404)
+  if (!askOpen(a, t)) return c.json({ ok: false, error: 'closed' }, 409)
+  const b = await c.req.json().catch(() => null) as { voter?: unknown; pick?: unknown } | null
+  if (typeof b?.voter !== 'string' || !/^[a-f0-9]{16,64}$/.test(b.voter)) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const n = q.choices.length, ty = typeOf(q), pick = b.pick
+  let s: string | null = null
+  if ((ty === 'choice' || ty === 'ox') && Number.isInteger(pick) && (pick as number) >= 0 && (pick as number) < n) s = String(pick)
+  if (ty === 'multi' && Array.isArray(pick) && pick.length >= 1 && pick.length <= n && pick.every(v => Number.isInteger(v) && v >= 0 && v < n) && new Set(pick).size === pick.length) s = [...pick].sort((x, y) => x - y).join(',')
+  if (ty === 'order' && isPerm(pick, n)) s = (pick as number[]).join(',')
+  if (s === null) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const cnt = await db.prepare('SELECT COUNT(*) AS n FROM ask_answers WHERE key_hash = ?').bind(a.key_hash).first<{ n: number }>()
+  if ((cnt?.n ?? 0) >= ANSWERS_PER_ASK) return c.json({ ok: false, error: 'full' }, 429)
+  await db.prepare(`INSERT INTO ask_answers (key_hash, voter_hash, pick, at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(key_hash, voter_hash) DO UPDATE SET pick = excluded.pick, at = excluded.at`).bind(a.key_hash, await sha256Hex(b.voter), s, t).run()
+  return c.json({ ok: true })
+})
+// 수행자 화면: 보기별 응답 수(서버 시각과 함께). 자기 물음만
+async function ownAsk(c: any) {
+  const pid = await playerOf(c, false); if (!pid) return { err: c.json({ ok: false, error: 'no_player' }, 401) }
+  const a = await askRow(c.env.DB!, c.req.param('key'))
+  if (!a || a.player_id !== pid) return { err: c.json({ ok: false, error: 'not_found' }, 404) }
+  return { a }
+}
+app.get('/ask/:key/tally', async c => {
+  const o = await ownAsk(c); if (o.err) return o.err
+  const a = o.a, t = now(), q = QUESTIONS.get(a.qid)!
+  const rows = await c.env.DB!.prepare('SELECT pick, COUNT(*) AS n FROM ask_answers WHERE key_hash = ? GROUP BY pick').bind(a.key_hash).all<{ pick: string; n: number }>()
+  const counts = q.choices.map(() => 0), seqs: { seq: number[]; n: number }[] = []
+  let n = 0
+  for (const r of rows.results ?? []) {
+    n += r.n
+    const p = r.pick.split(',').map(Number)
+    if (typeOf(q) === 'order') seqs.push({ seq: p, n: r.n })
+    else for (const i of p) counts[i] += r.n
+  }
+  seqs.sort((x, y) => y.n - x.n)
+  return c.json({ ok: true, state: askOpen(a, t) ? 'open' : 'closed', counts, seqs: seqs.slice(0, 3), n, createdAt: a.created_at, deadline: a.deadline, now: t })
+})
+app.post('/ask/:key/close', async c => {
+  const o = await ownAsk(c); if (o.err) return o.err
+  const b = await c.req.json().catch(() => null) as { solved?: unknown } | null
+  await c.env.DB!.prepare('UPDATE asks SET closed_at = COALESCE(closed_at, ?), solved = ? WHERE key_hash = ?').bind(now(), b?.solved === true ? 1 : 0, o.a.key_hash).run()
+  return c.json({ ok: true })
+})
+
+// ── v29 관리자(§54 문제 관리): x-admin-key 머리글 = ADMIN_KEY 비밀값 ──
+const REVIEW_STATUS = new Set(['ai_draft', 'needs_fix', 'expert_reviewed', 'retired'])
+function sameStr(a: string, b: string) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0 }
+app.use('/admin/*', async (c, next) => {
+  const k = c.env.ADMIN_KEY
+  if (!k || k.length < 24) return c.json({ ok: false, error: 'admin_off' }, 503)
+  if (!sameStr(c.req.header('x-admin-key') || '', k)) return c.json({ ok: false, error: 'no_admin' }, 401)
+  await next()
+})
+app.get('/admin/overview', async c => {
+  const db = c.env.DB!
+  const [rv, st, rp, se] = await Promise.all([
+    db.prepare('SELECT qid, status, version, reviewer, note, at FROM content_review').all<any>(),
+    db.prepare('SELECT qid, COUNT(*) AS n, SUM(ok) AS ok, AVG(ms) AS ms FROM quiz_log GROUP BY qid').all<any>(),
+    db.prepare('SELECT qid, COUNT(*) AS n FROM reports GROUP BY qid').all<any>(),
+    db.prepare('SELECT k, v FROM settings').all<any>(),
+  ])
+  const settings: Record<string, number> = { ...ASK_DEFAULTS }
+  for (const r of se.results ?? []) if (r.k in ASK_DEFAULTS && +r.v > 0) settings[r.k] = +r.v
+  return c.json({ ok: true, review: rv.results ?? [], stats: st.results ?? [], reports: rp.results ?? [], settings })
+})
+app.post('/admin/review', async c => {
+  const b = await c.req.json().catch(() => null) as { qid?: unknown; status?: unknown; reviewer?: unknown; note?: unknown } | null
+  const q = typeof b?.qid === 'string' ? QUESTIONS.get(b.qid) : undefined
+  if (!b || !q || typeof b.status !== 'string' || !REVIEW_STATUS.has(b.status)) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const reviewer = typeof b.reviewer === 'string' ? b.reviewer.replace(/[\u0000-\u001f<>]/g, '').slice(0, 40) : null
+  if (b.status === 'expert_reviewed' && !reviewer) return c.json({ ok: false, error: 'need_reviewer' }, 400)
+  const note = typeof b.note === 'string' ? b.note.slice(0, 1000) : null, t = now(), db = c.env.DB!
+  await db.batch([
+    db.prepare(`INSERT INTO content_review (qid, status, version, reviewer, note, at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(qid) DO UPDATE SET status = excluded.status, version = excluded.version, reviewer = excluded.reviewer, note = excluded.note, at = excluded.at`).bind(q.id, b.status, q.version, reviewer, note, t),
+    db.prepare('INSERT INTO review_log (qid, status, version, reviewer, note, at) VALUES (?, ?, ?, ?, ?, ?)').bind(q.id, b.status, q.version, reviewer, note, t),
+  ])
+  return c.json({ ok: true })
+})
+app.get('/admin/reports', async c => {
+  const qid = c.req.query('qid') || ''
+  const rows = await c.env.DB!.prepare('SELECT qid, version, reason, at FROM reports WHERE qid = ? ORDER BY at DESC LIMIT 50').bind(qid).all<any>()
+  return c.json({ ok: true, list: rows.results ?? [] })
+})
+app.post('/admin/settings', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const stmts = []
+  for (const k of Object.keys(ASK_DEFAULTS)) {
+    const v = int(b?.[k], 15, 24 * 3600)
+    if (v !== null) stmts.push(c.env.DB!.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, String(v)))
+  }
+  if (stmts.length) await c.env.DB!.batch(stmts)
+  return c.json({ ok: true, saved: stmts.length })
 })
 
 app.notFound(c => c.json({ ok: false, error: 'not_found' }, 404))
