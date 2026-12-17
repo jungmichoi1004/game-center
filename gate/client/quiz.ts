@@ -140,7 +140,8 @@ export function pickQuestion(exclude?: string, rnd = Math.random): Question {
     if (fresh || rnd() < LINK_RATE) {
       // 지금 세계 문제 → 다른 세계 문제 순으로, 배운 개념과 같은 개념의 안 본 문제
       const fit = (q: Question) => linked.has(q.concept) && !seen.includes(q.id) && q.id !== exclude && !(q.teaching && heard.has(q.teaching))
-      const here = BANK.filter(fit), all = banks.flat().filter(fit)
+      // v32 6단계 가르침(T12~)의 개념은 문제 은행에만 있는 것이 많아 은행까지 찾는다
+      const here = BANK.filter(fit), all = [...banks.flat(), ...BANK_ALL.filter(isLive)].filter(fit)
       const pool = here.length ? here : all
       if (pool.length) { if (fresh) save(LINKED, Date.now()); return pool[Math.floor(rnd() * pool.length)] }
     }

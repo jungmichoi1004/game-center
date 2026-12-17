@@ -31,7 +31,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['small360', { ..
   const errors = []
   page.on('pageerror', e => errors.push(String(e)))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
-  await page.goto(BASE + '?together=demo', { waitUntil: 'load' })
+  await page.goto(BASE + '?together=demo&drafts=1', { waitUntil: 'load' })
   await page.waitForFunction(() => !document.getElementById('btn-start').disabled, null, { timeout: 40000 })
   // 빈 수행일지: 배운 가르침 없음 안내
   await page.tap('#btn-journal'); await page.waitForTimeout(300)
