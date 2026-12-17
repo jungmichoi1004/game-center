@@ -304,3 +304,10 @@ body[data-gate]:not([data-gate="idle"]) #stick, body[data-gate]:not([data-gate="
 #char-pick .char span { white-space:nowrap; opacity:.8; }
 #char-pick .char.on img { border:3px solid #ffd27a; transform:scale(1.1); box-shadow:0 0 0 3px rgba(255,210,122,.35), 0 3px 10px rgba(0,0,0,.4); }
 #char-pick .char.on span { opacity:1; color:#ffe2a8; }
+
+/* ── v24 함께 걷기 ── */
+#walkers { position:fixed; inset:0; pointer-events:none; z-index:6; overflow:hidden; }
+.walker-name { position:absolute; left:0; top:0; padding:3px 9px; border-radius:10px; background:rgba(28,24,18,.5); color:#fff8ea; font-size:12.5px; font-weight:700;
+  white-space:nowrap; text-shadow:0 1px 3px rgba(0,0,0,.5); will-change:transform; }
+#together-chip { position:fixed; z-index:7; left:50%; transform:translateX(-50%); bottom:calc(max(14px, env(safe-area-inset-bottom)) + 4px); pointer-events:none; padding:5px 11px; border-radius:12px; font-size:13px; font-weight:700; color:#fff8ea; }
+body[data-gate]:not([data-gate="idle"]) #walkers { opacity:.35; }

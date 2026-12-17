@@ -2,6 +2,7 @@
 import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
 import { World } from './world'
+import { Together } from './together'
 import { Voice } from './voice'
 import { setupHome, addJournal } from './home'
 import { setupCharPick, loadChar, charCfg } from './chars'
@@ -21,6 +22,7 @@ const QKEY = 'gow.quality', VKEY = 'gow.view2', BKEY = 'gow.bob'
 
 let loaded: Loaded | null = null
 let world: World | null = null
+let together: Together | null = null
 let sound: Sound | null = null
 let gov: Governor | null = null
 let mode: QualityMode = (localStorage.getItem(QKEY) as QualityMode) || 'auto'
@@ -79,6 +81,7 @@ $('btn-start').addEventListener('click', async () => {
   syncSoundUi()
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
+  together?.start()
   journeyStart = performance.now(); journeyQuiz.length = 0
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
   setTimeout(() => { sound?.chime(); bubble('알아차림의 숲으로 들어갑니다') }, 900)
@@ -88,6 +91,15 @@ $('btn-start').addEventListener('click', async () => {
 function startWorld(l: Loaded, pc?: PlayerChar) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc)
+  // v24 함께 걷기
+  together?.stop()
+  together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
+    () => ({ d: world!.d, x: world!.x, stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id }),
+    $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low')
+  const nearSaid = new Set<string>()
+  together.onNear = name => { if (nearSaid.has(name) || nearSaid.size > 6) return; nearSaid.add(name); toast(`${name}이 곁에서 함께 걷습니다 · 합장으로 인사해 보세요`, 3400) }
+  together.onGreet = name => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800) }
+  together.onCount = n => { const c = $('together-chip'); c.textContent = `지금 함께 걷는 사람 ${n}명`; c.classList.toggle('hide', n < 2) }
   world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); bump($('lotus-chip')); addCredit(1) }
   // v13 아이템
   world.onItem = k => {
@@ -136,13 +148,14 @@ function startWorld(l: Loaded, pc?: PlayerChar) {
   setTimeout(() => showHint(), 1600)
   let wasAuto = false, lastRays = -1
   last = performance.now()
-  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); resize(); syncQualityUi() })
+  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(world.tier === 'low' ? 2 : 4, world.tier !== 'low'); resize(); syncQualityUi() })
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
     const dt = Math.min(0.05, (now - last) / 1000); last = now
     if (document.hidden || !world || !gov) return
     keyDrive(dt)
     world.update(dt)
+    together?.update(dt, window.innerWidth, window.innerHeight)
     // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
     const isAuto = world.autoTo >= 0
     if (wasAuto && !isAuto) { bubble('손가락으로 밀어 경내를 걸어 보세요', 3200) }
@@ -168,7 +181,7 @@ function startWorld(l: Loaded, pc?: PlayerChar) {
   }
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
-  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov } }
+  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together } }
 }
 function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 
@@ -192,6 +205,7 @@ $('btn-hapjang').addEventListener('click', async () => {
   if (!world || world.player.clip === 'hapjang') return
   $('btn-hapjang').setAttribute('disabled', '')
   bubble('합장합니다')
+  together?.bow()
   const tree = !!world.nearTree()
   await world.hapjang()
   // v10: 큰 쓰러진 나무 앞에서 합장하면 길이 열린다

@@ -7,6 +7,7 @@
  *  - GET  /api/me       : 이름·회원 여부·크레딧 합계·여정 수·가장 빠른 기록
  *  - POST /api/journey  : 여정 하나(기기가 만든 id 로 한 번만). 크레딧은 서버가 연꽃·아이템 수로 다시 계산
  *  - POST /api/report   : 「이 문제가 이상해요」
+ *  - POST /api/presence : v24 함께 걷기 — 내 자리(길 위 거리·옆·동작)를 알리고, 지금 가까이 있는 다른 수행자 몇 명을 받는다
  *  - DB 바인딩(DB)이 없으면 모든 요청에 503 server_off → 게임은 기기 저장으로 그대로 돈다.
  * 키·토큰 값은 로그에 남기지 않는다.
  */
@@ -73,13 +74,13 @@ app.use('*', async (c, next) => {
   await next()
 })
 
-async function playerOf(c: { env: Bindings; req: { header: (k: string) => string | undefined } }): Promise<number | null> {
+async function playerOf(c: { env: Bindings; req: { header: (k: string) => string | undefined } }, touch = true): Promise<number | null> {
   const m = /^Bearer ([a-f0-9]{64})$/i.exec(c.req.header('authorization') || '')
   if (!m) return null
   const h = await sha256Hex(m[1].toLowerCase())
   const r = await c.env.DB!.prepare('SELECT player_id FROM tokens WHERE token_hash = ?').bind(h).first<{ player_id: number }>()
   if (!r) return null
-  await c.env.DB!.prepare('UPDATE tokens SET last_at = ? WHERE token_hash = ?').bind(now(), h).run()
+  if (touch) await c.env.DB!.prepare('UPDATE tokens SET last_at = ? WHERE token_hash = ?').bind(now(), h).run()
   return r.player_id
 }
 async function issueToken(db: D1Database, pid: number) {
@@ -148,6 +149,9 @@ app.use('/me', async (c, next) => { const p = await playerOf(c); if (!p) return 
 app.use('/journey', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
 app.use('/report', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
 
+// 함께 걷기는 2초마다 부르므로 토큰 사용 시각은 고치지 않는다(쓰기 줄이기)
+app.use('/presence', async (c, next) => { const p = await playerOf(c, false); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
+
 app.get('/me', async c => c.json({ ok: true, me: await me(c.env.DB!, c.get('pid')) }))
 
 interface JourneyIn { id?: unknown; sec?: unknown; lotus?: unknown; items?: unknown; char?: unknown; ver?: unknown; quiz?: unknown }
@@ -195,6 +199,39 @@ app.post('/report', async c => {
   }
   if (stmts.length) await db.batch(stmts)
   return c.json({ ok: true, saved: stmts.length })
+})
+
+// ── v24 함께 걷기 ──
+const PRESENCE_LIVE_MS = 9000          // 이보다 오래 소식이 없으면 숲을 떠난 것으로 본다
+const PRESENCE_DROP_MS = 60000         // 이보다 오래된 줄은 지운다
+const PRESENCE_MAX = 6                 // 한 번에 돌려주는 다른 수행자 수(가까운 순)
+const CLIPS = new Set(['walk', 'hapjang', 'sit'])
+const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null
+app.post('/presence', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const d = num(b?.d, -50, 2000), x = num(b?.x, -20, 20), stage = b?.stage === 2 ? 2 : 1
+  if (!b || d === null || x === null) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const clip = typeof b.clip === 'string' && CLIPS.has(b.clip) ? b.clip : 'walk'
+  const charId = typeof b.char === 'string' && /^[a-z]{2,16}$/.test(b.char) ? b.char : 'monk'
+  const moving = b.moving ? 1 : 0, bow = b.bow === true
+  const db = c.env.DB!, pid = c.get('pid'), t = now(), room = 'w1'
+  const p = await db.prepare('SELECT world_sub, nickname FROM players WHERE id = ?').bind(pid).first<{ world_sub: string | null; nickname: string | null }>()
+  const name = p?.world_sub && p.nickname ? p.nickname.slice(0, 12) : null
+  const tag = [...crypto.getRandomValues(new Uint8Array(6))].map(v => v.toString(16).padStart(2, '0')).join('')
+  await db.batch([
+    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(player_id) DO UPDATE SET room = excluded.room, d = excluded.d, x = excluded.x, stage = excluded.stage, clip = excluded.clip, moving = excluded.moving,
+        char_id = excluded.char_id, name = excluded.name, bow_at = CASE WHEN ? THEN excluded.bow_at ELSE presence.bow_at END, at = excluded.at`)
+      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, bow ? 1 : 0),
+    db.prepare('DELETE FROM presence WHERE at < ?').bind(t - PRESENCE_DROP_MS),
+  ])
+  const rows = await db.prepare(`SELECT tag, d, x, stage, clip, moving, char_id, name, bow_at, at FROM presence
+      WHERE room = ? AND at > ? AND player_id != ? ORDER BY ABS(d - ?) LIMIT ?`).bind(room, t - PRESENCE_LIVE_MS, pid, d, PRESENCE_MAX).all<any>()
+  const cnt = await db.prepare('SELECT COUNT(*) AS n FROM presence WHERE room = ? AND at > ?').bind(room, t - PRESENCE_LIVE_MS).first<{ n: number }>()
+  return c.json({
+    ok: true, now: t, online: cnt?.n ?? 1,
+    others: (rows.results ?? []).map(r => ({ id: r.tag, d: r.d, x: r.x, stage: r.stage, clip: r.clip, moving: !!r.moving, char: r.char_id, name: r.name, bowAgo: r.bow_at ? t - r.bow_at : null, age: t - r.at })),
+  })
 })
 
 app.notFound(c => c.json({ ok: false, error: 'not_found' }, 404))

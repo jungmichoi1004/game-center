@@ -60,5 +60,20 @@ if (SECRET) {
   ok((await call('GET', '/me', null, e2.j.token)).j.me.credits === 32, '새 회원 토큰으로 /me')
 } else console.log('SKIP 입장권 시험 (SECRET 없음)')
 
+
+// v24 함께 걷기
+const A = (await call('POST', '/guest')).j.token, B = (await call('POST', '/guest')).j.token
+ok((await call('POST', '/presence', { d: 10, x: 0 })).status === 401, '함께 걷기: 토큰 없이 → 401')
+ok((await call('POST', '/presence', { d: 'x', x: 0 }, A)).status === 400, '함께 걷기: 이상한 자리 → 400')
+const pa = await call('POST', '/presence', { d: 10, x: 0.5, stage: 1, clip: 'walk', moving: true, char: 'tiger' }, A)
+ok(pa.status === 200 && Array.isArray(pa.j.others), '함께 걷기: 내 자리 알리기')
+const pb = await call('POST', '/presence', { d: 12, x: -0.5, stage: 1, clip: 'walk', moving: false, char: '<x>', bow: true }, B)
+const seenA = pb.j.others.find(o => o.char === 'tiger')
+ok(seenA && Math.abs(seenA.d - 10) < 0.01 && seenA.name === null && /^[a-f0-9]{12}$/.test(seenA.id) && !('player_id' in seenA), `함께 걷기: 다른 수행자가 보임(손님 이름 없음, 임시 번호만) · 지금 ${pb.j.online}명`)
+const pa2 = await call('POST', '/presence', { d: 11, x: 0.5, clip: 'hapjang', moving: false, char: 'tiger', bow: true }, A)
+const seenB = pa2.j.others.find(o => Math.abs(o.d - 12) < 0.01)
+ok(seenB && seenB.char === 'monk' && seenB.bowAgo !== null && seenB.bowAgo < 5000, '함께 걷기: 합장 시각이 전해짐 · 이상한 아이 이름은 동자승으로')
+ok(!pa2.j.others.some(o => o.id === seenA.id && o.d === 11), '함께 걷기: 나는 목록에 없음')
+
 console.log(`${pass} PASS / ${fail} FAIL`)
 process.exit(fail ? 1 : 0)

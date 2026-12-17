@@ -92,3 +92,14 @@ export function sendJourney(j: Omit<JourneyOut, 'id'>) {
 
 /** 아직 못 보낸 여정의 크레딧(서버 합계에 더해 보여 줌) */
 export function pendingCredit(credit: (j: JourneyOut) => number) { return load<JourneyOut[]>(OUTBOX, []).reduce((a, j) => a + credit(j), 0) }
+
+// ── v24 함께 걷기 ──
+export interface Other { id: string; d: number; x: number; stage: number; clip: string; moving: boolean; char: string; name: string | null; bowAgo: number | null; age: number }
+export interface PresenceOut { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; bow?: boolean }
+/** 내 자리를 알리고 가까운 수행자들을 받는다. 서버가 없거나 끊기면 null */
+export async function presence(p: PresenceOut): Promise<{ online: number; others: Other[] } | null> {
+  if (!serverOn) return null
+  const tok = await token(); if (!tok) return null
+  const r = await call('POST', '/presence', p, tok)
+  return r?.ok && Array.isArray(r.others) ? { online: +r.online || 1, others: r.others as Other[] } : null
+}
