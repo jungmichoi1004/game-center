@@ -18,7 +18,7 @@ export interface WorldDef {
 }
 
 export const WORLDS: WorldDef[] = [
-  { name: '알아차림의 숲', keeper: '지혜로운 노스님', col: '#5f9a4e', sub: '소나무·대나무 숲, 꽃길, 계곡, 일주문', gate: '일주문', filter: '', fx: 'none', zones: [] },
+  { name: '알아차림의 숲', keeper: '지혜로운 노스님', col: '#5f9a4e', sub: '소나무·대나무 숲, 꽃길, 계곡, 천불암', gate: '천불암', filter: '', fx: 'none', zones: [] },
   { name: '감정의 계곡', keeper: '명상 지도 스님', col: '#4c9c97', sub: '폭포, 맑은 강, 징검다리, 물안개', gate: '계곡의 문',
     filter: 'hue-rotate(32deg) saturate(1.15) brightness(1.02) contrast(1.03)', artFilter: 'hue-rotate(18deg) saturate(1.05)', fx: 'mist',
     zones: [['물안개 들머리', '계곡 물소리가 가까워집니다'], ['물보라 꽃길', '바람에 물방울이 반짝입니다'], ['맑은 강', '흔들리는 다리를 건넙니다'],
