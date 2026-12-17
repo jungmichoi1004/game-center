@@ -3,5 +3,8 @@
   // 불사의 문(GATE OF WISDOM) — brain-touch-games 와 완전히 별도인 Cloudflare Pages 프로젝트
   "name": "gate-of-wisdom",
   "compatibility_date": "2026-05-03",
-  "pages_build_output_dir": "./dist"
+  "pages_build_output_dir": "./dist",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "gate-of-wisdom-db", "database_id": "eb76473e-1cd7-42b8-9e2b-869242c9d9da", "migrations_dir": "migrations" }
+  ]
 }
