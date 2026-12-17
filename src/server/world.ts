@@ -15,12 +15,15 @@
 import type { Context } from 'hono'
 import type { AuthUser, Env } from './auth'
 import { MAX_REWARD_PER_GRANT } from './config'
+import { flushPlays } from './world-plays'
 
 export const WORLD_PAY_DEFAULT = 'https://haa-pay.danhobeats.workers.dev'
 const CALL_TIMEOUT_MS = 4000
 const STATUS_EVERY_MS = 24 * 3600 * 1000
 const FLUSH_EVERY_MS = 60 * 1000
 const PURGE_EVERY_MS = 6 * 3600 * 1000
+/** 게임 한 판 기록을 월드로 보내는 간격 (월드앱통계 3단계) */
+const PLAYS_EVERY_MS = 5 * 60 * 1000
 /** 전송 실패는 이 기간 동안 같은 ref 로 계속 다시 보낸다 (월드가 스위치를 닫거나 키를 바꾸는 동안 보상이 사라지지 않게) */
 const RETRY_FOR_MS = 7 * 24 * 3600 * 1000
 /**
@@ -274,6 +277,14 @@ export async function flushGrants(env: Bindings, limit = 20): Promise<number> {
   return n
 }
 
+/** 월드 회원이 끝낸 게임 판을 월드로 보낸다 (월드앱통계). 실패하면 다음 실행 때 같은 판부터 다시. */
+export async function sendPlays(env: Bindings, now = Date.now()) {
+  if (!worldApiOn(env)) return { sent: 0, error: 'off' }
+  const r = await flushPlays(env.DB, (body) => callWorld(env, 'POST', '/internal/training/plays', body), now)
+  if (r.sent || r.error) console.log('[world] plays ' + JSON.stringify(r))
+  return r
+}
+
 /** 요청마다 불러도 되는 가벼운 확인: 때가 된 작업만 뒤에서 돌린다. */
 export async function runDueJobs(env: Bindings, now = Date.now()): Promise<void> {
   // 스위치가 꺼져 있으면 아무것도 하지 않음 (D1 쓰기도 없음). 꺼진 동안의 정리는 /api/admin/world/run 으로.
@@ -281,6 +292,7 @@ export async function runDueJobs(env: Bindings, now = Date.now()): Promise<void>
   try {
     if (await due(env.DB, 'purge', PURGE_EVERY_MS, now)) await purgeDue(env.DB, now)
     if (await due(env.DB, 'flush', FLUSH_EVERY_MS, now)) await flushGrants(env)
+    if (await due(env.DB, 'plays', PLAYS_EVERY_MS, now)) await sendPlays(env, now)
     if (await due(env.DB, 'status', STATUS_EVERY_MS, now)) {
       const r = await checkStatuses(env, now)
       // 실패하면 다음 요청에서 다시 시도하도록 시각을 되돌린다
