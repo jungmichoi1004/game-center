@@ -162,6 +162,7 @@ export function buildCourse(): Course {
   for (const d of LOTUS_D) c.lotus.push({ d, x: LOTUS_LANES[Math.floor(R() * 3)] })
   inner(c)
   variety(c)
+  richer(c, (d, x) => blocked(d, x) || riverOpen(d, x) || (inBamboo(d) && Math.abs(x) < 6.2))
   // 굽은 산길로 옮기기
   c.trees = place(c.trees); c.trees2 = place(c.trees2); c.smalls = place(c.smalls); c.bamboo = place(c.bamboo)
   c.forest = place(c.forest); c.rocks = place(c.rocks); c.lanterns = place(c.lanterns); c.pondLotus = place(c.pondLotus)
@@ -311,4 +312,101 @@ function variety(c: Course) {
     if (d > RIVER.d0 - 3 && d < RIVER.d1 + 3) continue
     c.trees2.push(mk(pick({ boulder: 3, rocks3: 2, stump: 2, rockazalea: 2, cairn: d > 88 ? 1.5 : 0.3 }), side * r(4.6, 7.5), d, R() * 0.6, r(0.88, 1.02)))
   }
+}
+
+/** v26 「경치를 훨씬 풍부하게」(대표님 2026-12-17): 옛 배치는 그대로 두고 따로 시드로 더 얹는다.
+ *  · 가운데 나무 줄(x 4.8~8.5)과 먼 숲 줄(x 13~24)을 더해 숲이 겹겹이 보이게
+ *  · 나무 밑 덤불·고사리, 길가 꽃무더기(같은 꽃 3~5포기씩), 바위·그루터기, 작은 석등·돌탑
+ *  그리기 횟수(draw call)는 늘지 않는다(같은 그림 묶음에 개수만 늘림). 많이 늘어난 것은 lod 를 높게 줘서 화질 「낮음」에서는 덜 그린다. */
+function richer(c: Course, outerBlocked: (d: number, x: number) => boolean) {
+  const R = mulberry(20261226)
+  const r = (a: number, b: number) => a + R() * (b - a)
+  const pickW = <T extends string>(w: Partial<Record<T, number>>): T => {
+    const e = Object.entries(w) as [T, number][]; let s = e.reduce((a, [, v]) => a + (v as number), 0) * R()
+    for (const [k, v] of e) { s -= v as number; if (s <= 0) return k }
+    return e[e.length - 1][0]
+  }
+  const pond = (d: number, x: number) => Math.abs(x) > POND.walk - 0.2 && Math.abs(x) < POND.xout + 0.5 && d > POND.d0 - 1.5 && d < POND.d1 + 1.5
+  const plaza = (d: number, x: number) => d > PLAZA.d0 - 1 && d < PLAZA.d1 && Math.abs(x) < PLAZA.half + 1.5
+  const gateYard = (d: number, x: number) => d > GATE_D - 11 && d < GATE_D + 3.5 && Math.abs(x) < 5.6
+  const stairs = (d: number, x: number) => d > STAIRS.d0 - 1 && d < STAIRS.d1 + 1 && Math.abs(x) < 3.4
+  const blocked = (d: number, x: number) => d < GATE_D + 1.5 ? outerBlocked(d, x) || gateYard(d, x) : pond(d, x) || plaza(d, x) || gateYard(d, x) || stairs(d, x)
+  const END = PLAZA.d1 + 14
+  const mix = (d: number): Partial<Record<P2 | TreeKind, number>> =>
+    d >= GATE_D ? { fir: 4, pine2: 3, tree_pine: 3, pine3: 1, oak: 1, ginkgo: 1, tree_zelkova: 1 }
+      : d < 16 ? { tree_pine: 3, pine2: 3, oak: 2, birch: 2, maple: 1, tree_zelkova: 1 }
+      : d < 40 ? { tree_cherry: 3, apricot: 3, maple: 2, birch: 1, tree_pine: 1 }
+      : d < 66 ? { tree_zelkova: 2, oak: 2, maple: 2, pine2: 2, birch: 1 }
+      : d < 88 ? { tree_pine: 2, pine2: 2, pine3: 1 }
+      : { pine3: 2, ginkgo: 2, maple: 2, tree_pine: 2, fir: 1, tree_cherry: 1 }
+  const TREE_H: Record<TreeKind, [number, number]> = { tree_pine: [7, 10.5], tree_cherry: [5, 7.2], tree_zelkova: [8.5, 11.5] }
+  const addTree = (x: number, d: number, lod: number, shadow: boolean, hs = 1) => {
+    const k = pickW(mix(d))
+    if (k in atlas.trees) {
+      const u = atlas.trees[k as TreeKind], h = r(...TREE_H[k as TreeKind]) * hs, w = h * u[4]
+      c.trees.push({ x, z: -d, w, h, uv: u, lod, tint: r(0.84, 1.03) })
+      if (shadow) c.shadows.push({ x, z: -d, w: w * 0.62 })
+    } else {
+      const u = atlas.props2[k as P2], h = r(...P2_H[k as P2]) * hs
+      c.trees2.push({ x, z: -d, w: h * u[4], h, uv: u, lod, tint: r(0.84, 1.03) })
+      if (shadow) c.shadows.push({ x, z: -d, w: h * u[4] * 0.62 })
+    }
+  }
+  const small = (k: SmallKind, x: number, d: number, lod: number, hs = 1) => {
+    const [a, b] = SMALL_H[k]; const h = r(a, b) * hs; const u = atlas.smalls[k]
+    c.smalls.push({ x, z: -d, w: h * u[4], h, uv: u, lod, tint: r(0.86, 1.05) })
+  }
+  const prop = (k: P2, x: number, d: number, lod: number, hs = 1) => {
+    const u = atlas.props2[k], h = r(...P2_H[k]) * hs
+    c.trees2.push({ x, z: -d, w: h * u[4], h, uv: u, lod, tint: r(0.86, 1.03) })
+  }
+  for (const side of [-1, 1]) {
+    // 가운데 나무 줄 + 나무 밑 덤불
+    for (let d = -12; d < END; d += r(2.4, 4.0)) {
+      const x = side * r(4.2, 8.5); if (blocked(d, x)) continue
+      addTree(x, d, 0.25 + R() * 0.75, true)
+      const n = 1 + Math.floor(R() * 2)
+      for (let k = 0; k < n; k++) small(pickW<SmallKind>({ fern: 3, bush: 3, fern2: 2, grass: 1 }), x + r(-1.1, 1.1), d + r(-0.9, 0.9), 0.35 + R() * 0.65, 0.95)
+    }
+    // 먼 숲 줄(겹겹이 보이게)
+    for (let d = -20; d < END + 20; d += r(2.6, 4.2)) {
+      const x = side * r(13, 24); if (blocked(d, x)) continue
+      addTree(x, d, 0.4 + R() * 0.6, false, r(1.0, 1.25))
+    }
+    // 길가 꽃무더기: 같은 꽃 3~5포기
+    for (let d = -6; d < END - 10; d += r(1.6, 3.0)) {
+      const x0 = side * r(1.6, 3.4); if (blocked(d, x0) || (d > BRIDGE.d0 - 0.5 && d < BRIDGE.d1 + 0.5)) continue
+      const inner = d >= GATE_D
+      const k = inner ? pickW<SmallKind>({ azalea: 3, whiteflower: 2, violet: 2, fern2: 1 })
+        : d < 40 ? pickW<SmallKind>({ azalea: 3, whiteflower: 2, violet: 2, dandelion: 2 })
+        : pickW<SmallKind>({ whiteflower: 2, violet: 2, azalea: 2, dandelion: 1, clover: 1 })
+      const n = 3 + Math.floor(R() * 3)
+      for (let j = 0; j < n; j++) small(k, x0 + side * r(-0.3, 0.9), d + r(-0.8, 0.8), 0.3 + R() * 0.7)
+      if (R() < 0.35) prop(pickW<P2>({ f_aster: 2, f_lily: 2, f_azalea: 2, f_berry: 1 }), x0 + side * r(0.6, 1.4), d + r(-0.6, 0.6), 0.5 + R() * 0.5)
+    }
+    // 들판 풀·꽃을 더 촘촘히
+    for (let d = -10; d < END; d += r(0.5, 1.1)) {
+      const x = side * r(2.4, 11); if (blocked(d, x)) continue
+      small(pickW<SmallKind>({ grass: 4, fern2: 2, clover: 2, whiteflower: 1, violet: 1, bush: 1 }), x, d, 0.45 + R() * 0.55)
+    }
+    // 떨기나무 층: 길에서 조금 떨어진 곳(x 2.5~6)에 진달래 바위·열매 덤불·고사리·나리를 촘촘히
+    for (let d = -8; d < END; d += r(1.8, 3.2)) {
+      const x = side * r(2.5, 6); if (blocked(d, x)) continue
+      const inner = d >= GATE_D
+      prop(pickW<P2>(inner ? { f_fern: 3, f_azalea: 2, rockazalea: 1, f_mushroom: 1 } : d < 40 ? { f_azalea: 3, rockazalea: 2, f_berry: 2, f_aster: 1 } : { f_fern: 3, f_berry: 2, f_lily: 2, rockazalea: 1 }), x, d, 0.3 + R() * 0.7, r(0.9, 1.2))
+      if (R() < 0.5) small(pickW<SmallKind>({ bush: 3, fern: 2 }), x + side * r(0.5, 1.5), d + r(-0.8, 0.8), 0.4 + R() * 0.6, 1.1)
+    }
+    // 바위·그루터기·숲 바닥 소품
+    for (let d = -8; d < END; d += r(5, 9)) {
+      const x = side * r(3.2, 10); if (blocked(d, x)) continue
+      prop(pickW<P2>({ boulder: 3, rocks3: 3, slab: 1, stump: 2, f_mushroom: 2, f_log: Math.abs(x) > 4 ? 2 : 0, f_fern: 2 }), x, d, 0.3 + R() * 0.7)
+    }
+  }
+  // 시설: 길가 작은 석등(약 18m마다 번갈아) · 쉼터와 경내 돌탑
+  let side = 1
+  for (let d = 4; d < END - 8; d += r(15, 21)) {
+    side = -side; const x = side * r(2.3, 2.6); if (blocked(d, x) || (d > BRIDGE.d0 - 1 && d < BRIDGE.d1 + 1)) continue
+    prop('f_lantern', x, d, 0.2)
+  }
+  for (const d of [REST.pavilion - 4, REST.pavilion + 5, GATE_D + 12, STAIRS.d1 + 1.5]) prop('cairn', (R() < 0.5 ? -1 : 1) * r(3.6, 4.6), d, 0.4)
 }

@@ -20,6 +20,7 @@
   </header>
   <div class="bottom">
     <div id="char-pick" role="group" aria-label="함께 걸을 아이 고르기"></div>
+    <p id="title-world"></p>
     <button id="btn-start" disabled>준비 중…</button>
     <div id="title-sub"><button id="btn-race" class="tbtn" data-icon="race">지혜 경주</button><button id="btn-journal" class="tbtn" data-icon="book">수행일지</button></div>
     <div id="load-wrap"><div id="load-track"><div id="load-bar"></div></div><div id="load-text">숲으로 가는 길을 준비하고 있습니다</div></div>
@@ -83,18 +84,20 @@
 <button id="btn-skip" class="hide">건너뛰기</button>
 <button id="btn-ask" class="hide">물음 다시 보기</button>
 <button id="btn-journey" class="hide">여정 마침 · 다시 보기</button>
+<div id="fx" class="fx" aria-hidden="true"></div>
 <div id="rays" aria-hidden="true"></div>
 <div id="passage" aria-hidden="true"></div>
 
 <!-- v8: 경내 석탑 마당 도착 -->
 <section id="finish" class="sheet-bg center hide" aria-label="여정을 마쳤습니다">
   <div class="card" role="dialog" aria-labelledby="finish-title">
-    <div class="kicker">알아차림의 숲 · 첫 여정</div>
+    <div class="kicker" id="finish-kicker">알아차림의 숲 · 첫 여정</div>
     <h2 id="finish-title">경내에 들어섰습니다</h2>
-    <p>숲길을 걸어 일주문을 지나<br>천왕문을 열고 첫 여정을 마쳤습니다.</p>
+    <p id="finish-text">숲길을 걸어 일주문을 지나<br>천왕문을 열고 첫 여정을 마쳤습니다.</p>
     <ul id="finish-stats"><li><span>주운 연꽃</span><b id="finish-lotus"></b></li><li><span>걸은 시간</span><b id="finish-time"></b></li><li><span>얻은 크레딧</span><b id="finish-credit"></b></li></ul>
-    <div class="btns"><button id="btn-finish-stay" class="ghost">머물기</button><button id="btn-finish-again" class="gold">처음부터 다시</button></div>
-    <p class="next">다음 길 · 천왕문 (준비 중)</p>
+    <button id="btn-finish-next" class="gold wide hide">다음 세계로 떠나기</button>
+    <div class="btns"><button id="btn-finish-stay" class="ghost">머물기</button><button id="btn-finish-again" class="ghost">이 세계 다시</button></div>
+    <p class="next" id="finish-next"></p>
   </div>
 </section>
 

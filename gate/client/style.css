@@ -311,3 +311,27 @@ body[data-gate]:not([data-gate="idle"]) #stick, body[data-gate]:not([data-gate="
   white-space:nowrap; text-shadow:0 1px 3px rgba(0,0,0,.5); will-change:transform; }
 #together-chip { position:fixed; z-index:7; left:50%; transform:translateX(-50%); bottom:calc(max(14px, env(safe-area-inset-bottom)) + 4px); pointer-events:none; padding:5px 11px; border-radius:12px; font-size:13px; font-weight:700; color:#fff8ea; }
 body[data-gate]:not([data-gate="idle"]) #walkers { opacity:.35; }
+
+/* v26 열 개의 세계: 세계 이름 줄 · 세계별 날씨(장면 위에 겹치는 가벼운 CSS 효과) · 다음 세계 버튼 */
+#title-world { margin:-4px 0 10px; color:#fff6dc; font-size:15px; font-weight:700; letter-spacing:.04em; text-shadow:0 1px 6px rgba(0,0,0,.6); }
+#title-world:empty { display:none; }
+.card button.wide { width:100%; min-height:54px; border-radius:27px; font-size:17px; font-weight:800; margin-top:18px; }
+.card button.wide + .btns { margin-top:10px; }
+.fx { position:fixed; inset:0; pointer-events:none; z-index:1; }
+.fx-none { display:none; }
+.fx-mist { background:linear-gradient(180deg, rgba(200,235,240,.12) 10%, rgba(210,240,245,.4) 50%, rgba(210,240,245,.08) 92%); }
+.fx-lake { background:linear-gradient(180deg, rgba(190,215,245,.25), rgba(190,215,245,0) 45%, rgba(170,205,235,.18)); }
+.fx-sand { background:radial-gradient(ellipse at 50% 18%, rgba(255,214,140,.35), rgba(255,214,140,0) 60%), repeating-linear-gradient(100deg, rgba(240,200,130,.0) 0 22px, rgba(240,200,130,.10) 22px 26px); background-size:100% 100%, 240px 240px; animation:fx-wind 2.2s linear infinite; }
+.fx-cave { background:radial-gradient(ellipse at 50% 62%, rgba(255,200,120,.22), rgba(40,20,70,0) 30%, rgba(14,8,30,.55) 78%); }
+.fx-cloud { background:linear-gradient(180deg, rgba(255,255,255,.42), rgba(255,255,255,0) 30%), linear-gradient(0deg, rgba(255,250,245,.3), rgba(255,255,255,0) 24%); }
+.fx-snow, .fx-petals, .fx-gold { background-repeat:repeat; animation:fx-fall 9s linear infinite; }
+.fx-snow { background-image:radial-gradient(circle, rgba(255,255,255,.95) 0 3px, transparent 3.6px), radial-gradient(circle, rgba(255,255,255,.8) 0 2px, transparent 2.6px), linear-gradient(180deg, rgba(205,222,250,.35), rgba(225,235,252,.12) 60%, rgba(240,246,255,.3));
+  background-size:140px 160px, 90px 110px, 100% 100%; background-position:0 0, 40px 30px, 0 0; }
+.fx-petals { background-color:rgba(255,190,215,.10); background-image:radial-gradient(ellipse 3px 2px, rgba(255,180,205,.9) 0 100%, transparent 110%), radial-gradient(ellipse 2.4px 1.6px, rgba(255,215,230,.85) 0 100%, transparent 110%);
+  background-size:190px 210px, 130px 150px; background-position:0 0, 70px 40px; animation-duration:14s; }
+.fx-gold { background-image:radial-gradient(circle, rgba(255,235,170,.9) 0 1.6px, transparent 2.4px), radial-gradient(ellipse at 50% 0%, rgba(255,226,150,.38), rgba(255,226,150,0) 60%), linear-gradient(0deg, rgba(255,250,235,.35), rgba(255,250,235,0) 25%);
+  background-size:170px 190px, 100% 100%, 100% 100%; animation-duration:16s; animation-direction:reverse; }
+.fx-warm { background:radial-gradient(ellipse at 50% 8%, rgba(255,190,120,.35), rgba(255,200,140,0) 60%), linear-gradient(0deg, rgba(60,30,10,.18), rgba(60,30,10,0) 30%); }
+.fx-lite { animation:none !important; }
+@keyframes fx-fall { from { background-position:0 0, 40px 30px, 0 0; } to { background-position:-60px 640px, 0 470px, 0 0; } }
+@keyframes fx-wind { from { background-position:0 0, 0 0; } to { background-position:0 0, -240px 40px; } }
