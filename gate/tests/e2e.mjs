@@ -217,8 +217,10 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.evaluate(() => { window.__gow.world.d = 113.5 })
   await page.waitForFunction(() => window.__gow.world.arrived, null, { timeout: 8000 })
   // ── 제1관문: 도착 → 합장(뒷모습) → 문지기 물음 ──
-  await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 8000 })
-  ok(await page.evaluate(() => window.__gow.world.keeper.bowing), `${name}: 도착하면 수행자 합장 + 도인도 함께 합장 답례`)
+  await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 20000 })
+  // v32.3 수행자가 먼저 합장 → 잠시 뒤 도인 답례(에뮬레이터는 느려서 넉넉히 기다림)
+  await page.waitForFunction(() => window.__gow.world.keeper.greeted, null, { timeout: 30000 })
+  ok(true, `${name}: 도착하면 수행자 합장 → 도인 합장 답례`)
   await page.waitForTimeout(900)
   await page.screenshot({ path: `${OUT}/${name}_9_keeper.png` })
   await page.waitForSelector('#gate-quiz.show', { timeout: 15000 })
@@ -268,8 +270,10 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.screenshot({ path: `${OUT}/${name}_13_explain.png` })
   // ── v8: 문 안으로 → 일주문 통과 → 전나무 숲길 → 연못 돌길 → 돌계단 → 석탑 마당 ──
   await page.tap('#btn-again'); await page.waitForTimeout(600)
-  ok(await page.evaluate(() => { const w = window.__gow.world; return w.stage === 2 && !w.arrived && w.autoTo > w.d && document.body.dataset.gate === 'idle' && w.keeper.bowing }),
+  ok(await page.evaluate(() => { const w = window.__gow.world; return w.stage === 2 && !w.arrived && w.autoTo > w.d && document.body.dataset.gate === 'idle' && (w.keeper.greeted || w['replies'].length > 0) }),
     `${name}: 문 안으로 들어가기 → 도인 배웅 합장 + 경내로 걷기 시작`)
+  // v32.3 배웅 합장(수행자 먼저 → 도인)이 끝날 때까지
+  await page.waitForFunction(() => { const w = window.__gow.world; return w.player.clip !== 'hapjang' && !w.bowPending && !w['faceT'] && !w['replies'].length }, null, { timeout: 60000 })
   await page.evaluate(() => { const w = window.__gow.world; w.view = 'first'; w.fp = 1; w.x = w.targetX = 0; w.d = 131 })
   await page.waitForTimeout(500)
   const pass1 = await page.evaluate(() => ({ p: window.__gow.world.passage, css: +document.getElementById('passage').style.opacity }))
@@ -278,10 +282,15 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.evaluate(() => { window.__gow.world.d = 139 })
   await page.waitForTimeout(1800)
   const pass2 = await page.evaluate(() => { const w = window.__gow.world; return { p: w.passage, gate: w['gateParts'].some(o => o.visible), place: document.getElementById('place').textContent } })
-  ok(pass2.p < 0.05 && !pass2.gate && pass2.place === '전나무 숲길', `${name}: 문을 지나면 빛이 걷히고 경내(${pass2.place})`)
+  ok(pass2.p < 0.05 && !pass2.gate && pass2.place === '전나무 숲길', `${name}: 문을 지나면 빛이 걷히고 경내(${pass2.place}, 빛 ${pass2.p.toFixed(2)}, 문 ${pass2.gate})`)
   await page.screenshot({ path: `${OUT}/${name}_15_pine.png` })
+  // v32.2·v32.3 단호스님(문 안 15m) 앞을 지나며 마주 합장
+  await page.evaluate(() => { window.__gow.world.d = 146 })
+  await page.waitForTimeout(800)
   await page.evaluate(() => { window.__gow.world.d = 154 })
   await page.waitForTimeout(1600)
+  // v32.2·v32.3 제1세계: 전나무 숲길의 단호스님과 마주 합장(수행자 먼저)하는 동안 기다림
+  await page.waitForFunction(() => { const w = window.__gow.world; return !w.guide || (w.guide.greeted && w.player.clip !== 'hapjang' && !w.bowPending && !w['faceT'] && w['turnBack'] === null) }, null, { timeout: 60000 })
   ok(await page.evaluate(() => document.getElementById('place').textContent === '연못가'), `${name}: 연못 가운데 돌길`)
   await page.screenshot({ path: `${OUT}/${name}_16_pond.png` })
   const climb = await page.evaluate(async () => {
@@ -292,7 +301,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.screenshot({ path: `${OUT}/${name}_17_plaza.png` })
   await page.evaluate(() => { const w = window.__gow.world; w.d = 191.4; w.walking = true })
   await page.waitForFunction(() => window.__gow.world.arrived && window.__gow.world.stage === 2, null, { timeout: 8000 })
-  await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 8000 })
+  await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 30000 })
   ok(true, `${name}: 석탑 마당 도착 → 천왕문 앞 합장`)
   // v14 제2관문: 석탑에 새겨진 물음 → 정답 → 「여정 마치기」 → 마침 카드
   await page.waitForSelector('#gate-quiz.show', { timeout: 25000 })

@@ -61,7 +61,9 @@ export const KEEPER = { x: 1.45, d: STOP_D + 3.4, h: 1.86 }
 const MIST_DENS: Record<string, number> = { '숲길 입구': 0.55, '벚꽃길': 0.25, '맑은 계곡': 1, '대나무 숲': 0.8, '고요한 쉼터': 0.45, '천불암 가는 길': 0.6, '전나무 숲길': 1, '연못가': 0.9, '돌계단': 0.5, '석탑 마당': 0.3 }
 export const BIGMONK = { x: 1.5, d: STOP2_D + 3.4, h: 2.0 }
 /** v32.2 첫 관문(천불암)을 지나면 길 옆에서 맞아 주는 단호스님(제1세계) */
-export const GUIDE = { x: -0.95, d: GATE_D + 11, h: 1.7 }
+/** v32.3 수행자가 합장을 시작하고 스님이 답례하기까지(초) */
+const REPLY_LEAD = 0.7
+export const GUIDE = { x: -0.95, d: GATE_D + 15, h: 1.7 }   // 합장할 때 뒤로 물러나는 카메라가 문빛(GATE_D+4 까지)에 걸리지 않을 만큼 안쪽
 /** v32.2 문 위 현판(그림 속 빈 판자 자리, 그림 크기에 대한 비율)에 관문 이름을 쓴다 */
 const PLAQUE = { x0: 0.396, x1: 0.606, y0: 0.287, y1: 0.366 }
 function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.y1): HTMLImageElement | HTMLCanvasElement {
@@ -744,20 +746,40 @@ export class World {
 
   /** 합장: 1인칭이면 먼저 뒷모습으로 물러난 뒤 동작을 재생한다 */
   hapjang(): Promise<void> {
-    if (this.player.clip === 'hapjang' || this.bowPending) return Promise.resolve()
     // 도인이 가까이(앞 22m 안) 있으면 도인도 합장으로 답례한다
+    // v32.3 (혜화 님) 수행자가 먼저 스님 쪽으로 돌아서 합장하고, 그다음 스님이 답례한다
     const near = KEEPER.d - this.d
     this.greetKeeper = this.stage === 1 && near > -2 && near < 22
-    if (this.greetKeeper) this.keeper.bow()
     // v17 경내에서는 천왕문 큰스님이 답례
     const near2 = BIGMONK.d - this.d
     this.greetBig = this.stage === 2 && near2 > -2 && near2 < 22
-    if (this.greetBig) this.bigmonk.bow()
+    const near3 = GUIDE.d - this.d
+    if (this.greetKeeper) return this.bowFirst(this.keeper, KEEPER.d, KEEPER.x)
+    if (this.greetBig) return this.bowFirst(this.bigmonk, BIGMONK.d, BIGMONK.x)
+    if (this.guide && this.stage === 2 && near3 > -2 && near3 < 10) return this.bowFirst(this.guide, GUIDE.d, GUIDE.x)
+    return this.bowSelf()
+  }
+  private bowSelf(): Promise<void> {
+    if (this.player.clip === 'hapjang' || this.bowPending) return Promise.resolve()
     return new Promise(res => { this.bowPending = res })
   }
+  /** v32.3 스님(k)에게 인사: 수행자가 그쪽으로 돌아서서 먼저 합장 → 잠시 뒤 스님이 답례. d·x 가 있으면 그 자리를 마주 본다 */
+  bowFirst(k: Keeper | null | undefined, d?: number, x?: number): Promise<void> {
+    if (d !== undefined && x !== undefined) this.faceTo(d, x)
+    if (k && !this.replies.some(r => r.k === k)) this.replies.push({ k, t: REPLY_LEAD })
+    return this.bowSelf()
+  }
+  /** v32.3 합장할 상대(스님·다른 수행자)를 마주 본다: 몸(과 뒤따르는 카메라)을 그쪽으로 돌림 */
+  faceTo(d: number, x: number) { if (!this.faceT && this.turnBack === null) this.turnBack0 = this.yaw; this.faceT = { d, x } }
+  private faceT: { d: number; x: number } | null = null
+  /** 인사를 마치면 가던 방향으로 다시 돌아선다 */
+  private turnBack: number | null = null
+  private turnBack0 = 0
+  private replies: { k: Keeper; t: number }[] = []
   /** 도인과 마주하여 서로 합장(수행자 동작과 도인 답례가 모두 끝나면 resolve) */
   async greet() {
-    await Promise.all([this.hapjang(), this.keeper.done(), this.bigmonk.done()])
+    await this.hapjang()
+    await Promise.all([this.keeper.done(), this.bigmonk.done()])
   }
   get onBridge() { return onBridge(this.d) }
 
@@ -803,7 +825,7 @@ export class World {
     for (const o of this.obstacles) if (o.kind === 'bigtree' && o.obj) { o.open = false; o.openT = undefined; o.obj.visible = true; o.obj.userData.p0 && o.obj.position.copy(o.obj.userData.p0) }
     this.gateOpenT = -1; this.gateOpened = false; this.gateOpenMat.opacity = 0
     this.gate2OpenT = -1; this.gate2OpenMat.opacity = 0; this.gate2Glow.material.opacity = 0
-    this.keeper.reset(); this.bigmonk.reset(); this.guide?.reset()
+    this.keeper.reset(); this.bigmonk.reset(); this.guide?.reset(); this.replies = []; this.faceT = null; this.turnBack = null
     if (this.player.clip === 'sit') void this.player.stand()
     this.d = 0; this.x = 0; this.targetX = 0; this.speed = 0; this.fp = 0; this.yaw = 0; this.autoTo = -1; this.minD = -3; this.walking = false; this.running = false
     this.arrived = false; this.zone = -1; this.deer.shown = false; this.keeperSeen = false; this.wasOnBridge = false; this.lotusCount = 0; this.noteI = 0; this.rideWas = null
@@ -817,7 +839,23 @@ export class World {
     const ride = rideAt(this.d)
     if (ride !== this.rideWas) { if (ride) this.player.sit(); else if (this.rideWas && this.player.clip === 'sit') void this.player.stand(); this.rideWas = ride }
     const busy = this.player.clip === 'hapjang' || (this.player.clip === 'sit' && !ride) || !!this.bowPending
-    if (this.bowPending && this.fp < 0.3) { const done = this.bowPending; this.bowPending = null; this.player.hapjang().then(done) }
+    // v32.3 합장 상대 쪽으로 몸을 돌린다(다 돈 뒤에 합장 시작)
+    let faceLeft = 0
+    if (this.faceT && !ride) {
+      const tgt = Math.atan2(this.faceT.x - this.x, this.faceT.d - this.d)
+      faceLeft = Math.atan2(Math.sin(tgt - this.yaw), Math.cos(tgt - this.yaw))
+      this.yaw += faceLeft * Math.min(1, dt * 6)
+      if (Math.abs(faceLeft) < 0.12 && this.player.clip !== 'hapjang' && !this.bowPending && !this.replies.length) { this.faceT = null; this.turnBack = this.turnBack0 }
+    } else this.faceT = null
+    if (!this.faceT && this.turnBack !== null) {
+      // 손가락으로 걷기 시작하면 그 방향을 따른다
+      const left = Math.atan2(Math.sin(this.turnBack - this.yaw), Math.cos(this.turnBack - this.yaw))
+      if (this.walking || ride || Math.abs(left) < 0.02) this.turnBack = null
+      else this.yaw += left * Math.min(1, dt * 4)
+    }
+    if (this.bowPending && this.fp < 0.3 && Math.abs(faceLeft) < 0.25) { const done = this.bowPending; this.bowPending = null; this.player.hapjang().then(done) }
+    // 수행자가 합장을 시작한 뒤 스님이 답례
+    if (!this.bowPending && this.replies.length) for (const r of [...this.replies]) { r.t -= dt; if (r.t <= 0) { r.k.bow(); this.replies.splice(this.replies.indexOf(r), 1) } }
     // 걷기 속도(부드럽게 출발/정지)
     const auto = this.autoTo > this.d && !this.arrived
     if (this.autoTo >= 0 && !auto) this.autoTo = -1
@@ -825,7 +863,7 @@ export class World {
     // 달리기로 올릴 때는 빨리(약 0.3초) 붙고, 멈출 때는 부드럽게
     this.speed += (target - this.speed) * Math.min(1, dt * (target > this.speed && target > 1 ? 5 : 2.5))
     // 도착·저절로 걷기 때는 몸을 길 방향으로 천천히 되돌린다
-    if (auto || this.arrived || ride) { const w = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw)); this.yaw = w - w * Math.min(1, dt * 2.2) }
+    if ((auto || this.arrived || ride) && !this.faceT) { const w = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw)); this.yaw = w - w * Math.min(1, dt * 2.2) }
     if (this.speed < 0.003 && target === 0) this.speed = 0
     // 시점 전환(합장·관문 도착 때는 잠시 뒷모습으로 빠져서 동작을 보여준다)
     const fpTarget = this.view === 'first' && !busy && !this.arrived ? 1 : 0

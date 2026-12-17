@@ -31,7 +31,9 @@ export const WALK_TOGETHER_S = 25
 
 const SEND_MS = 2000
 const GREET_M = 6          // 이만큼 가까이에서
-const GREET_WINDOW = 8000  // 이 시간 안에 서로 합장하면 인사
+const GREET_WINDOW = 8000
+/** v32.3 이만큼 가까우면 「바로 옆」: 서로 멈춰 서서 마주 합장 */
+const BOW_NEAR_M = 3  // 이 시간 안에 서로 합장하면 인사
 const SHOW_M = 45          // 이보다 멀면 안 그림
 const qs = new URLSearchParams(location.search)
 export const demoOn = qs.get('together') === 'demo' || (!serverOn && qs.get('together') !== '0' && /claudeusercontent|claude\.ai|claude\.site/.test(location.hostname))
@@ -47,6 +49,14 @@ export class Together {
   private v = new THREE.Vector3()
   /** 서로 합장했을 때 */
   onGreet?: (name: string, id: string) => void
+  /** v32.3 바로 옆 수행자가 나에게 합장함 */
+  onBowNear?: (o: { id: string; name: string; d: number; x: number }) => void
+  /** v32.3 바로 옆(3m 안) 가장 가까운 수행자 */
+  closest(maxM = BOW_NEAR_M) {
+    const m = this.me(); let best: Walker | null = null, bd = maxM
+    for (const w of this.walkers.values()) { const dd = Math.hypot(w.td - m.d, w.tx - m.x); if (dd < bd && w.p.clip !== 'sit') { bd = dd; best = w } }
+    return best ? { id: best.id, name: best.name, d: best.td, x: best.tx } : null
+  }
   /** v28 가까이에서 오래 함께 걸었을 때 */
   onWalkTogether?: (name: string, id: string) => void
   /** v28 내 가르침 상태(서버로 보냄) · 서버가 알려 준 내 임시 번호 */
@@ -56,7 +66,7 @@ export class Together {
   onNear?: (name: string) => void
   /** 숲에 있는 사람 수가 바뀔 때(나 포함) */
   onCount?: (n: number) => void
-  private bots: { id: string; char: string; name: string; d: number; x: number; v: number; bowAt: number; sit: number; learn?: string | null; say?: number; sayAt?: number; coop?: string | null }[] = []
+  private bots: { id: string; char: string; name: string; d: number; x: number; v: number; bowAt: number; sit: number; wait?: number; learn?: string | null; say?: number; sayAt?: number; coop?: string | null }[] = []
   /** v32 이름표를 눌렀을 때(인연 창) · 나에게 온 소식 · 보낼 말 · 공동 지혜의 문 상태 · 방(숨은 세계) · 인연인 미리보기 길벗 */
   onPick?: (id: string) => void
   onInbox?: (list: Inbox[]) => void
@@ -93,7 +103,10 @@ export class Together {
     this.myBowAt = performance.now(); this.bowToSend = true
     for (const w of this.walkers.values()) this.checkGreet(w)
     if (this.bots.length) for (const b of this.bots) {
-      if (Math.abs(b.d - this.me().d) < GREET_M) setTimeout(() => { b.bowAt = Date.now() }, 1300)
+      // v32.3 바로 옆(3m 안) 길벗은 걸음을 멈추고 돌아서서 마주 합장한다
+      const m = this.me(), close = Math.hypot(b.d - m.d, b.x - m.x) < BOW_NEAR_M
+      if (close) b.wait = 4.5
+      if (Math.abs(b.d - m.d) < GREET_M) setTimeout(() => { b.bowAt = Date.now() }, close ? 900 : 1300)
     }
     void this.tick()
   }
@@ -150,7 +163,12 @@ export class Together {
       }
       if (o.bowAgo !== null && o.bowAgo >= 0 && o.bowAgo < 4000) {
         const at = t - o.bowAgo
-        if (at - w.bowAt > 3000) { w.bowAt = at; if (w.p.clip !== 'sit') void w.p.hapjang(); this.checkGreet(w) }
+        if (at - w.bowAt > 3000) {
+          w.bowAt = at; if (w.p.clip !== 'sit') void w.p.hapjang(); this.checkGreet(w)
+          // v32.3 바로 옆에서 나에게 합장하면 나도 멈춰 서서 마주 보고 합장(내가 먼저 했으면 답례는 하지 않음)
+          const m = this.me()
+          if (Math.hypot(w.td - m.d, w.tx - m.x) < BOW_NEAR_M && t - this.myBowAt > 6000) this.onBowNear?.({ id: w.id, name: w.name, d: w.td, x: w.tx })
+        }
       }
     }
     for (const [id, w] of this.walkers) if (t - w.seen > SEND_MS * 3.5) this.drop(id)
@@ -208,6 +226,7 @@ export class Together {
     for (const b of this.bots) {
       // 미리보기 길벗: 내 앞뒤에서 천천히 걷고, 가끔 쉬어 앉는다
       if (b.sit > 0) { b.sit -= dt; continue }
+      if (b.wait && b.wait > 0) { b.wait -= dt; continue }
       if (this.held) continue
       const gap = b.d - m.d
       const sp = WALK_SPEED * (gap > 14 ? 0.15 : gap < -10 ? 1.6 : b.v)
@@ -218,7 +237,7 @@ export class Together {
     const half = 0.5
     for (const w of this.walkers.values()) {
       // 받은 자리를 향해 부드럽게, 그 사이는 걷던 빠르기로 앞으로
-      w.td += w.v * dt
+      if (w.p.clip === 'hapjang') { w.td = w.d; w.tx = w.x } else w.td += w.v * dt   // v32.3 합장하는 동안은 멈춰 섬
       const prevD = w.d
       w.d += (w.td - w.d) * Math.min(1, dt * 2.2)
       w.x += (w.tx - w.x) * Math.min(1, dt * 2.2)

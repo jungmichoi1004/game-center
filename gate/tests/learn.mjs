@@ -14,7 +14,8 @@ const vis = (page, id) => page.evaluate(i => !document.getElementById(i).classLi
 async function skipLines(page) {
   for (let i = 0; i < 6; i++) {
     if (!(await vis(page, 'learn-sub'))) break
-    await page.tap('#btn-ls-next'); await page.waitForTimeout(250)
+    // 에뮬레이터가 느려 보이는 사이에 자막이 저절로 넘어가면 탭이 30초 기다리므로, 보일 때만 바로 누른다
+    await page.evaluate(() => { if (!document.getElementById('learn-sub').classList.contains('hide')) document.getElementById('btn-ls-next').click() }); await page.waitForTimeout(250)
   }
   await page.waitForSelector('#learn-q:not(.hide)', { timeout: 5000 })
 }
@@ -60,6 +61,8 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['small360', { ..
   // ── ② 함께 앉아 음성+자막 ──
   await page.evaluate(() => { window.__learn.auto = false })   // 화면 찍기가 느려 저절로 넘어가지 않게(저절로 넘어가기는 따로 확인)
   await page.tap('#btn-learn-yes'); await page.waitForTimeout(2200)
+  // v32.3 수행자가 먼저 스님을 마주 보고 합장 → 스님 답례 → 그 자리에 앉음(에뮬레이터는 느려 넉넉히 기다림)
+  await page.waitForFunction(() => window.__gow.world.player.clip === 'sit', null, { timeout: 60000 })
   const ls = await page.evaluate(() => {
     const w = window.__gow.world, tg = window.__gow.together
     return { clip: w.player.clip, body: document.body.dataset.learn, top: document.getElementById('lt-title').textContent, n: document.getElementById('lt-n').textContent, sub: document.getElementById('ls-text').textContent,

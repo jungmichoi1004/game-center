@@ -3,7 +3,7 @@ import { loadAll, loadTerrain, type Loaded } from './assets'
 import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h } from './track'
 import { PATHS } from './paths'
 import { Sound, type Channel } from './audio'
-import { World, type KeeperArt } from './world'
+import { World, KEEPER, GUIDE, type KeeperArt } from './world'
 import keepersCfg from './keepers.json'
 import { assetUrl } from './assets'
 import { Together } from './together'
@@ -237,6 +237,13 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
   const nearSaid = new Set<string>()
   together.onNear = name => { if (nearSaid.has(name) || nearSaid.size > 6) return; nearSaid.add(name); toast(`${name}이 곁에서 함께 걷습니다 · 합장으로 인사해 보세요`, 3400) }
+  // v32.3 바로 옆 수행자가 나에게 합장하면: 가던 길을 멈추고 그쪽으로 돌아서서 마주 합장
+  together.onBowNear = o => {
+    if (!world || !canDrive() || world.player.clip === 'hapjang' || world.player.clip === 'sit') return
+    world.faceTo(o.d, o.x); together?.bow()
+    bubble(`${o.name}${josa(o.name, '와', '과')} 마주 보고 합장합니다`, 2600)
+    void world.hapjang()
+  }
   together.onGreet = (name, id) => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800); if (!race.on) { void social.greeted(id); setTimeout(() => void learn.meet(id, 'greet'), 2200) } }
   // v32 이름표를 누르면 인연 창 · 받은 소식(인연·동행 요청 등)
   together.onPick = id => { if (!race.on) social.open(id) }
@@ -316,12 +323,12 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     coop.update(dt)
     // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
     const isAuto = world.autoTo >= 0
-    if (wasAuto && !isAuto) { const wait = Math.max(0, guideUntil - Date.now()); setTimeout(() => bubble('손가락으로 밀어 경내를 걸어 보세요', 3200), wait) }
+    if (wasAuto && !isAuto) { const wait = Math.max(0, guideUntil - Date.now()); setTimeout(() => { if (Date.now() >= guideUntil) bubble('손가락으로 밀어 경내를 걸어 보세요', 3200) }, wait) }
     wasAuto = isAuto
     // v32.2 첫 관문(천불암)을 지나 문 안으로 들어서면 단호스님이 합장하며 맞아 준다(여정마다 한 번)
-    if (world.guide && !guideSaid && world.stage === 2 && world.d >= GATE_D + 4 && world.passage < 0.08 && !race.on && !document.body.dataset.hidden) {
+    if (world.guide && !guideSaid && world.stage === 2 && world.d >= GUIDE.d - 5.5 && world.d <= GUIDE.d + 1 && world.passage < 0.08 && !race.on && !document.body.dataset.hidden) {
       guideSaid = true
-      world.guide.bow(); sound?.chime()
+      void world.bowFirst(world.guide, GUIDE.d, GUIDE.x); sound?.chime()
       const ms = 11000; guideUntil = Date.now() + ms
       bubble(`단호스님 · 「${GUIDE_LINE}」`, ms)
       void voice.say(GUIDE_LINE)
@@ -371,7 +378,10 @@ $('btn-view').addEventListener('click', () => {
 $('btn-hapjang').addEventListener('click', async () => {
   if (!world || world.player.clip === 'hapjang') return
   $('btn-hapjang').setAttribute('disabled', '')
-  bubble('합장합니다')
+  // v32.3 바로 옆 수행자가 있으면 그쪽으로 돌아서서 마주 합장
+  const nb = together?.closest() ?? null
+  if (nb) world.faceTo(nb.d, nb.x)
+  bubble(nb ? `${nb.name}${josa(nb.name, '와', '과')} 마주 보고 합장합니다` : '합장합니다')
   together?.bow()
   const tree = !!world.nearTree()
   await world.hapjang()
@@ -481,7 +491,7 @@ const gate = createGateUi({
     if (race.on) { syncAsk(gate.phase); race.afterGate(); return }
     // 도인이 다시 합장하며 배웅하고, 수행자는 열린 문 안으로 걸어 들어간다
     gate.reset()
-    world.keeper.reset(); world.keeper.bow()
+    world.keeper.reset(); void world.bowFirst(world.keeper, KEEPER.d, KEEPER.x)
     bubble(`${WORLD1.keeper}${josa(WORLD1.keeper, '가', '이')} 합장하며 배웅합니다`, 2600)
     world.enterGate(); setWalkUi()
   },
@@ -554,7 +564,7 @@ function enterHidden(seed: string) {
 function finishHidden() {
   if (!world) return
   showFind('숨은 세계 · 연화장', '함께 문을 연 길벗들과 연꽃 가득한 숨은 세계를 끝까지 걸었습니다. 문지기 스님이 합장하며 배웅합니다.')
-  world.keeper.reset(); world.keeper.bow()
+  world.keeper.reset(); void world.bowFirst(world.keeper, KEEPER.d, KEEPER.x)
   try { localStorage.setItem('gow.hidden', String(+(localStorage.getItem('gow.hidden') || 0) + 1)) } catch { /* */ }
   hiddenSeed = null
   delete document.body.dataset.hidden

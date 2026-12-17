@@ -230,6 +230,12 @@ export class Learn {
     w.scene.add(this.keeper.group)
     this.moveKeeper(d, x)
   }
+  /** v32.3 스님 답례: 수행자가 서 있으면 먼저 스님을 마주 보고 합장, 앉아 있으면 스님만 */
+  private replyBow() {
+    const w = this.o.world(), k = this.keeper; if (!k) return
+    if (!w || w.player.clip === 'sit') { k.bow(); return }
+    void w.bowFirst(k, this.kd, this.kx)
+  }
   private moveKeeper(d: number, x: number) {
     if (!this.keeper) return
     this.kd = d; this.kx = x
@@ -246,7 +252,7 @@ export class Learn {
     this.declined.add(this.t.id)
     $('learn-invite').classList.add('hide'); delete document.body.dataset.learnInvite
     this.o.voice.stop()
-    if (!auto) { this.keeper?.bow(); this.o.bubble(`${TEACHERS[this.t.teacher].name}${josa(TEACHERS[this.t.teacher].name, '가', '이')} 합장하며 웃습니다 · 다음에 또 만나요`, 2600) }
+    if (!auto) { this.replyBow(); this.o.bubble(`${TEACHERS[this.t.teacher].name}${josa(TEACHERS[this.t.teacher].name, '가', '이')} 합장하며 웃습니다 · 다음에 또 만나요`, 2600) }
     this.fadeTo = 0
     const tg = this.o.together(); if (tg) tg.learn = null
     this.state = 'idle'; this.t = null; this.special = false
@@ -265,11 +271,13 @@ export class Learn {
     // 스님이 앞(3.3m)으로 와서 서고, 수행자들은 그 자리에 앉는다
     this.moveKeeper(w.d + 3.3, Math.max(-0.6, Math.min(0.6, w.x)))
     w.yaw = 0
-    w.sit()
+    // v32.3 수행자가 먼저 스님을 마주 보고 합장 → 스님 답례 → 그 자리에 앉는다
+    const k = this.keeper
+    if (k) void w.bowFirst(k, this.kd, this.kx).then(() => { if (this.o.world() === w && this.keeper === k && w.player.clip !== 'sit') w.sit() })
+    else w.sit()
     const tg = this.o.together()
     if (tg?.demo) tg.botsSit(w.d)
     this.companions = this.kind === 'solo' ? 0 : tg?.demo ? tg.count : Math.max(1, tg?.nearby(10).length ?? 0)
-    this.keeper?.bow()
     this.o.sound()?.bell()
     this.showLesson(t)
   }
@@ -327,7 +335,7 @@ export class Learn {
     this.o.voice.stop()
     const t = this.t
     this.hidePanels()
-    if (!this.replay && t) { this.keeper?.reset(); this.keeper?.bow(); this.o.bubble('언제든 다시 오시오 · 배움은 달아나지 않습니다', 2600); this.declined.add(t.id) }
+    if (!this.replay && t) { this.keeper?.reset(); this.replyBow(); this.o.bubble('언제든 다시 오시오 · 배움은 달아나지 않습니다', 2600); this.declined.add(t.id) }
     this.endLesson()
   }
 
@@ -470,7 +478,7 @@ export class Learn {
   close() {
     $('learn-done').classList.add('hide')
     this.o.voice.stop()
-    if (!this.replay && this.keeper) { this.keeper.reset(); this.keeper.bow() }
+    if (!this.replay && this.keeper) { this.keeper.reset(); this.replyBow() }
     this.endLesson()
   }
   private endLesson() {
