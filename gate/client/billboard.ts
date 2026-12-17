@@ -4,7 +4,9 @@
 // - uDensity: 화질 단계별로 일부 인스턴스를 숨김(lod 값이 큰 것부터).
 import * as THREE from 'three'
 
-export interface BB { x: number; z: number; w: number; h: number; uv: number[]; lod: number; tint: number; y?: number }
+/** r(v26) = 세계별 그림으로 바꿀 때의 종류: tree 나무 · big 큰 바위/덤불 · small 풀꽃 · fac 길가 작은 시설 · facw 길에서 먼 큰 시설 · far 먼 배경 */
+export type Role = 'tree' | 'big' | 'small' | 'fac' | 'facw' | 'far'
+export interface BB { x: number; z: number; w: number; h: number; uv: number[]; lod: number; tint: number; y?: number; r?: Role }
 
 const VS = /* glsl */`
 attribute vec3 iPos; attribute vec2 iSize; attribute vec4 iUv; attribute vec2 iMisc;
@@ -78,6 +80,15 @@ export class Batch {
     }
   }
   setDensity(v: number) { this.uniforms.uDensity.value = v }
+  /** v26 세계 그림 바꾸기: 그리기 횟수는 그대로, 그림(텍스처)과 각 나무의 크기·그림 칸만 바꾼다 */
+  restyle(tex: THREE.Texture, items: { w: number; h: number; uv: number[] }[]) {
+    const g = this.meshes[0].geometry as THREE.InstancedBufferGeometry
+    const size = g.getAttribute('iSize') as THREE.InstancedBufferAttribute, uv = g.getAttribute('iUv') as THREE.InstancedBufferAttribute
+    const pos = g.getAttribute('iPos') as THREE.InstancedBufferAttribute
+    items.forEach((it, i) => { size.setXY(i, it.w, it.h); uv.setXYZW(i, it.uv[0], it.uv[1], it.uv[2], it.uv[3]) })
+    size.needsUpdate = true; uv.needsUpdate = true; void pos
+    for (const m of this.meshes) (m.material as THREE.ShaderMaterial).uniforms.map.value = tex
+  }
   setFar(v: number) { this.uniforms.uFar.value = v }
   /** 가장자리 부드럽게(2차 패스) — 낮은 화질에서는 끈다 */
   setSoft(on: boolean) { this.meshes[1].visible = on }

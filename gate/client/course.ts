@@ -2,7 +2,7 @@
 // v4까지는 339m(약 5분)였으나 같은 풍경이 구역마다 60~70m씩 반복되어 지루하다는 의견 → 구역마다 볼거리만 남기고 압축.
 // 좌표: 길은 x=0 을 따라 앞으로(-z) 뻗고, d = 출발점에서 걸어온 거리(= -z).
 import atlas from './atlas.json'
-import type { BB } from './billboard'
+import type { BB, Role } from './billboard'
 import { toWorld, groundAt, locate, heightAt, RIVER, BRIDGE, POND, STAIRS, PLAZA } from './track'
 
 /** 일주문 앞에 멈추는 곳 / 일주문 자리(멈춘 곳에서 19m 앞에 보임) */
@@ -82,12 +82,12 @@ export function buildCourse(): Course {
 
   const small = (k: SmallKind, x: number, d: number, lodMax = 1, hs = 1) => {
     const [a, b] = SMALL_H[k]; const h = r(a, b) * hs; const u = atlas.smalls[k]
-    c.smalls.push({ x, z: -d, w: h * u[4], h, uv: u, lod: R() * lodMax, tint: r(0.88, 1.04) })
+    c.smalls.push({ x, z: -d, w: h * u[4], h, uv: u, lod: R() * lodMax, tint: r(0.88, 1.04), r: 'small' })
   }
   const tree = (k: TreeKind, x: number, d: number, near: boolean) => {
     const h = k === 'tree_pine' ? r(7, 10.5) : k === 'tree_cherry' ? r(5, 7.2) : r(8.5, 11.5)
     const u = atlas.trees[k]; const w = h * u[4]
-    c.trees.push({ x, z: -d, w, h, uv: u, lod: near ? R() * 0.55 : R(), tint: r(0.86, 1.04) })
+    c.trees.push({ x, z: -d, w, h, uv: u, lod: near ? R() * 0.55 : R(), tint: r(0.86, 1.04), r: 'tree' })
     c.shadows.push({ x, z: -d, w: w * 0.62 })
     if (R() < 0.55) small(R() < 0.5 ? 'fern' : 'bush', x + r(-0.5, 0.5), d - r(0.3, 0.9), near ? 0.6 : 1, 0.9)
   }
@@ -120,7 +120,7 @@ export function buildCourse(): Course {
     for (let d = -24; d < GATE_D + 100; d += r(8, 11)) {
       if (inStream(d)) continue
       const h = r(8, 11.5)
-      c.forest.push({ x: side * r(14, 19), z: -d, w: h * atlas.bands.forest_far, h, uv: [0, 0, 1, 1], lod: R() * 0.3, tint: r(0.9, 1.02) })
+      c.forest.push({ x: side * r(14, 19), z: -d, w: h * atlas.bands.forest_far, h, uv: [0, 0, 1, 1], lod: R() * 0.3, tint: r(0.9, 1.02), r: 'far' })
     }
     // 길 가장자리 꽃·풀
     for (let d = -10; d < GATE_D + 7; d += r(0.55, 1.4)) {
@@ -138,7 +138,7 @@ export function buildCourse(): Course {
       if (edge < 4 && R() > edge / 4) continue
       for (const [x0, x1] of [[2.6, 3.4], [3.6, 5.6]] as const) {
         const i = Math.floor(R() * atlas.bamboo.length); const u = atlas.bamboo[i]; const h = r(7, 9.8)
-        c.bamboo.push({ x: side * r(x0, x1), z: -(d + r(-0.3, 0.3)), w: h * u[4], h, uv: u, lod: x0 < 3 ? R() * 0.5 : R(), tint: x0 < 3 ? r(0.86, 1.0) : r(0.7, 0.86) })
+        c.bamboo.push({ x: side * r(x0, x1), z: -(d + r(-0.3, 0.3)), w: h * u[4], h, uv: u, lod: x0 < 3 ? R() * 0.5 : R(), tint: x0 < 3 ? r(0.86, 1.0) : r(0.7, 0.86), r: 'tree' })
       }
     }
   }
@@ -184,12 +184,12 @@ function inner(c: Course) {
   const blocked = (d: number, x: number) => pond(d, x) || plaza(d, x) || gateYard(d, x)
   const tree = (k: 'tree_pine' | 'tree_zelkova' | 'tree_cherry', x: number, d: number, h: number, near: boolean) => {
     const u = atlas.trees[k]; const w = h * u[4]
-    c.trees.push({ x, z: -d, w, h, uv: u, lod: near ? R() * 0.4 : R(), tint: r(0.84, 1.0) })
+    c.trees.push({ x, z: -d, w, h, uv: u, lod: near ? R() * 0.4 : R(), tint: r(0.84, 1.0), r: 'tree' })
     c.shadows.push({ x, z: -d, w: w * 0.62 })
   }
   const small = (k: SmallKind, x: number, d: number, lodMax = 1, hs = 1) => {
     const [a, b] = SMALL_H[k]; const h = r(a, b) * hs; const u = atlas.smalls[k]
-    c.smalls.push({ x, z: -d, w: h * u[4], h, uv: u, lod: R() * lodMax, tint: r(0.88, 1.04) })
+    c.smalls.push({ x, z: -d, w: h * u[4], h, uv: u, lod: R() * lodMax, tint: r(0.88, 1.04), r: 'small' })
   }
   const pick = <T extends string>(w: Record<T, number>): T => {
     const e = Object.entries(w) as [T, number][]; let s = e.reduce((a, [, v]) => a + v, 0) * R()
@@ -262,6 +262,10 @@ const P2_H: Record<P2, [number, number]> = {
   f_azalea: [0.6, 0.95], f_fern: [0.5, 0.8], f_aster: [0.35, 0.55], f_mushroom: [0.32, 0.5], f_lantern: [1.05, 1.35], f_log: [0.34, 0.48],
   f_lily: [0.6, 0.9], f_berry: [0.55, 0.85],
 }
+const P2_TREES = new Set(['pine2', 'maple', 'birch', 'oak', 'apricot', 'ginkgo', 'pine3', 'fir'])
+const P2_BIG = new Set(['boulder', 'rocks3', 'slab', 'stump', 'cairn', 'rockazalea', 'f_log'])
+/** v26 props2 그림 종류 → 세계 그림으로 바꿀 때의 종류 */
+const roleOf = (k: string): Role => P2_TREES.has(k) ? 'tree' : P2_BIG.has(k) ? 'big' : k === 'f_lantern' ? 'fac' : 'small'
 function variety(c: Course) {
   const R = mulberry(20261217)
   const r = (a: number, b: number) => a + R() * (b - a)
@@ -278,7 +282,7 @@ function variety(c: Course) {
       : { pine3: 2, ginkgo: 2, maple: 2, pine2: 1, fir: 1 }
   const mk = (k: P2, x: number, d: number, lod: number, tint: number, hs = 1): BB => {
     const u = atlas.props2[k], h = r(P2_H[k][0], P2_H[k][1]) * hs
-    return { x, z: -d, w: h * u[4], h, uv: u, lod, tint }
+    return { x, z: -d, w: h * u[4], h, uv: u, lod, tint, r: roleOf(k) }
   }
   // 나무: 약 45%를 새 그림으로
   c.trees = c.trees.filter(t => {
@@ -344,21 +348,21 @@ function richer(c: Course, outerBlocked: (d: number, x: number) => boolean) {
     const k = pickW(mix(d))
     if (k in atlas.trees) {
       const u = atlas.trees[k as TreeKind], h = r(...TREE_H[k as TreeKind]) * hs, w = h * u[4]
-      c.trees.push({ x, z: -d, w, h, uv: u, lod, tint: r(0.84, 1.03) })
+      c.trees.push({ x, z: -d, w, h, uv: u, lod, tint: r(0.84, 1.03), r: 'tree' })
       if (shadow) c.shadows.push({ x, z: -d, w: w * 0.62 })
     } else {
       const u = atlas.props2[k as P2], h = r(...P2_H[k as P2]) * hs
-      c.trees2.push({ x, z: -d, w: h * u[4], h, uv: u, lod, tint: r(0.84, 1.03) })
+      c.trees2.push({ x, z: -d, w: h * u[4], h, uv: u, lod, tint: r(0.84, 1.03), r: 'tree' })
       if (shadow) c.shadows.push({ x, z: -d, w: h * u[4] * 0.62 })
     }
   }
   const small = (k: SmallKind, x: number, d: number, lod: number, hs = 1) => {
     const [a, b] = SMALL_H[k]; const h = r(a, b) * hs; const u = atlas.smalls[k]
-    c.smalls.push({ x, z: -d, w: h * u[4], h, uv: u, lod, tint: r(0.86, 1.05) })
+    c.smalls.push({ x, z: -d, w: h * u[4], h, uv: u, lod, tint: r(0.86, 1.05), r: 'small' })
   }
-  const prop = (k: P2, x: number, d: number, lod: number, hs = 1) => {
+  const prop = (k: P2, x: number, d: number, lod: number, hs = 1, role?: Role) => {
     const u = atlas.props2[k], h = r(...P2_H[k]) * hs
-    c.trees2.push({ x, z: -d, w: h * u[4], h, uv: u, lod, tint: r(0.86, 1.03) })
+    c.trees2.push({ x, z: -d, w: h * u[4], h, uv: u, lod, tint: r(0.86, 1.03), r: role ?? roleOf(k) })
   }
   for (const side of [-1, 1]) {
     // 가운데 나무 줄 + 나무 밑 덤불
@@ -409,4 +413,9 @@ function richer(c: Course, outerBlocked: (d: number, x: number) => boolean) {
     prop('f_lantern', x, d, 0.2)
   }
   for (const d of [REST.pavilion - 4, REST.pavilion + 5, GATE_D + 12, STAIRS.d1 + 1.5]) prop('cairn', (R() < 0.5 ? -1 : 1) * r(3.6, 4.6), d, 0.4)
+  // 큰 시설 자리(길에서 5~8m): 제1세계에서는 돌탑·석등, 다른 세계에서는 그 세계의 정자·탑·우물 같은 시설로 바뀐다
+  for (let d = 10; d < END - 6; d += r(16, 24)) {
+    side = -side; const x = side * r(5.2, 8); if (blocked(d, x)) continue
+    prop(R() < 0.5 ? 'cairn' : 'f_lantern', x, d, 0.15, 1, 'facw')
+  }
 }

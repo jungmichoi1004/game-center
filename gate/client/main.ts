@@ -8,6 +8,7 @@ import { setupHome, addJournal } from './home'
 import { setupCharPick, loadChar, charCfg } from './chars'
 import { journeyQuiz, useWorldBank, WORLD1 } from './quiz'
 import { WORLDS, WORLD_N, currentWorld, setWorld, unlockAfter, josa } from './worlds'
+import { loadArt, hasArt } from './worldart'
 import { initNet, sendJourney, pendingCredit, getMe, onMe } from './net'
 import type { PlayerChar } from './player'
 import { ITEM_INFO, TEACHINGS, iconCanvas, type ItemKind } from './items'
@@ -51,11 +52,19 @@ function applyWorld(n: number) {
   const w = WORLDS[n - 1]
   useWorldBank(n)
   ZONES.forEach((z, i) => { const t = w.zones[i] ?? ZONES0[i]; z.name = t[0]; z.sub = t[1] })
-  $('scene').style.filter = w.filter
+  $('scene').style.filter = hasArt(n) ? w.artFilter ?? w.filter : w.filter
+  syncArt()
   $('scene').setAttribute('aria-label', `${w.name} 여행 화면`)
   document.body.dataset.world = String(n)
   syncFx()
   $('title-world').textContent = `제${n}세계 · ${w.name}`
+}
+/** v26 세계 그림: 세계에 들어갈 때 받아서 나무·풀꽃·먼 배경을 그 세계 그림으로 바꾼다(못 받으면 임시 색 그대로) */
+function syncArt() {
+  const n = worldN, w = world
+  if (!w) return
+  if (n === 1 || !hasArt(n)) { w.setArt(n, null); return }
+  void loadArt(n).then(a => { if (world === w && worldN === n) w.setArt(n, a) })
 }
 function syncFx() {
   const w = WORLDS[worldN - 1]
@@ -112,6 +121,7 @@ $('btn-start').addEventListener('click', async () => {
 function startWorld(l: Loaded, pc?: PlayerChar) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc)
+  syncArt()
   // v24 함께 걷기
   together?.stop()
   together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,

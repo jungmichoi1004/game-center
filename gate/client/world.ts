@@ -4,7 +4,8 @@
 import * as THREE from 'three'
 import type { Loaded } from './assets'
 import { Player, blobTexture, type PlayerChar } from './player'
-import { Batch, windTime } from './billboard'
+import { Batch, windTime, type BB } from './billboard'
+import type { WorldArt } from './worldart'
 import { Life } from './life'
 import { Mist } from './mist'
 import { Squirrels, HARE, PHEASANT, RACCOON } from './squirrel'
@@ -216,6 +217,57 @@ export class World {
   private skyTex: THREE.Texture
   private skyW = 1; private skyH = 1; private hfov = 0.6
   private batches: Batch[] = []
+  /** v26 세계 그림으로 바꿀 수 있는 묶음과 원래 배치·원래 그림 */
+  private skins: [Batch, BB[]][] = []
+  private smallsB!: Batch
+  private skinOrig: THREE.Texture[] | null = null
+  private skinTex: THREE.Texture[] = []
+  /** v26 세계 n 의 그림(없으면 제1세계 그림으로 되돌림). 그리기 횟수는 늘지 않는다 */
+  setArt(n: number, art: { sheet: HTMLImageElement; far?: HTMLImageElement; uv: WorldArt } | null) {
+    const all: [Batch, BB[]][] = [...this.skins, [this.smallsB, this.smallsList]]
+    const mats = all.map(([b]) => (b.meshes[0].material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture)
+    this.skinOrig ??= mats
+    for (const t of this.skinTex) t.dispose()
+    this.skinTex = []
+    if (!art) { all.forEach(([b, items], i) => b.restyle(this.skinOrig![i], items)); return }
+    const sheet = mkTex(art.sheet, { aniso: 2 }); this.skinTex.push(sheet)
+    const far = art.far ? mkTex(art.far, { aniso: 2 }) : null; if (far) this.skinTex.push(far)
+    const U = art.uv
+    const trees = U.tree.length ? U.tree : U.big, bigs = U.big.length ? U.big : U.small, smalls = U.small.length ? U.small : bigs
+    const tall = U.fac.filter(u => u[4] < 0.85), wide = U.fac.filter(u => u[4] >= 0.85)
+    let seed = n * 7919
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    const pickOf = (l: number[][]) => l[Math.floor(rnd() * l.length) % l.length]
+    const narrow = trees.filter(u => u[4] < 0.75).length ? trees.filter(u => u[4] < 0.75) : [trees.reduce((a, u) => u[4] < a[4] ? u : a, trees[0])]
+    all.forEach(([b, items], bi) => {
+      // 대나무 회랑은 세계 그림에 대나무가 없으니 1/3만 가는 나무로 바꾸고 나머지는 숨긴다(길 옆이 답답하지 않게)
+      if (b === this.skins[3]?.[0]) {
+        b.restyle(sheet, items.map(it => {
+          if (rnd() > 0.34) return { w: 0, h: 0, uv: narrow[0] }
+          const uv = pickOf(narrow), h = Math.min(9, Math.max(5, it.h)) * (0.85 + rnd() * 0.25)
+          return { w: Math.min(h * uv[4], 3.6), h, uv }
+        }))
+        return
+      }
+      if (items[0]?.r === 'far') {
+        if (!far) { b.restyle(this.skinOrig![bi], items); return }
+        const a = art.uv.far ?? 1.78
+        b.restyle(far, items.map(it => { const h = it.h * 1.15; return { w: h * a, h, uv: [0, 0, 1, 1] } }))
+        return
+      }
+      b.restyle(sheet, items.map(it => {
+        const role = it.r ?? 'small'
+        let uv: number[], h: number
+        if (role === 'tree') { uv = pickOf(trees); h = Math.min(12.5, Math.max(5.5, it.h)) * (0.85 + rnd() * 0.3); h = Math.min(h, 5.8 / uv[4]) }   // 옆으로 넓은 나무는 길을 덮지 않게 폭 5.8m 까지
+        else if (role === 'big') { uv = pickOf(bigs); h = 1.1 + rnd() * 1.9; h = Math.min(h, 3.6 / uv[4]) }
+        else if (role === 'fac') { uv = pickOf(tall.length ? tall : U.fac.length ? U.fac : bigs); h = 1.5 + rnd() * 0.7 }
+        else if (role === 'facw') { uv = pickOf(wide.length ? wide : U.fac.length ? U.fac : bigs); h = (uv[4] >= 0.85 ? 3.2 : 2.4) + rnd() * 1.0 }
+        else { uv = pickOf(smalls); h = Math.min(1.25, Math.max(0.35, it.h)) * (0.9 + rnd() * 0.35) }
+        return { w: h * uv[4], h, uv }
+      }))
+    })
+  }
+  private smallsList: BB[] = []
   private waterTex: THREE.Texture
   private waterTex2: THREE.Texture
   private pondTex!: THREE.Texture
@@ -356,6 +408,7 @@ export class World {
 
     // 코스 배치(고정 시드 → 매번 같은 숲)
     const course = buildCourse()
+    this.smallsList = course.smalls
     // 나무 발밑 그림자
     const sg = new THREE.PlaneGeometry(1, 0.6); sg.rotateX(-Math.PI / 2)
     const shadows = new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.42, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), course.shadows.length)
@@ -364,17 +417,20 @@ export class World {
 
     const tex = (im: HTMLImageElement) => mkTex(im, { aniso: 2 })
     const one = (_im: HTMLImageElement, x: number, d: number, h: number, aspect: number) => { const p = toWorld(d, x); return [{ x: p.X, z: p.Z, y: groundAt(p.X, p.Z), w: h * aspect, h, uv: [0, 0, 1, 1], lod: 0, tint: 1 }] }
+    // v26 세계 그림 바꾸기용으로 먼 숲·나무·새 나무·대나무·풀꽃 묶음과 원래 배치를 기억해 둔다
+    const bForest = new Batch(this.scene, tex(img.forest_far), course.forest, 5, 0.16, 0.22)   // 먼 숲 판: 가장자리를 흐리게 지워 사각형 테두리가 안 보이게
+    const bTrees = new Batch(this.scene, tex(img.trees), course.trees, 6, 0, 0, 0.014)
+    const bTrees2 = new Batch(this.scene, tex(img.props2), course.trees2, 6, 0, 0, 0.012)   // v16 새 나무·바위
+    const bBamboo = new Batch(this.scene, tex(img.bamboo), course.bamboo, 6, 0, 0, 0.022)
+    this.skins = [[bForest, course.forest], [bTrees, course.trees], [bTrees2, course.trees2], [bBamboo, course.bamboo]]
     this.batches.push(
-      new Batch(this.scene, tex(img.forest_far), course.forest, 5, 0.16, 0.22),   // 먼 숲 판: 가장자리를 흐리게 지워 사각형 테두리가 안 보이게
-      new Batch(this.scene, tex(img.trees), course.trees, 6, 0, 0, 0.014),
-      new Batch(this.scene, tex(img.props2), course.trees2, 6, 0, 0, 0.012),   // v16 새 나무·바위
-      new Batch(this.scene, tex(img.bamboo), course.bamboo, 6, 0, 0, 0.022),
+      bForest, bTrees, bTrees2, bBamboo,
       new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 5.7, REST.pavilion, 6.2 / atlas.single.pavilion, atlas.single.pavilion), 6),
       new Batch(this.scene, tex(img.pagoda), one(img.pagoda, -3.5, REST.pagoda, 4.2, atlas.single.pagoda), 6),
       new Batch(this.scene, tex(img.deer), one(img.deer, 3.3, this.deer.d, 1.5, atlas.single.deer), 7),
       new Batch(this.scene, tex(img.stream_rocks), course.rocks, 7),
       new Batch(this.scene, tex(img.lantern), course.lanterns, 7),
-      new Batch(this.scene, tex(img.smalls), course.smalls, 8, 0, 0, 0.05),
+      this.smallsB = new Batch(this.scene, tex(img.smalls), course.smalls, 8, 0, 0, 0.05),
       // v8 경내: 연못 연꽃, 마당의 큰 석탑, 오른쪽 정자(종각 자리)
       new Batch(this.scene, tex(img.lotus), course.pondLotus, 7),
       // v16: 마당 가운데는 천왕문(아래에서 따로), 큰 석탑은 마당 왼쪽으로
