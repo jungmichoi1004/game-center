@@ -24,6 +24,8 @@ export interface AskDeps {
   world: () => number
   suggest: (pick: number[]) => void
   hint: () => void
+  /** v30 지혜 경주 중이면 친구 답 받는 시간이 짧다(운영 설정, 처음 60초) */
+  race?: () => boolean
 }
 
 function loadScript(src: string) {
@@ -54,7 +56,7 @@ export function createAskFriend(d: AskDeps) {
   async function create(sh: Shown): Promise<Cur | null> {
     const base = { qid: sh.q.id, counts: sh.choices.map(() => 0), seqs: [], n: 0, state: 'open' as const, ended: false }
     if (serverOn) {
-      const r = await askCreate({ qid: sh.q.id, version: sh.q.version, order: sh.order, world: d.world(), mode: 'free' })
+      const r = await askCreate({ qid: sh.q.id, version: sh.q.version, order: sh.order, world: d.world(), mode: d.race?.() ? 'race' : 'free' })
       if (!r) return null
       return { ...base, key: r.key, url: pageUrl(r.key), demo: false, createdAt: r.createdAt, offset: r.now - Date.now(), deadline: r.deadline }
     }
@@ -65,7 +67,7 @@ export function createAskFriend(d: AskDeps) {
       answer: ans, explain: q.explain, why: q.why ? sh.order.map(i => q.why![i] ?? '') : null, refs: q.refs.map(r => r.t) }
     const t = Date.now()
     try { localStorage.setItem('gow.demoask.' + key, JSON.stringify({ payload, answers: {} })) } catch { /* */ }
-    return { ...base, key, url: pageUrl(key, '&d=' + b64url(JSON.stringify(payload))), demo: true, createdAt: t, offset: 0, deadline: t + 1800e3 }
+    return { ...base, key, url: pageUrl(key, '&d=' + b64url(JSON.stringify(payload))), demo: true, createdAt: t, offset: 0, deadline: t + (d.race?.() ? 60e3 : 1800e3) }
   }
   /** 미리보기 가상 친구: 4~18초 사이에 3~5명이 답한다(대체로 맞게, 가끔 틀리게) */
   function demoFriends(c: Cur, sh: Shown) {

@@ -162,3 +162,18 @@ export async function askClose(key: string, solved: boolean) {
   const tok = await token(); if (!tok) return
   await call('POST', `/ask/${encodeURIComponent(key)}/close`, { solved }, tok)
 }
+
+// ── v30 5단계 지혜 경주(§41, §60) ──
+export interface RacePlayer { id: string; slot: number; name: string; char: string; d: number; x: number; clip: string; phase: string; finishMs: number | null; misses: number; hints: number; asks: number; checked: boolean; gone: boolean; left: boolean; host: boolean; age: number }
+export interface RaceRoom { code: string; world: number; state: 'lobby' | 'run' | 'done'; startAt: number | null; endAt: number | null; seed: number; next: string | null; host: boolean; limitMs: number; stopD: number }
+export interface RaceView { ok: true; now: number; room: RaceRoom; you: string | null; me: { d: number; x: number; phase: string; finishMs: number | null; slot: number } | null; players: RacePlayer[]; cheers: { id: number; from: string; name: string; ago: number }[]; status?: number }
+export interface RaceErr { ok: false; error: string; status?: number }
+/** 경주 요청. 서버가 없으면 null, 끊기면 null, 거절이면 { ok:false, error } */
+export async function raceCall(path: string, body: unknown = {}): Promise<RaceView | RaceErr | null> {
+  const tok = await token(); if (!tok) return null
+  const t0 = Date.now()
+  const r = await call('POST', '/race' + path, body, tok)
+  if (!r) return null
+  if (r.ok && r.room) { (r as RaceView & { rtt?: number }).rtt = Date.now() - t0; return r as RaceView }
+  return { ok: false, error: typeof r.error === 'string' ? r.error : 'error', status: r.status }
+}

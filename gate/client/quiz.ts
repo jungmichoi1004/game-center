@@ -75,8 +75,22 @@ const LINKED = 'gow.learn.linked'
 /** 시험용: 다음 물음을 이 문제로(window.__quiz.forceNext) */
 let forced: string | null = null
 export function forceNext(id: string | null) { forced = id }
+/** v30 지혜 경주: 모두에게 같은 차례로 내는 물음(경주 중에는 개인 학습 기록을 섞지 않는다 §26) */
+let raceNext: (() => Question | null) | null = null
+export function setRaceDeck(f: (() => Question | null) | null) { raceNext = f }
+/** v30 경주 물음 묶음: 그 세계의 가장 쉬운 난이도 하나(모자라면 다음 난이도까지), 풀이 시간이 비슷한 4지선다·참거짓만 */
+export function racePool(world: number): Question[] {
+  const n = Math.max(1, Math.min(FILES.length, world)), lv = LEVELS[n - 1]
+  const all = [...banks[n - 1], ...BANK_ALL.filter(isLive)].filter(q => typeOf(q) === 'choice' || typeOf(q) === 'ox')
+  for (let k = 1; k <= lv.length; k++) {
+    const pool = all.filter(q => lv.slice(0, k).includes(q.level))
+    if (pool.length >= 6 || k === lv.length) return pool.length ? pool.sort((a, b) => a.id < b.id ? -1 : 1) : all.sort((a, b) => a.id < b.id ? -1 : 1)
+  }
+  return all
+}
 export function pickQuestion(exclude?: string, rnd = Math.random): Question {
   if (forced) { const f = ALL_QUESTIONS.find(q => q.id === forced); forced = null; if (f) return f }
+  if (raceNext) { const q = raceNext(); if (q) return q }
   let seen = load<string[]>(SEEN, [])
   const linked = learnedConcepts()
   if (linked.size) {

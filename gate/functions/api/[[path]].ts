@@ -12,6 +12,7 @@
  *  - v29 4단계: POST /api/spend(힌트·문제 바꾸기 크레딧), GET /api/content/review(관리자 승인 상태),
  *          친구에게 묻기 POST /api/ask · GET /api/ask/:key(친구 페이지, 로그인 없음) · POST /api/ask/:key/answer · GET /api/ask/:key/tally · POST /api/ask/:key/close,
  *          관리자 /api/admin/*(x-admin-key = ADMIN_KEY, 24자 이상)
+ *  - v30 5단계 지혜 경주: POST /api/race(방 만들기) · /race/:code/join · /start(방장) · /tick(1.5초마다 자리·방 소식) · /finish(정답 확인 후 도착) · /cheer · /again(재경주) · /leave
  *  - DB 바인딩(DB)이 없으면 모든 요청에 503 server_off → 게임은 기기 저장으로 그대로 돈다.
  * 키·토큰 값은 로그에 남기지 않는다.
  */
@@ -392,6 +393,210 @@ app.post('/ask/:key/close', async c => {
   const o = await ownAsk(c); if (o.err) return o.err
   const b = await c.req.json().catch(() => null) as { solved?: unknown } | null
   await c.env.DB!.prepare('UPDATE asks SET closed_at = COALESCE(closed_at, ?), solved = ? WHERE key_hash = ?').bind(now(), b?.solved === true ? 1 : 0, o.a.key_hash).run()
+  return c.json({ ok: true })
+})
+
+// ── v30 5단계 다자간 지혜 경주(§41, §60): 경기방 · 동시 출발 · 서버 기준 시각 · 서버가 검증한 순위 ──
+//  · 시간은 모두 서버 시각(start_at 부터). 카카오톡으로 넘어가 있거나 명상 중에도 계속 흐른다
+//  · 이동은 서버가 빠르기를 확인해 자른다(RACE_V_MAX). 도착은 관문 물음의 정답을 서버가 다시 확인한 뒤에만
+//  · 끊겼다 다시 들어오면 마지막 자리에서 이어 달린다(같은 수행자 토큰)
+export const RACE = { MAX: 8, MIN: 2, V_MAX: 6, MIN_MS: 25000, COUNT_MS: 5000, LIMIT_MS: 15 * 60e3, LOBBY_MS: 30 * 60e3, GONE_MS: 20000, STOP_D: 114, PER_DAY: 40 }
+const RACE_PHASES = new Set(['lobby', 'run', 'quiz', 'sit', 'ask', 'done'])
+const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const codeOk = (s: string) => /^[A-HJKMNP-Z2-9]{5}$/.test(s)
+function newCode() { const b = crypto.getRandomValues(new Uint8Array(5)); return [...b].map(v => CODE_ABC[v % CODE_ABC.length]).join('') }
+const newTag = () => [...crypto.getRandomValues(new Uint8Array(5))].map(v => v.toString(16).padStart(2, '0')).join('')
+/** 경기에서 쓸 이름: 회원이면 별명, 아니면 보낸 이름(한글·영문·숫자 1~8자), 그것도 없으면 「수행자 n」 */
+function raceName(member: string | null, asked: unknown, slot: number) {
+  if (member) return member.slice(0, 12)
+  const s = typeof asked === 'string' ? asked.normalize('NFC').replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 8) : ''
+  return s || `수행자 ${slot + 1}`
+}
+async function raceRow(db: D1Database, code: string) {
+  return codeOk(code) ? db.prepare('SELECT * FROM races WHERE code = ?').bind(code).first<any>() : null
+}
+/** 모두 도착했거나(나간 사람·오래 끊긴 사람 빼고) 제한 시간이 지나면 경기 끝 */
+async function settleRace(db: D1Database, r: any, t: number) {
+  if (r.state !== 'run' || t < r.start_at) return r
+  const rows = await db.prepare('SELECT finish_ms, at, left_at FROM race_players WHERE code = ?').bind(r.code).all<any>()
+  const live = (rows.results ?? []).filter(p => !p.left_at && (p.finish_ms !== null || t - p.at < 3 * 60e3))
+  const allIn = live.length > 0 && live.every(p => p.finish_ms !== null)
+  if (allIn || t > r.start_at + RACE.LIMIT_MS) {
+    await db.prepare("UPDATE races SET state = 'done', end_at = ? WHERE code = ? AND state = 'run'").bind(t, r.code).run()
+    return { ...r, state: 'done', end_at: t }
+  }
+  return r
+}
+async function raceView(db: D1Database, r: any, pid: number, t: number, since = 0) {
+  const rows = await db.prepare('SELECT * FROM race_players WHERE code = ? ORDER BY slot').bind(r.code).all<any>()
+  const list = (rows.results ?? []).filter(p => !(r.state === 'lobby' && p.left_at))
+  const mine = list.find(p => p.player_id === pid)
+  const cheers = since >= 0 ? await db.prepare('SELECT id, from_tag, from_name, at FROM race_cheers WHERE code = ? AND id > ? ORDER BY id DESC LIMIT 10').bind(r.code, since).all<any>() : { results: [] }
+  return {
+    ok: true, now: t,
+    room: { code: r.code, world: r.world, state: r.state, startAt: r.start_at, endAt: r.end_at, seed: r.seed, next: r.next_code, host: r.host_id === pid, limitMs: RACE.LIMIT_MS, stopD: RACE.STOP_D },
+    you: mine ? mine.tag : null,
+    me: mine ? { d: mine.d, x: mine.x, phase: mine.phase, finishMs: mine.finish_ms, slot: mine.slot } : null,
+    players: list.map(p => ({ id: p.tag, slot: p.slot, name: p.name, char: p.char_id, d: p.d, x: p.x, clip: p.clip, phase: p.phase, finishMs: p.finish_ms,
+      misses: p.misses, hints: p.hints, asks: p.asks, checked: p.flags < 3, gone: !p.left_at && p.finish_ms === null && t - p.at > RACE.GONE_MS, left: !!p.left_at, host: p.player_id === r.host_id, age: t - p.at })),
+    cheers: (cheers.results ?? []).reverse().map((c: any) => ({ id: c.id, from: c.from_tag, name: c.from_name, ago: t - c.at })),
+  }
+}
+async function joinRace(db: D1Database, r: any, pid: number, b: any, t: number) {
+  const have = await db.prepare('SELECT slot, left_at FROM race_players WHERE code = ? AND player_id = ?').bind(r.code, pid).first<any>()
+  if (have) {   // 다시 들어오기(끊김 복구). 나갔던 사람도 경기 중이면 이어서
+    await db.prepare('UPDATE race_players SET left_at = NULL, at = ? WHERE code = ? AND player_id = ?').bind(t, r.code, pid).run()
+    return null
+  }
+  if (r.state !== 'lobby') return 'started'
+  const cnt = await db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(slot), -1) AS s FROM race_players WHERE code = ? AND left_at IS NULL').bind(r.code).first<{ n: number; s: number }>()
+  if ((cnt?.n ?? 0) >= RACE.MAX) return 'full'
+  const p = await db.prepare('SELECT world_sub, nickname FROM players WHERE id = ?').bind(pid).first<{ world_sub: string | null; nickname: string | null }>()
+  const used = await db.prepare('SELECT slot FROM race_players WHERE code = ?').bind(r.code).all<{ slot: number }>()
+  const taken = new Set((used.results ?? []).map(u => u.slot)); let slot = 0; while (taken.has(slot)) slot++
+  const charId = typeof b?.char === 'string' && /^[a-z]{2,16}$/.test(b.char) ? b.char : 'monk'
+  await db.prepare('INSERT INTO race_players (code, player_id, slot, tag, name, char_id, joined_at, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(r.code, pid, slot, newTag(), raceName(p?.world_sub ? p.nickname : null, b?.name, slot), charId, t, t).run()
+  return null
+}
+const raceAuth = async (c: any, next: () => Promise<void>) => { const p = await playerOf(c, false); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() }
+app.use('/race', raceAuth)
+app.use('/race/*', raceAuth)
+// 경기방 만들기(만든 사람이 첫 참가자)
+app.post('/race', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM races WHERE host_id = ? AND created_at > ?').bind(pid, t - 24 * 3600e3).first<{ n: number }>()
+  if ((n?.n ?? 0) >= RACE.PER_DAY) return c.json({ ok: false, error: 'too_many' }, 429)
+  let code = newCode()
+  for (let i = 0; i < 4 && await raceRow(db, code); i++) code = newCode()
+  await db.prepare("INSERT INTO races (code, host_id, world, state, created_at) VALUES (?, ?, ?, 'lobby', ?)").bind(code, pid, int(b?.world, 1, 10) ?? 1, t).run()
+  const r = await raceRow(db, code)
+  await joinRace(db, r, pid, b, t)
+  return c.json(await raceView(db, r, pid, t))
+})
+app.post('/race/:code/join', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  let r = await raceRow(db, c.req.param('code').toUpperCase())
+  if (!r || (r.state === 'lobby' && t - r.created_at > RACE.LOBBY_MS)) return c.json({ ok: false, error: 'not_found' }, 404)
+  const b = await c.req.json().catch(() => null)
+  const err = await joinRace(db, r, pid, b, t)
+  if (err) return c.json({ ok: false, error: err }, 409)
+  r = await settleRace(db, r, t)
+  return c.json(await raceView(db, r, pid, t))
+})
+// 출발(방을 만든 사람만, 2명 이상). 5초 뒤 서버 시각으로 모두 함께
+app.post('/race/:code/start', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const r = await raceRow(db, c.req.param('code'))
+  if (!r) return c.json({ ok: false, error: 'not_found' }, 404)
+  if (r.host_id !== pid) return c.json({ ok: false, error: 'not_host' }, 403)
+  if (r.state !== 'lobby') return c.json({ ok: false, error: 'started' }, 409)
+  const cnt = await db.prepare('SELECT COUNT(*) AS n FROM race_players WHERE code = ? AND left_at IS NULL AND at > ?').bind(r.code, t - RACE.GONE_MS).first<{ n: number }>()
+  if ((cnt?.n ?? 0) < RACE.MIN) return c.json({ ok: false, error: 'need_two' }, 409)
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 2147483647 || 1
+  await db.batch([
+    db.prepare("UPDATE races SET state = 'run', start_at = ?, seed = ? WHERE code = ? AND state = 'lobby'").bind(t + RACE.COUNT_MS, seed, r.code),
+    db.prepare("DELETE FROM race_players WHERE code = ? AND left_at IS NOT NULL").bind(r.code),
+    db.prepare("UPDATE race_players SET phase = 'run', d = 0 WHERE code = ?").bind(r.code),
+  ])
+  return c.json(await raceView(db, (await raceRow(db, r.code))!, pid, t))
+})
+// 내 자리 알리기 + 방 소식 받기(1.5초마다). 빠르기는 서버가 확인해 자른다
+app.post('/race/:code/tick', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  let r = await raceRow(db, c.req.param('code'))
+  if (!r) return c.json({ ok: false, error: 'not_found' }, 404)
+  const me0 = await db.prepare('SELECT * FROM race_players WHERE code = ? AND player_id = ?').bind(r.code, pid).first<any>()
+  if (!me0) return c.json({ ok: false, error: 'not_member' }, 403)
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  let d = num(b?.d, -5, RACE.STOP_D + 40) ?? me0.d
+  const x = num(b?.x, -6, 6) ?? me0.x
+  const clip = typeof b?.clip === 'string' && CLIPS.has(b.clip) ? b.clip : 'walk'
+  let phase = typeof b?.phase === 'string' && RACE_PHASES.has(b.phase) ? b.phase : me0.phase
+  let flags = me0.flags
+  if (r.state === 'lobby' || t < (r.start_at ?? Infinity)) { d = Math.min(d, 0.5); if (r.state === 'lobby') phase = 'lobby' }
+  else if (me0.finish_ms === null) {
+    const from = Math.max(me0.at, r.start_at), allow = me0.d + RACE.V_MAX * Math.max(0, t - from) / 1000 + 2
+    if (d > allow) { if (d - allow > 3) flags++; d = allow }
+    if (phase === 'done') phase = 'quiz'          // 도착은 /finish 로만
+  } else { d = Math.max(d, me0.d); phase = 'done' }
+  await db.prepare('UPDATE race_players SET d = ?, x = ?, clip = ?, phase = ?, at = ?, flags = ?, left_at = NULL WHERE code = ? AND player_id = ?')
+    .bind(d, x, clip, phase, t, flags, r.code, pid).run()
+  r = await settleRace(db, r, t)
+  return c.json(await raceView(db, r, pid, t, int(b?.since, 0, 1e12) ?? 0))
+})
+// 도착: 관문 물음의 정답을 서버가 다시 확인. 시각은 기기가 잰 서버 시각을 받되, 마지막 소식과 지금 사이로 자른다(끊김 복구)
+app.post('/race/:code/finish', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  let r = await raceRow(db, c.req.param('code'))
+  if (!r || r.state === 'lobby' || t < r.start_at) return c.json({ ok: false, error: 'not_running' }, 409)
+  const me0 = await db.prepare('SELECT * FROM race_players WHERE code = ? AND player_id = ?').bind(r.code, pid).first<any>()
+  if (!me0) return c.json({ ok: false, error: 'not_member' }, 403)
+  if (me0.finish_ms !== null) return c.json(await raceView(db, r, pid, t))
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const q = typeof b?.qid === 'string' ? QUESTIONS.get(b.qid) : undefined
+  if (!b || !q || !isPerm(b.order, q.choices.length)) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const ans = shownAnswer(q, b.order as number[]), ty = typeOf(q)
+  const pick = Array.isArray(b.pick) ? (b.pick as unknown[]).map(Number) : [Number(b.pick)]
+  const right = ty === 'multi' ? [...pick].sort((x, y) => x - y).join(',') === ans.join(',') : ty === 'order' ? pick.join(',') === ans.join(',') : pick.length === 1 && pick[0] === ans[0]
+  if (!right) return c.json({ ok: false, error: 'wrong' }, 400)
+  const d = Math.max(me0.d, num(b.d, 0, RACE.STOP_D + 40) ?? 0)
+  const allow = me0.d + RACE.V_MAX * Math.max(0, t - Math.max(me0.at, r.start_at)) / 1000 + 2
+  if (Math.min(d, allow) < RACE.STOP_D - 4) return c.json({ ok: false, error: 'not_arrived' }, 409)
+  const at = int(b.at, 0, 1e15) ?? t
+  const fin = Math.max(Math.min(at, t), Math.min(me0.at, t)) - r.start_at
+  const flags = me0.flags + (fin < RACE.MIN_MS ? 3 : 0)
+  await db.prepare("UPDATE race_players SET finish_ms = ?, phase = 'done', d = ?, at = ?, misses = ?, hints = ?, asks = ?, flags = ? WHERE code = ? AND player_id = ?")
+    .bind(Math.max(fin, 0), Math.min(Math.max(d, RACE.STOP_D), allow + 1), t, int(b.misses, 0, 50) ?? 0, int(b.hints, 0, 50) ?? 0, int(b.asks, 0, 20) ?? 0, flags, r.code, pid).run()
+  r = await settleRace(db, r, t)
+  return c.json(await raceView(db, r, pid, t))
+})
+// 응원(먼저 도착한 사람 → 달리는 사람들). 3초에 한 번
+app.post('/race/:code/cheer', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const r = await raceRow(db, c.req.param('code'))
+  const me0 = r ? await db.prepare('SELECT tag, name FROM race_players WHERE code = ? AND player_id = ?').bind(r.code, pid).first<any>() : null
+  if (!r || !me0) return c.json({ ok: false, error: 'not_member' }, 403)
+  const last = await db.prepare('SELECT at FROM race_cheers WHERE code = ? AND from_tag = ? ORDER BY id DESC LIMIT 1').bind(r.code, me0.tag).first<{ at: number }>()
+  if (last && t - last.at < 3000) return c.json({ ok: false, error: 'slow_down' }, 429)
+  await db.prepare('INSERT INTO race_cheers (code, from_tag, from_name, at) VALUES (?, ?, ?, ?)').bind(r.code, me0.tag, me0.name, t).run()
+  return c.json({ ok: true })
+})
+// 재경주: 같은 세계로 새 방을 만들고 옛 방에 알린다(다른 사람들은 「다시 달리기」로 들어옴)
+app.post('/race/:code/again', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const r = await raceRow(db, c.req.param('code'))
+  const mine = r ? await db.prepare('SELECT name, char_id FROM race_players WHERE code = ? AND player_id = ?').bind(r.code, pid).first<any>() : null
+  if (!r || !mine) return c.json({ ok: false, error: 'not_member' }, 403)
+  if (r.state !== 'done') return c.json({ ok: false, error: 'not_done' }, 409)
+  if (r.next_code) {
+    const nr = await raceRow(db, r.next_code)
+    if (nr) { const err = await joinRace(db, nr, pid, { name: mine.name, char: mine.char_id }, t); if (err) return c.json({ ok: false, error: err }, 409); return c.json(await raceView(db, nr, pid, t)) }
+  }
+  let code = newCode()
+  for (let i = 0; i < 4 && await raceRow(db, code); i++) code = newCode()
+  await db.batch([
+    db.prepare("INSERT INTO races (code, host_id, world, state, created_at) VALUES (?, ?, ?, 'lobby', ?)").bind(code, pid, r.world, t),
+    db.prepare('UPDATE races SET next_code = COALESCE(next_code, ?) WHERE code = ?').bind(code, r.code),
+  ])
+  const fresh = await raceRow(db, r.code)
+  const nr = (await raceRow(db, fresh.next_code))!
+  const err = await joinRace(db, nr, pid, { name: mine.name, char: mine.char_id }, t)
+  if (err) return c.json({ ok: false, error: err }, 409)
+  return c.json(await raceView(db, nr, pid, t))
+})
+app.post('/race/:code/leave', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const r = await raceRow(db, c.req.param('code'))
+  if (!r) return c.json({ ok: false, error: 'not_found' }, 404)
+  if (r.state === 'lobby') await db.prepare('DELETE FROM race_players WHERE code = ? AND player_id = ?').bind(r.code, pid).run()
+  else await db.prepare('UPDATE race_players SET left_at = ? WHERE code = ? AND player_id = ? AND finish_ms IS NULL').bind(t, r.code, pid).run()
+  // 방장이 로비에서 나가면 다음 사람이 방장
+  if (r.state === 'lobby' && r.host_id === pid) {
+    const nx = await db.prepare('SELECT player_id FROM race_players WHERE code = ? ORDER BY slot LIMIT 1').bind(r.code).first<{ player_id: number }>()
+    if (nx) await db.prepare('UPDATE races SET host_id = ? WHERE code = ?').bind(nx.player_id, r.code).run()
+  }
   return c.json({ ok: true })
 })
 

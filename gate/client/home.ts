@@ -42,7 +42,7 @@ export function addJournal(e: JournalEntry) {
 function journal(): JournalEntry[] { try { return JSON.parse(localStorage.getItem(JKEY) || '[]') } catch { return [] } }
 const fmtSec = (s: number) => s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`
 
-export function setupHome(opts: { start: () => void; settings: () => void; credits: () => number; pick: (n: number) => void; onJournal?: () => void }) {
+export function setupHome(opts: { start: () => void; settings: () => void; credits: () => number; pick: (n: number) => void; onJournal?: () => void; race?: () => void }) {
   const note = $('title-note'), base = note.textContent
   let noteT = 0
   const say = (t: string) => { note.textContent = t; clearTimeout(noteT); noteT = window.setTimeout(() => { note.textContent = base }, 3200) }
@@ -84,7 +84,8 @@ export function setupHome(opts: { start: () => void; settings: () => void; credi
   $('btn-close-journal').addEventListener('click', () => $('journal').classList.add('hide'))
   // 보관함 = 지금은 수행일지의 크레딧과 같은 기록(아이템 보관은 서버가 생기면)
   $('m-box').addEventListener('click', openJournal)
-  $('btn-race').addEventListener('click', () => say('지혜 경주는 여러 사람이 함께하는 기능으로, 다음 단계에 열립니다'))
+  // v30 지혜 경주(5단계)
+  $('btn-race').addEventListener('click', () => opts.race ? opts.race() : say('지혜 경주는 다음 단계에 열립니다'))
   $('m-friends').addEventListener('click', () => say('인연은 원브레인월드 로그인과 함께 열립니다'))
   $('m-settings').addEventListener('click', opts.settings)
   return openJournal

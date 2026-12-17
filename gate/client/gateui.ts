@@ -34,6 +34,13 @@ export interface GateDeps {
   onEnter: () => void
   /** v14 석탑의 물음(제2관문)을 푼 뒤 「여정 마치기」 */
   onFinish: () => void
+  /** v30 지혜 경주 중인가(오답 명상을 건너뛸 수 없음, 친구에게 묻기 60초) */
+  race?: () => boolean
+  /** v30 제1관문 정답(경주 도착) · 오답 · 힌트 · 친구에게 묻기 */
+  onCorrect?: (sh: Shown, pick: number[]) => void
+  onMiss?: () => void
+  onHint?: () => void
+  onAsk?: () => void
 }
 
 export function createGateUi(deps: GateDeps) {
@@ -52,10 +59,15 @@ export function createGateUi(deps: GateDeps) {
   function setMode(m: 1 | 2) {
     mode = m
     $('q-kicker').textContent = m === 1 ? `제1관문 · ${WORLD1.gate}` : '제2관문 · 천왕문의 물음'
-    $('btn-again').textContent = m === 1 ? '문 안으로 들어가기' : '여정 마치기'
+    $('btn-again').textContent = m === 1 ? (racing() ? '경주 기록 보기' : '문 안으로 들어가기') : '여정 마치기'
   }
   let sayTimer = 0
   const worldNo = () => deps.worldN?.() ?? 1
+  const racing = () => !!deps.race?.()
+  /** v30 경주: 오답 명상이 끝나기 전에는 다시 답할 수 없다(경기 시간은 계속 흐름 §36) */
+  let sitLeft = 0
+  let lastPick: number[] = []
+  let askedThis = false
 
   const setPhase = (p: Phase) => { phase = p; document.body.dataset.gate = p; deps.onPhase(p) }
 
@@ -142,6 +154,7 @@ export function createGateUi(deps: GateDeps) {
       return false
     }
     hintsUsed++
+    deps.onHint?.()
     $('q-credit').textContent = `크레딧 ${totalCredit()}`
     return true
   }
@@ -170,6 +183,7 @@ export function createGateUi(deps: GateDeps) {
     const q = pickQuestion(lastId)
     lastId = q.id
     ask.end(false)   // 앞 물음을 친구에게 물었으면 닫는다(그 답이 새 물음으로 넘어오지 않게)
+    askedThis = false
     shown = present(q); hintsUsed = 0; tries = 0; misses = 0; wrong = new Set(); picks = []; shownAt = performance.now()
     render()
   }
@@ -189,6 +203,7 @@ export function createGateUi(deps: GateDeps) {
     const btn = $('q-choices').querySelector<HTMLButtonElement>(`button[data-i="${i}"]`)
     $('q-choices').querySelectorAll('button').forEach(b => (b as HTMLButtonElement).disabled = true)
     btn?.classList.add('picked')
+    lastPick = [i]
     await sleep(520)
     if (isRight(shown, i)) correct(btn)
     else miss(i, btn)
@@ -199,6 +214,7 @@ export function createGateUi(deps: GateDeps) {
     tries++
     $('q-choices').querySelectorAll('button').forEach(b => (b as HTMLButtonElement).disabled = true)
     $<HTMLButtonElement>('btn-submit').disabled = true
+    lastPick = picks.slice()
     await sleep(420)
     if (isRight(shown, picks)) correct(null)
     else { picks = []; miss(-1, null) }
@@ -210,6 +226,7 @@ export function createGateUi(deps: GateDeps) {
     if (!btn) $('q-choices').querySelectorAll('button.on').forEach(b => b.classList.add('right'))
     record(shown.q.id, true, tries, hintsUsed, performance.now() - shownAt); markSeen(shown.q.id)
     ask.end(true)
+    if (mode === 1) deps.onCorrect?.(shown, lastPick)
     setPhase('opening')
     await sleep(700)
     closeSheet()
@@ -248,6 +265,7 @@ export function createGateUi(deps: GateDeps) {
     btn?.classList.add('soft-wrong')
     if (i >= 0) wrong.add(i)
     misses++
+    deps.onMiss?.()
     record(shown.q.id, false, tries, hintsUsed)
     await sleep(600)
     closeSheet()
@@ -266,7 +284,11 @@ export function createGateUi(deps: GateDeps) {
     let sec = SIT_SEC[Math.min(misses, SIT_SEC.length) - 1] ?? SIT_SEC[SIT_SEC.length - 1]
     clearInterval(sitTimer)
     $('breath-sec').textContent = `${sec}초`
-    sitTimer = window.setInterval(() => { sec--; $('breath-sec').textContent = sec > 0 ? `${sec}초` : ''; if (sec <= 0 || phase !== 'sitting') clearInterval(sitTimer) }, 1000)
+    // v30 경주: 숨 고르기가 끝날 때까지 다시 답하기·힌트·다른 물음 버튼을 잠근다(경기 시간은 계속 흐른다)
+    const lock = (on: boolean) => { for (const id of ['btn-sit-again', 'btn-sit-lamp', 'btn-sit-new']) $<HTMLButtonElement>(id).toggleAttribute('data-wait', on); $('sit-race').classList.toggle('hide', !on) }
+    sitLeft = racing() ? sec : 0
+    lock(sitLeft > 0)
+    sitTimer = window.setInterval(() => { sec--; sitLeft = Math.max(0, sitLeft - 1); if (!sitLeft) lock(false); $('breath-sec').textContent = sec > 0 ? `${sec}초` : ''; if (sec <= 0 || phase !== 'sitting') { clearInterval(sitTimer); lock(false); sitLeft = 0 } }, 1000)
   }
   /** v29 보충 학습(§36 반복 오답): 이 물음의 개념 힌트와 이어진 가르침 요약을 보여 준 뒤 새 물음 */
   function openStudy() {
@@ -283,6 +305,7 @@ export function createGateUi(deps: GateDeps) {
 
   async function backFromSit(withHint: boolean, fresh: boolean) {
     if (phase !== 'sitting') return
+    if (sitLeft > 0) { deps.toast(`경주 중에는 숨 고르기를 마친 뒤 다시 답합니다 · ${sitLeft}초`, 1800); return }
     if (withHint && shown && hintsUsed < shown.q.hints.length && !takeHint()) return
     $('sit-panel').classList.add('hide'); hideSay(); clearInterval(sitTimer)
     if (fresh) newQuestion()
@@ -304,12 +327,12 @@ export function createGateUi(deps: GateDeps) {
   $('btn-order-reset').addEventListener('click', () => { picks = []; syncPicks() })
   // v29 친구에게 묻기(§38~40): 공유 → 친구 답이 보기 옆에 「친구 n」으로 쌓인다. 답은 늘 내가 직접 고른다
   const ask = createAskFriend({
-    shown: () => shown, toast: deps.toast, world: () => worldNo(),
+    shown: () => shown, toast: deps.toast, world: () => worldNo(), race: racing,
     // 「다수 의견으로 도전」: 그 보기를 표시만 하고 제출은 하지 않는다
     suggest: (pick) => { if (!shown) return; if (shown.type === 'multi' || shown.type === 'order') { picks = pick.filter(i => !wrong.has(i)); syncPicks() } else { const b = $('q-choices').querySelector(`button[data-i="${pick[0]}"]`); b?.classList.add('fr-top'); b?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } },
     hint: () => hintNow(),
   })
-  $('btn-friend').addEventListener('click', () => { if (shown && phase === 'asking') ask.open() })
+  $('btn-friend').addEventListener('click', () => { if (shown && phase === 'asking') { if (!askedThis) { askedThis = true; deps.onAsk?.() } ask.open() } })
   // v29 문제 바꾸기(15 크레딧)
   $('btn-swap').addEventListener('click', () => {
     if (!shown || phase !== 'asking') return
@@ -320,6 +343,7 @@ export function createGateUi(deps: GateDeps) {
   $('btn-sit-lamp').addEventListener('click', () => backFromSit(true, false))
   $('btn-sit-new').addEventListener('click', () => {
     if (phase !== 'sitting' || !shown) return
+    if (sitLeft > 0) { deps.toast(`숨 고르기를 마친 뒤 고를 수 있어요 · ${sitLeft}초`, 1800); return }
     if (misses >= 2) { openStudy(); return }
     if (!spend('swap', shown.q.id)) { deps.toast(`다른 물음은 ${COST.swap} 크레딧이에요. 한 번 더 틀리면 보충 학습 후 새 물음을 무료로 받습니다`, 3600); return }
     void backFromSit(false, true)
@@ -405,7 +429,7 @@ export function createGateUi(deps: GateDeps) {
     reset() {
       introToken++; closeSheet(); hideSay()
       $('sit-panel').classList.add('hide'); $('btn-skip').classList.add('hide'); $('report-sheet').classList.add('hide')
-      ask.end(false); $('study').classList.add('hide'); clearInterval(sitTimer)
+      ask.end(false); $('study').classList.add('hide'); clearInterval(sitTimer); sitLeft = 0
       shown = null; setMode(1); setPhase('idle')
     },
   }

@@ -56,11 +56,13 @@ export class Together {
               private me: () => Me, private layer: HTMLElement, private max = 4, private shadow = true) {
     scene.add(this.group)
   }
-  get active() { return serverOn || demoOn }
+  /** v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자를 그린다 */
+  source: (() => Other[]) | null = null
+  get active() { return serverOn || demoOn || !!this.source }
 
   start() {
     if (!this.active) return
-    if (demoOn && !serverOn) {
+    if (demoOn && !serverOn && !this.source) {
       const m = this.me()
       this.bots = [
         { id: 'demo1', char: 'hanbok', name: '', d: m.d + 9, x: -0.7, v: 0.55, bowAt: 0, sit: 0 },
@@ -89,6 +91,7 @@ export class Together {
     try {
       const m = this.me(), bow = this.bowToSend
       this.bowToSend = false
+      if (this.source) { this.apply(this.source()); return }
       if (this.bots.length) { this.applyBots(); return }
       const r = await presence({ ...m, d: +m.d.toFixed(2), x: +m.x.toFixed(2), ...(bow ? { bow: true } : {}), ...(this.learn ? { learn: this.learn } : {}) })
       if (!r) { if (bow) this.bowToSend = true; return }

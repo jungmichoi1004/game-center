@@ -12,7 +12,8 @@ import { Learn, fillLearnList } from './learn'
 import { teachingById } from './learnlog'
 import { setupHome, addJournal } from './home'
 import { setupCharPick, loadChar, charCfg } from './chars'
-import { journeyQuiz, useWorldBank, WORLD1, applyReview, forceNext } from './quiz'
+import { journeyQuiz, useWorldBank, WORLD1, applyReview, forceNext, setRaceDeck } from './quiz'
+import { createRace } from './race'
 import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa } from './worlds'
 import { loadArt, hasArt } from './worldart'
 import { initNet, sendJourney, onMe, fetchReview } from './net'
@@ -126,33 +127,46 @@ loadAll(p => { $('load-bar').style.width = `${Math.round(p * 100)}%` }).then(l =
   $('btn-start').dataset.retry = '1'
 })
 
-$('btn-start').addEventListener('click', async () => {
+$('btn-start').addEventListener('click', () => {
   if ($('btn-start').dataset.retry) { location.reload(); return }
   if (!loaded) return
+  unlockSound()
+  void beginJourney()
+})
+let unlocking: Promise<unknown> | null = null
+/** 터치 이벤트 안에서 바로 호출(아이폰 소리·음성 허용) */
+function unlockSound() {
+  if (!loaded || unlocking) return
+  sound ??= new Sound(loaded.sounds)
+  voice.unlock()
+  unlocking = sound.unlock()
+}
+/** 여행 화면 열기. raceWorld 가 있으면 v30 지혜 경주(그 세계, 경기방이 출발시킴) */
+async function beginJourney(raceWorld?: number) {
+  if (!loaded || world) return
   $('btn-start').setAttribute('disabled', '')
-  sound = new Sound(loaded.sounds)
-  voice.unlock()                          // 아이폰: 첫 터치 안에서 음성도 깨워 둔다
-  const unlocking = sound.unlock()        // 터치 이벤트 안에서 바로 호출(아이폰 소리 허용)
+  unlockSound()
   // v17: 고른 아이의 그림(대개 타이틀에서 미리 받아 둠). 못 받으면 동자승으로 간다.
   const ch = pickedChar(); let pc: PlayerChar | undefined
   const pl = loadChar(ch.id)
   if (pl) { try { pc = { images: await pl, cfgs: charCfg(ch.id), h: ch.h } } catch { toast('그림을 받지 못해 동자승으로 떠납니다') } }
-  void applyWorld(currentWorld())
+  void applyWorld(raceWorld ?? currentWorld())
   lastPc = pc
   const [terr0, ka0] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN)])
   startWorld(loaded, pc, terr0, ka0)
-  await unlocking.catch(() => {})
-  sound.startLoops()
+  await unlocking?.catch(() => {})
+  sound?.startLoops()
   syncSoundUi()
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
   together?.start()
   learn.newJourney()
   journeyStart = performance.now(); journeyQuiz.length = 0
+  if (race.on) { setTimeout(() => { sound?.chime(); bubble(`${WORLDS[worldN - 1].name} · 지혜 경주 출발 줄에 섰습니다`, 2600) }, 700); return }
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
   setTimeout(() => { sound?.chime(); bubble(enterLine()) }, 900)
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
-})
+}
 
 let resizeOn = false
 function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt) {
@@ -165,17 +179,24 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
     () => ({ d: world!.d, x: world!.x, stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN }),
     $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low')
+  // v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자(최대 7명)를 그린다
+  if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
   const nearSaid = new Set<string>()
   together.onNear = name => { if (nearSaid.has(name) || nearSaid.size > 6) return; nearSaid.add(name); toast(`${name}이 곁에서 함께 걷습니다 · 합장으로 인사해 보세요`, 3400) }
-  together.onGreet = (name, id) => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800); setTimeout(() => void learn.meet(id, 'greet'), 2200) }
-  together.onWalkTogether = (_name, id) => void learn.meet(id, 'walk')
+  together.onGreet = (name, id) => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800); if (!race.on) setTimeout(() => void learn.meet(id, 'greet'), 2200) }
+  together.onWalkTogether = (_name, id) => { if (!race.on) void learn.meet(id, 'walk') }
   together.onCount = n => { const c = $('together-chip'); c.textContent = `지금 함께 걷는 사람 ${n}명`; c.classList.toggle('hide', n < 2) }
-  world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); bump($('lotus-chip')); addCredit(1) }
+  world.onLotus = n => {
+    sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; bump($('lotus-chip'))
+    // v30 경주 중에는 크레딧을 주지 않는다(같은 길을 여러 번 달려 크레딧을 모으지 않게)
+    if (race.on) { toast('작은 연꽃을 발견했습니다', 1600); return }
+    toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); addCredit(1)
+  }
   // v13 아이템
   world.onItem = k => {
-    sound?.lotus(); if (k !== 'scroll') toast(ITEM_INFO[k].text, 3200); bump($('lotus-chip')); addCredit(ITEM_INFO[k].credit)
+    sound?.lotus(); if (k !== 'scroll') toast(ITEM_INFO[k].text, 3200); bump($('lotus-chip')); if (!race.on) addCredit(ITEM_INFO[k].credit)
     if (k === 'golden' || k === 'gem') sound?.chime()
-    if (k === 'scroll') openScroll()
+    if (k === 'scroll' && !race.on) openScroll()
   }
   world.onShield = () => toast('마음의 방패가 장애물을 넘게 도와주었습니다', 2600)
   world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
@@ -195,7 +216,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   let bridgeSaid = false
   world.onZone = i => {
     zoneCard(i); if (i === 4 || i === 5 || i >= INNER_ZONE) sound?.chime(); if (i === 0) bridgeSaid = false
-    if (i === 4) setTimeout(() => learn.restArea(), 2600)   // v28 쉼터: 혼자 걷고 있으면 스님이 가르침을 권한다
+    if (i === 4 && !race.on) setTimeout(() => learn.restArea(), 2600)   // v28 쉼터: 혼자 걷고 있으면 스님이 가르침을 권한다
     if (i === INNER_ZONE) toast(`${WORLD1.gate}${josa(WORLD1.gate, '를', '을')} 지나 경내로 들어섭니다`, 3000)
   }
   world.onCourtyard = () => { void courtyard() }
@@ -221,7 +242,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   let wasAuto = false, lastRays = -1
   last = performance.now()
   const prevFps = gov?.fps ?? 0
-  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(world.tier === 'low' ? 2 : 4, world.tier !== 'low'); resize(); syncQualityUi(); syncFx() })
+  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(race.on ? (world.tier === 'low' ? 4 : 7) : world.tier === 'low' ? 2 : 4, world.tier !== 'low'); resize(); syncQualityUi(); syncFx() })
   gov.fps = prevFps   // v27 세계를 바꿔 장면을 새로 만들어도 마지막 측정값은 보여 준다
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
@@ -298,7 +319,7 @@ const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
 let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean; f: number } | null = null
 const deadTurn = (kx: number) => Math.sign(kx) * Math.max(0, Math.abs(kx) - TURN_DEAD)
 let hintTimer = 0
-const canDrive = () => !!world && !learn.busy && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
+const canDrive = () => !!world && !race.locked && !learn.busy && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
 function showHint(ms = 7000) {
   const el = $('hint'); el.classList.add('show')
   clearTimeout(hintTimer); hintTimer = window.setTimeout(() => el.classList.remove('show'), ms)
@@ -380,8 +401,14 @@ const gate = createGateUi({
   toast,
   onPhase: syncAsk,
   onFinish: showFinish,
+  race: () => race.on,
+  onCorrect: (sh, pick) => { if (race.on) void race.finish(sh, pick) },
+  onMiss: () => { if (race.on) race.countMiss() },
+  onHint: () => { if (race.on) race.countHint() },
+  onAsk: () => { if (race.on) race.countAsk() },
   onEnter: () => {
     if (!world) return
+    if (race.on) { syncAsk(gate.phase); race.afterGate(); return }
     // 도인이 다시 합장하며 배웅하고, 수행자는 열린 문 안으로 걸어 들어간다
     gate.reset()
     world.keeper.reset(); world.keeper.bow()
@@ -389,6 +416,23 @@ const gate = createGateUi({
     world.enterGate(); setWalkUi()
   },
 })
+// ── v30 지혜 경주(5단계): 경기방 · 동시 출발 · 순위 · 관전·응원 · 재경주 · 끊김 복구 ──
+const race = createRace({
+  world: () => world, together: () => together, sound: () => sound, toast, bubble,
+  char: () => pickedChar().id,
+  ready: () => !!loaded,
+  unlock: unlockSound,
+  begin: async n => { if (world) return; await beginJourney(n) },
+  restart: () => {
+    if (!world) return
+    gate.reset(); world.restart(); world.view = 'third'; syncViewUi(); setWalkUi()
+    $('finish').classList.add('hide'); $('btn-journey').classList.add('hide')
+    journeyStart = performance.now(); journeyQuiz.length = 0
+  },
+  exit: () => { const u = new URL(location.href); u.searchParams.delete('race'); location.href = u.pathname + u.search },
+})
+setRaceDeck(() => race.on ? race.nextQuestion() : null)
+;(window as unknown as { __race: unknown }).__race = race
 // ── v28 인연의 가르침(3단계): 만나면 스님·도인이 나타나 함께 배운다 ──
 const learn = new Learn({
   world: () => world, together: () => together, voice, sound: () => sound, toast, bubble, addCredit,
@@ -522,10 +566,16 @@ $('btn-reload').addEventListener('click', () => location.reload())
 
 // v15 첫 화면 메뉴(세계지도·수행일지·보관함·설정 등)
 const pickedChar = setupCharPick($('char-pick'))
-const openJournal = setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit, pick: n => applyWorld(n),
+const openJournal = setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit, pick: n => applyWorld(n), race: () => race.openEntry(),
   onJournal: () => fillLearnList($('learn-list'), $('learn-count'), tid => { $('journal').classList.add('hide'); learn.replayLesson(tid) }) })
 learn.onJournal = openJournal
 applyWorld(currentWorld())
+// v30 경기방 링크(?race=번호)로 들어왔으면 지혜 경주 창을 연다 · 하던 경주가 있으면 돌아가기 버튼
+{
+  const rc = new URLSearchParams(location.search).get('race')
+  if (rc && /^[A-Za-z0-9]{5}$/.test(rc)) race.openEntry(rc.toUpperCase())
+  else if (race.resumable()) { $('btn-race').classList.add('glow'); $('title-note').textContent = '하던 지혜 경주가 있습니다 · 「지혜 경주」를 눌러 돌아가세요' }
+}
 
 // ── v20 서버 연결: 회원 표시 · 밀린 기록 보내기 ──
 onMe(m => {

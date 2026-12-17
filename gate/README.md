@@ -229,3 +229,9 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - 세계 그림 만들기: `python3 assets-src/build_worlds.py` (원본 `/mnt/project-files/gate-v8/ai-art/worldN/cut`) → `public/assets/wartN.webp`·`wfarN.webp`, `client/worldart.json`.
 - 경치 풍부하게: `course.ts` 의 `richer()` — 나무 줄을 겹겹이, 떨기나무·꽃무더기·바위·석등·시설 자리. 그리기 횟수는 그대로(59).
 - 아직 바탕 단계: 길 모양·지형·이동 방식(뗏목·징검다리 등)·문지기 그림·전용 소리는 모든 세계가 제1세계 것을 함께 쓴다. 다음에 세계 하나씩 다듬는다.
+
+## v30 다자간 지혜 경주 (2026-12-17, 개발 5단계)
+- 화면·흐름: `client/race.ts`(경기방 창·출발 줄·출발 신호·경기 시간·순위·관전·응원·결과·재경주·끊김 복구), 순수 계산 `client/racecore.ts`(씨앗 난수, 같은 물음 차례, 순위, 미리보기 가상 참가자).
+- 다른 참가자는 `Together.source` 로 함께 걷기 그리기를 그대로 쓴다. 관문 물음은 `quiz.setRaceDeck`·`racePool`(그 세계 가장 쉬운 난이도의 4지선다·참거짓).
+- 서버 `/api/race*` + `migrations/0005_race.sql`(races, race_players, race_cheers). 시간·순위는 서버 시각, 빠르기 상한 6m/s, 도착은 서버가 정답 확인.
+- 시험: `tests/race.mjs`(미리보기), `tests/race-api.mjs`, `tests/race-live.mjs`(로컬 wrangler, DEVELOP §7-1).

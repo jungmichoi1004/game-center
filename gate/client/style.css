@@ -477,3 +477,66 @@ body[data-learn="replay"] .lleave { display:none; }
 #study-list b { font-size:13px; color:#a8803a; } #study-list p { margin:4px 0 0; font-size:15px; line-height:1.6; }
 #btn-study-go { min-height:52px; border-radius:26px; font-size:16px; font-weight:800; margin-top:14px; }
 .gold.wide { width:100%; }
+
+/* v30 지혜 경주 */
+#race-hud { position:fixed; z-index:6; left:12px; right:12px; top:calc(max(10px, env(safe-area-inset-top)) + 62px); padding:7px 12px 8px; border-radius:14px; color:#fff8ea; pointer-events:none; }
+#race-hud .rrow { display:flex; align-items:baseline; gap:10px; }
+#race-time { font-size:20px; font-variant-numeric:tabular-nums; letter-spacing:.02em; }
+#race-rank { font-size:15px; font-weight:800; color:#f6d98e; }
+.rdemo { margin-left:auto; font-size:11px; padding:2px 7px; border-radius:8px; background:rgba(255,255,255,.18); }
+#race-dots { position:relative; height:6px; margin:6px 4px 4px; border-radius:3px; background:rgba(255,246,225,.3); }
+#race-dots i { position:absolute; top:50%; width:10px; height:10px; margin:-5px 0 0 -5px; border-radius:50%; background:#d9d0c0; border:1.5px solid rgba(40,30,20,.6); transition:left 1.4s linear; }
+#race-dots i.me { background:#f2c14e; width:13px; height:13px; margin:-6.5px 0 0 -6.5px; z-index:2; border-color:#fff; }
+#race-dots i.done { background:#8fd18c; }
+#race-dots i.gone { opacity:.35; }
+#race-top { list-style:none; margin:4px 0 0; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:1px 10px; font-size:12px; }
+#race-top li { display:flex; gap:5px; align-items:baseline; overflow:hidden; white-space:nowrap; opacity:.9; }
+#race-top li b { color:#f6d98e; }
+#race-top li span { overflow:hidden; text-overflow:ellipsis; }
+#race-top li em { margin-left:auto; font-style:normal; opacity:.8; }
+#race-top li.me { opacity:1; font-weight:800; }
+body.racing #together-chip { display:none !important; }
+#race-net { position:fixed; z-index:30; left:50%; transform:translateX(-50%); bottom:calc(max(14px, env(safe-area-inset-bottom)) + 110px); padding:8px 14px; border-radius:12px; color:#fff; font-size:13px; text-align:center; width:max-content; max-width:92vw; }
+.race-card { max-height:92vh; overflow:auto; }
+.race-card .rsub { font-size:14.5px; margin-bottom:12px; }
+.rfield { display:flex; flex-direction:column; gap:4px; text-align:left; font-size:13px; margin:8px 0 12px; }
+.rfield input, .rjoin input { font:inherit; font-size:17px; padding:10px 12px; border-radius:12px; border:1px solid var(--gold2); background:#fffaf0; color:var(--ink); }
+.race-card .wide { width:100%; min-height:50px; border-radius:25px; font-size:16px; font-weight:800; margin-top:8px; }
+.race-card .ghost.wide { min-height:44px; }
+.rjoin { display:flex; gap:8px; margin-top:10px; }
+.rjoin input { flex:1; min-width:0; letter-spacing:.2em; text-transform:uppercase; }
+.rjoin button { min-width:96px; border-radius:22px; font-weight:800; }
+.rmsg { color:#a33b2b; font-size:14px !important; min-height:1.4em; margin-top:6px !important; opacity:1 !important; }
+.rnote { font-size:12.5px !important; line-height:1.6 !important; margin-top:8px !important; opacity:.7 !important; }
+#race-lobby { position:fixed; z-index:22; left:10px; right:10px; bottom:max(12px, env(safe-area-inset-bottom)); padding:14px 16px 12px; border-radius:18px; background:rgba(246,239,224,.95); border:1px solid var(--gold2); box-shadow:0 8px 30px rgba(40,25,10,.35); }
+.rl-head { display:flex; justify-content:space-between; align-items:flex-end; }
+.rl-head small { display:block; font-size:12px; opacity:.7; }
+#race-code { font-size:30px; letter-spacing:.18em; color:#6b4318; }
+.rl-right { display:flex; flex-direction:column; align-items:flex-end; font-size:13px; gap:2px; }
+#race-players { list-style:none; margin:10px 0 6px; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+#race-players li { display:flex; justify-content:space-between; padding:7px 10px; border-radius:10px; background:#fffaf0; border:1px solid #eadcbc; font-size:14px; }
+#race-players li.me { border-color:#d6aa58; font-weight:800; }
+#race-players li em { font-style:normal; font-size:12px; color:#a8803a; }
+#race-lobby-msg { margin:4px 0 8px; font-size:13.5px; opacity:.8; }
+.rl-btns { display:flex; gap:8px; }
+.rl-btns button { flex:1; min-height:48px; border-radius:24px; font-weight:800; font-size:15.5px; display:flex; align-items:center; justify-content:center; gap:6px; }
+.rl-leave { display:block; margin:8px auto 0; border:0; background:none; font-size:13px; text-decoration:underline; opacity:.7; }
+#race-count { position:fixed; inset:0; z-index:25; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; color:#fff8ea; text-shadow:0 3px 18px rgba(40,20,0,.6); }
+#race-count b { font-size:110px; line-height:1; }
+#race-count span { font-size:18px; font-weight:800; margin-top:10px; }
+#race-spect { position:fixed; z-index:22; left:10px; right:10px; bottom:max(12px, env(safe-area-inset-bottom)); padding:12px 16px; border-radius:18px; background:rgba(246,239,224,.95); border:1px solid var(--gold2); text-align:center; }
+#race-spect b { font-size:18px; }
+#race-spect p { margin:4px 0 10px; font-size:14px; }
+#race-result-list { list-style:none; margin:10px 0; padding:0; text-align:left; }
+#race-result-list li { display:flex; align-items:center; gap:10px; padding:8px 6px; border-bottom:1px solid #eadcbc; }
+#race-result-list li b { width:26px; height:26px; border-radius:50%; background:#efe2c2; display:flex; align-items:center; justify-content:center; font-size:14px; flex:none; }
+#race-result-list li:first-child b { background:#f2c14e; }
+#race-result-list li div { flex:1; min-width:0; display:flex; flex-direction:column; }
+#race-result-list li small { font-size:11.5px; opacity:.65; }
+#race-result-list li em { font-style:normal; font-weight:800; font-variant-numeric:tabular-nums; }
+#race-result-list li.me { background:#fff6dc; border-radius:10px; }
+.qrace { margin:2px 0 6px; padding:6px 10px; border-radius:10px; background:#f4e4bd; color:#6b4318; font-size:13px; font-weight:700; }
+.sitrace { pointer-events:none; margin:0 0 10px; padding:6px 12px; border-radius:10px; background:rgba(28,24,18,.5); color:#fff8ea; font-size:13px; text-align:center; }
+#sit-panel button[data-wait] { opacity:.45; }
+#btn-race.glow { box-shadow:0 0 0 3px #f2c14e, 0 0 18px rgba(242,193,78,.8); }
+body.race-after #btn-ask { display:none !important; }

@@ -63,6 +63,13 @@
   </header>
   <div id="walkers" aria-hidden="true"></div>
   <div id="together-chip" class="glass hide" role="status"></div>
+  <!-- v30 지혜 경주: 경기 시간 · 순위 · 작은 길 -->
+  <div id="race-hud" class="glass hide" aria-live="polite">
+    <div class="rrow"><b id="race-time">00:00</b><span id="race-rank"></span><span id="race-demo" class="rdemo hide">미리보기 · 가상 참가자</span></div>
+    <div id="race-dots" aria-hidden="true"></div>
+    <ol id="race-top"></ol>
+  </div>
+  <div id="race-net" class="glass hide" role="status">연결이 잠시 끊겼습니다 · 다시 잇는 중 (경기 시간은 서버 기준으로 흐릅니다)</div>
   <div id="zone-card"><div id="zone-name"></div><div id="zone-sub"></div></div>
   <div id="toast" role="status"></div>
   <div id="bubble"></div>
@@ -156,6 +163,7 @@
       <button id="btn-listen" data-icon="sound" aria-label="도인 목소리로 다시 듣기"></button>
       <button id="btn-q-close" data-icon="close" aria-label="물음 창 내리기"></button>
     </header>
+    <p id="q-race" class="qrace hide" role="status"></p>
     <h2 id="q-text"></h2>
     <p id="q-how" class="hide"></p>
     <div id="q-hint" class="hide"></div>
@@ -180,8 +188,49 @@
   </div>
 </section>
 
+<!-- v30 지혜 경주 -->
+<section id="race-entry" class="sheet-bg center hide" aria-label="지혜 경주">
+  <div class="card race-card" role="dialog" aria-labelledby="race-entry-title">
+    <div class="kicker">2~8명이 함께 · 같은 길 · 같은 물음</div>
+    <h2 id="race-entry-title">지혜 경주</h2>
+    <p class="rsub">함께 출발해 장애물을 넘고, 관문의 물음을 먼저 풀어 문을 연 사람이 앞섭니다. 오답 명상과 친구를 기다리는 시간도 경기 시간에 들어갑니다.</p>
+    <label id="race-name-row" class="rfield"><span>경기에서 쓸 이름</span><input id="race-name" maxlength="8" placeholder="예: 연꽃" autocomplete="off"></label>
+    <button id="btn-race-resume" class="gold wide hide">하던 경주로 돌아가기</button>
+    <button id="btn-race-make" class="gold wide">새 경기방 만들기</button>
+    <div class="rjoin"><input id="race-join-code" maxlength="5" placeholder="경기방 번호 5자" autocomplete="off" autocapitalize="characters" inputmode="latin"><button id="btn-race-join" class="ghost">함께하기</button></div>
+    <p id="race-entry-msg" class="rmsg" role="status"></p>
+    <p id="race-entry-demo" class="rnote hide">미리보기 주소에서는 서버가 없어 가상 참가자 3명과 달립니다. 실제 다른 휴대폰과는 배포 뒤에 함께 달릴 수 있습니다.</p>
+    <p class="rnote">순위는 오늘 이 길의 기록일 뿐, 수행의 깊이나 깨달음의 정도가 아닙니다.</p>
+    <button id="btn-race-entry-close" class="ghost wide">닫기</button>
+  </div>
+</section>
+<section id="race-lobby" class="hide" aria-label="경기방">
+  <div class="rl-head"><div><small>경기방 번호</small><b id="race-code"></b></div><div class="rl-right"><span id="race-lobby-world"></span><span id="race-lobby-n"></span></div></div>
+  <ul id="race-players"></ul>
+  <p id="race-lobby-msg"></p>
+  <div class="rl-btns"><button id="btn-race-share" class="ghost" data-icon="friends"><span>함께할 사람 부르기</span></button><button id="btn-race-go" class="gold hide" disabled>출발</button></div>
+  <button id="btn-race-lobby-leave" class="rl-leave">경기방 나가기</button>
+</section>
+<div id="race-count" class="hide" aria-live="assertive"><b id="race-count-n">3</b><span>모두 함께 출발합니다</span></div>
+<section id="race-spect" class="hide" aria-label="도착 · 관전">
+  <b>도착했습니다</b>
+  <p id="race-spect-text"></p>
+  <div class="rl-btns"><button id="btn-race-cheer" class="gold" data-icon="palms"><span>응원 보내기</span></button><button id="btn-race-result" class="ghost">결과 보기</button></div>
+</section>
+<section id="race-result" class="sheet-bg center hide" aria-label="경주 결과">
+  <div class="card race-card" role="dialog" aria-labelledby="race-result-title">
+    <div class="kicker" id="race-result-world"></div>
+    <h2 id="race-result-title">지혜 경주를 마쳤습니다</h2>
+    <ol id="race-result-list"></ol>
+    <p class="rnote">순위는 오늘 이 길의 기록일 뿐, 수행의 깊이나 깨달음의 정도가 아닙니다. 경기 시간은 서버 시각으로 쟀고, 도착은 서버가 정답을 확인했습니다.</p>
+    <button id="btn-race-again" class="gold wide">다시 달리기</button>
+    <button id="btn-race-exit" class="ghost wide">첫 화면으로</button>
+  </div>
+</section>
+
 <section id="sit-panel" class="hide" aria-label="잠시 숨 고르기">
   <div id="breath" aria-hidden="true"><i></i><span>숨<small id="breath-sec"></small></span></div>
+  <p id="sit-race" class="sitrace hide">경주 중에는 숨 고르기를 마친 뒤 다시 답합니다 · 경기 시간은 계속 흐릅니다</p>
   <div class="sitbtns">
     <button id="btn-sit-again" class="gold">다시 답하기</button>
     <div class="pair">
