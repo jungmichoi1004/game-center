@@ -323,11 +323,18 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   ok(await page.evaluate(() => { const w = window.__gow.world; return w.d < 2 && w.stage === 1 && !w.arrived && !w.gateOpened && w['gateParts'].every(o => o.visible) && document.body.dataset.gate === 'idle' && document.getElementById('finish').classList.contains('hide') }),
     `${name}: 처음부터 다시 → 숲길 입구, 문 닫힘`)
   // v26 다음 세계로: 색·구역 이름·문제 파일이 제2세계로 바뀐다
-  await page.evaluate(() => { document.getElementById('btn-finish-next').click() }); await page.waitForTimeout(900)
-  const w2 = await page.evaluate(() => ({ f: document.getElementById('scene').style.filter, z: document.getElementById('zone-name').textContent, w: document.body.dataset.world, cur: localStorage.getItem('gow.world'), d: window.__gow.world.d }))
-  ok(w2.w === '2' && w2.cur === '2' && /hue-rotate/.test(w2.f) && w2.z === '물안개 들머리' && w2.d < 2, `${name}: 다음 세계로 → 제2세계 감정의 계곡 (${w2.z})`)
+  await page.evaluate(() => { document.getElementById('btn-finish-next').click() })
+  // v27 세계마다 길이 달라 장면을 새로 만든다(징검다리 세계)
+  await page.waitForFunction(() => window.__gow?.world?.pathN === 2, null, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(900)
+  const w2 = await page.evaluate(() => ({ f: document.getElementById('scene').style.filter, z: document.getElementById('zone-name').textContent, w: document.body.dataset.world, cur: localStorage.getItem('gow.world'), d: window.__gow.world.d, p: window.__gow.world.pathN }))
+  ok(w2.w === '2' && w2.cur === '2' && /hue-rotate/.test(w2.f) && w2.z === '물안개 들머리' && w2.d < 2 && w2.p === 2, `${name}: 다음 세계로 → 제2세계 감정의 계곡 (${w2.z}, 새 길 ${w2.p})`)
+  // v27 제2세계: 징검돌 위에서는 옆으로 좁게, 발이 돌 위(물 위)에 있다
+  const stn = await page.evaluate(() => { const w = window.__gow.world; w.d = 53; w.x = w.targetX = 1.5; w.walking = false; for (let i = 0; i < 90; i++) w.update(0.016); return { x: w.x, y: w.player.group.position.y } })
+  ok(Math.abs(stn.x) < 0.7, `${name}: 징검돌 위 옆 거리 제한 (x ${stn.x.toFixed(2)})`)
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 0; w.x = w.targetX = 0 })
   // 설정: fps 표시
   await page.tap('#btn-settings'); await page.waitForTimeout(2600)
+  await page.waitForFunction(() => /fps/.test(document.getElementById('perf-now').textContent), null, { timeout: 8000 }).catch(() => {})
   const perf = await page.evaluate(() => document.getElementById('perf-now').textContent)
   ok(/fps/.test(perf), `${name}: 설정 창에 fps 표시 「${perf}」`)
   await page.screenshot({ path: `${OUT}/${name}_10_settings.png` })

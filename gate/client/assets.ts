@@ -52,3 +52,14 @@ export async function loadAll(onProgress: (p: number) => void): Promise<Loaded> 
   await Promise.all([worker(), worker(), worker(), worker()])
   return { images, sounds }
 }
+
+/** v27 세계별 땅·바위·징검돌 무늬(세계에 들어갈 때 받는다) */
+export interface TerrainImgs { ground?: HTMLImageElement; tile?: number; rock: HTMLImageElement; stone: HTMLImageElement }
+const terrCache = new Map<string, Promise<HTMLImageElement>>()
+const timg = (n: string) => { let p = terrCache.get(n); if (!p) { p = loadImage(`t_${n}.webp`); p.catch(() => terrCache.delete(n)); terrCache.set(n, p) } return p }
+export async function loadTerrain(p: { ground?: [string, number]; rock?: string }): Promise<TerrainImgs | undefined> {
+  try {
+    const [ground, rock, stone] = await Promise.all([p.ground ? timg(p.ground[0]) : Promise.resolve(undefined), timg(p.rock ?? 'cliff_rock'), timg('stone')])
+    return { ground, tile: p.ground?.[1], rock, stone }
+  } catch { return undefined }   // 못 받으면 캔버스 바위·풀밭 그대로
+}

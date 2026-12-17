@@ -4,7 +4,7 @@
 // · 큰 쓰러진 나무: 너무 높아 넘을 수 없다 → 앞에서 합장하면 나무가 옆으로 비켜나 길이 열린다.
 // 좌표는 길 좌표(d = 걸어온 거리, x = 옆 거리). 판정은 world.ts 가 매 프레임 부른다.
 import * as THREE from 'three'
-import { toWorld, groundAt, walkY } from './track'
+import { toWorld, groundAt, walkY, BRIDGE } from './track'
 
 export type ObKind = 'rock' | 'log' | 'puddle' | 'bigtree'
 export interface Obstacle {
@@ -51,7 +51,8 @@ export function buildObstacles(scene: THREE.Scene, img: { ob_log: HTMLImageEleme
   const logT = tex(img.ob_log), rockT = tex(img.ob_rock), treeT = tex(img.ob_tree)
   const waterT = tex(img.water); waterT.wrapS = waterT.wrapT = THREE.RepeatWrapping
   const mask = puddleMask()
-  const list = OBSTACLES.map(o => ({ ...o }))
+  // v27 다리·징검돌·언 강 위(세계마다 자리가 다름)에는 두지 않는다
+  const list = OBSTACLES.filter(o => o.d < BRIDGE.d0 - 1.5 || o.d > BRIDGE.d1 + 1.5).map(o => ({ ...o }))
   for (const o of list) {
     const mid = (o.x0 + o.x1) / 2, span = o.x1 - o.x0
     const p = toWorld(o.d, mid), th = p.f.th

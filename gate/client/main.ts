@@ -1,5 +1,7 @@
 // 불사의 문 v5 — 타이틀 → 알아차림의 숲 1구간(약 114m, 6구역) → 일주문 문지기의 물음
-import { loadAll, type Loaded } from './assets'
+import { loadAll, loadTerrain, type Loaded } from './assets'
+import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h } from './track'
+import { PATHS } from './paths'
 import { Sound, type Channel } from './audio'
 import { World } from './world'
 import { Together } from './together'
@@ -47,8 +49,21 @@ function bubble(text: string, ms = 2600) {
 // ── v26 열 개의 세계: 세계마다 색·날씨·구역 이름·문지기·물음을 바꾼다(길은 제1세계 것을 함께 씀) ──
 const ZONES0 = ZONES.map(z => [z.name, z.sub] as [string, string])
 let worldN = 1
-function applyWorld(n: number) {
+let lastPc: PlayerChar | undefined
+let rebuilding: Promise<void> | null = null
+/** v27 세계마다 길 모양이 달라서, 다른 세계로 가면 장면을 새로 만든다 */
+async function rebuildWorld() {
+  if (!world || !loaded) return
+  cancelAnimationFrame(raf)
+  together?.stop()
+  const old = world; world = null
+  old.dispose()
+  const terr = await loadTerrain(PATHS[worldN - 1])
+  startWorld(loaded, lastPc, terr)
+}
+function applyWorld(n: number): Promise<void> {
   worldN = n
+  if (PATH_N !== n) setPath(n)
   const w = WORLDS[n - 1]
   useWorldBank(n)
   ZONES.forEach((z, i) => { const t = w.zones[i] ?? ZONES0[i]; z.name = t[0]; z.sub = t[1] })
@@ -58,6 +73,8 @@ function applyWorld(n: number) {
   document.body.dataset.world = String(n)
   syncFx()
   $('title-world').textContent = `제${n}세계 · ${w.name}`
+  if (world && world.pathN !== n) rebuilding = rebuildWorld().finally(() => { rebuilding = null })
+  return rebuilding ?? Promise.resolve()
 }
 /** v26 세계 그림: 세계에 들어갈 때 받아서 나무·풀꽃·먼 배경을 그 세계 그림으로 바꾼다(못 받으면 임시 색 그대로) */
 function syncArt() {
@@ -104,8 +121,9 @@ $('btn-start').addEventListener('click', async () => {
   const ch = pickedChar(); let pc: PlayerChar | undefined
   const pl = loadChar(ch.id)
   if (pl) { try { pc = { images: await pl, cfgs: charCfg(ch.id), h: ch.h } } catch { toast('그림을 받지 못해 동자승으로 떠납니다') } }
-  applyWorld(currentWorld())
-  startWorld(loaded, pc)
+  void applyWorld(currentWorld())
+  lastPc = pc
+  startWorld(loaded, pc, await loadTerrain(PATHS[worldN - 1]))
   await unlocking.catch(() => {})
   sound.startLoops()
   syncSoundUi()
@@ -118,9 +136,11 @@ $('btn-start').addEventListener('click', async () => {
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
 })
 
-function startWorld(l: Loaded, pc?: PlayerChar) {
+let resizeOn = false
+function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
-  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc)
+  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr)
+  world.onPathNote = t => toast(t, 3200)
   syncArt()
   // v24 함께 걷기
   together?.stop()
@@ -159,7 +179,7 @@ function startWorld(l: Loaded, pc?: PlayerChar) {
     if (i === INNER_ZONE) toast(`${WORLD1.gate}${josa(WORLD1.gate, '를', '을')} 지나 경내로 들어섭니다`, 3000)
   }
   world.onCourtyard = () => { void courtyard() }
-  world.onBridgeEnter = () => { if (!bridgeSaid) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
+  world.onBridgeEnter = () => { if (!bridgeSaid && worldN === 1) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
   world.onKeeperSeen = () => toast(`${WORLD1.gate} 앞에 ${worldN === 1 ? '도인' : '문지기'}이 서 있습니다`, 3000)
   // v10 장애물 안내(꾸짖지 않고, 어떻게 하면 되는지만)
   const OB_NEAR = { rock: '앞에 바윗돌 · 화면을 톡 치면 뛰어넘습니다', log: '길을 가로지른 나무 · 톡 쳐서 뛰어넘으세요', puddle: '물웅덩이 · 톡 쳐서 뛰어넘으면 젖지 않아요', bigtree: '큰 나무가 쓰러져 길을 막았습니다 · 합장해 보세요' }
@@ -172,14 +192,17 @@ function startWorld(l: Loaded, pc?: PlayerChar) {
   world.bobScale = localStorage.getItem(BKEY) === '0' ? 0 : 1
   $('lotus-n').textContent = `0/${world.lotusTotal}`
   const resize = () => world?.resize(window.innerWidth, window.innerHeight)
-  window.addEventListener('resize', resize); resize()
+  if (!resizeOn) { resizeOn = true; window.addEventListener('resize', resize) }
+  resize()
   world.warmup()
   world.walking = false
   setWalkUi(); syncViewUi()
   setTimeout(() => showHint(), 1600)
   let wasAuto = false, lastRays = -1
   last = performance.now()
+  const prevFps = gov?.fps ?? 0
   gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(world.tier === 'low' ? 2 : 4, world.tier !== 'low'); resize(); syncQualityUi(); syncFx() })
+  gov.fps = prevFps   // v27 세계를 바꿔 장면을 새로 만들어도 마지막 측정값은 보여 준다
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
     const dt = Math.min(0.05, (now - last) / 1000); last = now
@@ -212,7 +235,8 @@ function startWorld(l: Loaded, pc?: PlayerChar) {
   }
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
-  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together } }
+  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, track: { groundAt: _g, locate: _l, heightAt: _h } }
+  ;(window as unknown as { __applyWorld: unknown }).__applyWorld = (n: number) => { setWorld(n); return applyWorld(n) }   // 시험용
 }
 function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 
@@ -387,9 +411,11 @@ function showFinish() {
 }
 $('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
 $('btn-finish-again').addEventListener('click', walkAgain)
-$('btn-finish-next').addEventListener('click', () => {
+$('btn-finish-next').addEventListener('click', async () => {
   if (worldN >= WORLD_N) return
-  setWorld(worldN + 1); applyWorld(worldN + 1)
+  setWorld(worldN + 1)
+  $('finish').classList.add('hide')
+  await applyWorld(worldN + 1)
   walkAgain(); zoneCard(0); sound?.chime(); setTimeout(() => bubble(enterLine()), 700)
 })
 $('btn-journey').addEventListener('click', () => { $('btn-journey').classList.add('hide'); $('finish').classList.remove('hide') })

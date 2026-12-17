@@ -247,6 +247,13 @@ export function place(list: BB[]): BB[] {
     const p = toWorld(-b.z, b.x)
     const loc = locate(p.X, p.Z)
     if (Math.abs(loc.x) < Math.abs(b.x) * 0.75 - 0.6) continue   // 굽이 안쪽에서 다른 구간 길에 너무 가까워진 것
+    // v27 절벽·동굴 벽·돌담 같은 가파른 면에는 세우지 않는다(먼 숲 판은 그대로)
+    if (b.y === undefined && b.r !== 'far') {
+      const e = 0.8, gx = groundAt(p.X + e, p.Z) - groundAt(p.X - e, p.Z), gz = groundAt(p.X, p.Z + e) - groundAt(p.X, p.Z - e)
+      if (Math.hypot(gx, gz) / (2 * e) > 0.9) continue
+    }
+    // v27 먼 숲 판이 낭떠러지 아래에 서면 길 옆에 벽처럼 보인다 → 빼서 먼 산이 트이게
+    if (b.r === 'far' && b.y === undefined && groundAt(p.X, p.Z) < heightAt(loc.d) - 5) continue
     out.push({ ...b, x: p.X, z: p.Z, y: b.y ?? groundAt(p.X, p.Z) })
   }
   return out
