@@ -7,6 +7,20 @@ const KEY = 'gow.voice'
 /** v23 읽기용 글 다듬기: 「고(苦)」「사띠(sati)」처럼 괄호 안 한자·영어를 기기 음성이 한 번 더 읽어
  *  같은 말이 되풀이되던 문제를 고친다. 한글이 든 괄호 「(선택 편향)」은 그대로 둔다.
  *  가운뎃점 · 은 쉼표로, 따옴표·책 표시는 뺀다. 화면 글은 바꾸지 않는다 */
+/** 읽기 조각: 문장 끝(. ? ! 다.)에서 나누고, 그래도 50자가 넘으면 쉼표에서 더 나눈다 */
+export function speechChunks(t: string, max = 50): string[] {
+  const out: string[] = []
+  for (const sen of t.split(/(?<=[.?!。])\s+/)) {
+    if (sen.length <= max) { if (sen.trim()) out.push(sen.trim()); continue }
+    let cur = ''
+    for (const piece of sen.split(/(?<=,)\s*/)) {
+      if (cur && (cur + ' ' + piece).length > max) { out.push(cur.trim()); cur = piece } else cur = cur ? cur + ' ' + piece : piece
+    }
+    if (cur.trim()) out.push(cur.trim())
+  }
+  return out.length ? out : [t]
+}
+
 export function speechText(t: string): string {
   return t
     .replace(/\s*[(（][^()（）]*[)）]/g, m => /[가-힣]/.test(m) ? m : '')
@@ -49,19 +63,32 @@ export class Voice {
     const synth = this.synth
     const id = ++this.seq
     if (synth.speaking || synth.pending) synth.cancel()
-    const clean = speechText(text)
+    // v25: 긴 글을 한 번에 읽히면 안드로이드 크롬 등은 15초쯤에서 말을 끊는다 → 문장(길면 쉼표)마다 나눠 차례로 읽는다
+    const parts = speechChunks(speechText(text))
     return new Promise<void>(resolve => {
-      let done = false
+      let done = false, i = 0, guard = 0
       const finish = () => { if (done) return; done = true; clearTimeout(guard); if (id === this.seq) this.onSpeaking?.(false); resolve() }
-      const guard = window.setTimeout(finish, 1500 + clean.length * 230)
-      const u = new SpeechSynthesisUtterance(clean)
-      u.lang = 'ko-KR'; if (this.ko) u.voice = this.ko
-      u.pitch = 0.8; u.rate = 0.9; u.volume = 1
-      u.onstart = () => this.onSpeaking?.(true)
-      u.onend = u.onerror = finish
       this.cur = finish
+      const next = () => {
+        clearTimeout(guard)
+        if (done) return
+        if (id !== this.seq || i >= parts.length) { finish(); return }
+        const part = parts[i++]
+        const u = new SpeechSynthesisUtterance(part)
+        u.lang = 'ko-KR'; if (this.ko) u.voice = this.ko
+        u.pitch = 0.8; u.rate = 0.9; u.volume = 1
+        u.onstart = () => this.onSpeaking?.(true)
+        u.onend = () => next()
+        // 끊김(interrupted·canceled)은 다른 말이 시작된 것이라 끝으로, 그 밖의 오류는 다음 조각으로
+        u.onerror = e => { if (e.error === 'interrupted' || e.error === 'canceled') finish(); else next() }
+        // 끝 신호가 오지 않는 기기를 위해: 조각 길이로 잡은 시간이 지나면 다음 조각
+        guard = window.setTimeout(next, 2500 + part.length * 260)
+        synth.speak(u)
+        // 크롬: 오래 말하면 멈춰 있는 일이 있어 살짝 깨운다
+        if (synth.paused) synth.resume()
+      }
       // 크롬·사파리: cancel 바로 뒤의 speak 가 씹히는 일이 있어 한 박자 쉬고 말한다
-      setTimeout(() => { if (id === this.seq) synth.speak(u); else finish() }, 60)
+      setTimeout(next, 80)
     })
   }
   private seq = 0

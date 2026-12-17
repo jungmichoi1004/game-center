@@ -216,7 +216,11 @@ const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): �
 const WALK_PX = 22, RUN_PX = 70, KNOB_MAX = 40   // v10.1: 달리기를 더 쉽게(95→70px) · v21 원이 작아져 손잡이 이동 62→40
 // v21: 걷기 원은 화면 아래쪽(STICK_ZONE 아래)에서만 생긴다 → 엄지가 캐릭터를 덜 가림. 위쪽을 끌면 몸만 돈다
 const STICK_ZONE = 0.55
-let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean } | null = null
+// v25: 위로 밀 때 엄지가 저절로 조금 옆으로 휘어도 몸이 돌지 않게, 누른 자리에서 옆으로 TURN_DEAD px 까지는 돌지 않는다.
+//       그 안에서 걷는 동안에는 몸이 길 방향으로 살며시 돌아온다(작게 틀어진 경우만)
+const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
+let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean; f: number } | null = null
+const deadTurn = (kx: number) => Math.sign(kx) * Math.max(0, Math.abs(kx) - TURN_DEAD)
 let hintTimer = 0
 const canDrive = () => !!world && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
 function showHint(ms = 7000) {
@@ -231,7 +235,7 @@ stage.addEventListener('pointerdown', e => {
   if (!world) return
   if (drag) { if (e.pointerId !== drag.id) tryJump(); return }
   const turnOnly = e.clientY < window.innerHeight * STICK_ZONE
-  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX, t: performance.now(), moved: 0, turnOnly }
+  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX, t: performance.now(), moved: 0, turnOnly, f: 0 }
   try { stage.setPointerCapture(e.pointerId) } catch {}
   const st = $('stick'); st.style.left = `${e.clientX}px`; st.style.top = `${e.clientY}px`
   $('stick-knob').style.transform = ''; st.classList.remove('walk', 'run'); setWalkUi()
@@ -239,10 +243,12 @@ stage.addEventListener('pointerdown', e => {
 })
 stage.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id || !world) return
-  const dx = e.clientX - drag.lx; drag.lx = e.clientX
+  drag.lx = e.clientX
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.ox, e.clientY - drag.oy))
   const ok = canDrive()
-  if (ok) world.yaw += dx * TURN
+  const f = deadTurn(e.clientX - drag.ox)
+  if (ok) world.yaw += (f - drag.f) * TURN
+  drag.f = f
   const up = drag.turnOnly ? 0 : drag.oy - e.clientY
   world.walking = ok && up > WALK_PX
   world.running = world.walking && up > RUN_PX
@@ -272,6 +278,8 @@ window.addEventListener('keydown', e => {
 let keyWalk = false
 window.addEventListener('keyup', e => { keys.delete(e.key) })
 function keyDrive(dt: number) {
+  // v25 곧게 걷기 도움: 손가락이 옆으로 거의 안 움직였고 걷는 중이면, 조금 틀어진 몸을 길 방향으로 되돌린다
+  if (world && drag && !drag.turnOnly && drag.f === 0 && world.walking && Math.abs(world.yaw) < ALIGN_MAX) world.yaw -= world.yaw * Math.min(1, dt * ALIGN_RATE)
   if (!world || drag) return
   const ok = canDrive()
   if (ok) world.yaw += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * 1.8 * dt
