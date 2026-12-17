@@ -37,15 +37,16 @@ async function start(page) {
   await page.waitForTimeout(1200)
 }
 
-// 2) 밤·겨울 하늘 + 등불
+// 2) v34 밤 화면 없음: 밤을 골라도(옛 설정·주소) 늘 밝은 낮 · 겨울 하늘 겹
 {
   const { ctx, page, errs } = await open(1, 'tod=night&season=winter')
   const cls = await page.evaluate(() => document.getElementById('sky-fx').className)
-  ok(/sky-night/.test(cls) && /sea-winter/.test(cls), `밤·겨울 하늘 겹(${cls})`)
-  ok(/밤|겨울/.test(await page.textContent('#title-world')), '첫 화면에 시간·계절 표시')
+  ok(/sky-day/.test(cls) && !/sky-night/.test(cls) && /sea-winter/.test(cls), `밤 없이 낮·겨울 하늘 겹(${cls})`)
+  ok(/낮/.test(await page.textContent('#title-world')) && /겨울/.test(await page.textContent('#title-world')), '첫 화면에 시간·계절 표시(낮)')
+  ok(await page.evaluate(() => !document.querySelector('#pick-tod button[data-v="night"]')), '설정에 「밤」 없음')
   await start(page)
   await page.waitForTimeout(1500)
-  ok(await page.evaluate(() => window.__gow.world.rides.lamp.visible), '밤에는 등불을 든다')
+  ok(await page.evaluate(() => !window.__gow.world.rides.lamp.visible), '낮이라 등불을 들지 않는다')
   ok(!errs.length, '오류 없음 ' + errs.join(' | ')); await ctx.close()
 }
 // 3) 3세계 뗏목

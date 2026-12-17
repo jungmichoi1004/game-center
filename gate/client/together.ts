@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import { Player, CHAR_HEIGHT } from './player'
 import { toWorld, walkY } from './track'
-import { loadChar, charCfg, CHARS } from './chars'
+import { loadChar, charCfg, CHARS, loadFront } from './chars'
 import { presence, serverOn, type Other, type Inbox } from './net'
 import { WALK_SPEED } from './world'
 
@@ -164,7 +164,7 @@ export class Together {
       if (o.bowAgo !== null && o.bowAgo >= 0 && o.bowAgo < 4000) {
         const at = t - o.bowAgo
         if (at - w.bowAt > 3000) {
-          w.bowAt = at; if (w.p.clip !== 'sit') void w.p.hapjang(); this.checkGreet(w)
+          w.bowAt = at; if (w.p.clip !== 'sit') void w.p.hapjang(this.facesMe(w)); this.checkGreet(w)
           // v32.3 바로 옆에서 나에게 합장하면 나도 멈춰 서서 마주 보고 합장(내가 먼저 했으면 답례는 하지 않음)
           const m = this.me()
           if (Math.hypot(w.td - m.d, w.tx - m.x) < BOW_NEAR_M && t - this.myBowAt > 6000) this.onBowNear?.({ id: w.id, name: w.name, d: w.td, x: w.tx })
@@ -199,9 +199,12 @@ export class Together {
     return w
   }
 
+  /** v34 나보다 앞(화면 안쪽)에 있는 길벗은 뒤돌아 나를 마주 보고 합장한다(앞모습 그림) */
+  private facesMe(w: Walker) { const m = this.me(); return w.d > m.d + 0.5 }
   private makePlayer(char: string, img: Clips) {
     const info = CHARS.find(c => c.id === char)
     const p = new Player(img, this.aniso, char === 'monk' ? undefined : charCfg(char), info?.h ?? CHAR_HEIGHT)
+    void loadFront(char).then(f => { if (f) p.setFront(f.img, f.cfg, this.aniso) })
     if (!this.shadow) p.group.children[p.group.children.length - 1].visible = false
     this.group.add(p.group)
     return p
@@ -237,7 +240,7 @@ export class Together {
     const half = 0.5
     for (const w of this.walkers.values()) {
       // 받은 자리를 향해 부드럽게, 그 사이는 걷던 빠르기로 앞으로
-      if (w.p.clip === 'hapjang') { w.td = w.d; w.tx = w.x } else w.td += w.v * dt   // v32.3 합장하는 동안은 멈춰 섬
+      if (w.p.clip === 'hapjang' || w.p.clip === 'hapf') { w.td = w.d; w.tx = w.x } else w.td += w.v * dt   // v32.3 합장하는 동안은 멈춰 섬
       const prevD = w.d
       w.d += (w.td - w.d) * Math.min(1, dt * 2.2)
       w.x += (w.tx - w.x) * Math.min(1, dt * 2.2)

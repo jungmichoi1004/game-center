@@ -66,13 +66,17 @@ const REPLY_LEAD = 0.7
 export const GUIDE = { x: -0.95, d: GATE_D + 15, h: 1.7 }   // 합장할 때 뒤로 물러나는 카메라가 문빛(GATE_D+4 까지)에 걸리지 않을 만큼 안쪽
 /** v32.2 문 위 현판(그림 속 빈 판자 자리, 그림 크기에 대한 비율)에 관문 이름을 쓴다 */
 const PLAQUE = { x0: 0.396, x1: 0.606, y0: 0.287, y1: 0.366 }
-function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.y1): HTMLImageElement | HTMLCanvasElement {
+/** v34 세계마다 다른 문 그림(public/assets/wgate{n}.webp · wgate{n}_open.webp) — 현판 자리 [x0, x1, y0, y1](그림 비율) */
+export interface GateArt { gate: HTMLImageElement; open: HTMLImageElement; plaque: number[]; plaqueOpen: number[]; w?: number
+  /** v34 문 안 경내도 세계마다: 천왕문(닫힘·열림) · 석탑 */
+  inner?: { cheon: HTMLImageElement; cheonOpen: HTMLImageElement; pagoda?: HTMLImageElement; w2?: number } }
+function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.y1, x0 = PLAQUE.x0, x1 = PLAQUE.x1): HTMLImageElement | HTMLCanvasElement {
   if (!text) return im
   const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H
   const g = cv.getContext('2d'); if (!g) return im
   g.drawImage(im, 0, 0)
-  const bx = PLAQUE.x0 * W, bw = (PLAQUE.x1 - PLAQUE.x0) * W, by = y0 * H, bh = (y1 - y0) * H
+  const bx = x0 * W, bw = (x1 - x0) * W, by = y0 * H, bh = (y1 - y0) * H
   // 글자 수에 맞춰 크기와 자간(현판처럼 넉넉하게)
   const n = [...text].length, size = Math.min(bh * 0.66, (bw * 0.84) / (n + (n - 1) * 0.35))
   g.font = `700 ${size}px "Nanum Myeongjo","Noto Serif KR","AppleMyungjo","Batang",serif`
@@ -369,7 +373,7 @@ export class World {
   private ambT = 0
   private bowPending: (() => void) | null = null
 
-  constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier, char?: PlayerChar, terr?: TerrainImgs, keeperArt?: KeeperArt, gateName = '', guideArt?: KeeperArt) {
+  constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier, char?: PlayerChar, terr?: TerrainImgs, keeperArt?: KeeperArt, gateName = '', guideArt?: KeeperArt, gateArt?: GateArt) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
     this.tier = tier; this.cfg = TIERS[tier]
     const img = loaded.images
@@ -589,6 +593,7 @@ export class World {
     shadows.renderOrder = 3; this.scene.add(shadows)
 
     const tex = (im: HTMLImageElement) => mkTex(im, { aniso: 2 })
+    const pagodaIm = gateArt?.inner?.pagoda ?? img.pagoda, pagodaAsp = gateArt?.inner?.pagoda ? pagodaIm.naturalWidth / pagodaIm.naturalHeight : atlas.single.pagoda
     const one = (_im: HTMLImageElement, x: number, d: number, h: number, aspect: number) => { const p = toWorld(d, x); return [{ x: p.X, z: p.Z, y: groundAt(p.X, p.Z), w: h * aspect, h, uv: [0, 0, 1, 1], lod: 0, tint: 1 }] }
     // v26 세계 그림 바꾸기용으로 먼 숲·나무·새 나무·대나무·풀꽃 묶음과 원래 배치를 기억해 둔다
     const bForest = new Batch(this.scene, tex(img.forest_far), course.forest, 5, 0.16, 0.22)   // 먼 숲 판: 가장자리를 흐리게 지워 사각형 테두리가 안 보이게
@@ -599,7 +604,7 @@ export class World {
     this.batches.push(
       bForest, bTrees, bTrees2, bBamboo,
       new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 5.7, REST.pavilion, 6.2 / atlas.single.pavilion, atlas.single.pavilion), 6),
-      new Batch(this.scene, tex(img.pagoda), one(img.pagoda, -3.5, REST.pagoda, 4.2, atlas.single.pagoda), 6),
+      new Batch(this.scene, tex(pagodaIm), one(pagodaIm, -3.5, REST.pagoda, 4.2, pagodaAsp), 6),
       new Batch(this.scene, tex(img.deer), one(img.deer, 3.3, this.deer.d, 1.5, atlas.single.deer), 7),
       new Batch(this.scene, tex(img.stream_rocks), course.rocks, 7),
       new Batch(this.scene, tex(img.lantern), course.lanterns, 7),
@@ -607,13 +612,15 @@ export class World {
       // v8 경내: 연못 연꽃, 마당의 큰 석탑, 오른쪽 정자(종각 자리)
       new Batch(this.scene, tex(img.lotus), course.pondLotus, 7),
       // v16: 마당 가운데는 천왕문(아래에서 따로), 큰 석탑은 마당 왼쪽으로
-      new Batch(this.scene, tex(img.pagoda), one(img.pagoda, -4.4, PLAZA.d0 + 13.5, 6.2, atlas.single.pagoda), 6),
+      new Batch(this.scene, tex(pagodaIm), one(pagodaIm, -4.4, PLAZA.d0 + 13.5, 6.2, pagodaAsp), 6),
       new Batch(this.scene, tex(img.pavilion), one(img.pavilion, 9.6, PLAZA.d0 + 9, 6.8 / atlas.single.pavilion, atlas.single.pavilion), 6),
     )
 
     // 일주문(정면 판) + 문틈 빛
-    const gw = 9.6, gh = gw / atlas.single.gate
-    const gate = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), new THREE.MeshBasicMaterial({ map: mkTex(plaque(img.gate, gateName), { aniso: 2 }), transparent: true, alphaTest: 0.04 }))
+    const ga = gateArt, ratio = (im: HTMLImageElement) => im.naturalWidth / im.naturalHeight
+    const gw = ga?.w ?? 9.6, gh = gw / (ga ? ratio(ga.gate) : atlas.single.gate)
+    const gateMap = ga ? plaque(ga.gate, gateName, ga.plaque[2], ga.plaque[3], ga.plaque[0], ga.plaque[1]) : plaque(img.gate, gateName)
+    const gate = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), new THREE.MeshBasicMaterial({ map: mkTex(gateMap, { aniso: 2 }), transparent: true, alphaTest: 0.04 }))
     const gp = frame(GATE_D), gnx = -Math.sin(gp.th), gnz = Math.cos(gp.th)   // 문 앞쪽(걸어오는 쪽) 방향
     gate.position.set(gp.x, gp.y + gh / 2 - 0.05, gp.z); gate.rotation.y = -gp.th; gate.renderOrder = 4
     this.gateGlow = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -621,8 +628,9 @@ export class World {
       blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.4 }))
     this.gateGlow.scale.set(2.6, gh * 0.62, 1); this.gateGlow.position.set(gp.x + gnx * 0.08, gp.y + gh * 0.3, gp.z + gnz * 0.08); this.gateGlow.renderOrder = 9
     // 열린 문(같은 자리, 처음에는 투명 → 정답이면 서서히 나타남)
-    const ow = gw, oh = ow / atlas.single.gate_open
-    this.gateOpenMat = new THREE.MeshBasicMaterial({ map: mkTex(plaque(img.gate_open, gateName, 0.289, 0.368), { aniso: 2 }), transparent: true, opacity: 0, depthWrite: false })
+    const ow = gw, oh = ow / (ga ? ratio(ga.open) : atlas.single.gate_open)
+    const openMap = ga ? plaque(ga.open, gateName, ga.plaqueOpen[2], ga.plaqueOpen[3], ga.plaqueOpen[0], ga.plaqueOpen[1]) : plaque(img.gate_open, gateName, 0.289, 0.368)
+    this.gateOpenMat = new THREE.MeshBasicMaterial({ map: mkTex(openMap, { aniso: 2 }), transparent: true, opacity: 0, depthWrite: false })
     const gateOpen = new THREE.Mesh(new THREE.PlaneGeometry(ow, oh), this.gateOpenMat)
     gateOpen.position.set(gp.x + gnx * 0.02, gp.y + oh / 2 - 0.05, gp.z + gnz * 0.02); gateOpen.rotation.y = -gp.th; gateOpen.renderOrder = 5
     this.scene.add(gate, gateOpen, this.gateGlow)
@@ -630,7 +638,8 @@ export class World {
 
     // v16 제2관문 천왕문(정면 판, 닫힘 → 정답이면 열린 문 그림이 서서히 나타남)
     {
-      const w2 = 8.6, h2 = w2 / atlas.single.cheonwang
+      const inn = gateArt?.inner
+      const w2 = inn?.w2 ?? 8.6, h2 = w2 / (inn ? inn.cheon.naturalWidth / inn.cheon.naturalHeight : atlas.single.cheonwang)
       const p2 = frame(GATE2_D), nx = -Math.sin(p2.th), nz = Math.cos(p2.th)
       const mk = (im: HTMLImageElement, o: number, dz: number, ro: number) => {
         const m = new THREE.MeshBasicMaterial({ map: tex(im), transparent: true, alphaTest: o ? 0.04 : 0, opacity: o, depthWrite: !!o })
@@ -638,8 +647,8 @@ export class World {
         g.position.set(p2.x + nx * dz, p2.y + h2 / 2 - 0.05, p2.z + nz * dz); g.rotation.y = -p2.th; g.renderOrder = ro
         this.scene.add(g); this.gate2Parts.push(g); return m
       }
-      this.gate2Mats.push(mk(img.cheonwang, 1, 0, 4))
-      this.gate2OpenMat = mk(img.cheonwang_open, 0, 0.02, 5); this.gate2Mats.push(this.gate2OpenMat)
+      this.gate2Mats.push(mk(inn?.cheon ?? img.cheonwang, 1, 0, 4))
+      this.gate2OpenMat = mk(inn?.cheonOpen ?? img.cheonwang_open, 0, 0.02, 5); this.gate2Mats.push(this.gate2OpenMat)
       this.gate2Glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.gateGlow.material.map, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 }))
       this.gate2Glow.scale.set(3.2, h2 * 0.55, 1); this.gate2Glow.position.set(p2.x + nx * 0.1, p2.y + h2 * 0.3, p2.z + nz * 0.1); this.gate2Glow.renderOrder = 9
       this.scene.add(this.gate2Glow); this.gate2Parts.push(this.gate2Glow)

@@ -1,6 +1,7 @@
 // v17 주인공 고르기: 타이틀 화면에서 아이를 골라 그 아이의 그림(걷기/합장/앉기)으로 여행한다.
 // 동자승 그림은 처음 받기(loadAll)에 들어 있고, 다른 아이는 고를 때 그 아이 것만 따로 받는다(3장, 약 0.4MB).
 import chars from './chars.json'
+import front from './front.json'
 import { assetUrl } from './assets'
 
 export interface CharInfo { id: string; name: string; h: number }
@@ -24,12 +25,22 @@ export function loadChar(id: string): Promise<Clips> | null {
   let p = cache.get(id)
   if (!p) {
     // v27.1 오르기 그림은 있으면 받고, 없으면(아직 안 그린 아이) 걷기 그림으로 오른다
-    const climb = (chars.clips as Record<string, { climb?: unknown }>)[id]?.climb ? img(`climb_${id}.webp`).catch(() => undefined) : Promise.resolve(undefined)
+    // v34 절벽 오르기를 없애서 오르기 그림은 받지 않는다(휴대폰 메모리 아끼기)
+    const climb = Promise.resolve(undefined)
     p = Promise.all([img(`walk_${id}.webp`), img(`hapjang_${id}.webp`), img(`sit_${id}.webp`), climb])
       .then(([walk, hapjang, sit, climb]) => ({ walk, hapjang, sit, climb }))
     p.catch(() => cache.delete(id))
     cache.set(id, p)
   }
+  return p
+}
+/** v34 길벗끼리 마주 보고 합장: 아이마다 앞모습 합장 그림(hapf_{id}.webp, 설정은 front.json) */
+const frontCache = new Map<string, Promise<{ img: HTMLImageElement; cfg: never } | null>>()
+export function loadFront(id: string) {
+  const cfg = (front as Record<string, unknown>)[id]
+  if (!cfg) return Promise.resolve(null)
+  let p = frontCache.get(id)
+  if (!p) { p = img(`hapf_${id}.webp`).then(im => ({ img: im, cfg: cfg as never })).catch(() => null); frontCache.set(id, p) }
   return p
 }
 /** chars.json 의 그림 설정(동자승은 undefined → sprites.json) */

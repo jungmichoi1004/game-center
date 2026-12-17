@@ -6,7 +6,7 @@ import sprites from './sprites.json'
 const CLIPS = ['walk', 'hapjang', 'sit'] as const
 type BaseClip = typeof CLIPS[number]
 /** v27.1 절벽 오르기(그림이 있을 때만) */
-type ClipName = BaseClip | 'climb'
+type ClipName = BaseClip | 'climb' | 'hapf'
 export const CHAR_HEIGHT = 1.32      // 월드 단위(미터 느낌) — v16 일곱 살 동자승(어른 도인보다 작게)
 
 type Cfg = typeof sprites['walk'] & { steps?: number[]; air?: number; hold?: number }
@@ -16,7 +16,8 @@ interface Clip { mesh: THREE.Mesh; tex: THREE.Texture; cfg: Cfg }
 
 export class Player {
   group = new THREE.Group()
-  private clips = {} as Record<BaseClip, Clip> & { climb?: Clip }
+  private clips = {} as Record<BaseClip, Clip> & { climb?: Clip; hapf?: Clip }
+  private height: number
   private cur: ClipName = 'walk'
   private t = 0
   frame = 0
@@ -35,12 +36,28 @@ export class Player {
 
   /** v17: 고른 아이의 그림 설정(chars.json)과 키. 없으면 동자승(sprites.json). */
   constructor(images: Record<BaseClip, HTMLImageElement> & { climb?: HTMLImageElement }, aniso: number, cfgs?: Partial<Record<ClipName, Cfg>>, height = CHAR_HEIGHT) {
+    this.height = height
     const names: ClipName[] = [...CLIPS]
     const climbCfg = cfgs ? cfgs.climb : (sprites as Record<string, unknown>).climb as Cfg | undefined
     if (images.climb && climbCfg) names.push('climb')
     for (const name of names) {
-      const cfg = (name === 'climb' ? climbCfg : cfgs?.[name] ?? sprites[name]) as Cfg
-      const tex = new THREE.Texture(images[name]!)
+      const cfg = (name === 'climb' ? climbCfg : cfgs?.[name as BaseClip] ?? sprites[name as BaseClip]) as Cfg
+      this.addClip(name, images[name as BaseClip | 'climb']!, cfg, aniso)
+    }
+    // 발밑 그림자
+    this.blobMat = new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.5 })
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), this.blobMat)
+    blob.rotation.x = -Math.PI / 2; blob.position.y = 0.01; blob.renderOrder = 5
+    this.group.add(blob)
+    this.setFrame(0)
+  }
+  /** v34 앞모습 합장 그림을 나중에 붙인다(길벗이 나를 마주 보고 합장할 때) */
+  setFront(img: HTMLImageElement, cfg: Cfg, aniso = 1) { if (!this.clips.hapf) this.addClip('hapf', img, cfg, aniso) }
+  get hasFront() { return !!this.clips.hapf }
+  private addClip(name: ClipName, image: HTMLImageElement, cfg: Cfg, aniso: number) {
+    const height = this.height
+    {
+      const tex = new THREE.Texture(image)
       tex.colorSpace = THREE.SRGBColorSpace
       tex.repeat.set(1 / cfg.cols, 1 / cfg.rows)
       tex.anisotropy = aniso
@@ -57,12 +74,6 @@ export class Player {
       this.group.add(mesh)
       this.clips[name] = { mesh, tex, cfg }
     }
-    // 발밑 그림자
-    this.blobMat = new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.5 })
-    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), this.blobMat)
-    blob.rotation.x = -Math.PI / 2; blob.position.y = 0.01; blob.renderOrder = 5
-    this.group.add(blob)
-    this.setFrame(0)
   }
 
   get clip() { return this.cur }
@@ -97,9 +108,9 @@ export class Player {
   }
 
   /** 합장 인사 1회 재생 → 끝나면 resolve */
-  hapjang(): Promise<void> {
+  hapjang(front = false): Promise<void> {
     if (this.cur === 'climb') this.use('walk')
-    this.use('hapjang'); this.bowFired = false
+    this.use(front && this.clips.hapf ? 'hapf' : 'hapjang'); this.bowFired = false
     return new Promise(res => { this.hapjangDone = res })
   }
 
@@ -134,7 +145,7 @@ export class Player {
       if (f !== this.frame) this.setFrame(f)
       return
     }
-    if (this.cur === 'hapjang') {
+    if (this.cur === 'hapjang' || this.cur === 'hapf') {
       this.t += dt * c.cfg.fps * 1.35
       const f = Math.floor(this.t)
       if (f >= c.cfg.frames) { this.use('walk'); const d = this.hapjangDone; this.hapjangDone = null; d?.(); return }

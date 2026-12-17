@@ -3,8 +3,9 @@ import { loadAll, loadTerrain, type Loaded } from './assets'
 import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h } from './track'
 import { PATHS } from './paths'
 import { Sound, type Channel } from './audio'
-import { World, KEEPER, GUIDE, type KeeperArt } from './world'
+import { World, KEEPER, GUIDE, type KeeperArt, type GateArt } from './world'
 import keepersCfg from './keepers.json'
+import gateArtCfg from './gateart.json'
 import { assetUrl } from './assets'
 import { Together } from './together'
 import { Voice } from './voice'
@@ -14,7 +15,7 @@ import { setupHome, addJournal } from './home'
 import { setupCharPick, loadChar, charCfg } from './chars'
 import { journeyQuiz, useWorldBank, WORLD1, applyReview, forceNext, setRaceDeck } from './quiz'
 import { createRace } from './race'
-import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa } from './worlds'
+import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa, raiseOpen, openCount } from './worlds'
 import { loadArt, hasArt } from './worldart'
 import { foundAt, addMonk } from './places'
 import { setupLibrary } from './library'
@@ -82,6 +83,21 @@ async function loadKeeperArt(k: (typeof KEEPERS)[number] | undefined): Promise<K
   if (!p) { const im = new Image(); im.src = assetUrl(`kbow_${k.id}.webp`); p = im.decode().then(() => im); p.catch(() => keeperCache.delete(k.id)); keeperCache.set(k.id, p) }
   try { return { img: await p, cfg, h: k.h } } catch { return undefined }
 }
+/** v34 세계마다 다른 첫 관문 그림(그림이 없는 세계·제1세계는 원래 일주문) */
+const gateCache = new Map<number, Promise<GateArt | undefined>>()
+function loadGate(n: number): Promise<GateArt | undefined> {
+  const m = (gateArtCfg as Record<string, { plaque: number[]; plaqueOpen: number[]; w?: number; inner?: { pagoda?: boolean; w2?: number } }>)[String(n)]
+  if (!m) return Promise.resolve(undefined)
+  let p = gateCache.get(n)
+  if (!p) {
+    const one = (f: string) => { const im = new Image(); im.src = assetUrl(f); return im.decode().then(() => im) }
+    const inner = m.inner ? Promise.all([one(`wcheon${n}.webp`), one(`wcheon${n}_open.webp`), m.inner.pagoda ? one(`wpagoda${n}.webp`) : Promise.resolve(undefined)])
+      .then(([cheon, cheonOpen, pagoda]) => ({ cheon, cheonOpen, pagoda, w2: m.inner!.w2 })).catch(() => undefined) : Promise.resolve(undefined)
+    p = Promise.all([one(`wgate${n}.webp`), one(`wgate${n}_open.webp`), inner]).then(([gate, open, inn]) => ({ gate, open, plaque: m.plaque, plaqueOpen: m.plaqueOpen, w: m.w, inner: inn })).catch(() => { gateCache.delete(n); return undefined })
+    gateCache.set(n, p)
+  }
+  return p
+}
 let rebuilding: Promise<void> | null = null
 /** v27 세계마다 길 모양이 달라서, 다른 세계로 가면 장면을 새로 만든다 */
 async function rebuildWorld() {
@@ -91,8 +107,8 @@ async function rebuildWorld() {
   together?.stop()
   const old = world; world = null
   old.dispose()
-  const [terr, ka, ga] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN), loadGuide(worldN)])
-  startWorld(loaded, lastPc, terr, ka, ga)
+  const [terr, ka, ga, gt] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN), loadGuide(worldN), loadGate(worldN)])
+  startWorld(loaded, lastPc, terr, ka, ga, gt)
 }
 function applyWorld(n: number): Promise<void> {
   worldN = n
@@ -107,6 +123,7 @@ function applyWorld(n: number): Promise<void> {
   document.body.dataset.world = String(n)
   syncFx()
   $('title-world').textContent = `제${n}세계 · ${w.name} · ${skyLabel(n)}`
+  sound?.setWorld(n, assetUrl)
   if (world && world.pathN !== n) rebuilding = rebuildWorld().finally(() => { rebuilding = null })
   return rebuilding ?? Promise.resolve()
 }
@@ -196,16 +213,17 @@ async function beginJourney(raceWorld?: number) {
   if (pl) { try { pc = { images: await pl, cfgs: charCfg(ch.id), h: ch.h } } catch { toast('그림을 받지 못해 동자승으로 떠납니다') } }
   void applyWorld(raceWorld ?? currentWorld())
   lastPc = pc
-  const [terr0, ka0, ga0] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN), loadGuide(worldN)])
-  startWorld(loaded, pc, terr0, ka0, ga0)
+  const [terr0, ka0, ga0, gt0] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN), loadGuide(worldN), loadGate(worldN)])
+  startWorld(loaded, pc, terr0, ka0, ga0, gt0)
   await unlocking?.catch(() => {})
-  sound?.startLoops()
+  sound?.startLoops(); sound?.setWorld(worldN, assetUrl)
   syncSoundUi()
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
   together?.start()
   learn.newJourney(); coop.newJourney()
   journeyStart = performance.now(); journeyQuiz.length = 0
+  if (!race.on) resumeCp()
   if (race.on) { setTimeout(() => { sound?.chime(); bubble(`${WORLDS[worldN - 1].name} · 지혜 경주 출발 줄에 섰습니다`, 2600) }, 700); return }
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
   setTimeout(() => { sound?.chime(); bubble(enterLine()) }, 900)
@@ -214,12 +232,38 @@ async function beginJourney(raceWorld?: number) {
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
 }
 
+// ── v34 걷던 자리 기억: 휴대폰이 화면을 새로 불러와도(메모리 부족·전화·다른 앱) 처음부터가 아니라 걷던 자리에서 이어 걷는다 ──
+const CP = 'gow.cp', CP_MAX_AGE = 6 * 3600e3
+interface Cp { w: number; stage: 1 | 2; d: number; at: number }
+function saveCp() {
+  const w = world
+  if (!w || race.on || hiddenSeed || w.d < 3 || document.body.dataset.gate === 'finish') return
+  try { localStorage.setItem(CP, JSON.stringify({ w: worldN, stage: w.stage, d: Math.round(w.d * 10) / 10, at: Date.now() } satisfies Cp)) } catch { /* */ }
+}
+function clearCp() { try { localStorage.removeItem(CP) } catch { /* */ } }
+function readCp(): Cp | null {
+  try { const c = JSON.parse(localStorage.getItem(CP) || 'null') as Cp | null; return c && c.w === worldN && Date.now() - c.at < CP_MAX_AGE && c.d > 3 ? c : null } catch { return null }
+}
+setInterval(saveCp, 3000)
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveCp() })
+addEventListener('pagehide', saveCp)
+/** 여정을 시작할 때 걷던 자리가 있으면 그 자리로(관문을 지났으면 열린 문 안쪽에서) */
+function resumeCp() {
+  const c = readCp(), w = world
+  if (!c || !w) return false
+  if (c.stage === 2) { w.openGate(); w.enterGate(); w.autoTo = -1; w.d = Math.max(w.d, Math.min(c.d, STOP2_D - 4)) }
+  else w.d = Math.min(c.d, STOP_D - 6)
+  w.targetX = w.x = 0
+  setTimeout(() => toast(c.stage === 2 ? '지난번에 걷던 경내에서 이어 걷습니다' : '지난번에 걷던 자리에서 이어 걷습니다', 3000), 1400)
+  return true
+}
+
 let resizeOn = false
 /** v32.2 단호스님 인사를 이번 여정에 했는지 · 인사가 끝나는 시각 */
 let guideSaid = false, guideUntil = 0
-function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt, ga?: KeeperArt) {
+function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt, ga?: KeeperArt, gt?: GateArt) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
-  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga)
+  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga, gt)
   guideSaid = false
   world.onPathNote = t => toast(t, 3200)
   syncSky()
@@ -279,7 +323,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
   world.onArrive = () => { sound?.bell(); setWalkUi(); if (hiddenSeed) { finishHidden(); return } void gate.arrive() }
-  world.onLost = () => { cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
+  world.onLost = () => { saveCp(); cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
   world.player.onStep = () => {
     if (!world || (world.fp >= 0.9 && world.speed <= 0.3)) return
     if (world.onBridge) sound?.stepWood(); else sound?.step()
@@ -581,6 +625,7 @@ function finishHidden() {
 ;(window as unknown as { __teach: unknown }).__teach = teachingById
 function walkAgain() {
   if (!world) return
+  clearCp()
   guideSaid = false
   learn.newJourney(); coop.newJourney()
   gate.reset(); world.restart()
@@ -615,6 +660,9 @@ function showFinish() {
   // v26 다음 세계 열기
   const w = WORLDS[worldN - 1], nx = WORLDS[worldN]
   const fresh = unlockAfter(worldN)
+  // v34 혜화 님: 「1세계를 마쳤는데 처음으로 돌아간다」 — 새 세계가 열렸으면 다음에 들어올 때 그 세계에서 시작한다
+  if (fresh && !race.on) setWorld(worldN + 1)
+  clearCp()
   $('finish-kicker').textContent = `제${worldN}세계 · ${w.name}`
   $('finish-text').innerHTML = `${w.name}${josa(w.name, '를', '을')} 걸어 ${WORLD1.gate}${josa(WORLD1.gate, '를', '을')} 지나<br>천왕문을 열고 여정을 마쳤습니다.`
   $('finish-next').textContent = nx ? `${fresh ? '새로 열린 세계' : '다음 세계'} · 제${worldN + 1}세계 ${nx.name}` : '열 개의 세계를 모두 지났습니다. 새로운 세계가 열립니다'
@@ -700,7 +748,8 @@ $<HTMLInputElement>('opt-bob').addEventListener('change', e => {
   const on = (e.target as HTMLInputElement).checked
   localStorage.setItem(BKEY, on ? '1' : '0'); if (world) world.bobScale = on ? 1 : 0
 })
-$('btn-reload').addEventListener('click', () => location.reload())
+// v34 다시 열어도 걷던 자리·세계에서 이어 간다(전에는 제1세계 처음으로 돌아갔다)
+$('btn-reload').addEventListener('click', () => { saveCp(); location.reload() })
 // v31 설정: 시간·계절(자동 = 한국 시각·날짜를 따름)
 function syncSkyUi() {
   const t = todSetting(), se = seasonSetting()
@@ -739,6 +788,8 @@ onMe(m => {
   // v32 크레딧 연동: 원브레인월드로 보낼 크레딧(연동을 켜기 전까지는 「준비 중」)
   const jw = $('j-world'); jw.classList.toggle('hide', !m?.member)
   if (m?.member) jw.textContent = `지금까지 번 불사의 문 크레딧 ${m.worldPending ?? 0} · 원브레인월드(트레이닝센터) 크레딧과는 아직 따로예요. 협의 후 연동됩니다`
+  // v34 다른 기기·브라우저에서 연 세계도 이어서(첫 화면이면 가장 앞선 세계로 옮겨 둔다)
+  if (m && raiseOpen(m.worldOpen) && !world && !race.on) { setWorld(openCount()); void applyWorld(openCount()) }
 })
 void initNet().then(async err => {
   if (serverOn) void loadBonds()
