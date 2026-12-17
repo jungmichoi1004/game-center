@@ -27,17 +27,31 @@ export class Voice {
   setOn(v: boolean) { this.on = v; localStorage.setItem(KEY, v ? '1' : '0'); if (!v) this.stop() }
   /** 아이폰은 첫 터치 안에서 한 번 불러 두어야 나중에 소리가 난다 */
   unlock() { if (!this.synth) return; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; this.synth.speak(u) } catch {} }
-  stop() { if (this.synth) { this.synth.cancel(); this.onSpeaking?.(false) } }
-  /** 읽기(앞의 말은 끊는다). force 는 「다시 듣기」 버튼용(목소리가 꺼져 있어도 읽음) */
-  say(text: string, force = false) {
+  stop() { this.seq++; if (this.synth) { this.synth.cancel(); this.onSpeaking?.(false) } const c = this.cur; this.cur = null; c?.() }
+  /** 읽기(앞의 말은 끊는다). force 는 「다시 듣기」 버튼용(목소리가 꺼져 있어도 읽음)
+   *  v22: 다 읽으면 끝나는 Promise 를 돌려준다 → 다음 말을 정해진 시간이 아니라 읽기가 끝난 뒤에 시작(겹침·끊김 방지).
+   *  끝 신호가 안 오는 기기를 위해 글 길이로 잡은 시간이 지나면 끝난 것으로 본다 */
+  say(text: string, force = false): Promise<void> {
     this.last = text
-    if (!this.synth || (!this.on && !force) || !text.trim()) return
-    this.synth.cancel()
-    const u = new SpeechSynthesisUtterance(text.replace(/[「」『』]/g, ''))
-    u.lang = 'ko-KR'; if (this.ko) u.voice = this.ko
-    u.pitch = 0.8; u.rate = 0.9; u.volume = 1
-    u.onstart = () => this.onSpeaking?.(true)
-    u.onend = u.onerror = () => { if (!this.synth!.speaking) this.onSpeaking?.(false) }
-    this.synth.speak(u)
+    if (!this.synth || (!this.on && !force) || !text.trim() || (!this.ko && this.synth.getVoices().length > 0)) return Promise.resolve()
+    const synth = this.synth
+    const id = ++this.seq
+    if (synth.speaking || synth.pending) synth.cancel()
+    const clean = text.replace(/[「」『』]/g, '')
+    return new Promise<void>(resolve => {
+      let done = false
+      const finish = () => { if (done) return; done = true; clearTimeout(guard); if (id === this.seq) this.onSpeaking?.(false); resolve() }
+      const guard = window.setTimeout(finish, 1500 + clean.length * 230)
+      const u = new SpeechSynthesisUtterance(clean)
+      u.lang = 'ko-KR'; if (this.ko) u.voice = this.ko
+      u.pitch = 0.8; u.rate = 0.9; u.volume = 1
+      u.onstart = () => this.onSpeaking?.(true)
+      u.onend = u.onerror = finish
+      this.cur = finish
+      // 크롬·사파리: cancel 바로 뒤의 speak 가 씹히는 일이 있어 한 박자 쉬고 말한다
+      setTimeout(() => { if (id === this.seq) synth.speak(u); else finish() }, 60)
+    })
   }
+  private seq = 0
+  private cur: (() => void) | null = null
 }

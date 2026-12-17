@@ -43,13 +43,18 @@ export function createGateUi(deps: GateDeps) {
 
   const setPhase = (p: Phase) => { phase = p; document.body.dataset.gate = p; deps.onPhase(p) }
 
-  function say(text: string, ms = 0) {
+  /** 말풍선 + 목소리. voiced=false 는 해설(“도인을 만났습니다” 같은 글)이라 글로만 보인다.
+   *  v22: 읽기가 끝나고(그리고 최소 ms 가 지나고) 풀리는 Promise → 다음 말이 앞 말을 끊지 않는다 */
+  function say(text: string, ms = 0, voiced = true): Promise<void> {
     const el = $('keeper-say')
     $('keeper-say-text').textContent = text
-    deps.voice()?.say(text)
+    const spoken = voiced ? deps.voice()?.say(text) ?? Promise.resolve() : Promise.resolve()
     el.classList.remove('hide'); void el.offsetWidth; el.classList.add('show')
     clearTimeout(sayTimer)
-    if (ms) sayTimer = window.setTimeout(() => hideSay(), ms)
+    const min = sleep(ms)
+    const all = Promise.all([spoken, min]).then(() => {})
+    if (ms) void all.then(() => { if ($('keeper-say-text').textContent === text) hideSay() })
+    return all
   }
   function hideSay() { const el = $('keeper-say'); el.classList.remove('show'); clearTimeout(sayTimer); sayTimer = window.setTimeout(() => el.classList.add('hide'), 300) }
 
@@ -130,15 +135,16 @@ export function createGateUi(deps: GateDeps) {
     setPhase('opening')
     await sleep(700)
     closeSheet()
+    let said: Promise<void>
     if (mode === 1) {
-      say('그렇습니다. 문이 열립니다.', 2600)
+      said = say('그렇습니다. 문이 열립니다.', 2600)
       deps.world()?.openGate(); deps.sound()?.gateOpen()
     } else {
-      say('그렇습니다. 천왕문이 열립니다.', 2600)
+      said = say('그렇습니다. 천왕문이 열립니다.', 2600)
       deps.world()?.openGate2(); deps.sound()?.gateOpen()
     }
     $('glow-burst').classList.remove('show'); void $('glow-burst').offsetWidth; $('glow-burst').classList.add('show')
-    await sleep(2600)
+    await said; await sleep(250)
     // 풀이 보여주기
     $('q-res-title').textContent = mode === 1 ? '문이 열렸습니다' : '천왕문이 열렸습니다'
     $('q-res-title').className = 'qres-title ok'
@@ -216,9 +222,10 @@ export function createGateUi(deps: GateDeps) {
     if (phase !== 'intro') return
     setPhase('asking')
     // 말풍선을 먼저 읽게 한 뒤 물음 창을 올린다(작은 화면에서 말풍선과 창이 겹치지 않게)
-    say(mode === 1 ? `${WORLD1.gate}을 지나려면 마음의 물음 하나에 답해 주십시오.` : '천왕문의 물음에 답하면 첫 여정이 마무리됩니다.')
     const tok = introToken
-    setTimeout(() => { if (tok !== introToken || phase !== 'asking') return; hideSay(); openSheet(); speakNow() }, 1900)
+    void say(mode === 1 ? `${WORLD1.gate}을 지나려면 마음의 물음 하나에 답해 주십시오.` : '천왕문의 물음에 답하면 첫 여정이 마무리됩니다.', 1600)
+      .then(() => sleep(250))
+      .then(() => { if (tok !== introToken || phase !== 'asking') return; hideSay(); openSheet(); speakNow() })
   }
 
   return {
@@ -235,10 +242,9 @@ export function createGateUi(deps: GateDeps) {
       const w = deps.world()
       if (w) await w.bigmonk.done()
       if (tok !== introToken) return
-      say('허허, 여기까지 잘 왔구나.', 2400)
-      await sleep(2400); if (tok !== introToken) return
-      say('큰스님이 천왕문 기둥의 글귀를 가리킵니다. 가만히 읽어 봅니다.', 2600)
-      await sleep(2600); if (tok !== introToken) return
+      await say('허허, 여기까지 잘 왔구나.', 1800); if (tok !== introToken) return
+      await sleep(250); if (tok !== introToken) return
+      await say('큰스님이 천왕문 기둥의 글귀를 가리킵니다. 가만히 읽어 봅니다.', 2600, false); if (tok !== introToken) return
       finishIntro()
     },
     /** 일주문 앞에 멈춘 순간 */
@@ -251,10 +257,11 @@ export function createGateUi(deps: GateDeps) {
       await sleep(900); if (tok !== introToken) return
       const w = deps.world()
       // 도인과 마주 서서 서로 합장(수행자 합장 + 도인 답례)
-      say('도인을 만났습니다. 두 손 모아 예를 올립니다.', 2600)
+      void say('도인을 만났습니다. 두 손 모아 예를 올립니다.', 2600, false)
       if (w) {
         const both = w.greet()
-        setTimeout(() => { if (tok === introToken) say('먼 길 오셨습니다.', 2600) }, 2800)
+        await sleep(2800); if (tok !== introToken) return
+        await say('먼 길 오셨습니다.', 1800); if (tok !== introToken) return
         await both
       }
       if (tok !== introToken) return

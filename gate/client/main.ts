@@ -201,7 +201,7 @@ $('btn-hapjang').addEventListener('click', async () => {
 const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): 화면 폭(약 390px)을 끌면 약 235°
 const WALK_PX = 22, RUN_PX = 70, KNOB_MAX = 40   // v10.1: 달리기를 더 쉽게(95→70px) · v21 원이 작아져 손잡이 이동 62→40
 // v21: 걷기 원은 화면 아래쪽(STICK_ZONE 아래)에서만 생긴다 → 엄지가 캐릭터를 덜 가림. 위쪽을 끌면 몸만 돈다
-const STICK_ZONE = 0.5
+const STICK_ZONE = 0.55
 let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean } | null = null
 let hintTimer = 0
 const canDrive = () => !!world && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
