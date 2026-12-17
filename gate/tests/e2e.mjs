@@ -257,7 +257,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.waitForSelector('#gate-quiz.show #q-result:not(.hide)', { timeout: 8000 })
   await page.waitForTimeout(500)
   ok(await page.evaluate(() => document.getElementById('q-explain').textContent.length > 20), `${name}: 정답 → 문이 열리고 풀이 표시`)
-  ok(await page.evaluate(() => window.__voice.last.startsWith('답은')), `${name}: 풀이도 도인 목소리로 읽기`)
+  ok(await page.evaluate(() => { const l = window.__voice.last, ex = document.getElementById('q-explain').textContent; return l.startsWith('답은') || l === ex }), `${name}: 풀이도 도인 목소리로 읽기`)
   await page.screenshot({ path: `${OUT}/${name}_13_explain.png` })
   // ── v8: 문 안으로 → 일주문 통과 → 전나무 숲길 → 연못 돌길 → 돌계단 → 석탑 마당 ──
   await page.tap('#btn-again'); await page.waitForTimeout(600)

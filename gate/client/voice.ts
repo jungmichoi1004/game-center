@@ -4,6 +4,18 @@
 // · 설정에서 끌 수 있다(gow.voice = '0')
 const KEY = 'gow.voice'
 
+/** v23 읽기용 글 다듬기: 「고(苦)」「사띠(sati)」처럼 괄호 안 한자·영어를 기기 음성이 한 번 더 읽어
+ *  같은 말이 되풀이되던 문제를 고친다. 한글이 든 괄호 「(선택 편향)」은 그대로 둔다.
+ *  가운뎃점 · 은 쉼표로, 따옴표·책 표시는 뺀다. 화면 글은 바꾸지 않는다 */
+export function speechText(t: string): string {
+  return t
+    .replace(/\s*[(（][^()（）]*[)）]/g, m => /[가-힣]/.test(m) ? m : '')
+    .replace(/\s*[·‧ㆍ]\s*/g, ', ')
+    .replace(/[「」『』《》〈〉"“”‘’']/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
 export class Voice {
   private synth: SpeechSynthesis | null = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null
   private ko: SpeechSynthesisVoice | null = null
@@ -37,7 +49,7 @@ export class Voice {
     const synth = this.synth
     const id = ++this.seq
     if (synth.speaking || synth.pending) synth.cancel()
-    const clean = text.replace(/[「」『』]/g, '')
+    const clean = speechText(text)
     return new Promise<void>(resolve => {
       let done = false
       const finish = () => { if (done) return; done = true; clearTimeout(guard); if (id === this.seq) this.onSpeaking?.(false); resolve() }

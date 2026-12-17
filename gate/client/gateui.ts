@@ -2,7 +2,7 @@
 // 꾸짖지 않는다. 기다리기를 강요하지 않는다(앉아 있는 동안에도 바로 다시 답할 수 있음).
 import type { World } from './world'
 import type { Sound } from './audio'
-import type { Voice } from './voice'
+import { speechText, type Voice } from './voice'
 import { ICON } from './icons'
 import { pickQuestion, present, markSeen, record, report, WORLD1, type Shown } from './quiz'
 
@@ -97,7 +97,12 @@ export function createGateUi(deps: GateDeps) {
   function speakNow(force = false) {
     if (!shown) return
     const v = deps.voice(); if (!v) return
-    if (phase === 'done') v.say(`답은, ${shown.q.choices[shown.q.answer]}. ${shown.q.explain}`, force)
+    if (phase === 'done') {
+      // 풀이에 정답 말이 이미 들어 있으면 「답은 …」을 붙이지 않는다(같은 말 두 번 읽기 방지)
+      const ans = shown.q.choices[shown.q.answer], ex = shown.q.explain
+      const has = speechText(ex).replace(/[\s,]/g, '').includes(speechText(ans).replace(/[\s,]/g, ''))
+      v.say(has ? ex : `답은, ${ans}. ${ex}`, force)
+    }
     else v.say(shown.q.q, force)
   }
   $('btn-listen').addEventListener('click', () => speakNow(true))
