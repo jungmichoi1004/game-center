@@ -207,6 +207,8 @@ export class World {
   private rideWas: 'raft' | 'crane' | null = null
   /** 동행의 바람(남은 초) · 마음의 방패(남은 개수) */
   boostT = 0
+  /** v32 동행: 함께 걷는 사람과 빠르기 맞추기(0.82~1.25) */
+  paceMul = 1
   shields = 0
   onItem?: (k: ItemKind) => void
   onShield?: () => void
@@ -812,7 +814,7 @@ export class World {
     const pud = this.obstacles.find(o => o.kind === 'puddle' && Math.abs(this.d - o.d) < o.depth / 2 && this.x > o.x0 - 0.2 && this.x < o.x1 + 0.2) ?? null
     if (pud && this.jumpY < 0.05 && pud !== this.inPuddle) this.onPuddle?.(pud)
     this.inPuddle = pud && this.jumpY < 0.05 ? pud : (pud ? this.inPuddle : null)
-    const wet = (this.inPuddle ? 0.55 : 1) * (this.boostT > 0 ? 1.35 : 1)   // v13 동행의 바람: 잠시 1.35배
+    const wet = (this.inPuddle ? 0.55 : 1) * (this.boostT > 0 ? 1.35 : 1) * this.paceMul   // v13 동행의 바람: 잠시 1.35배
     if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt)
     const step = this.speed * WALK_SPEED * mul * (ride ? 1 : wet) * dt, cy = ride ? 1 : Math.cos(this.yaw), sy = ride ? 0 : Math.sin(this.yaw)
     {

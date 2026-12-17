@@ -13,14 +13,17 @@
  *          친구에게 묻기 POST /api/ask · GET /api/ask/:key(친구 페이지, 로그인 없음) · POST /api/ask/:key/answer · GET /api/ask/:key/tally · POST /api/ask/:key/close,
  *          관리자 /api/admin/*(x-admin-key = ADMIN_KEY, 24자 이상)
  *  - v30 5단계 지혜 경주: POST /api/race(방 만들기) · /race/:code/join · /start(방장) · /tick(1.5초마다 자리·방 소식) · /finish(정답 확인 후 도착) · /cheer · /again(재경주) · /leave
+ *  - v32 7단계: POST /api/social(인연·동행 요청, 합장 보상) · GET /api/bonds · /bonds/:id/end · /block · /unblock · /share · /bond/event,
+ *          정원 GET·POST /api/garden · /garden/gift · /garden/claim · /garden/of/:bond, POST /api/daily, 기록 경주 /record/start · /record/finish · GET /records,
+ *          공동 경주대회 GET /tour · POST /tour/join · GET /tour/board, 공동 지혜의 문 POST /coop, 크레딧 연동 POST /admin/world-sync(꺼져 있음)
  *  - DB 바인딩(DB)이 없으면 모든 요청에 503 server_off → 게임은 기기 저장으로 그대로 돈다.
  * 키·토큰 값은 로그에 남기지 않는다.
  */
 import { Hono } from 'hono'
 import { handle } from 'hono/cloudflare-pages'
-import { QUESTIONS, WORLD_FILES, typeOf, shownAnswer } from '../../server/bank'
+import { QUESTIONS, WORLD_FILES, typeOf, shownAnswer, type SQ } from '../../server/bank'
 
-interface Bindings { DB?: D1Database; GATE_TICKET_SECRET?: string; ADMIN_KEY?: string }
+interface Bindings { DB?: D1Database; GATE_TICKET_SECRET?: string; ADMIN_KEY?: string; /** v32 크레딧 연동(원브레인월드). 둘 다 있어야 켜짐 */ WORLD_CREDIT_URL?: string; WORLD_CREDIT_SECRET?: string }
 type Env = { Bindings: Bindings; Variables: { pid: number } }
 
 export const TICKET_AUD = 'gate'
@@ -95,8 +98,46 @@ async function issueToken(db: D1Database, pid: number) {
   return tok
 }
 async function me(db: D1Database, pid: number) {
-  const p = await db.prepare('SELECT world_sub, nickname, credits, journeys, best_sec FROM players WHERE id = ?').bind(pid).first<any>()
-  return { member: !!p?.world_sub, nickname: p?.nickname ?? null, credits: p?.credits ?? 0, journeys: p?.journeys ?? 0, bestSec: p?.best_sec ?? null }
+  const p = await db.prepare('SELECT world_sub, nickname, credits, journeys, best_sec, alias FROM players WHERE id = ?').bind(pid).first<any>()
+  // v32 크레딧 연동: 회원이면 아직 원브레인월드로 안 보낸 크레딧
+  const pend = p?.world_sub ? await db.prepare('SELECT COALESCE(SUM(amount),0) AS s FROM credit_ledger WHERE player_id = ? AND world_sent = 0 AND amount > 0').bind(pid).first<{ s: number }>() : null
+  return { member: !!p?.world_sub, nickname: p?.nickname ?? null, credits: p?.credits ?? 0, journeys: p?.journeys ?? 0, bestSec: p?.best_sec ?? null, alias: p?.world_sub ? null : p?.alias ?? null, worldPending: pend?.s ?? 0 }
+}
+
+// ── v32 7단계 공통 ──
+/** 정형 말 개수(client/social.ts PHRASES 와 같게) */
+export const PHRASE_N = 16
+const COOP_RE = /^C[0-9a-f]{8}:(i|q|ok|d)$/
+/** 다른 사람에게 보일 이름: 회원 별명 → 손님이 정한 이름 → 없음('길벗') */
+function displayName(p: { world_sub: string | null; nickname: string | null; alias?: string | null } | null) {
+  if (!p) return null
+  if (p.world_sub && p.nickname) return p.nickname.slice(0, 12)
+  return p.alias ? p.alias.slice(0, 8) : null
+}
+function cleanAlias(v: unknown) {
+  return typeof v === 'string' ? v.normalize('NFC').replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 8) : ''
+}
+/** 나와 인연을 맺은 사람들(수행자 번호) */
+async function bondMates(db: D1Database, pid: number) {
+  const r = await db.prepare('SELECT CASE WHEN a = ?1 THEN b ELSE a END AS o FROM bonds WHERE a = ?1 OR b = ?1').bind(pid).all<{ o: number }>()
+  return new Set((r.results ?? []).map(x => x.o))
+}
+/** 임시 번호(함께 걷기 tag) → 수행자 번호. 지금 숲에 있는 사람만 */
+async function pidOfTag(db: D1Database, tag: unknown, t: number) {
+  if (typeof tag !== 'string' || !/^[0-9a-f]{12}$/.test(tag)) return null
+  const r = await db.prepare('SELECT player_id FROM presence WHERE tag = ? AND at > ?').bind(tag, t - PRESENCE_DROP_MS).first<{ player_id: number }>()
+  return r?.player_id ?? null
+}
+async function blockedEither(db: D1Database, a: number, b: number) {
+  return !!(await db.prepare('SELECT 1 FROM blocks WHERE (pid = ? AND blocked = ?) OR (pid = ? AND blocked = ?)').bind(a, b, b, a).first())
+}
+const pair = (x: number, y: number) => x < y ? [x, y] : [y, x]
+/** 고른 답이 맞는가(서버 확인). order = 보이는 차례, pick = 고른 자리(들) */
+function rightPick(q: SQ, order: unknown, pick: unknown) {
+  if (!isPerm(order, q.choices.length)) return false
+  const ans = shownAnswer(q, order as number[]), ty = typeOf(q)
+  const pk = Array.isArray(pick) ? (pick as unknown[]).map(Number) : [Number(pick)]
+  return ty === 'multi' ? [...pk].sort((x, y) => x - y).join(',') === ans.join(',') : ty === 'order' ? pk.join(',') === ans.join(',') : pk.length === 1 && pk[0] === ans[0]
 }
 
 // 손님 수행자 만들기
@@ -143,6 +184,15 @@ app.post('/enter', async c => {
                         best_sec = (SELECT MIN(sec) FROM journeys WHERE player_id = ?1) WHERE id = ?1`).bind(member.id),
           db.prepare('UPDATE players SET credits = 0, journeys = 0, best_sec = NULL WHERE id = ?').bind(guest),
           db.prepare('UPDATE tokens SET player_id = ? WHERE player_id = ?').bind(member.id, guest),
+          // v32 인연·정원·차단·기록도 회원 쪽으로(같은 사람과 이미 인연이면 회원 쪽을 둔다)
+          db.prepare(`INSERT OR IGNORE INTO bonds (a, b, since, walk_s, learns, meditates, helps, gifts_ab, gifts_ba, last_at)
+            SELECT MIN(?1, CASE WHEN a = ?2 THEN b ELSE a END), MAX(?1, CASE WHEN a = ?2 THEN b ELSE a END), since, walk_s, learns, meditates, helps, gifts_ab, gifts_ba, last_at
+            FROM bonds WHERE (a = ?2 OR b = ?2) AND (CASE WHEN a = ?2 THEN b ELSE a END) != ?1`).bind(member.id, guest),
+          db.prepare('DELETE FROM bonds WHERE a = ? OR b = ?').bind(guest, guest),
+          db.prepare('UPDATE OR IGNORE gardens SET pid = ? WHERE pid = ?').bind(member.id, guest),
+          db.prepare('UPDATE garden_gifts SET to_pid = ? WHERE to_pid = ?').bind(member.id, guest),
+          db.prepare('UPDATE OR IGNORE blocks SET pid = ? WHERE pid = ?').bind(member.id, guest),
+          db.prepare('UPDATE records SET player_id = ? WHERE player_id = ?').bind(member.id, guest),
         ])
       }
     }
@@ -251,29 +301,45 @@ app.post('/presence', async c => {
   const charId = typeof b.char === 'string' && /^[a-z]{2,16}$/.test(b.char) ? b.char : 'monk'
   const moving = b.moving ? 1 : 0, bow = b.bow === true
   // v28 세계마다 다른 방(같은 세계를 걷는 사람끼리만 보임) · 가르침 상태(T01:i / T01:l3 / T01:q:2 / T01:d)
+  // v32 숨은 세계(공동 지혜의 문을 함께 연 사람끼리): room = h + 8자
   const world = int(b.world, 1, 10) ?? 1
   const learn = typeof b.learn === 'string' && /^T\d{2,3}:(i|d|q|q:\d|l\d)$/.test(b.learn) ? b.learn : null
-  const db = c.env.DB!, pid = c.get('pid'), t = now(), room = 'w' + world
-  const p = await db.prepare('SELECT world_sub, nickname FROM players WHERE id = ?').bind(pid).first<{ world_sub: string | null; nickname: string | null }>()
-  const name = p?.world_sub && p.nickname ? p.nickname.slice(0, 12) : null
+  const coop = typeof b.coop === 'string' && COOP_RE.test(b.coop) ? b.coop : null
+  const say = int(b.say, 0, PHRASE_N - 1)
+  const db = c.env.DB!, pid = c.get('pid'), t = now(), room = typeof b.room === 'string' && /^h[0-9a-f]{8}$/.test(b.room) ? b.room : 'w' + world
+  const p = await db.prepare('SELECT world_sub, nickname, alias FROM players WHERE id = ?').bind(pid).first<{ world_sub: string | null; nickname: string | null; alias: string | null }>()
+  const name = displayName(p)
   const tag = [...crypto.getRandomValues(new Uint8Array(6))].map(v => v.toString(16).padStart(2, '0')).join('')
   await db.batch([
-    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(player_id) DO UPDATE SET room = excluded.room, d = excluded.d, x = excluded.x, stage = excluded.stage, clip = excluded.clip, moving = excluded.moving,
-        char_id = excluded.char_id, name = excluded.name, bow_at = CASE WHEN ? THEN excluded.bow_at ELSE presence.bow_at END, at = excluded.at, learn = excluded.learn`)
-      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, bow ? 1 : 0),
+        char_id = excluded.char_id, name = excluded.name, bow_at = CASE WHEN ? THEN excluded.bow_at ELSE presence.bow_at END, at = excluded.at, learn = excluded.learn,
+        say = CASE WHEN ? THEN excluded.say ELSE presence.say END, say_at = CASE WHEN ? THEN excluded.say_at ELSE presence.say_at END, coop = excluded.coop`)
+      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, say, say !== null ? t : null, coop, bow ? 1 : 0, say !== null ? 1 : 0, say !== null ? 1 : 0),
     db.prepare('DELETE FROM presence WHERE at < ?').bind(t - PRESENCE_DROP_MS),
   ])
   const mine = await db.prepare('SELECT tag FROM presence WHERE player_id = ?').bind(pid).first<{ tag: string }>()
-  const rows = await db.prepare(`SELECT tag, d, x, stage, clip, moving, char_id, name, bow_at, at, learn FROM presence
-      WHERE room = ? AND at > ? AND player_id != ? ORDER BY ABS(d - ?) LIMIT ?`).bind(room, t - PRESENCE_LIVE_MS, pid, d, PRESENCE_MAX).all<any>()
+  // v32 차단한 사람·나를 차단한 사람은 서로 보이지 않는다
+  const rows = await db.prepare(`SELECT player_id, tag, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop FROM presence
+      WHERE room = ? AND at > ? AND player_id != ?
+        AND player_id NOT IN (SELECT blocked FROM blocks WHERE pid = ?) AND player_id NOT IN (SELECT pid FROM blocks WHERE blocked = ?)
+      ORDER BY ABS(d - ?) LIMIT ?`).bind(room, t - PRESENCE_LIVE_MS, pid, pid, pid, d, PRESENCE_MAX).all<any>()
   const cnt = await db.prepare('SELECT COUNT(*) AS n FROM presence WHERE room = ? AND at > ?').bind(room, t - PRESENCE_LIVE_MS).first<{ n: number }>()
+  const mates = await bondMates(db, pid)
+  // v32 나에게 온 소식(인연·동행 요청, 수락, 선물). 받으면 지운다(인연 요청은 수락 확인을 위해 10분 남겨 둠)
+  const inbox = await db.prepare('SELECT id, from_tag, from_name, kind, v, at FROM social_msgs WHERE to_pid = ? AND kind != ? AND at > ? ORDER BY id LIMIT 10').bind(pid, 'bond_seen', t - 120e3).all<any>()
+  const ids = (inbox.results ?? []).map(m => m.id as number)
+  if (ids.length) await db.batch([
+    db.prepare(`UPDATE social_msgs SET kind = 'bond_seen' WHERE kind = 'bond_req' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids),
+    db.prepare(`DELETE FROM social_msgs WHERE kind != 'bond_seen' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids),
+  ])
   return c.json({
     ok: true, now: t, online: cnt?.n ?? 1, you: mine?.tag ?? null,
-    others: (rows.results ?? []).map(r => ({ id: r.tag, d: r.d, x: r.x, stage: r.stage, clip: r.clip, moving: !!r.moving, char: r.char_id, name: r.name, bowAgo: r.bow_at ? t - r.bow_at : null, age: t - r.at, learn: r.learn ?? null })),
+    others: (rows.results ?? []).map(r => ({ id: r.tag, d: r.d, x: r.x, stage: r.stage, clip: r.clip, moving: !!r.moving, char: r.char_id, name: r.name, bowAgo: r.bow_at ? t - r.bow_at : null, age: t - r.at, learn: r.learn ?? null,
+      say: r.say ?? null, sayAgo: r.say_at ? t - r.say_at : null, coop: r.coop ?? null, bond: mates.has(r.player_id) })),
+    inbox: (inbox.results ?? []).map(m => ({ id: m.id, from: m.from_tag, name: m.from_name, kind: m.kind, v: m.v, ago: t - m.at })),
   })
 })
-
 
 // ── v29 크레딧 쓰기(§37): 1단계 힌트 5 · 2단계 힌트 10 · 문제 바꾸기 15. 남은 크레딧이 모자라면 409 ──
 export const SPEND_COST: Record<string, number> = { hint1: 5, hint2: 10, swap: 15 }
@@ -434,6 +500,17 @@ async function settleRace(db: D1Database, r: any, t: number) {
   }
   return r
 }
+/** v32 공동 경주대회 조: 정해진 시각이 되면 방장 없이 함께 출발 */
+async function tourKick(db: D1Database, r: any, t: number) {
+  if (!r?.tour || r.state !== 'lobby' || !r.plan_at || t < r.plan_at - RACE.COUNT_MS) return r
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 2147483647 || 1
+  await db.batch([
+    db.prepare("UPDATE races SET state = 'run', start_at = ?, seed = ? WHERE code = ? AND state = 'lobby'").bind(r.plan_at, seed, r.code),
+    db.prepare("DELETE FROM race_players WHERE code = ? AND left_at IS NOT NULL").bind(r.code),
+    db.prepare("UPDATE race_players SET phase = 'run', d = 0 WHERE code = ?").bind(r.code),
+  ])
+  return (await raceRow(db, r.code)) ?? r
+}
 async function raceView(db: D1Database, r: any, pid: number, t: number, since = 0) {
   const rows = await db.prepare('SELECT * FROM race_players WHERE code = ? ORDER BY slot').bind(r.code).all<any>()
   const list = (rows.results ?? []).filter(p => !(r.state === 'lobby' && p.left_at))
@@ -441,7 +518,7 @@ async function raceView(db: D1Database, r: any, pid: number, t: number, since = 
   const cheers = since >= 0 ? await db.prepare('SELECT id, from_tag, from_name, at FROM race_cheers WHERE code = ? AND id > ? ORDER BY id DESC LIMIT 10').bind(r.code, since).all<any>() : { results: [] }
   return {
     ok: true, now: t,
-    room: { code: r.code, world: r.world, state: r.state, startAt: r.start_at, endAt: r.end_at, seed: r.seed, next: r.next_code, host: r.host_id === pid, limitMs: RACE.LIMIT_MS, stopD: RACE.STOP_D },
+    room: { code: r.code, world: r.world, state: r.state, startAt: r.start_at, endAt: r.end_at, seed: r.seed, next: r.next_code, host: r.host_id === pid, limitMs: RACE.LIMIT_MS, stopD: RACE.STOP_D, tour: r.tour ?? null, planAt: r.plan_at ?? null },
     you: mine ? mine.tag : null,
     me: mine ? { d: mine.d, x: mine.x, phase: mine.phase, finishMs: mine.finish_ms, slot: mine.slot } : null,
     players: list.map(p => ({ id: p.tag, slot: p.slot, name: p.name, char: p.char_id, d: p.d, x: p.x, clip: p.clip, phase: p.phase, finishMs: p.finish_ms,
@@ -489,7 +566,7 @@ app.post('/race/:code/join', async c => {
   const b = await c.req.json().catch(() => null)
   const err = await joinRace(db, r, pid, b, t)
   if (err) return c.json({ ok: false, error: err }, 409)
-  r = await settleRace(db, r, t)
+  r = await settleRace(db, await tourKick(db, r, t), t)
   return c.json(await raceView(db, r, pid, t))
 })
 // 출발(방을 만든 사람만, 2명 이상). 5초 뒤 서버 시각으로 모두 함께
@@ -514,6 +591,7 @@ app.post('/race/:code/tick', async c => {
   const db = c.env.DB!, pid = c.get('pid'), t = now()
   let r = await raceRow(db, c.req.param('code'))
   if (!r) return c.json({ ok: false, error: 'not_found' }, 404)
+  r = await tourKick(db, r, t)
   const me0 = await db.prepare('SELECT * FROM race_players WHERE code = ? AND player_id = ?').bind(r.code, pid).first<any>()
   if (!me0) return c.json({ ok: false, error: 'not_member' }, 403)
   const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
@@ -576,6 +654,7 @@ app.post('/race/:code/again', async c => {
   const r = await raceRow(db, c.req.param('code'))
   const mine = r ? await db.prepare('SELECT name, char_id FROM race_players WHERE code = ? AND player_id = ?').bind(r.code, pid).first<any>() : null
   if (!r || !mine) return c.json({ ok: false, error: 'not_member' }, 403)
+  if (r.tour) return c.json({ ok: false, error: 'tour_again' }, 409)   // 대회는 「다음 조로」(/tour/join)
   if (r.state !== 'done') return c.json({ ok: false, error: 'not_done' }, 409)
   if (r.next_code) {
     const nr = await raceRow(db, r.next_code)
@@ -606,6 +685,387 @@ app.post('/race/:code/leave', async c => {
   }
   return c.json({ ok: true })
 })
+
+// ══ v32 7단계 공동체와 장기 성장(원본 지시서 §16~18 보충, §42~45, §62) ══
+const authed = async (c: any, next: () => Promise<void>) => { const p = await playerOf(c, false); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() }
+for (const r of ['/social', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop']) app.use(r, authed)
+
+// ── 인연 맺기 · 함께 걷기(동행) · 합장 인사 보상(§16~18) ──
+const SOCIAL_KINDS = new Set(['bond_req', 'bond_ok', 'bond_no', 'walk_req', 'walk_ok', 'walk_no', 'walk_end', 'greet'])
+const SOCIAL_PER_MIN = 30
+const GREET_CREDIT_PER_DAY = 5
+app.post('/social', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const kind = typeof b?.kind === 'string' && SOCIAL_KINDS.has(b.kind) ? b.kind : null
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  if (!b || !kind) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const to = await pidOfTag(db, b.to, t)
+  if (!to || to === pid) return c.json({ ok: false, error: 'gone' }, 404)
+  // 손님은 인연 목록에 보일 이름을 함께 보낼 수 있다
+  const alias = cleanAlias(b.name)
+  if (alias) await db.prepare('UPDATE players SET alias = ? WHERE id = ? AND world_sub IS NULL').bind(alias, pid).run()
+  if (await blockedEither(db, pid, to)) return c.json({ ok: true, quiet: true })   // 차단된 사이: 조용히 보내지 않음
+  const sent = await db.prepare('SELECT COUNT(*) AS n FROM social_msgs WHERE from_pid = ? AND at > ?').bind(pid, t - 60e3).first<{ n: number }>()
+  if ((sent?.n ?? 0) >= SOCIAL_PER_MIN) return c.json({ ok: false, error: 'slow_down' }, 429)
+  const meRow = await db.prepare('SELECT world_sub, nickname, alias FROM players WHERE id = ?').bind(pid).first<any>()
+  const myTag = (await db.prepare('SELECT tag FROM presence WHERE player_id = ?').bind(pid).first<{ tag: string }>())?.tag
+  if (!myTag) return c.json({ ok: false, error: 'not_here' }, 409)
+  const [a, bb] = pair(pid, to)
+  const send = (k: string, v: string | null = null) => db.prepare('INSERT INTO social_msgs (to_pid, from_pid, from_tag, from_name, kind, v, at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(to, pid, myTag, displayName(meRow), k, v, t)
+  if (kind === 'greet') {
+    // 서로 합장(15초 안)했을 때만, 같은 사람과는 하루 한 번, 하루 5번까지 크레딧 1
+    const bows = await db.prepare('SELECT player_id, bow_at FROM presence WHERE player_id IN (?, ?)').bind(pid, to).all<{ player_id: number; bow_at: number }>()
+    const ok = (bows.results ?? []).length === 2 && (bows.results ?? []).every(r => t - r.bow_at < 20000)
+    if (!ok) return c.json({ ok: true, credit: 0 })
+    const day = kstDay(t), ref = `greet:${pid}:${to}:${day}`
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM credit_ledger WHERE player_id = ? AND reason = 'greet' AND at > ?").bind(pid, Date.parse(day + 'T00:00:00+09:00')).first<{ n: number }>()
+    if ((n?.n ?? 0) >= GREET_CREDIT_PER_DAY || await db.prepare('SELECT 1 FROM credit_ledger WHERE ref = ?').bind(ref).first()) return c.json({ ok: true, credit: 0, me: await me(db, pid) })
+    await db.batch([
+      db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, 1, ?, ?)').bind(ref, pid, 'greet', t),
+      db.prepare('UPDATE players SET credits = credits + 1 WHERE id = ?').bind(pid),
+    ])
+    return c.json({ ok: true, credit: 1, me: await me(db, pid) })
+  }
+  if (kind === 'bond_req') {
+    if (await db.prepare('SELECT 1 FROM bonds WHERE a = ? AND b = ?').bind(a, bb).first()) return c.json({ ok: true, already: true })
+    await db.batch([db.prepare("DELETE FROM social_msgs WHERE from_pid = ? AND to_pid = ? AND kind IN ('bond_req', 'bond_seen')").bind(pid, to), send('bond_req')])
+    return c.json({ ok: true })
+  }
+  if (kind === 'bond_ok') {
+    // 상대가 먼저 인연을 청했을 때만(10분 안) 맺어진다
+    const req = await db.prepare("SELECT id FROM social_msgs WHERE from_pid = ? AND to_pid = ? AND kind IN ('bond_req', 'bond_seen') AND at > ?").bind(to, pid, t - 10 * 60e3).first<{ id: number }>()
+    if (!req) return c.json({ ok: false, error: 'no_request' }, 409)
+    await db.batch([
+      db.prepare('INSERT OR IGNORE INTO bonds (a, b, since, last_at) VALUES (?, ?, ?, ?)').bind(a, bb, t, t),
+      db.prepare("DELETE FROM social_msgs WHERE kind IN ('bond_req', 'bond_seen') AND ((from_pid = ? AND to_pid = ?) OR (from_pid = ? AND to_pid = ?))").bind(to, pid, pid, to),
+      send('bond_ok'),
+    ])
+    const bond = await db.prepare('SELECT id FROM bonds WHERE a = ? AND b = ?').bind(a, bb).first<{ id: number }>()
+    return c.json({ ok: true, bond: bond?.id ?? null })
+  }
+  if (kind === 'bond_no') await db.prepare("DELETE FROM social_msgs WHERE kind IN ('bond_req', 'bond_seen') AND from_pid = ? AND to_pid = ?").bind(to, pid).run()
+  await send(kind).run()
+  return c.json({ ok: true })
+})
+
+/** 인연 목록 · 인연의 나무 · 차단 목록(§43) */
+app.get('/bonds', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const rows = await db.prepare(`SELECT bo.*, p.world_sub, p.nickname, p.alias, p.char_id, p.share_online,
+        (SELECT at FROM presence pr WHERE pr.player_id = p.id) AS here_at, (SELECT room FROM presence pr WHERE pr.player_id = p.id) AS here_room
+      FROM bonds bo JOIN players p ON p.id = CASE WHEN bo.a = ?1 THEN bo.b ELSE bo.a END WHERE bo.a = ?1 OR bo.b = ?1 ORDER BY bo.last_at DESC LIMIT 200`).bind(pid).all<any>()
+  const mine = await db.prepare('SELECT share_online, alias, world_sub FROM players WHERE id = ?').bind(pid).first<any>()
+  const learns = await db.prepare(`SELECT bl.bond_id, bl.tid FROM bond_learns bl JOIN bonds bo ON bo.id = bl.bond_id WHERE bo.a = ?1 OR bo.b = ?1`).bind(pid).all<{ bond_id: number; tid: string }>()
+  const tids = new Map<number, string[]>()
+  for (const l of learns.results ?? []) { const a = tids.get(l.bond_id) ?? []; a.push(l.tid); tids.set(l.bond_id, a) }
+  const blocked = await db.prepare('SELECT blocked, name, at FROM blocks WHERE pid = ? ORDER BY at DESC LIMIT 100').bind(pid).all<any>()
+  const bonds = (rows.results ?? []).map(r => {
+    const iAmA = r.a === pid
+    // 서로 「길 위에 있음 보이기」를 켰을 때만 지금 걷는 세계를 알려 준다(§43 상호 동의)
+    const online = !!mine?.share_online && !!r.share_online && r.here_at && t - r.here_at < PRESENCE_LIVE_MS
+    return { id: r.id, name: displayName(r) ?? '길벗', char: r.char_id ?? 'monk', since: r.since, walkS: r.walk_s, learns: r.learns, meditates: r.meditates, helps: r.helps,
+      giftsOut: iAmA ? r.gifts_ab : r.gifts_ba, giftsIn: iAmA ? r.gifts_ba : r.gifts_ab, tids: tids.get(r.id) ?? [],
+      online: online ? (String(r.here_room).startsWith('w') ? +String(r.here_room).slice(1) : 0) : null }
+  })
+  return c.json({ ok: true, share: !!mine?.share_online, alias: mine?.world_sub ? null : mine?.alias ?? null, bonds,
+    blocked: (blocked.results ?? []).map(r => ({ id: r.blocked, name: r.name ?? '길벗', at: r.at })) })
+})
+app.post('/bonds/:id/end', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), id = int(+c.req.param('id'), 1, 1e12)
+  if (!id) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const r = await db.prepare('DELETE FROM bonds WHERE id = ? AND (a = ? OR b = ?)').bind(id, pid, pid).run()
+  if (r.meta.changes) await db.prepare('DELETE FROM bond_learns WHERE bond_id = ?').bind(id).run()
+  return c.json({ ok: true, ended: !!r.meta.changes })
+})
+/** 차단: 길에서 보이던 사람(tag) 또는 인연(bond). 인연도 함께 풀린다 */
+app.post('/block', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  let other: number | null = null
+  if (b?.tag) other = await pidOfTag(db, b.tag, t)
+  else if (b?.bond) { const r = await db.prepare('SELECT a, b FROM bonds WHERE id = ? AND (a = ? OR b = ?)').bind(int(b.bond, 1, 1e12) ?? 0, pid, pid).first<any>(); if (r) other = r.a === pid ? r.b : r.a }
+  if (!other || other === pid) return c.json({ ok: false, error: 'gone' }, 404)
+  const o = await db.prepare('SELECT world_sub, nickname, alias FROM players WHERE id = ?').bind(other).first<any>()
+  const [a, bb] = pair(pid, other)
+  const bond = await db.prepare('SELECT id FROM bonds WHERE a = ? AND b = ?').bind(a, bb).first<{ id: number }>()
+  await db.batch([
+    db.prepare('INSERT OR REPLACE INTO blocks (pid, blocked, name, at) VALUES (?, ?, ?, ?)').bind(pid, other, displayName(o) ?? '길벗', t),
+    db.prepare('DELETE FROM bonds WHERE a = ? AND b = ?').bind(a, bb),
+    db.prepare('DELETE FROM bond_learns WHERE bond_id = ?').bind(bond?.id ?? 0),
+    db.prepare('DELETE FROM social_msgs WHERE (from_pid = ? AND to_pid = ?) OR (from_pid = ? AND to_pid = ?)').bind(pid, other, other, pid),
+  ])
+  return c.json({ ok: true })
+})
+app.post('/unblock', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  await c.env.DB!.prepare('DELETE FROM blocks WHERE pid = ? AND blocked = ?').bind(c.get('pid'), int(b?.id, 1, 1e12) ?? 0).run()
+  return c.json({ ok: true })
+})
+/** 내 이름(손님) · 인연에게 길 위에 있음 보이기 */
+app.post('/share', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid')
+  if (typeof b?.on === 'boolean') await db.prepare('UPDATE players SET share_online = ? WHERE id = ?').bind(b.on ? 1 : 0, pid).run()
+  const alias = cleanAlias(b?.name)
+  if (alias) await db.prepare('UPDATE players SET alias = ? WHERE id = ? AND world_sub IS NULL').bind(alias, pid).run()
+  return c.json({ ok: true })
+})
+/** 인연과 함께한 일: 함께 걸은 시간·함께 공부·함께 명상·서로 도움(인연의 나무가 자란다). 인연이 아니면 아무것도 적지 않는다 */
+const BOND_EVENTS = new Set(['walk', 'learn', 'meditate', 'help'])
+app.post('/bond/event', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const kind = typeof b?.kind === 'string' && BOND_EVENTS.has(b.kind) ? b.kind : null
+  const other = kind ? await pidOfTag(db, b!.tag, t) : null
+  if (!kind || !other) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const [a, bb] = pair(pid, other)
+  const bond = await db.prepare('SELECT id, last_at FROM bonds WHERE a = ? AND b = ?').bind(a, bb).first<{ id: number; last_at: number }>()
+  if (!bond) return c.json({ ok: true, bond: false })
+  if (kind === 'walk') {
+    // 한 번에 2분까지(기기가 30초쯤마다 보냄). 둘 다 보내므로 반으로 나눠 더한다
+    const s = int(b!.n, 0, 120) ?? 0
+    await db.prepare('UPDATE bonds SET walk_s = walk_s + ?, last_at = ? WHERE id = ?').bind(Math.round(s / 2), t, bond.id).run()
+  } else if (kind === 'learn') {
+    const tid = typeof b!.t === 'string' && /^T\d{2,3}$/.test(b!.t) ? b!.t : null
+    if (!tid) return c.json({ ok: false, error: 'bad_input' }, 400)
+    await db.batch([
+      db.prepare('INSERT OR IGNORE INTO bond_learns (bond_id, tid, at) VALUES (?, ?, ?)').bind(bond.id, tid, t),
+      db.prepare('UPDATE bonds SET learns = (SELECT COUNT(*) FROM bond_learns WHERE bond_id = ?1), last_at = ? WHERE id = ?1').bind(bond.id, t),
+    ])
+  } else {
+    // 함께 명상·서로 도움: 같은 인연은 10분에 한 번
+    const col = kind === 'meditate' ? 'meditates' : 'helps'
+    const ref = `bond:${bond.id}:${kind}:${Math.floor(t / 600e3)}`
+    if (await db.prepare('SELECT 1 FROM credit_ledger WHERE ref = ?').bind(ref).first()) return c.json({ ok: true, bond: true, dup: true })
+    await db.batch([
+      db.prepare(`UPDATE bonds SET ${col} = ${col} + 1, last_at = ? WHERE id = ?`).bind(t, bond.id),
+      db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, 0, ?, ?)').bind(ref, pid, 'bond_' + kind, t),
+    ])
+  }
+  return c.json({ ok: true, bond: true })
+})
+
+// ── 나만의 정원(§44): 놓은 것은 서버에, 무엇을 심을 수 있는지는 기기가 여정 기록으로 센다(꾸미기일 뿐 크레딧과 무관) ──
+export const GARDEN = { W: 8, H: 8, MAX: 64, KINDS: ['lotus', 'tree', 'pine', 'flower', 'lantern', 'pond', 'pavilion', 'pagoda', 'petal', 'stone', 'bench', 'bamboo'] }
+const GIFT_PER_DAY = 3
+function cleanGarden(v: unknown) {
+  if (!Array.isArray(v)) return null
+  const out: { k: string; x: number; y: number; t?: string }[] = [], used = new Set<string>()
+  for (const it of v.slice(0, GARDEN.MAX)) {
+    if (!it || typeof it !== 'object') continue
+    const o = it as Record<string, unknown>
+    // 칸 밖은 끝으로 당기지 않고 버린다
+    const inGrid = (v: unknown, n: number) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < n ? v : null
+    const x = inGrid(o.x, GARDEN.W), y = inGrid(o.y, GARDEN.H)
+    if (typeof o.k !== 'string' || !GARDEN.KINDS.includes(o.k) || x === null || y === null || used.has(`${x},${y}`)) continue
+    used.add(`${x},${y}`)
+    out.push({ k: o.k, x, y, ...(o.k === 'petal' && typeof o.t === 'string' && /^T\d{2,3}$/.test(o.t) ? { t: o.t } : {}) })
+  }
+  return out
+}
+app.get('/garden', async c => {
+  const db = c.env.DB!, pid = c.get('pid')
+  const g = await db.prepare('SELECT items FROM gardens WHERE pid = ?').bind(pid).first<{ items: string }>()
+  const gifts = await db.prepare('SELECT id, from_name, kind, at FROM garden_gifts WHERE to_pid = ? AND claimed = 0 ORDER BY id LIMIT 30').bind(pid).all<any>()
+  const got = await db.prepare('SELECT COUNT(*) AS n FROM garden_gifts WHERE to_pid = ?').bind(pid).first<{ n: number }>()
+  return c.json({ ok: true, items: g ? JSON.parse(g.items) : null, gifts: (gifts.results ?? []).map(r => ({ id: r.id, name: r.from_name ?? '길벗', kind: r.kind, at: r.at })), giftsAll: got?.n ?? 0 })
+})
+app.post('/garden', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const items = cleanGarden(b?.items)
+  if (!items) return c.json({ ok: false, error: 'bad_input' }, 400)
+  await c.env.DB!.prepare('INSERT INTO gardens (pid, items, updated_at) VALUES (?, ?, ?) ON CONFLICT(pid) DO UPDATE SET items = excluded.items, updated_at = excluded.updated_at').bind(c.get('pid'), JSON.stringify(items), now()).run()
+  return c.json({ ok: true, n: items.length })
+})
+/** 받은 꽃 선물을 주머니에 넣기 */
+app.post('/garden/claim', async c => {
+  const db = c.env.DB!, pid = c.get('pid')
+  const r = await db.prepare('SELECT id, kind FROM garden_gifts WHERE to_pid = ? AND claimed = 0 LIMIT 30').bind(pid).all<{ id: number; kind: string }>()
+  const ids = (r.results ?? []).map(x => x.id)
+  if (ids.length) await db.prepare(`UPDATE garden_gifts SET claimed = 1 WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).run()
+  return c.json({ ok: true, claimed: (r.results ?? []).map(x => x.kind) })
+})
+/** 인연에게 꽃 선물(같은 인연에게 하루 3번까지) */
+app.post('/garden/gift', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  // 인연 번호(인연의 나무) 또는 길에서 만난 사람의 임시 번호(인연 창)
+  let bond: any = null
+  if (b?.tag) { const o = await pidOfTag(db, b.tag, t); if (o) { const [x, y] = pair(pid, o); bond = await db.prepare('SELECT * FROM bonds WHERE a = ? AND b = ?').bind(x, y).first<any>() } }
+  else bond = await db.prepare('SELECT * FROM bonds WHERE id = ? AND (a = ? OR b = ?)').bind(int(b?.bond, 1, 1e12) ?? 0, pid, pid).first<any>()
+  const kind = b?.kind === 'lotus' ? 'lotus' : 'flower'
+  if (!bond) return c.json({ ok: false, error: 'not_bond' }, 403)
+  const other = bond.a === pid ? bond.b : bond.a
+  if (await blockedEither(db, pid, other)) return c.json({ ok: false, error: 'not_bond' }, 403)
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM garden_gifts WHERE from_pid = ? AND to_pid = ? AND at > ?').bind(pid, other, Date.parse(kstDay(t) + 'T00:00:00+09:00')).first<{ n: number }>()
+  if ((n?.n ?? 0) >= GIFT_PER_DAY) return c.json({ ok: false, error: 'too_many' }, 429)
+  const meRow = await db.prepare('SELECT world_sub, nickname, alias FROM players WHERE id = ?').bind(pid).first<any>()
+  await db.batch([
+    db.prepare('INSERT INTO garden_gifts (to_pid, from_pid, from_name, kind, at) VALUES (?, ?, ?, ?, ?)').bind(other, pid, displayName(meRow) ?? '길벗', kind, t),
+    db.prepare(`UPDATE bonds SET ${bond.a === pid ? 'gifts_ab = gifts_ab' : 'gifts_ba = gifts_ba'} + 1, last_at = ? WHERE id = ?`).bind(t, bond.id),
+  ])
+  return c.json({ ok: true })
+})
+/** 인연의 정원 들르기(인연끼리만) */
+app.get('/garden/of/:bond', async c => {
+  const db = c.env.DB!, pid = c.get('pid')
+  const bond = await db.prepare('SELECT a, b FROM bonds WHERE id = ? AND (a = ? OR b = ?)').bind(int(+c.req.param('bond'), 1, 1e12) ?? 0, pid, pid).first<any>()
+  if (!bond) return c.json({ ok: false, error: 'not_bond' }, 403)
+  const other = bond.a === pid ? bond.b : bond.a
+  const g = await db.prepare('SELECT items FROM gardens WHERE pid = ?').bind(other).first<{ items: string }>()
+  const o = await db.prepare('SELECT world_sub, nickname, alias FROM players WHERE id = ?').bind(other).first<any>()
+  return c.json({ ok: true, name: displayName(o) ?? '길벗', items: g ? JSON.parse(g.items) : [] })
+})
+
+// ── 오늘의 수행: 세 가지를 마치면 하루 한 번 크레딧 2(이어 오지 않았다고 잃는 것은 없음) ──
+const DAILY_CREDIT = 2
+app.post('/daily', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now(), day = kstDay(t)
+  const done = Array.isArray(b?.done) ? (b!.done as unknown[]).filter(x => typeof x === 'string' && /^[a-z_]{2,20}$/.test(x)) : []
+  if (b?.day !== day || new Set(done).size < 3) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const ref = `daily:${pid}:${day}`
+  if (await db.prepare('SELECT 1 FROM credit_ledger WHERE ref = ?').bind(ref).first()) return c.json({ ok: true, dup: true, credit: 0, me: await me(db, pid) })
+  await db.batch([
+    db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind(ref, pid, DAILY_CREDIT, 'daily:' + done.slice(0, 3).join(','), t),
+    db.prepare('UPDATE players SET credits = credits + ? WHERE id = ?').bind(DAILY_CREDIT, pid),
+  ])
+  return c.json({ ok: true, credit: DAILY_CREDIT, me: await me(db, pid) })
+})
+
+// ── 기록 경주(혼자 달리기): 출발·도착 모두 서버 시각. 정답은 서버가 확인. 이번 주(월요일, 한국 시각) 순위 ──
+export const RECORD = { MIN_MS: 25000, LIMIT_MS: 15 * 60e3, PER_DAY: 60 }
+export function weekKey(t: number) { const k = new Date(t + 9 * 3600e3); const dow = (k.getUTCDay() + 6) % 7; k.setUTCDate(k.getUTCDate() - dow); return k.toISOString().slice(0, 10) }
+async function board(db: D1Database, world: number, week: string, pid: number) {
+  const top = await db.prepare(`SELECT player_id, name, MIN(ms) AS ms FROM records WHERE world = ? AND week = ? AND ms IS NOT NULL AND flags = 0 GROUP BY player_id ORDER BY ms LIMIT 10`).bind(world, week).all<any>()
+  const best = await db.prepare('SELECT MIN(ms) AS ms FROM records WHERE world = ? AND week = ? AND player_id = ? AND ms IS NOT NULL AND flags = 0').bind(world, week, pid).first<{ ms: number | null }>()
+  const rank = best?.ms != null ? await db.prepare('SELECT COUNT(*) AS n FROM (SELECT player_id, MIN(ms) AS m FROM records WHERE world = ? AND week = ? AND ms IS NOT NULL AND flags = 0 GROUP BY player_id) WHERE m < ?').bind(world, week, best.ms).first<{ n: number }>() : null
+  const all = await db.prepare('SELECT MIN(ms) AS ms FROM records WHERE world = ? AND player_id = ? AND ms IS NOT NULL AND flags = 0').bind(world, pid).first<{ ms: number | null }>()
+  return { week, world, top: (top.results ?? []).map(r => ({ name: r.name ?? '수행자', ms: r.ms, me: r.player_id === pid })), best: best?.ms ?? null, rank: rank ? rank.n + 1 : null, allBest: all?.ms ?? null }
+}
+app.post('/record/start', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now(), world = int(b?.world, 1, 10) ?? 1
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM records WHERE player_id = ? AND at > ?').bind(pid, t - 24 * 3600e3).first<{ n: number }>()
+  if ((n?.n ?? 0) >= RECORD.PER_DAY) return c.json({ ok: false, error: 'too_many' }, 429)
+  const p = await db.prepare('SELECT world_sub, nickname, alias FROM players WHERE id = ?').bind(pid).first<any>()
+  const id = 'r' + newTag() + newTag()
+  // 3초 세기 뒤 출발(기기와 같은 값)
+  const startAt = t + 3000
+  await db.prepare('INSERT INTO records (id, player_id, world, week, start_at, name, at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, pid, world, weekKey(startAt), startAt, displayName(p) ?? (cleanAlias(b?.name) || '수행자'), t).run()
+  return c.json({ ok: true, id, startAt, now: t })
+})
+app.post('/record/finish', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const r = typeof b?.id === 'string' ? await db.prepare('SELECT * FROM records WHERE id = ? AND player_id = ?').bind(b.id, pid).first<any>() : null
+  if (!r) return c.json({ ok: false, error: 'not_found' }, 404)
+  if (r.ms != null) return c.json({ ok: true, dup: true, ms: r.ms, flagged: r.flags > 0, board: await board(db, r.world, r.week, pid) })
+  const q = typeof b!.qid === 'string' ? QUESTIONS.get(b!.qid) : undefined
+  if (!q || !rightPick(q, b!.order, b!.pick)) return c.json({ ok: false, error: 'wrong' }, 400)
+  const ms = t - r.start_at
+  if (ms > RECORD.LIMIT_MS) return c.json({ ok: false, error: 'too_late' }, 409)
+  // 너무 빠른 기록(걸어서 114m 와 물음을 25초 안에)은 순위에 넣지 않는다
+  const flags = ms < RECORD.MIN_MS ? 1 : 0
+  await db.prepare('UPDATE records SET ms = ?, flags = ? WHERE id = ?').bind(ms, flags, r.id).run()
+  return c.json({ ok: true, ms, flagged: flags > 0, board: await board(db, r.world, r.week, pid) })
+})
+app.get('/records', async c => {
+  const db = c.env.DB!, t = now()
+  return c.json({ ok: true, board: await board(db, int(+(c.req.query('world') ?? 1), 1, 10) ?? 1, weekKey(t), c.get('pid')) })
+})
+
+// ── 공동 경주대회: 매일 정해진 시간(한국 시각 12:30~13:00, 21:00~21:30)에 열림. 3분마다 출발 조(최대 8명), 방장 없이 정해진 시각에 함께 출발 ──
+export const TOUR = { SLOTS: [[12 * 60 + 30, 30], [21 * 60, 30]] as [number, number][], HEAT_MIN: 3, JOIN_BEFORE_MS: 10000 }
+export function tourAt(t: number, force = false) {
+  const k = new Date(t + 9 * 3600e3), day = k.toISOString().slice(0, 10), mins = k.getUTCHours() * 60 + k.getUTCMinutes()
+  const d0 = Date.parse(day + 'T00:00:00+09:00'), dayN = Math.floor(d0 / 86400e3)
+  const mk = (dd: number, i: number) => { const [m, len] = TOUR.SLOTS[i]; const open = dd + m * 60e3; const dn = Math.floor(dd / 86400e3); return { id: `${new Date(dd + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '')}${i}`, world: (dn * 2 + i) % 3 + 1, openAt: open, closeAt: open + len * 60e3 } }
+  let cur = null, next = null
+  for (let i = 0; i < TOUR.SLOTS.length; i++) {
+    const s = mk(d0, i)
+    if (t >= s.openAt && t < s.closeAt) cur = s
+    if (!next && s.openAt > t) next = s
+  }
+  if (!next) next = mk(d0 + 86400e3, 0)
+  void mins; void dayN
+  // 관리자 시험 열기: 3분 눈금에 맞춰 열린 것으로(같은 3분 안에 들어온 사람은 같은 조)
+  if (force && !cur) { const open = Math.floor(t / 180e3) * 180e3; cur = { id: 'test' + day.replace(/-/g, ''), world: 1, openAt: open, closeAt: open + 30 * 60e3 } }
+  return { cur, next }
+}
+/** 다음 출발 시각(대회 시작부터 3분마다, 지금부터 최소 JOIN_BEFORE_MS 뒤) */
+function nextHeat(tour: { openAt: number; closeAt: number }, t: number) {
+  const step = TOUR.HEAT_MIN * 60e3
+  let at = tour.openAt + Math.ceil((t + TOUR.JOIN_BEFORE_MS + 20000 - tour.openAt) / step) * step
+  if (at < tour.openAt + step) at = tour.openAt + step
+  return at < tour.closeAt + step ? at : null
+}
+app.get('/tour', async c => {
+  const t = now(), tr = tourAt(t, c.req.query('force') === '1' && !!c.env.ADMIN_KEY && sameStr(c.req.header('x-admin-key') || '', c.env.ADMIN_KEY))
+  return c.json({ ok: true, now: t, cur: tr.cur, next: tr.next, heatAt: tr.cur ? nextHeat(tr.cur, t) : null })
+})
+app.post('/tour/join', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const tour = tourAt(t, b?.force === true && !!c.env.ADMIN_KEY && sameStr(c.req.header('x-admin-key') || '', c.env.ADMIN_KEY)).cur
+  if (!tour) return c.json({ ok: false, error: 'tour_closed' }, 409)
+  // 이 대회에서 아직 달리는(또는 기다리는) 조가 있으면 그리로
+  const have = await db.prepare(`SELECT r.code FROM races r JOIN race_players p ON p.code = r.code WHERE r.tour = ? AND p.player_id = ? AND p.left_at IS NULL AND p.finish_ms IS NULL AND r.state != 'done' ORDER BY r.created_at DESC LIMIT 1`).bind(tour.id, pid).first<{ code: string }>()
+  if (have) { const r = await tourKick(db, (await raceRow(db, have.code))!, t); return c.json(await raceView(db, r, pid, t)) }
+  const heat = nextHeat(tour, t)
+  if (!heat) return c.json({ ok: false, error: 'tour_closed' }, 409)
+  let room = await db.prepare(`SELECT r.code FROM races r WHERE r.tour = ? AND r.state = 'lobby' AND r.plan_at = ?
+      AND (SELECT COUNT(*) FROM race_players p WHERE p.code = r.code AND p.left_at IS NULL) < ? ORDER BY r.created_at LIMIT 1`).bind(tour.id, heat, RACE.MAX).first<{ code: string }>()
+  if (!room) {
+    let code = newCode()
+    for (let i = 0; i < 4 && await raceRow(db, code); i++) code = newCode()
+    await db.prepare("INSERT INTO races (code, host_id, world, state, created_at, tour, plan_at) VALUES (?, 0, ?, 'lobby', ?, ?, ?)").bind(code, tour.world, t, tour.id, heat).run()
+    room = { code }
+  }
+  const r = (await raceRow(db, room.code))!
+  const err = await joinRace(db, r, pid, b, t)
+  if (err) return c.json({ ok: false, error: err }, 409)
+  return c.json(await raceView(db, r, pid, t))
+})
+/** 대회 전체 순위(모든 조의 도착 기록 중 사람마다 가장 빠른 것) */
+app.get('/tour/board', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), id = c.req.query('id') || ''
+  if (!/^(\d{9}|test\d{8})$/.test(id)) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const rows = await db.prepare(`SELECT p.player_id, p.name, MIN(p.finish_ms) AS ms FROM race_players p JOIN races r ON r.code = p.code
+      WHERE r.tour = ? AND p.finish_ms IS NOT NULL AND p.flags < 3 GROUP BY p.player_id ORDER BY ms LIMIT 50`).bind(id).all<any>()
+  const list = (rows.results ?? []).map((r, i) => ({ rank: i + 1, name: r.name, ms: r.ms, me: r.player_id === pid }))
+  const n = await db.prepare('SELECT COUNT(DISTINCT p.player_id) AS n FROM race_players p JOIN races r ON r.code = p.code WHERE r.tour = ?').bind(id).first<{ n: number }>()
+  return c.json({ ok: true, id, list: list.slice(0, 20), mine: list.find(x => x.me) ?? null, n: n?.n ?? 0 })
+})
+
+// ── 공동 지혜의 문(§42): 세 수행자가 불교·명상·뇌과학 물음을 하나씩. 서버가 정답을 확인하고 하루 한 번 크레딧 3 ──
+const COOP_CREDIT = 3
+app.post('/coop', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now(), day = kstDay(t)
+  const q = typeof b?.qid === 'string' ? QUESTIONS.get(b.qid) : undefined
+  const seed = typeof b?.seed === 'string' && /^[0-9a-f]{8}$/.test(b.seed) ? b.seed : null
+  if (!b || !q || !seed || typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.id)) return c.json({ ok: false, error: 'bad_input' }, 400)
+  if (!rightPick(q, b.order, b.pick)) return c.json({ ok: false, error: 'wrong' }, 400)
+  if (await db.prepare('SELECT 1 FROM coop_log WHERE id = ?').bind(b.id).first()) return c.json({ ok: true, dup: true, me: await me(db, pid) })
+  const mates = int(b.mates, 0, 7) ?? 0
+  const ref = `coop:${pid}:${day}`
+  const credit = mates >= 2 && b.all === true && !(await db.prepare('SELECT 1 FROM credit_ledger WHERE ref = ?').bind(ref).first()) ? COOP_CREDIT : 0
+  const stmts = [db.prepare('INSERT INTO coop_log (id, player_id, seed, field, qid, mates, credit, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(b.id, pid, seed, q.field, q.id, mates, credit, t)]
+  if (credit) stmts.push(
+    db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind(ref, pid, credit, 'coop', t),
+    db.prepare('UPDATE players SET credits = credits + ? WHERE id = ?').bind(credit, pid))
+  await db.batch(stmts)
+  return c.json({ ok: true, credit, me: await me(db, pid) })
+})
+
+// ── 크레딧 연동(원브레인월드): 관리자가 눌러 보낸다. WORLD_CREDIT_URL·WORLD_CREDIT_SECRET 이 없으면 꺼져 있음 ──
+//   회원 장부 중 아직 안 보낸 +크레딧을 사람마다 묶어 보내고, 받았다고 하면 world_sent = 1. 하루 한 사람 50 까지
+export const WORLD_SYNC = { DAILY_MAX: 50, BATCH: 200 }
+async function hmacHex(secret: string, body: string) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(body)))].map(x => x.toString(16).padStart(2, '0')).join('')
+}
 
 // ── v29 관리자(§54 문제 관리): x-admin-key 머리글 = ADMIN_KEY 비밀값 ──
 const REVIEW_STATUS = new Set(['ai_draft', 'needs_fix', 'expert_reviewed', 'retired'])
@@ -656,6 +1116,30 @@ app.post('/admin/settings', async c => {
   }
   if (stmts.length) await c.env.DB!.batch(stmts)
   return c.json({ ok: true, saved: stmts.length })
+})
+
+// v32 크레딧 연동: 원브레인월드로 보내기(관리자). 끈 상태면 503 world_sync_off
+app.post('/admin/world-sync', async c => {
+  const url = c.env.WORLD_CREDIT_URL, secret = c.env.WORLD_CREDIT_SECRET
+  if (!url || !secret || secret.length < 32 || !/^https:\/\//.test(url)) return c.json({ ok: false, error: 'world_sync_off' }, 503)
+  const db = c.env.DB!, t = now(), day0 = Date.parse(kstDay(t) + 'T00:00:00+09:00')
+  const rows = await db.prepare(`SELECT l.ref, l.amount, l.player_id, p.world_sub FROM credit_ledger l JOIN players p ON p.id = l.player_id
+      WHERE l.world_sent = 0 AND l.amount > 0 AND p.world_sub IS NOT NULL ORDER BY l.at LIMIT ?`).bind(WORLD_SYNC.BATCH).all<any>()
+  const per = new Map<string, { sub: string; amount: number; refs: string[] }>()
+  for (const r of rows.results ?? []) {
+    const sentToday = await db.prepare('SELECT COALESCE(SUM(amount),0) AS s FROM credit_ledger WHERE player_id = ? AND world_sent = 1 AND at > ?').bind(r.player_id, day0).first<{ s: number }>()
+    const cur = per.get(r.world_sub) ?? { sub: r.world_sub as string, amount: 0, refs: [] as string[] }
+    if ((sentToday?.s ?? 0) + cur.amount + r.amount > WORLD_SYNC.DAILY_MAX) continue
+    cur.amount += r.amount; cur.refs.push(r.ref); per.set(r.world_sub, cur)
+  }
+  const items = [...per.values()]
+  if (!items.length) return c.json({ ok: true, sent: 0 })
+  const body = JSON.stringify({ source: 'gate-of-wisdom', ts: t, items: items.map(i => ({ sub: i.sub, amount: i.amount, refs: i.refs })) })
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-gate-signature': await hmacHex(secret, body) }, body }).catch(() => null)
+  if (!r || !r.ok) return c.json({ ok: false, error: 'world_rejected', status: r?.status ?? 0 }, 502)
+  const refs = items.flatMap(i => i.refs)
+  for (let i = 0; i < refs.length; i += 50) { const part = refs.slice(i, i + 50); await db.prepare(`UPDATE credit_ledger SET world_sent = 1 WHERE ref IN (${part.map(() => '?').join(',')})`).bind(...part).run() }
+  return c.json({ ok: true, sent: refs.length, people: items.length })
 })
 
 app.notFound(c => c.json({ ok: false, error: 'not_found' }, 404))

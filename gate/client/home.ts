@@ -99,11 +99,9 @@ export function setupHome(opts: { start: () => void; settings: () => void; credi
   }
   $('btn-journal').addEventListener('click', openJournal)
   $('btn-close-journal').addEventListener('click', () => $('journal').classList.add('hide'))
-  // 보관함 = 지금은 수행일지의 크레딧과 같은 기록(아이템 보관은 서버가 생기면)
-  $('m-box').addEventListener('click', openJournal)
+  // v32 아래 메뉴 「인연의 나무」·「나만의 정원」은 main.ts 에서 연결
   // v30 지혜 경주(5단계)
   $('btn-race').addEventListener('click', () => opts.race ? opts.race() : say('지혜 경주는 다음 단계에 열립니다'))
-  $('m-friends').addEventListener('click', () => say('인연은 원브레인월드 로그인과 함께 열립니다'))
   $('m-settings').addEventListener('click', opts.settings)
   return openJournal
 }

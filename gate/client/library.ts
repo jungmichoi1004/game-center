@@ -26,7 +26,7 @@ export function fieldStats() {
 /** 「불교·명상」 같은 이름은 앞의 큰 분야로 묶는다 */
 function fieldOf(f: string) { for (const k of FIELDS) if (f.startsWith(k)) return k; return /뇌|신경/.test(f) ? '뇌과학' : '융합' }
 
-export function setupLibrary(voice: Voice) {
+export function setupLibrary(voice: Voice, did: (k: string) => void = () => {}) {
   let tab: string = '전체'
   let cur: Teaching | null = null
   const close = (id: string) => { voice.stop(); $(id).classList.add('hide') }
@@ -44,7 +44,7 @@ export function setupLibrary(voice: Voice) {
   $('lib-list').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b?.dataset.t) openBook(b.dataset.t) })
   function openBook(id: string) {
     const t = TEACHINGS.find(x => x.id === id); if (!t) return
-    cur = t
+    cur = t; did('library')
     const done = learnedIds().includes(t.id)
     $('book-kicker').textContent = `${t.field} · ${LEVEL[t.level ?? 1]}${done ? ' · 길에서 배운 두루마리' : ' · 아직 길에서 만나지 못함'}`
     $('book-title').textContent = t.title
@@ -120,7 +120,7 @@ export function setupLibrary(voice: Voice) {
     $('rv-qchoices').classList.add('done')
     $('rv-qchoices').querySelectorAll('button').forEach(x => { const i = +x.dataset.i!; x.classList.toggle('right', sh!.answers.includes(i) && typeOf(rq!) !== 'order') })
     $('rv-qexp').textContent = (ok ? '맞았습니다! 이 개념은 복습을 마쳤어요. ' : `정답은 「${answerText(rq)}」. `) + rq.explain
-    if (ok) markReviewed(from.id)
+    if (ok) { markReviewed(from.id); did('review') }
   }
   $('rv-qchoices').addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest('button'); if (!b || !rq || $('rv-qchoices').classList.contains('done')) return

@@ -3,7 +3,7 @@
 // 미리보기·로컬 시험 주소에서는 서버를 부르지 않는다(?api=1 이면 부름).
 
 const TKEY = 'gow.token', OUTBOX = 'gow.outbox', LBOX = 'gow.learnbox', SBOX = 'gow.spendbox', RSENT = 'gow.reports.sent', MEKEY = 'gow.me'
-export interface Me { member: boolean; nickname: string | null; credits: number; journeys: number; bestSec: number | null }
+export interface Me { member: boolean; nickname: string | null; credits: number; journeys: number; bestSec: number | null; /** v32 손님 이름 · 원브레인월드로 아직 안 보낸 크레딧 */ alias?: string | null; worldPending?: number }
 export interface JourneyOut { id: string; sec: number; lotus: number; items: Record<string, number>; /** v31 세계 번호(숨겨진 암자 보상은 세계마다 한 번) */ w?: number; char?: string; ver?: string; quiz: { id: string; ok: boolean; tries: number; hints: number; ms?: number }[] }
 
 const qs = new URLSearchParams(location.search)
@@ -110,14 +110,18 @@ export function sendJourney(j: Omit<JourneyOut, 'id'>) {
 export function pendingCredit(credit: (j: JourneyOut) => number) { return load<JourneyOut[]>(OUTBOX, []).reduce((a, j) => a + credit(j), 0) }
 
 // ── v24 함께 걷기 ──
-export interface Other { id: string; d: number; x: number; stage: number; clip: string; moving: boolean; char: string; name: string | null; bowAgo: number | null; age: number; learn?: string | null }
-export interface PresenceOut { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; bow?: boolean; world?: number; learn?: string }
+export interface Other { id: string; d: number; x: number; stage: number; clip: string; moving: boolean; char: string; name: string | null; bowAgo: number | null; age: number; learn?: string | null
+  /** v32 머리 위 정형 말(번호)과 지난 시간 · 공동 지혜의 문 상태 · 나와 인연인가 */
+  say?: number | null; sayAgo?: number | null; coop?: string | null; bond?: boolean }
+/** v32 나에게 온 소식 */
+export interface Inbox { id: number; from: string; name: string | null; kind: string; v: string | null; ago: number }
+export interface PresenceOut { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; bow?: boolean; world?: number; learn?: string; say?: number; coop?: string; room?: string }
 /** 내 자리를 알리고 가까운 수행자들을 받는다. 서버가 없거나 끊기면 null */
-export async function presence(p: PresenceOut): Promise<{ online: number; others: Other[]; you?: string } | null> {
+export async function presence(p: PresenceOut): Promise<{ online: number; others: Other[]; you?: string; inbox: Inbox[] } | null> {
   if (!serverOn) return null
   const tok = await token(); if (!tok) return null
   const r = await call('POST', '/presence', p, tok)
-  return r?.ok && Array.isArray(r.others) ? { online: +r.online || 1, others: r.others as Other[], you: typeof r.you === 'string' ? r.you : undefined } : null
+  return r?.ok && Array.isArray(r.others) ? { online: +r.online || 1, others: r.others as Other[], you: typeof r.you === 'string' ? r.you : undefined, inbox: Array.isArray(r.inbox) ? r.inbox as Inbox[] : [] } : null
 }
 
 // ── v28 인연의 가르침 ──
@@ -165,7 +169,9 @@ export async function askClose(key: string, solved: boolean) {
 
 // ── v30 5단계 지혜 경주(§41, §60) ──
 export interface RacePlayer { id: string; slot: number; name: string; char: string; d: number; x: number; clip: string; phase: string; finishMs: number | null; misses: number; hints: number; asks: number; checked: boolean; gone: boolean; left: boolean; host: boolean; age: number }
-export interface RaceRoom { code: string; world: number; state: 'lobby' | 'run' | 'done'; startAt: number | null; endAt: number | null; seed: number; next: string | null; host: boolean; limitMs: number; stopD: number }
+export interface RaceRoom { code: string; world: number; state: 'lobby' | 'run' | 'done'; startAt: number | null; endAt: number | null; seed: number; next: string | null; host: boolean; limitMs: number; stopD: number
+  /** v32 공동 경주대회 조(대회 번호 · 정해진 출발 시각) · 기록 경주(혼자) */
+  tour?: string | null; planAt?: number | null; solo?: boolean }
 export interface RaceView { ok: true; now: number; room: RaceRoom; you: string | null; me: { d: number; x: number; phase: string; finishMs: number | null; slot: number } | null; players: RacePlayer[]; cheers: { id: number; from: string; name: string; ago: number }[]; status?: number }
 export interface RaceErr { ok: false; error: string; status?: number }
 /** 경주 요청. 서버가 없으면 null, 끊기면 null, 거절이면 { ok:false, error } */
@@ -177,3 +183,15 @@ export async function raceCall(path: string, body: unknown = {}): Promise<RaceVi
   if (r.ok && r.room) { (r as RaceView & { rtt?: number }).rtt = Date.now() - t0; return r as RaceView }
   return { ok: false, error: typeof r.error === 'string' ? r.error : 'error', status: r.status }
 }
+
+// ── v32 7단계 공동체와 장기 성장 ──
+/** 서버에 묻기(토큰 붙여서). 서버가 없거나 끊기면 null */
+export async function api(method: 'GET' | 'POST', path: string, body?: unknown): Promise<any | null> {
+  if (!serverOn) return null
+  const tok = await token(); if (!tok) return null
+  const r = await call(method, path, body, tok)
+  if (r?.me) setMe(r.me)
+  return r
+}
+/** 서버 합계를 다시 받아 둔다(인사·오늘의 수행 크레딧 뒤) */
+export async function refreshMe() { const r = await api('GET', '/me'); return r?.ok ? r.me as Me : null }

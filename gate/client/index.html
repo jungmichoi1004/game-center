@@ -21,6 +21,7 @@
   <div class="bottom">
     <div id="char-pick" role="group" aria-label="함께 걸을 아이 고르기"></div>
     <p id="title-world"></p>
+    <button id="daily-card" class="glass" aria-label="오늘의 수행"></button>
     <button id="btn-start" disabled>준비 중…</button>
     <div id="title-sub"><button id="btn-race" class="tbtn" data-icon="race">지혜 경주</button><button id="btn-journal" class="tbtn" data-icon="book">수행일지</button><button id="btn-library" class="tbtn" data-icon="book">도서관</button></div>
     <div id="load-wrap"><div id="load-track"><div id="load-bar"></div></div><div id="load-text">숲으로 가는 길을 준비하고 있습니다</div></div>
@@ -29,8 +30,8 @@
   </div>
   <nav id="title-menu" aria-label="메뉴">
     <button id="m-map" data-icon="map"><span>세계지도</span></button>
-    <button id="m-friends" data-icon="friends"><span>인연</span></button>
-    <button id="m-box" data-icon="box"><span>보관함</span></button>
+    <button id="m-friends" data-icon="friends"><span>인연의 나무</span></button>
+    <button id="m-box" data-icon="lotus"><span>나만의 정원</span></button>
     <button id="m-settings" data-icon="gear"><span>설정</span></button>
   </nav>
 </section>
@@ -46,13 +47,15 @@
     <h2>수행일지 <button id="btn-close-journal" data-icon="close" aria-label="닫기"></button></h2>
     <ul id="journal-sum"></ul>
     <div class="jbtns"><button id="btn-j-review" class="ghost">틀렸던 물음 다시 공부 <b id="j-wrong"></b></button><button id="btn-j-library" class="ghost">지혜의 도서관</button></div>
+    <div class="jbtns"><button id="btn-j-tree" class="ghost">인연의 나무</button><button id="btn-j-garden" class="ghost">나만의 정원</button><button id="btn-j-daily" class="ghost">오늘의 수행</button></div>
+    <p id="j-world" class="help hide"></p>
     <h3 class="jh">분야별 공부 기록 <span>평가가 아닌 기록</span></h3>
     <ul id="j-fields"></ul>
     <h3 class="jh">여정 기록 <span id="j-places"></span></h3>
     <ol id="journal-list"></ol>
     <h3 class="jh">배운 가르침 <span id="learn-count"></span></h3>
     <ul id="learn-list"></ul>
-    <p class="help">기록은 지금은 이 기기에만 저장됩니다. 원브레인월드 로그인이 열리면 함께 보관됩니다.</p>
+    <p class="help" id="j-store">기록은 이 기기와 서버에 함께 보관됩니다. 학습 기록은 인지기능·수행 수준·정신건강 평가가 아닙니다.</p>
   </div>
 </section>
 
@@ -67,6 +70,9 @@
   </header>
   <div id="walkers" aria-hidden="true"></div>
   <div id="together-chip" class="glass hide" role="status"></div>
+  <!-- v32 동행 · 함께 앉기 -->
+  <div id="walk-chip" class="glass hide" role="status"><span>동행 · <b id="walk-name"></b></span><button id="btn-walk-end">그만</button></div>
+  <div id="sit-chip" class="glass hide" role="status"><i aria-hidden="true"></i><span>숨 고르는 중 <b id="sit-left">30</b>초</span><button id="btn-sit-up">일어나기</button></div>
   <!-- v30 지혜 경주: 경기 시간 · 순위 · 작은 길 -->
   <div id="race-hud" class="glass hide" aria-live="polite">
     <div class="rrow"><b id="race-time">00:00</b><span id="race-rank"></span><span id="race-demo" class="rdemo hide">미리보기 · 가상 참가자</span></div>
@@ -87,6 +93,8 @@
   </div>
   <nav id="controls">
     <button id="btn-view" class="cbtn"></button>
+    <button id="btn-people" class="cbtn mini hide" data-icon="friends"><span>인연</span></button>
+    <button id="btn-rest" class="cbtn mini" data-icon="lotus"><span>쉬기</span></button>
     <button id="btn-hapjang" class="cbtn" data-icon="palms"><span>합장</span></button>
   </nav>
 </section>
@@ -203,6 +211,10 @@
     <button id="btn-race-resume" class="gold wide hide">하던 경주로 돌아가기</button>
     <button id="btn-race-make" class="gold wide">새 경기방 만들기</button>
     <div class="rjoin"><input id="race-join-code" maxlength="5" placeholder="경기방 번호 5자" autocomplete="off" autocapitalize="characters" inputmode="latin"><button id="btn-race-join" class="ghost">함께하기</button></div>
+    <div class="rmore">
+      <div class="rbox"><b>혼자 기록 경주</b><small>나의 지난 최고 기록(「지난 나」)과 함께 달립니다 · 이번 주 순위</small><button id="btn-race-solo" class="ghost">기록 경주</button></div>
+      <div class="rbox"><b>공동 경주대회</b><small id="race-tour-info"></small><button id="btn-race-tour" class="ghost">대회 참가</button></div>
+    </div>
     <p id="race-entry-msg" class="rmsg" role="status"></p>
     <p id="race-entry-demo" class="rnote hide">미리보기 주소에서는 서버가 없어 가상 참가자 3명과 달립니다. 실제 다른 휴대폰과는 배포 뒤에 함께 달릴 수 있습니다.</p>
     <p class="rnote">순위는 오늘 이 길의 기록일 뿐, 수행의 깊이나 깨달음의 정도가 아닙니다.</p>
@@ -227,6 +239,7 @@
     <div class="kicker" id="race-result-world"></div>
     <h2 id="race-result-title">지혜 경주를 마쳤습니다</h2>
     <ol id="race-result-list"></ol>
+    <div id="race-result-extra"></div>
     <p class="rnote">순위는 오늘 이 길의 기록일 뿐, 수행의 깊이나 깨달음의 정도가 아닙니다. 경기 시간은 서버 시각으로 쟀고, 도착은 서버가 정답을 확인했습니다.</p>
     <button id="btn-race-again" class="gold wide">다시 달리기</button>
     <button id="btn-race-exit" class="ghost wide">첫 화면으로</button>
@@ -353,6 +366,81 @@
     <h2 id="find-title"></h2>
     <p id="find-text"></p>
     <div class="btns"><button id="btn-find-close" class="gold">마음에 담기</button></div>
+  </div>
+</section>
+<!-- v32 인연 창(이름표를 누르면) -->
+<section id="person" class="sheet-bg center hide" aria-label="인연">
+  <div class="card person-card" role="dialog" aria-labelledby="person-name">
+    <div class="kicker" id="person-kind"></div>
+    <h2><span id="person-name"></span> <em id="person-badge" class="hide">인연</em></h2>
+    <div class="pgrid">
+      <button id="btn-p-bow" class="ghost" data-icon="palms"><span>합장 인사</span></button>
+      <button id="btn-p-bond" class="gold" data-icon="friends"><span>인연 맺기</span></button>
+      <button id="btn-p-walk" class="ghost" data-icon="person"><span>함께 걷기</span></button>
+      <button id="btn-p-sit" class="ghost" data-icon="lotus"><span>함께 앉아 쉬기</span></button>
+      <button id="btn-p-gift" class="ghost hide" data-icon="lotus"><span>꽃 선물</span></button>
+    </div>
+    <h3 class="jh">말 건네기 <span>머리 위 말풍선으로 잠시 보입니다</span></h3>
+    <div id="p-phrases" class="phrases"></div>
+    <label id="p-alias-row" class="rfield"><span>인연 목록에 보일 내 이름(손님)</span><input id="p-alias" maxlength="8" placeholder="예: 연꽃" autocomplete="off"></label>
+    <p id="person-msg" class="rmsg" role="status"></p>
+    <div class="btns"><button id="btn-p-block" class="ghost warn">차단</button><button id="btn-p-close" class="ghost">닫기</button></div>
+  </div>
+</section>
+<section id="social-ask" class="hide" role="dialog" aria-label="받은 요청">
+  <p id="sa-text"></p><small id="sa-sub"></small>
+  <div class="lbtns"><button id="btn-sa-yes" class="gold"></button><button id="btn-sa-no" class="ghost"></button></div>
+</section>
+<!-- v32 공동 지혜의 문 -->
+<section id="coop" class="sheet-bg center hide" aria-label="공동 지혜의 문">
+  <div class="card coop-card" role="dialog" aria-labelledby="coop-title">
+    <div class="kicker" id="coop-kicker">공동 지혜의 문</div>
+    <h2 id="coop-title"></h2>
+    <p id="coop-text"></p>
+    <ul id="coop-seats"></ul>
+    <div id="coop-q" class="hide"><div class="kicker" id="coop-field"></div><p id="coop-qtext" class="qtext"></p><ol id="coop-choices" class="mini-choices"></ol>
+      <button id="btn-coop-check" class="gold wide" disabled>답 확인하기</button></div>
+    <p id="coop-msg" class="rmsg" role="status"></p>
+    <div id="coop-invite-btns" class="lbtns"><button id="btn-coop-yes" class="gold">함께 열기</button><button id="btn-coop-no" class="ghost">다음에</button></div>
+    <div id="coop-open-btns" class="hide"><button id="btn-coop-go" class="gold wide">숨은 세계로 함께 가기</button><button id="btn-coop-stay" class="ghost wide">이 길을 계속 걷기</button></div>
+    <button id="btn-coop-leave" class="rl-leave hide">그만하고 혼자 걷기</button>
+  </div>
+</section>
+<!-- v32 인연의 나무 -->
+<section id="tree" class="sheet-bg hide">
+  <div class="sheet tall" role="dialog" aria-label="인연의 나무">
+    <h2>인연의 나무 <button id="btn-close-tree" data-icon="close" aria-label="닫기"></button></h2>
+    <div id="tree-svg"></div>
+    <ul id="tree-sum" class="tsum"></ul>
+    <p class="help">새 인연을 맺으면 잎이 하나, 함께 공부하면 작은 꽃이 핍니다. 함께 걷고, 앉고, 돕고, 선물할수록 나무가 자랍니다.</p>
+    <label class="row toggle" for="opt-share"><span>인연에게 「지금 길 위에 있음」 보이기<small>서로 켰을 때만 보입니다</small></span><input id="opt-share" type="checkbox"></label>
+    <label id="tree-alias-row" class="rfield"><span>인연 목록에 보일 내 이름(손님)</span><input id="tree-alias" maxlength="8" placeholder="예: 연꽃" autocomplete="off"></label>
+    <h3 class="jh">나의 인연</h3>
+    <ul id="bond-list" class="bonds"></ul>
+    <div id="block-wrap" class="hide"><h3 class="jh">차단한 사람</h3><ul id="block-list" class="blocks"></ul></div>
+    <p class="help" id="tree-note"></p>
+  </div>
+</section>
+<!-- v32 나만의 정원 -->
+<section id="garden" class="sheet-bg hide">
+  <div class="sheet tall" role="dialog" aria-labelledby="garden-title">
+    <h2><span id="garden-title">나만의 정원</span> <button id="btn-close-garden" data-icon="close" aria-label="닫기"></button></h2>
+    <canvas id="garden-cv" aria-label="정원 마당"></canvas>
+    <p id="garden-msg" class="help"></p>
+    <div class="btns"><button id="btn-garden-gift" class="gold hide">꽃 한 송이 선물하기</button><button id="btn-garden-home" class="ghost hide">내 정원으로</button></div>
+    <div id="garden-bag-wrap"><h3 class="jh">주머니 <span>꽃은 시들지 않습니다 · 매일 오지 않아도 잃는 것은 없어요</span></h3><div id="garden-bag" class="gbag"></div></div>
+  </div>
+</section>
+<!-- v32 오늘의 수행 -->
+<section id="daily" class="sheet-bg center hide" aria-label="오늘의 수행">
+  <div class="card daily-card" role="dialog">
+    <div class="kicker">오늘의 수행 · 한국 날짜로 매일 새로</div>
+    <h2>오늘 해 볼 세 가지</h2>
+    <ul id="daily-list"></ul>
+    <p id="daily-note" class="rnote"></p>
+    <p id="daily-days" class="rnote"></p>
+    <button id="btn-daily-swap" class="ghost wide hide">함께하는 수행을 혼자 할 수 있는 것으로 바꾸기(하루 한 번)</button>
+    <button id="btn-close-daily" class="gold wide">닫기</button>
   </div>
 </section>
 <section id="settings" class="sheet-bg hide">

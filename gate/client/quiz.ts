@@ -90,6 +90,13 @@ export function racePool(world: number): Question[] {
   }
   return all
 }
+/** v32 공동 지혜의 문: 한 분야(불교·명상·뇌과학)의 4지선다·참거짓, 그 세계 난이도까지 */
+export function coopPool(field: string, world: number): Question[] {
+  const lv = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, world - 1))]
+  const all = ALL_QUESTIONS.filter(q => isLive(q) && q.field === field && (typeOf(q) === 'choice' || typeOf(q) === 'ox'))
+  const fit = all.filter(q => q.level <= lv[lv.length - 1])
+  return (fit.length >= 3 ? fit : all).sort((a, b) => a.id < b.id ? -1 : 1)
+}
 /** v31 오답 복습(원본 지시서 §26 「과거 오답 개념 복습 문제 15%」, §45 「틀렸던 문제 다시 공부」) */
 export const REVIEW_RATE = 0.15
 const REVIEWED = 'gow.reviewed'

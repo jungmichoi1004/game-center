@@ -32,7 +32,7 @@ const DKEY = 'gow.race.demo'
 const BOT_NAMES = ['바람', '솔잎', '냇물', '구름', '이슬']
 interface DemoBot { id: string; name: string; char: string; slot: number; joinAt: number; v: number; obst: number; think1: number; wrong: boolean; think2: number; hints: number; ask: boolean }
 interface DemoState { code: string; world: number; host: boolean; createdAt: number; startAt: number | null; seed: number; name: string; char: string; bots: DemoBot[]
-  me: { d: number; x: number; clip: string; phase: string; finishMs: number | null; misses: number; hints: number; asks: number }; cheers: { id: number; from: string; name: string; at: number }[]; next: string | null; endAt: number | null; autoStart: number | null }
+  me: { d: number; x: number; clip: string; phase: string; finishMs: number | null; misses: number; hints: number; asks: number }; cheers: { id: number; from: string; name: string; at: number }[]; next: string | null; endAt: number | null; autoStart: number | null; tour?: string | null }
 
 const newCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return Array.from({ length: 5 }, () => A[Math.floor(Math.random() * A.length)]).join('') }
 function makeBots(seed: number, myChar: string, t: number): DemoBot[] {
@@ -62,6 +62,10 @@ export class DemoRace {
   s: DemoState
   constructor(s: DemoState) { this.s = s }
   static saved(): DemoRace | null { const s = load(); return s ? new DemoRace(s) : null }
+  /** v32 미리보기 공동 경주대회 조: 가상 참가자 3명과 10초 뒤 함께 출발(방장 없음) */
+  static tour(world: number, name: string, char: string, id: string): DemoRace {
+    const d = DemoRace.create(world, name, char, newCode()); d.s.tour = id; d.s.host = false; d.s.autoStart = Date.now() + 10000; save(d.s); return d
+  }
   static create(world: number, name: string, char: string, code?: string): DemoRace {
     const t = Date.now(), seed = Math.floor(Math.random() * 2e9) + 1
     const s: DemoState = { code: code ?? newCode(), world, host: !code, createdAt: t, startAt: null, seed, name: name || '나', char, bots: makeBots(seed, char, t),
@@ -93,7 +97,7 @@ export class DemoRace {
     let state: RaceRoom['state'] = s.startAt ? 'run' : 'lobby'
     if (s.startAt && (players.every(p => p.finishMs !== null) || e > LIMIT_MS)) { state = 'done'; if (!s.endAt) { s.endAt = t; save(s) } }
     return { ok: true, now: t, you: 'me', me: { d: s.me.d, x: s.me.x, phase: s.me.phase, finishMs: s.me.finishMs, slot: mySlot },
-      room: { code: s.code, world: s.world, state, startAt: s.startAt, endAt: s.endAt, seed: s.seed, next: s.next, host: s.host, limitMs: LIMIT_MS, stopD: STOP },
+      room: { code: s.code, world: s.world, state, startAt: s.startAt, endAt: s.endAt, seed: s.seed, next: s.next, host: s.host, limitMs: LIMIT_MS, stopD: STOP, tour: s.tour ?? null, planAt: s.tour ? (s.autoStart ?? 0) + COUNT_MS : null },
       players, cheers: s.cheers.map(c => ({ id: c.id, from: c.from, name: c.name, ago: t - c.at })) }
   }
   tick(p: { d: number; x: number; clip: string; phase: string }) {
@@ -116,4 +120,69 @@ export class DemoRace {
   cheer() { return { ok: true } }
   again(): DemoRace { const n = DemoRace.create(this.s.world, this.s.name, this.s.char); this.s.next = n.s.code; return n }
   leave() { save(null) }
+}
+
+// ── v32 기록 경주(혼자): 내 지난 최고 기록이 「지난 나」로 함께 달린다 ──
+export interface PB { ms: number; trace: [number, number][]; at: string }
+const PBKEY = (w: number) => `gow.pb.${w}`
+export function loadPB(world: number): PB | null { try { return JSON.parse(localStorage.getItem(PBKEY(world)) || 'null') } catch { return null } }
+export function savePB(world: number, pb: PB) { try { localStorage.setItem(PBKEY(world), JSON.stringify(pb)) } catch { /* */ } }
+/** 기록 자취에서 e(ms) 때 자리 */
+export function traceAt(tr: [number, number][], e: number) {
+  if (!tr.length || e <= 0) return 0
+  for (let i = 1; i < tr.length; i++) if (tr[i][0] >= e) { const [e0, d0] = tr[i - 1], [e1, d1] = tr[i]; return d0 + (d1 - d0) * (e - e0) / Math.max(1, e1 - e0) }
+  return tr[tr.length - 1][1]
+}
+export const SOLO_COUNT_MS = 3000
+export class SoloRace {
+  s: { world: number; name: string; char: string; startAt: number; me: { d: number; x: number; clip: string; phase: string; finishMs: number | null; misses: number; hints: number; asks: number }; trace: [number, number][]; endAt: number | null; rec: string | null }
+  pb: PB | null
+  constructor(world: number, name: string, char: string, startAt = Date.now() + SOLO_COUNT_MS, rec: string | null = null) {
+    this.s = { world, name: name || '나', char, startAt, me: { d: 0, x: 0, clip: 'walk', phase: 'run', finishMs: null, misses: 0, hints: 0, asks: 0 }, trace: [[0, 0]], endAt: null, rec }
+    this.pb = loadPB(world)
+  }
+  view(): RaceView {
+    const s = this.s, t = Date.now(), e = t - s.startAt
+    const players: RacePlayer[] = [{ id: 'me', slot: 0, name: s.name, char: s.char, d: s.me.d, x: s.me.x, clip: s.me.clip, phase: s.me.phase, finishMs: s.me.finishMs, misses: s.me.misses, hints: s.me.hints, asks: s.me.asks, checked: true, gone: false, left: false, host: true, age: 0 }]
+    if (this.pb) {
+      const done = e >= this.pb.ms
+      players.push({ id: 'ghost', slot: 1, name: '지난 나', char: s.char, d: done ? STOP + 1 : Math.min(STOP - 0.3, traceAt(this.pb.trace, Math.max(0, e))), x: lane(1), clip: 'walk', phase: done ? 'done' : 'run', finishMs: done ? this.pb.ms : null, misses: 0, hints: 0, asks: 0, checked: true, gone: false, left: false, host: false, age: 0 })
+    }
+    const state: RaceRoom['state'] = s.me.finishMs !== null || e > LIMIT_MS ? 'done' : 'run'
+    if (state === 'done' && !s.endAt) s.endAt = t
+    return { ok: true, now: t, you: 'me', me: { d: s.me.d, x: s.me.x, phase: s.me.phase, finishMs: s.me.finishMs, slot: 0 },
+      room: { code: '혼자', world: s.world, state, startAt: s.startAt, endAt: s.endAt, seed: s.startAt % 2147483647 || 1, next: null, host: true, limitMs: LIMIT_MS, stopD: STOP, solo: true },
+      players, cheers: [] }
+  }
+  tick(p: { d: number; x: number; clip: string; phase: string }) {
+    const m = this.s.me, e = Date.now() - this.s.startAt
+    if (m.finishMs === null && e > 0) { m.d = p.d; m.x = p.x; m.clip = p.clip; if (p.phase !== 'done') m.phase = p.phase; const last = this.s.trace[this.s.trace.length - 1]; if (e - last[0] >= 900) this.s.trace.push([Math.round(e), +p.d.toFixed(1)]) }
+    return this.view()
+  }
+  start() { return this.view() }
+  /** 도착(ms 를 서버가 정했으면 그 값) */
+  finish(at: number, st: { misses: number; hints: number; asks: number }, serverMs?: number) {
+    const m = this.s.me
+    if (m.finishMs === null) { m.finishMs = Math.max(0, serverMs ?? at - this.s.startAt); m.phase = 'done'; m.d = Math.max(m.d, STOP); Object.assign(m, st); this.s.trace.push([m.finishMs, STOP]) }
+    return this.view()
+  }
+  /** 지난 최고보다 빠르면 새 최고로(자취와 함께) */
+  keepBest(): { best: boolean; prev: number | null } {
+    const ms = this.s.me.finishMs; if (ms === null) return { best: false, prev: this.pb?.ms ?? null }
+    const prev = this.pb?.ms ?? null
+    if (prev === null || ms < prev) { savePB(this.s.world, { ms, trace: this.s.trace.slice(0, 400), at: new Date().toISOString() }); return { best: true, prev } }
+    return { best: false, prev }
+  }
+  cheer() { return { ok: true } }
+  leave() { /* 기기에 남기지 않음 */ }
+}
+
+// ── v32 공동 경주대회 시간표(서버 TOUR 와 같게): 한국 시각 12:30~13:00, 21:00~21:30. 세계는 날마다 1~3 돌아가며 ──
+export const TOUR_SLOTS: [number, number][] = [[12 * 60 + 30, 30], [21 * 60, 30]]
+export function tourAt(t = Date.now()) {
+  const day = new Date(t + 9 * 3600e3).toISOString().slice(0, 10), d0 = Date.parse(day + 'T00:00:00+09:00')
+  const mk = (dd: number, i: number) => { const [m, len] = TOUR_SLOTS[i]; const open = dd + m * 60e3, dn = Math.floor(dd / 86400e3); return { id: `${new Date(dd + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '')}${i}`, world: (dn * 2 + i) % 3 + 1, openAt: open, closeAt: open + len * 60e3 } }
+  let cur = null as ReturnType<typeof mk> | null, next = null as ReturnType<typeof mk> | null
+  for (let i = 0; i < TOUR_SLOTS.length; i++) { const s = mk(d0, i); if (t >= s.openAt && t < s.closeAt) cur = s; if (!next && s.openAt > t) next = s }
+  return { cur, next: next ?? mk(d0 + 86400e3, 0) }
 }

@@ -8,8 +8,8 @@
 import type { World } from './world'
 import type { Together } from './together'
 import type { Sound } from './audio'
-import { serverOn, raceCall, getMe, type RaceView, type Other } from './net'
-import { DemoRace, ranked, mmss, timeKo, lane, seededOrder, STOP } from './racecore'
+import { serverOn, raceCall, getMe, api, type RaceView, type Other } from './net'
+import { DemoRace, SoloRace, ranked, mmss, timeKo, lane, seededOrder, tourAt, STOP } from './racecore'
 import { racePool, type Question, type Shown } from './quiz'
 import { WORLDS, currentWorld } from './worlds'
 
@@ -20,6 +20,7 @@ type St = 'off' | 'lobby' | 'count' | 'run' | 'spect' | 'result'
 const ERR: Record<string, string> = {
   not_found: '그런 경기방이 없거나 시간이 지나 닫혔습니다', started: '이미 출발한 경기방입니다', full: '경기방이 가득 찼습니다(8명)', need_two: '두 명 이상 모여야 출발할 수 있어요',
   not_host: '방을 만든 사람이 출발을 누릅니다', too_many: '오늘은 경기방을 너무 많이 만들었습니다', not_member: '이 경기방의 참가자가 아닙니다', not_done: '경기가 아직 끝나지 않았습니다',
+  tour_closed: '지금은 공동 경주대회 시간이 아닙니다', tour_again: '대회는 「다음 조로」를 눌러 주세요',
 }
 
 export interface RaceDeps {
@@ -39,11 +40,17 @@ export interface RaceDeps {
   restart: () => void
   /** 경주를 마치고 첫 화면으로 */
   exit: () => void
+  /** v32 오늘의 수행 기록 */
+  did?: (k: string) => void
 }
 
 export function createRace(dp: RaceDeps) {
   let st: St = 'off'
-  let demo: DemoRace | null = null
+  let demo: DemoRace | SoloRace | null = null
+  /** v32 기록 경주: 서버 기록 번호 · 이번 주 순위 · 대회 순위 */
+  let soloBoard: any = null
+  let tourBoard: any = null
+  const solo = () => demo instanceof SoloRace
   let code = ''
   let view: RaceView | null = null
   let offset = 0
@@ -59,7 +66,7 @@ export function createRace(dp: RaceDeps) {
   const serverNow = () => Date.now() + offset
   const elapsed = () => view?.room.startAt ? serverNow() - view.room.startAt : 0
   const myName = () => getMe()?.member ? getMe()!.nickname ?? '' : (localStorage.getItem(NKEY) || '')
-  const remember = () => { try { localStorage.setItem(SKEY, JSON.stringify({ code, demo: !!demo, at: Date.now() })) } catch { /* */ } }
+  const remember = () => { if (solo()) return; try { localStorage.setItem(SKEY, JSON.stringify({ code, demo: !!demo, at: Date.now() })) } catch { /* */ } }
   const forget = () => { localStorage.removeItem(SKEY) }
 
   // ── 서버 / 미리보기 ──
@@ -68,6 +75,7 @@ export function createRace(dp: RaceDeps) {
       if (path.endsWith('/tick')) return demo.tick(body as any)
       if (path.endsWith('/start')) return demo.start()
       if (path.endsWith('/finish')) return demo.finish(body.at as number, stats)
+      if (path.endsWith('/start') && demo instanceof SoloRace) return demo.start()
       if (path.endsWith('/cheer')) return null
       return demo.view()
     }
@@ -92,7 +100,7 @@ export function createRace(dp: RaceDeps) {
   }
 
   // ── 경기 흐름 ──
-  async function enter(kind: 'make' | 'join' | 'resume', joinCode = '') {
+  async function enter(kind: 'make' | 'join' | 'resume' | 'solo' | 'tour', joinCode = '') {
     if (!dp.ready()) { $('race-entry-msg').textContent = '숲길을 준비하고 있습니다 · 잠시 뒤 다시 눌러 주세요'; return }
     dp.unlock()
     const name = ($<HTMLInputElement>('race-name').value || '').trim().slice(0, 8)
@@ -100,7 +108,20 @@ export function createRace(dp: RaceDeps) {
     const world = currentWorld()
     setEntryBusy(true)
     let v: RaceView | { ok: false; error: string } | null = null
-    if (!serverOn) {
+    soloBoard = null; tourBoard = null
+    if (kind === 'solo') {
+      // v32 기록 경주: 서버가 출발 시각을 정한다(없으면 이 기기 시각, 순위 없음)
+      const r = serverOn ? await api('POST', '/record/start', { world, name }) : null
+      offset = 0
+      const off = r?.ok ? r.now - Date.now() : 0
+      demo = r?.ok ? new SoloRace(world, name || myName() || '나', dp.char(), r.startAt - off, r.id) : new SoloRace(world, name || myName() || '나', dp.char())
+      if (serverOn && !r?.ok) dp.toast(r?.error === 'too_many' ? '오늘은 기록 경주를 많이 달렸습니다 · 이번 기록은 순위에 들지 않습니다' : '서버에 닿지 않아 이번 기록은 이 기기에만 남습니다', 3200)
+      v = demo.view()
+    } else if (kind === 'tour') {
+      const tr = tourAt()
+      if (serverOn) { demo = null; const r = await api('POST', '/tour/join', { name, char: dp.char() }); v = r ? (r.ok ? r as RaceView : { ok: false, error: r.error ?? 'error' }) : null; if (v?.ok) offset = v.now - Date.now() }
+      else { demo = DemoRace.tour(tr.cur?.world ?? tr.next.world, name || '나', dp.char(), tr.cur?.id ?? tr.next.id); v = demo.view() }
+    } else if (!serverOn) {
       const saved = kind === 'resume' ? DemoRace.saved() : null
       demo = saved ?? DemoRace.create(world, name || '나', dp.char(), kind === 'join' ? joinCode : undefined)
       v = demo.view()
@@ -115,6 +136,7 @@ export function createRace(dp: RaceDeps) {
     if (!v.ok) { $('race-entry-msg').textContent = ERR[v.error] ?? '들어가지 못했습니다'; if (kind === 'resume') forget(); return }
     code = v.room.code; remember()
     $('race-entry').classList.add('hide')
+    if (kind === 'solo') dp.did?.('record')
     view = v
     if (v.room.startAt) buildDeck(v.room.world, v.room.seed)
     passed = v.me?.finishMs != null
@@ -187,6 +209,7 @@ export function createRace(dp: RaceDeps) {
   function paintClock() {
     if (!view) return
     const room = view.room
+    if (st === 'lobby' && room.tour) paintLobby()
     if (st === 'count' && room.startAt) {
       const left = room.startAt - serverNow()
       if (left <= 0) { go(); return }
@@ -237,6 +260,7 @@ export function createRace(dp: RaceDeps) {
       $('race-spect-text').textContent = left ? `아직 ${left}명이 달리고 있습니다 · 응원을 보내 보세요` : '모두 도착했습니다'
     }
     $('race-demo').classList.toggle('hide', !demo)
+    $('race-demo').textContent = solo() ? (view.players.length > 1 ? '기록 경주 · 지난 나와 함께' : '기록 경주 · 첫 기록') : view.room.tour ? '미리보기 대회 · 가상 참가자' : '미리보기 · 가상 참가자'
   }
   function paintLobby() {
     if (!view) return
@@ -254,8 +278,17 @@ export function createRace(dp: RaceDeps) {
     const n = view.players.filter(p => !p.gone).length
     $('race-lobby-n').textContent = `${view.players.length} / 8명`
     const b = $<HTMLButtonElement>('btn-race-go')
-    b.classList.toggle('hide', !room.host)
+    b.classList.toggle('hide', !room.host || !!room.tour)
     b.disabled = n < 2
+    if (room.tour) {
+      const left = Math.max(0, Math.ceil(((room.planAt ?? 0) - serverNow()) / 1000))
+      $('race-code').textContent = '대회 조'
+      $('race-lobby-n').textContent = `${view.players.length} / 8명`
+      $('race-lobby-msg').textContent = `공동 경주대회 · ${left}초 뒤 이 조가 함께 출발합니다 · 방장 없이 정해진 시각에 출발합니다`
+      $('btn-race-share').classList.add('hide')
+      return
+    }
+    $('btn-race-share').classList.remove('hide')
     $('race-lobby-msg').textContent = room.host ? (n < 2 ? '함께 달릴 사람을 기다립니다 · 경기방 번호나 링크를 보내 주세요' : `${n}명이 모였습니다 · 출발을 누르면 5초 뒤 함께 출발합니다`) : '방장이 출발을 누르면 함께 출발합니다'
   }
 
@@ -272,6 +305,18 @@ export function createRace(dp: RaceDeps) {
   }
   async function sendFinish() {
     if (!finishPending) return
+    if (demo instanceof SoloRace) {
+      // v32 기록 경주: 서버가 정답과 시각을 확인(기록 번호가 있을 때)
+      const fp = finishPending, sr = demo
+      let ms: number | undefined
+      if (sr.s.rec && serverOn) {
+        const r = await api('POST', '/record/finish', { id: sr.s.rec, qid: fp.qid, order: fp.order, pick: fp.pick })
+        if (!r) { $('race-net').classList.remove('hide'); return }
+        if (r.ok) { ms = r.ms; soloBoard = { ...r.board, flagged: r.flagged } } else dp.toast('기록을 서버가 받지 못했습니다(' + r.error + ')', 3000)
+      }
+      finishPending = null
+      take(sr.finish(fp.at as number, stats, ms !== undefined ? ms : undefined)); saveHistory(); return
+    }
     const r = await call(`/${code}/finish`, finishPending)
     if (!r) { $('race-net').classList.remove('hide'); return }   // 끊김 → 다음 tick 에 다시
     finishPending = null
@@ -290,9 +335,10 @@ export function createRace(dp: RaceDeps) {
   function saveHistory() {
     if (!view?.me?.finishMs) return
     try {
-      const l = JSON.parse(localStorage.getItem(HKEY) || '[]') as unknown[]
+      const key = solo() ? 'gow.records' : HKEY
+      const l = JSON.parse(localStorage.getItem(key) || '[]') as unknown[]
       l.push({ at: new Date().toISOString(), w: view.room.world, ms: view.me.finishMs, n: active().length, rank: myRank() })
-      localStorage.setItem(HKEY, JSON.stringify(l.slice(-30)))
+      localStorage.setItem(key, JSON.stringify(l.slice(-30)))
     } catch { /* */ }
   }
 
@@ -312,16 +358,82 @@ export function createRace(dp: RaceDeps) {
       ol.appendChild(li)
     })
     $('race-result-world').textContent = `제${view.room.world}세계 · ${WORLDS[view.room.world - 1]?.name ?? ''} · 관문까지`
-    $('btn-race-again').textContent = view.room.next && !view.room.host ? '다시 달리기 · 새 경기방 들어가기' : '다시 달리기'
+    paintExtra()
+    $('btn-race-again').textContent = solo() ? '다시 달리기 · 기록 경주' : view.room.tour ? '다음 조로 달리기' : view.room.next && !view.room.host ? '다시 달리기 · 새 경기방 들어가기' : '다시 달리기'
+    $('race-result-title').textContent = solo() ? '기록 경주를 마쳤습니다' : view.room.tour ? '공동 경주대회 · 한 조를 마쳤습니다' : '지혜 경주를 마쳤습니다'
     $('race-result').classList.remove('hide')
     forget()
   }
 
+  async function enterAgain(kind: 'solo' | 'tour') {
+    if (kind === 'tour' && serverOn && !tourAt().cur) { dp.toast(ERR.tour_closed, 3000); leave(); return }
+    await enter(kind)
+  }
+  /** 대회 시간표 */
+  function paintTour() {
+    const tr = tourAt(), w = (n: number) => `제${n}세계 ${WORLDS[n - 1]?.name ?? ''}`
+    const hm = (t: number) => { const d = new Date(t + 9 * 3600e3); return `${d.getUTCHours()}시${d.getUTCMinutes() ? ` ${d.getUTCMinutes()}분` : ''}` }
+    const today = (t: number) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10) === new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
+    $('race-tour-info').textContent = tr.cur ? `지금 열려 있습니다 · ${w(tr.cur.world)} · ${hm(tr.cur.closeAt)}까지 3분마다 한 조(8명)씩 함께 출발`
+      : `다음 대회 ${today(tr.next.openAt) ? '오늘' : '내일'} ${hm(tr.next.openAt)} · ${w(tr.next.world)} · 30분 동안 3분마다 출발` + (serverOn ? '' : ' · 미리보기에서는 지금 바로 가상 참가자와 달려 볼 수 있어요')
+    $<HTMLButtonElement>('btn-race-tour').disabled = serverOn && !tr.cur
+  }
+  /** 결과 창 아래: 기록 경주(지난 최고·이번 주 순위) · 대회(전체 순위) */
+  function paintExtra() {
+    const el = $('race-result-extra'); el.innerHTML = ''
+    if (!view) return
+    if (demo instanceof SoloRace) {
+      const k = demo.keepBest(), ms = view.me?.finishMs ?? 0
+      const p = document.createElement('p'); p.className = 'rbest'
+      p.textContent = k.best ? (k.prev === null ? `첫 기록 ${timeKo(ms)} · 다음부터 「지난 나」가 함께 달립니다` : `새 최고 기록! ${timeKo(ms)} (지난 최고 ${timeKo(k.prev)})`) : `이번 기록 ${timeKo(ms)} · 나의 최고 ${timeKo(k.prev ?? ms)}`
+      el.appendChild(p)
+      if (soloBoard) {
+        const h = document.createElement('h3'); h.className = 'jh'; h.textContent = `이번 주 기록 순위 · 제${soloBoard.world}세계`; el.appendChild(h)
+        const ol = document.createElement('ol'); ol.className = 'rboard'
+        for (const r of soloBoard.top as { name: string; ms: number; me: boolean }[]) { const li = document.createElement('li'); if (r.me) li.className = 'me'; li.innerHTML = '<span></span><em></em>'; li.querySelector('span')!.textContent = r.name + (r.me ? ' (나)' : ''); li.querySelector('em')!.textContent = timeKo(r.ms); ol.appendChild(li) }
+        el.appendChild(ol)
+        const n = document.createElement('p'); n.className = 'rnote'
+        n.textContent = soloBoard.flagged ? '너무 빠른 기록이라 순위에는 넣지 않았습니다(서버 확인)' : soloBoard.rank ? `이번 주 나의 자리 ${soloBoard.rank}위 · 출발·도착 시각과 정답은 서버가 확인했습니다` : ''
+        el.appendChild(n)
+      } else if (!serverOn) { const n = document.createElement('p'); n.className = 'rnote'; n.textContent = '미리보기 주소: 기록은 이 기기에만 남습니다. 배포 뒤에는 이번 주 순위가 함께 보입니다.'; el.appendChild(n) }
+      return
+    }
+    if (view.room.tour) {
+      const id = view.room.tour
+      const show = (list: { rank: number; name: string; ms: number; me: boolean }[], n: number) => {
+        el.innerHTML = ''
+        const h = document.createElement('h3'); h.className = 'jh'; h.textContent = `대회 전체 순위 · ${n}명 참가`; el.appendChild(h)
+        const ol = document.createElement('ol'); ol.className = 'rboard'
+        for (const r of list.slice(0, 10)) { const li = document.createElement('li'); if (r.me) li.className = 'me'; li.innerHTML = '<span></span><em></em>'; li.querySelector('span')!.textContent = `${r.rank}. ${r.name}${r.me ? ' (나)' : ''}`; li.querySelector('em')!.textContent = timeKo(r.ms); ol.appendChild(li) }
+        el.appendChild(ol)
+      }
+      if (!serverOn) {
+        // 미리보기: 이 조의 기록 + 다른 조의 가상 기록
+        const mine = ranked(view.players).filter(p => p.finishMs != null).map(p => ({ name: p.name, ms: p.finishMs!, me: p.id === view!.you }))
+        const others = ['솔바람', '맑은샘', '산들', '여울', '달빛'].map((name, i) => ({ name, ms: 70000 + i * 9000 + (id.length * 977) % 5000, me: false }))
+        const all = [...mine, ...others].sort((a, b) => a.ms - b.ms).map((r, i) => ({ ...r, rank: i + 1 }))
+        show(all, all.length); return
+      }
+      void api('GET', `/tour/board?id=${encodeURIComponent(id)}`).then(r => { if (r?.ok) { tourBoard = r; show(r.list, r.n) } })
+    }
+  }
   async function again() {
     if (!view) return
+    if (solo() || view.room.tour) {
+      // v32 기록 경주는 새 출발, 대회는 다음 조
+      const kind = solo() ? 'solo' : 'tour'
+      $('race-result').classList.add('hide')
+      Object.assign(stats, { misses: 0, hints: 0, asks: 0 }); finishPending = null; passed = false; document.body.classList.remove('race-after'); countSaid = -1; cheerSeen = 0
+      stop(); document.body.classList.add('racing'); dp.restart()
+      view = null
+      const w0 = dp.world()
+      await enterAgain(kind)
+      if (!view && w0) { dp.exit() }
+      return
+    }
     $<HTMLButtonElement>('btn-race-again').disabled = true
     let v: RaceView | { ok: false; error: string } | null
-    if (demo) { demo = demo.again(); v = demo.view() }
+    if (demo instanceof DemoRace) { const d = demo.again(); demo = d; v = d.view() }
     else v = await raceCall(`/${code}/again`, {})
     $<HTMLButtonElement>('btn-race-again').disabled = false
     if (!v) { dp.toast('연결되지 않습니다. 잠시 뒤 다시 해 주세요'); return }
@@ -341,6 +453,7 @@ export function createRace(dp: RaceDeps) {
   function setEntryBusy(b: boolean) { for (const id of ['btn-race-make', 'btn-race-join', 'btn-race-resume']) $<HTMLButtonElement>(id).disabled = b }
   function openEntry(prefill = '') {
     $('race-entry-msg').textContent = ''
+    paintTour()
     const me = getMe()
     $('race-name-row').classList.toggle('hide', !!me?.member)
     $<HTMLInputElement>('race-name').value = localStorage.getItem(NKEY) || ''
@@ -355,6 +468,12 @@ export function createRace(dp: RaceDeps) {
     return null
   }
   $('btn-race-make').addEventListener('click', () => void enter('make'))
+  $('btn-race-solo').addEventListener('click', () => void enter('solo'))
+  $('btn-race-tour').addEventListener('click', () => {
+    const tr = tourAt()
+    if (serverOn && !tr.cur) { $('race-entry-msg').textContent = ERR.tour_closed; return }
+    void enter('tour')
+  })
   $('btn-race-join').addEventListener('click', () => {
     const c = $<HTMLInputElement>('race-join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '')
     if (!/^[A-HJKMNP-Z2-9]{5}$/.test(c)) { $('race-entry-msg').textContent = '경기방 번호 다섯 글자를 넣어 주세요'; return }
@@ -381,6 +500,8 @@ export function createRace(dp: RaceDeps) {
     dp.toast('달리는 수행자들에게 응원을 보냈습니다', 2000)
   })
   $('btn-race-result').addEventListener('click', showResult)
+  // v32 지혜 경주 창의 「다른 길」 펼치기
+  void tourBoard
   $('btn-race-again').addEventListener('click', () => void again())
   $('btn-race-exit').addEventListener('click', () => void leave())
 

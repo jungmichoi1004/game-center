@@ -607,3 +607,111 @@ body.race-after #btn-ask { display:none !important; }
 #rv-quiz > button { min-height:42px; padding:0 14px; border-radius:20px; font-weight:700; margin-top:4px; }
 #find h2 { margin:6px 0; }
 #title-sub { gap:6px; } #title-sub .tbtn { padding:0 6px; font-size:15px; white-space:nowrap; gap:4px; } #title-sub .tbtn svg { width:17px; height:17px; }
+
+/* ── v32 7단계 공동체와 장기 성장 ── */
+/* 오른쪽 위로 쌓는 작은 원(인연 · 쉬기) */
+#controls .cbtn.mini { position:absolute; right:29px; width:50px; height:50px; margin:0; }
+#controls .cbtn.mini svg { width:22px; height:22px; }
+#controls .cbtn.mini span { font-size:12px; margin-top:4px; }
+#btn-rest { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 118px); }
+#btn-people { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 192px); border-color:rgba(255,226,150,.9); }
+body.racing #btn-rest, body.racing #btn-people { display:none; }
+/* 이름표: 누르면 인연 창 · 인연이면 잎 표시 · 말풍선 */
+.walker-name { pointer-events:auto; cursor:pointer; }
+.walker-name.bond span::before { content:'🌿 '; }
+.walker-say { position:absolute; left:50%; bottom:calc(100% + 6px); transform:translateX(-50%) scale(.6); opacity:0; font-style:normal; white-space:nowrap;
+  background:#fffaf0; color:#3b2410; font-size:13.5px; font-weight:700; padding:5px 10px; border-radius:12px; box-shadow:0 3px 12px rgba(0,0,0,.25); transition:opacity .2s, transform .2s; text-shadow:none; }
+.walker-say::after { content:''; position:absolute; left:50%; top:100%; margin-left:-6px; border:6px solid transparent; border-top-color:#fffaf0; }
+.walker-say.show { animation:say 4.5s ease forwards; }
+@keyframes say { 0% { opacity:0; transform:translateX(-50%) scale(.6) } 8% { opacity:1; transform:translateX(-50%) scale(1) } 85% { opacity:1; transform:translateX(-50%) scale(1) } 100% { opacity:0; transform:translateX(-50%) scale(.9) } }
+/* 동행 · 함께 앉기 칩 */
+#walk-chip, #sit-chip { position:fixed; z-index:8; left:50%; transform:translateX(-50%); top:calc(max(12px, env(safe-area-inset-top)) + 74px); display:flex; align-items:center; gap:10px;
+  padding:6px 6px 6px 14px; border-radius:20px; color:#fff8ea; font-size:14px; font-weight:700; pointer-events:auto; }
+#walk-chip button, #sit-chip button { border:0; border-radius:14px; background:rgba(255,248,234,.92); color:#3b2410; font-weight:800; padding:7px 12px; font-size:13.5px; }
+#sit-chip { top:auto; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 120px); }
+#sit-chip i { width:14px; height:14px; border-radius:50%; background:#f3dca0; animation:breathe 6s ease-in-out infinite; }
+@keyframes breathe { 0%,100% { transform:scale(.7); opacity:.6 } 50% { transform:scale(1.4); opacity:1 } }
+/* 인연 창 */
+.person-card { max-height:calc(100vh - 40px); overflow:auto; }
+.person-card h2 em { font-style:normal; font-size:13px; background:#e7f1d8; color:#3f6a2a; border-radius:10px; padding:2px 8px; vertical-align:middle; }
+.pgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+.pgrid button { min-height:48px; border-radius:16px; font-size:15px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:6px; color:#3b2410; }
+.pgrid button svg { width:18px; height:18px; }
+.phrases { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+.phrases .phr { border:1px solid #d9c79c; background:#fffaf0; border-radius:16px; padding:8px 11px; font-size:14px; color:#4a3520; min-height:38px; }
+.phrases .phr:active { background:#f3e3b8; }
+.ghost.warn { color:#a33b2b; }
+#social-ask { position:fixed; z-index:25; left:12px; right:12px; top:calc(max(12px, env(safe-area-inset-top)) + 70px); margin:0 auto; max-width:420px; background:var(--paper);
+  border:1px solid var(--gold2); border-radius:18px; padding:14px 14px 12px; box-shadow:0 10px 30px rgba(0,0,0,.25); text-align:center; }
+#social-ask p { margin:0 0 4px; font-size:17px; font-weight:800; }
+#social-ask small { display:block; font-size:13px; opacity:.7; margin-bottom:10px; line-height:1.5; }
+/* 공동 지혜의 문 */
+.coop-card { max-height:calc(100vh - 40px); overflow:auto; background:linear-gradient(180deg,#fff8e6,#f6e8c4); }
+#coop-seats { list-style:none; padding:0; margin:12px 0 6px; display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+#coop-seats li { background:#fffaf0; border:1px solid var(--gold2); border-radius:14px; padding:8px 4px; display:flex; flex-direction:column; gap:2px; font-size:13px; }
+#coop-seats li b { color:#7a5320; font-size:15px; }
+#coop-seats li em { font-style:normal; opacity:.7; font-size:12px; }
+#coop-seats li.ok { background:#fff1c9; border-color:#d6aa58; }
+#coop-q { text-align:left; margin-top:8px; }
+#coop-choices li { padding:10px 12px; border-radius:12px; background:#fff; border:1px solid #e3d5b5; cursor:pointer; font-size:15px; }
+#coop-choices li.on { border-color:#a8803a; background:#fff4d6; }
+#coop-choices li.right { border-color:#4f8f3a; background:#e7f4dc; }
+#coop-choices li.wrong { border-color:#b0452c; background:#fbe6df; }
+#coop-invite-btns { margin-top:14px; }
+/* 인연의 나무 */
+#tree-svg svg { width:100%; height:auto; display:block; border-radius:16px; background:linear-gradient(180deg,#f4efdf,#e9e2c8); }
+.tsum { list-style:none; padding:0; margin:10px 0 0; display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center; }
+.tsum li { background:#fff8e8; border:1px solid var(--gold2); border-radius:14px; padding:8px 4px; }
+.tsum b { display:block; font-size:17px; color:#4f7a33; }
+.tsum span { font-size:12.5px; opacity:.7; }
+.row.toggle small { display:block; font-size:12px; opacity:.65; font-weight:500; }
+.bonds { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; }
+.bonds li { background:#fffaf0; border:1px solid #e3d5b5; border-radius:14px; padding:10px 12px; }
+.bonds li.empty { font-size:14px; opacity:.75; line-height:1.6; }
+.bhead { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+.bhead b { font-size:16px; }
+.bhead .bon { font-size:12.5px; color:#3f6a2a; font-weight:700; }
+.bhead small { margin-left:auto; font-size:12px; opacity:.6; }
+.bstat, .btids { margin:4px 0 0; font-size:13px; line-height:1.55; opacity:.8; }
+.bbtns { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+.bbtns button { flex:1 1 auto; min-height:38px; border-radius:12px; font-size:13px; font-weight:700; padding:0 8px; }
+.blocks { list-style:none; padding:0; margin:0; }
+.blocks li { display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid #eadfc6; }
+.blocks button { min-height:36px; border-radius:12px; padding:0 12px; }
+/* 나만의 정원 */
+#garden-cv { width:100%; display:block; border-radius:16px; touch-action:manipulation; cursor:pointer; }
+.gbag { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.gk { display:flex; flex-direction:column; align-items:center; gap:1px; padding:8px 4px; border-radius:14px; border:1px solid #e3d5b5; background:#fffaf0; color:#3b2410; min-height:64px; }
+.gk b { font-size:18px; color:#7a5320; }
+.gk span { font-size:13.5px; font-weight:700; }
+.gk small { font-size:10.5px; opacity:.6; line-height:1.3; text-align:center; }
+.gk.on { border-color:#a8803a; background:#fff1c9; box-shadow:0 0 0 2px rgba(214,170,88,.5) inset; }
+.gk.none { opacity:.5; }
+#garden .btns { display:flex; gap:8px; margin-top:8px; }
+#garden .btns button { flex:1; min-height:46px; border-radius:23px; font-weight:800; }
+/* 오늘의 수행 */
+#daily-card { display:flex; align-items:center; gap:10px; margin:0 auto 10px; padding:8px 14px; border-radius:18px; color:#fff8ea; font-size:14.5px; border:1px solid rgba(255,240,200,.55); font-family:inherit; }
+#daily-card b { font-weight:800; }
+#daily-card span { font-weight:800; color:#f8e6b4; }
+#daily-card em { font-style:normal; font-size:12px; background:#f8e6b4; color:#3b2410; border-radius:10px; padding:1px 7px; }
+#daily-list { list-style:none; padding:0; margin:12px 0; display:flex; flex-direction:column; gap:8px; text-align:left; }
+#daily-list li { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; background:#fffaf0; border:1px solid #e3d5b5; font-size:15px; }
+#daily-list li i { width:20px; height:20px; border-radius:50%; border:2px solid #cdb98e; flex:none; }
+#daily-list li.done i { background:#a8803a; border-color:#a8803a; box-shadow:inset 0 0 0 3px #fffaf0; }
+#daily-list li.done span { text-decoration:line-through; opacity:.6; }
+#daily-list li b { margin-left:auto; font-size:13px; color:#7a5320; }
+/* 지혜 경주 창: 기록 경주 · 공동 경주대회 */
+.rmore { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; text-align:left; }
+.rbox { background:#fffaf0; border:1px solid #e3d5b5; border-radius:14px; padding:10px; display:flex; flex-direction:column; gap:4px; }
+.rbox b { font-size:15px; }
+.rbox small { font-size:12px; line-height:1.45; opacity:.75; flex:1; }
+.rbox button { min-height:42px; border-radius:21px; font-weight:800; margin-top:4px; }
+.rbox button:disabled { opacity:.45; }
+.rbest { font-weight:800; color:#7a5320; margin-top:10px !important; opacity:1 !important; }
+.rboard { list-style:none; padding:0; margin:4px 0; text-align:left; }
+.rboard li { display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #eadfc6; font-size:14px; }
+.rboard li.me { background:#fff1c9; border-radius:8px; font-weight:800; }
+/* 숨은 세계(연화장) */
+body[data-hidden="1"] #scene { filter:sepia(.28) saturate(1.35) hue-rotate(-8deg) brightness(1.06) !important; }
+body[data-hidden="1"] #fx { background:radial-gradient(ellipse at 50% 20%, rgba(255,226,150,.28), rgba(255,226,150,0) 60%); }
+#garden .sheet h2, #tree .sheet h2 { position:sticky; top:-18px; z-index:2; background:var(--paper); margin:-18px -20px 10px; padding:18px 20px 4px; }

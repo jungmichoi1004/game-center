@@ -20,7 +20,13 @@ import { foundAt, addMonk } from './places'
 import { setupLibrary } from './library'
 import { setLearnTime } from './learnlog'
 import { skyFilter, skyClass, skyLabel, seasonIn, tod, todSetting, seasonSetting, setTod, setSeason, isNight, type Tod, type Season } from './sky'
-import { initNet, sendJourney, onMe, fetchReview } from './net'
+import { initNet, sendJourney, onMe, fetchReview, serverOn } from './net'
+import { Social } from './social'
+import { setupTree } from './tree'
+import { setupGarden } from './garden'
+import { setupDaily } from './daily'
+import { Coop } from './coop'
+import { bondEvent, loadBonds } from './bonds'
 import { addCredit, totalCredit, giftLamp } from './credits'
 import type { PlayerChar } from './player'
 import { ITEM_INFO, TEACHINGS, iconCanvas, type ItemKind } from './items'
@@ -186,7 +192,7 @@ async function beginJourney(raceWorld?: number) {
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
   together?.start()
-  learn.newJourney()
+  learn.newJourney(); coop.newJourney()
   journeyStart = performance.now(); journeyQuiz.length = 0
   if (race.on) { setTimeout(() => { sound?.chime(); bubble(`${WORLDS[worldN - 1].name} · 지혜 경주 출발 줄에 섰습니다`, 2600) }, 700); return }
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
@@ -222,14 +228,18 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
   const nearSaid = new Set<string>()
   together.onNear = name => { if (nearSaid.has(name) || nearSaid.size > 6) return; nearSaid.add(name); toast(`${name}이 곁에서 함께 걷습니다 · 합장으로 인사해 보세요`, 3400) }
-  together.onGreet = (name, id) => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800); if (!race.on) setTimeout(() => void learn.meet(id, 'greet'), 2200) }
+  together.onGreet = (name, id) => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800); if (!race.on) { void social.greeted(id); setTimeout(() => void learn.meet(id, 'greet'), 2200) } }
+  // v32 이름표를 누르면 인연 창 · 받은 소식(인연·동행 요청 등)
+  together.onPick = id => { if (!race.on) social.open(id) }
+  together.onInbox = l => social.inbox(l)
+  if (hiddenSeed) together.room = 'h' + hiddenSeed
   together.onWalkTogether = (_name, id) => { if (!race.on) void learn.meet(id, 'walk') }
   together.onCount = n => { const c = $('together-chip'); c.textContent = `지금 함께 걷는 사람 ${n}명`; c.classList.toggle('hide', n < 2) }
   world.onLotus = n => {
     sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; bump($('lotus-chip'))
     // v30 경주 중에는 크레딧을 주지 않는다(같은 길을 여러 번 달려 크레딧을 모으지 않게)
     if (race.on) { toast('작은 연꽃을 발견했습니다', 1600); return }
-    toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); addCredit(1)
+    toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); addCredit(1); daily.did('lotus')
   }
   // v13 아이템
   world.onItem = k => {
@@ -246,7 +256,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   world.raccoons.onRun = () => toast('너구리 한 마리가 종종걸음으로 숲에 숨습니다', 2400)
   world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
-  world.onArrive = () => { sound?.bell(); setWalkUi(); void gate.arrive() }
+  world.onArrive = () => { sound?.bell(); setWalkUi(); if (hiddenSeed) { finishHidden(); return } void gate.arrive() }
   world.onLost = () => { cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
   world.player.onStep = () => {
     if (!world || (world.fp >= 0.9 && world.speed <= 0.3)) return
@@ -293,6 +303,8 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     world.update(dt)
     together?.update(dt, window.innerWidth, window.innerHeight)
     learn.update(dt)
+    social.update(dt)
+    coop.update(dt)
     // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
     const isAuto = world.autoTo >= 0
     if (wasAuto && !isAuto) { bubble('손가락으로 밀어 경내를 걸어 보세요', 3200) }
@@ -360,7 +372,7 @@ const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
 let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean; f: number } | null = null
 const deadTurn = (kx: number) => Math.sign(kx) * Math.max(0, Math.abs(kx) - TURN_DEAD)
 let hintTimer = 0
-const canDrive = () => !!world && !race.locked && !learn.busy && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
+const canDrive = () => !!world && !race.locked && !learn.busy && !social.busy && !coop.busy && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
 function showHint(ms = 7000) {
   const el = $('hint'); el.classList.add('show')
   clearTimeout(hintTimer); hintTimer = window.setTimeout(() => el.classList.remove('show'), ms)
@@ -471,6 +483,7 @@ const race = createRace({
     journeyStart = performance.now(); journeyQuiz.length = 0
   },
   exit: () => { const u = new URL(location.href); u.searchParams.delete('race'); location.href = u.pathname + u.search },
+  did: k => daily.did(k),
 })
 setRaceDeck(() => race.on ? race.nextQuestion() : null)
 ;(window as unknown as { __race: unknown }).__race = race
@@ -483,10 +496,59 @@ const learn = new Learn({
   onBusy: b => { if (world) { world.walking = false; world.running = false } drag = null; setWalkUi(); if (b) hideHint() },
 })
 ;(window as unknown as { __learn: Learn }).__learn = learn
+// ══ v32 7단계 공동체와 장기 성장 ══
+const daily = setupDaily({ toast, chime: () => sound?.chime(), addCredit })
+const garden = setupGarden({ toast, chime: () => sound?.chime(), did: k => daily.did(k) })
+const tree = setupTree({ toast, garden })
+const social = new Social({
+  world: () => world, together: () => together, sound: () => sound, toast, bubble, addCredit, did: k => daily.did(k),
+  onBusy: b => { if (world) { world.walking = false; world.running = false } drag = null; setWalkUi(); if (b) hideHint() },
+})
+const coop = new Coop({
+  world: () => world, together: () => together, sound: () => sound, toast, bubble, addCredit, worldN: () => worldN,
+  blocked: () => race.on || learn.state !== 'idle' || social.busy || gate.phase !== 'idle' || !!hiddenSeed,
+  onBusy: b => { if (world) { world.walking = false; world.running = false } drag = null; setWalkUi(); if (b) hideHint() },
+  enterHidden: seed => enterHidden(seed),
+})
+learn.onLearned = (tid, ids) => { daily.did('learn'); for (const id of ids) bondEvent(id, 'learn', { t: tid }) }
+$('btn-rest').addEventListener('click', () => { if (canDrive() || social.busy) social.sit() })
+$('m-friends').addEventListener('click', () => void tree.open())
+$('m-box').addEventListener('click', () => void garden.open())
+$('btn-j-tree').addEventListener('click', () => { $('journal').classList.add('hide'); void tree.open() })
+$('btn-j-garden').addEventListener('click', () => { $('journal').classList.add('hide'); void garden.open() })
+$('btn-j-daily').addEventListener('click', () => { $('journal').classList.add('hide'); daily.open() })
+;(window as unknown as { __v32: unknown }).__v32 = { social, coop, daily, garden, tree }
+// ── 숨은 세계(연화장): 공동 지혜의 문을 함께 연 사람끼리 같은 방에서 걷는다. 끝에 닿으면 문지기는 묻지 않고 배웅한다 ──
+let hiddenSeed: string | null = null
+const HIDDEN_ZONES: [string, string][] = [['연화장 입구', '금빛 안개가 낮게 깔린 길'], ['연꽃 들판', '끝없이 피어난 연꽃'], ['보배 나무 숲', '잎마다 맑은 방울 소리'], ['향기 연못', '연꽃 향이 바람에 실려 옴'],
+  ['고요한 정자', '함께 앉아 쉬어 가는 곳'], ['빛의 계단', '문으로 이어지는 금빛 계단']]
+function enterHidden(seed: string) {
+  if (!world) return
+  hiddenSeed = seed
+  document.body.dataset.hidden = '1'
+  if (together) together.room = 'h' + seed
+  walkAgain()
+  ZONES.forEach((z, i) => { const t = HIDDEN_ZONES[i]; if (t && i < INNER_ZONE) { z.name = t[0]; z.sub = t[1] } })
+  zoneCard(0); sound?.chime(); sound?.bell()
+  bubble('공동 지혜의 문을 지나 숨은 세계 「연화장」에 들어섰습니다', 3400)
+  $('title-world').textContent = `숨은 세계 · 연화장`
+  const tg = together; if (tg?.demo) tg.botsNear(world.d)
+}
+function finishHidden() {
+  if (!world) return
+  showFind('숨은 세계 · 연화장', '함께 문을 연 길벗들과 연꽃 가득한 숨은 세계를 끝까지 걸었습니다. 문지기 스님이 합장하며 배웅합니다.')
+  world.keeper.reset(); world.keeper.bow()
+  try { localStorage.setItem('gow.hidden', String(+(localStorage.getItem('gow.hidden') || 0) + 1)) } catch { /* */ }
+  hiddenSeed = null
+  delete document.body.dataset.hidden
+  if (together) together.room = null
+  // 원래 세계로 돌아가 다시 걷기(구역 이름·색을 되돌림)
+  setTimeout(() => { void applyWorld(worldN).then(() => { walkAgain(); zoneCard(0) }) }, 600)
+}
 ;(window as unknown as { __teach: unknown }).__teach = teachingById
 function walkAgain() {
   if (!world) return
-  learn.newJourney()
+  learn.newJourney(); coop.newJourney()
   gate.reset(); world.restart()
   setTimeout(() => showHint(5000), 1200)
   journeyStart = performance.now(); journeyQuiz.length = 0
@@ -528,6 +590,7 @@ function showFinish() {
   // v20 서버에 여정 저장(끊겨 있으면 기기에 두었다가 다음에)
   sendJourney({ sec, lotus: world.lotusCount, items: { ...world.items.got, ...(world.places.foundNow && !race.on ? { hermit: 1 } : {}) }, w: worldN, char: pickedChar().id, ver: __VER__, quiz: journeyQuiz.slice(0, 4) })
   giftLamp()   // v29 여정마다 지혜의 등불 하나(최대 5)
+  daily.did('journey')
 }
 $('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
 $('btn-finish-again').addEventListener('click', walkAgain)
@@ -622,7 +685,7 @@ const openJournal = setupHome({ start: () => $('btn-start').click(), settings: (
 learn.onJournal = openJournal
 learn.onMeet = name => addMonk(worldN, name)
 // v31 지혜의 도서관 · 틀렸던 물음 다시 공부
-const lib = setupLibrary(voice)
+const lib = setupLibrary(voice, k => daily.did(k))
 $('btn-library').addEventListener('click', lib.openLibrary)
 $('btn-j-library').addEventListener('click', () => { $('journal').classList.add('hide'); lib.openLibrary() })
 $('btn-j-review').addEventListener('click', () => { $('journal').classList.add('hide'); lib.openReview() })
@@ -639,8 +702,12 @@ onMe(m => {
   const el = $('member-line')
   el.classList.toggle('hide', !m)
   if (m) el.textContent = m.member ? `${m.nickname ? m.nickname + ' 님 · ' : ''}원브레인월드 회원 · 크레딧 ${totalCredit()}` : `손님으로 걷는 중 · 크레딧 ${totalCredit()}`
+  // v32 크레딧 연동: 원브레인월드로 보낼 크레딧(연동을 켜기 전까지는 「준비 중」)
+  const jw = $('j-world'); jw.classList.toggle('hide', !m?.member)
+  if (m?.member) jw.textContent = `원브레인월드로 보낼 크레딧 ${m.worldPending ?? 0} · 원브레인월드와 협의 후 연동됩니다(지금은 불사의 문 안에서만 쓰입니다)`
 })
 void initNet().then(async err => {
+  if (serverOn) void loadBonds()
   // v29 관리자가 승인·뺀 문제 반영(서버가 있을 때)
   const rv = await fetchReview(); if (rv) applyReview(rv)
   if (err) toast(err === 'ticket_expired' ? '입장권 시간이 지났습니다. 트레이닝센터에서 다시 들어와 주세요' : '회원 확인을 못 했습니다. 손님으로 걷고, 기록은 이 기기에 둡니다', 3600)

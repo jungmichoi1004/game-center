@@ -108,6 +108,8 @@ export class Learn {
     if (localStorage.getItem('gow.learn.big') === '1') document.body.classList.add('learn-big')
   }
   onJournal?: () => void
+  /** v32 가르침을 마쳤을 때(가르침 번호, 함께 들은 길벗 임시 번호들) */
+  onLearned?: (tid: string, ids: string[]) => void
   get busy() { return this.state === 'lesson' || this.state === 'question' || this.state === 'done' }
 
   // ── 만남 알아채기 ──
@@ -437,6 +439,8 @@ export class Learn {
     if (!this.replay) {
       addLearn({ t: t.id, at: new Date().toISOString(), w: this.o.worldN(), place, with: this.companions, ok: this.ok, rewarded, credit })
       this.journeyLessons++
+      // v32 함께 배운 길벗(인연이면 인연의 나무에 꽃) · 오늘의 수행
+      this.onLearned?.(t.id, this.companions ? (this.o.together()?.nearby(14) ?? []).map(x => x.id) : [])
     }
     const tg = this.tgLearn(); if (tg) tg.learn = `${t.id}:d`
     $('ld-kicker').textContent = this.replay ? '다 시 보 았 습 니 다' : '배 움 을 마 쳤 습 니 다'
