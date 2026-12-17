@@ -287,7 +287,7 @@ body[data-gate]:not([data-gate="idle"]) #stick, body[data-gate]:not([data-gate="
 #map-svg svg { width:100%; height:auto; max-height:62vh; display:block; margin:0 auto; }
 #map-svg .node { cursor:pointer; }
 #map-info { min-height:2.6em; font-size:15px; }
-#journal-sum { list-style:none; padding:0; margin:0 0 12px; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
+#journal-sum { list-style:none; padding:0; margin:0 0 10px; display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center; }
 #journal-sum li { background:#fff8e8; border:1px solid var(--gold2); border-radius:14px; padding:10px 4px; }
 #journal-sum b { display:block; font-size:20px; color:#7a5320; }
 #journal-sum span { font-size:13px; opacity:.7; }
@@ -570,3 +570,38 @@ body.race-after #btn-ask { display:none !important; }
 .pickrow { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 10px; }
 .pickrow button { flex:1 1 0; min-width:52px; padding:9px 4px; border-radius:12px; border:1px solid rgba(120,90,50,.3); background:#fffaf0; font-size:15px; color:#4a3520; }
 .pickrow button.on { background:#7a5320; color:#fff; border-color:#7a5320; }
+
+/* v31 도서관·오답 복습·수행일지 분야별 */
+.sheet.tall { max-height:88vh; overflow:auto; -webkit-overflow-scrolling:touch; }
+.jbtns { display:flex; gap:8px; margin:4px 0 6px; }
+.jbtns button { flex:1; min-height:46px; border-radius:14px; font-size:14.5px; font-weight:700; }
+.jbtns b { color:#b0452c; }
+#j-fields { list-style:none; padding:0; margin:0; display:grid; gap:6px; }
+#j-fields li { display:grid; grid-template-columns:56px 1fr; gap:2px 8px; align-items:center; font-size:13.5px; }
+#j-fields li b { grid-row:span 2; font-size:15px; }
+#j-fields .bar { height:8px; border-radius:4px; background:#efe3c8; overflow:hidden; } #j-fields .bar i { display:block; height:100%; background:#b8893c; }
+#j-fields small { opacity:.7; }
+.shelf { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:6px; }
+.shelf button { width:100%; text-align:left; padding:10px 12px; border-radius:12px; border:1px solid var(--gold2); background:#fff; display:flex; flex-direction:column; gap:2px; }
+.shelf button.got { background:#fff4d6; border-color:#d9b25e; }
+.shelf b { font-size:15px; } .shelf span { font-size:12.5px; opacity:.7; }
+.booklines p { margin:0 0 8px; line-height:1.65; font-size:15.5px; }
+.booksum { background:#fff4d6; border-radius:12px; padding:10px 12px; font-size:14.5px; line-height:1.6; }
+.pair3 { display:flex; gap:6px; margin:8px 0; } .pair3 button { flex:1; min-height:44px; border-radius:14px; font-weight:700; }
+.qtext { font-weight:700; font-size:16px; line-height:1.55; }
+.mini-choices { list-style:none; padding:0; margin:6px 0; display:flex; flex-direction:column; gap:6px; }
+.mini-choices button { width:100%; text-align:left; padding:10px 12px; min-height:44px; border-radius:12px; border:1px solid #d8c69c; background:#fff; font-size:14.5px; }
+.mini-choices button.on { border-color:#7a5320; background:#fbf0d8; }
+.mini-choices button[data-n]::before { content:attr(data-n) '. '; font-weight:800; color:#7a5320; }
+.mini-choices button.right { background:#e5f3df; border-color:#5f9a4e; } .mini-choices button.wrong { background:#fbe3dd; border-color:#c0583e; }
+.refs { padding-left:18px; font-size:13px; opacity:.8; }
+.rvlist { list-style:none; padding:0; margin:8px 0 0; display:flex; flex-direction:column; gap:6px; }
+.rvlist details { border:1px solid var(--gold2); border-radius:12px; background:#fff; padding:8px 10px; }
+.rvlist summary { cursor:pointer; display:flex; flex-direction:column; gap:2px; } .rvlist summary b { font-size:14.5px; } .rvlist summary span { font-size:12.5px; opacity:.7; }
+.rvlist .ans { font-weight:700; color:#3f7a33; margin:8px 0 4px; } .rvlist p { font-size:14px; line-height:1.6; margin:4px 0; }
+.rvlist .why { font-size:13px; padding-left:16px; opacity:.85; } .rvlist button { margin-top:6px; min-height:42px; padding:0 14px; border-radius:20px; font-weight:700; }
+.rvlist .empty { font-size:13.5px; opacity:.75; line-height:1.6; }
+#rv-quiz { border:2px solid #d9b25e; border-radius:14px; padding:10px 12px; margin:8px 0; background:#fffaf0; }
+#rv-quiz > button { min-height:42px; padding:0 14px; border-radius:20px; font-weight:700; margin-top:4px; }
+#find h2 { margin:6px 0; }
+#title-sub { gap:6px; } #title-sub .tbtn { padding:0 6px; font-size:15px; white-space:nowrap; gap:4px; } #title-sub .tbtn svg { width:17px; height:17px; }

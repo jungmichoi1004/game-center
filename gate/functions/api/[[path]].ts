@@ -162,7 +162,9 @@ app.use('/presence', async (c, next) => { const p = await playerOf(c, false); if
 
 app.get('/me', async c => c.json({ ok: true, me: await me(c.env.DB!, c.get('pid')) }))
 
-interface JourneyIn { id?: unknown; sec?: unknown; lotus?: unknown; items?: unknown; char?: unknown; ver?: unknown; quiz?: unknown }
+interface JourneyIn { id?: unknown; sec?: unknown; lotus?: unknown; items?: unknown; w?: unknown; char?: unknown; ver?: unknown; quiz?: unknown }
+/** v31 숨겨진 암자 첫 발견: 세계마다 한 번만 5 크레딧(원본 지시서 §13) */
+const HERMIT_CREDIT = 5
 const int = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : null
 
 app.post('/journey', async c => {
@@ -178,7 +180,11 @@ app.post('/journey', async c => {
   const today = await db.prepare('SELECT COUNT(*) AS n FROM journeys WHERE player_id = ? AND at > ?').bind(pid, t - 24 * 3600 * 1000).first<{ n: number }>()
   // 너무 짧은 여정 · 하루 너무 많은 여정은 기록만 하고 크레딧은 주지 않는다
   const fair = sec >= MIN_JOURNEY_SEC && (today?.n ?? 0) < MAX_JOURNEYS_PER_DAY
-  const credit = fair ? lotus + Object.entries(items).reduce((a, [k, n]) => a + (ITEM_CREDIT[k] ?? 0) * n, 0) : 0
+  let credit = fair ? lotus + Object.entries(items).reduce((a, [k, n]) => a + (ITEM_CREDIT[k] ?? 0) * n, 0) : 0
+  // v31 숨겨진 암자: 이 세계에서 처음이면 +5(장부 ref 로 세계마다 한 번)
+  const hw = int(b.w, 1, 10), hermitRef = hw && b.items && typeof b.items === 'object' && (b.items as Record<string, unknown>).hermit === 1 ? `hermit:${pid}:${hw}` : null
+  const hermitNew = fair && hermitRef ? !(await db.prepare('SELECT 1 FROM credit_ledger WHERE ref = ?').bind(hermitRef).first()) : false
+  if (hermitNew) credit += HERMIT_CREDIT
   const charId = typeof b.char === 'string' && /^[a-z]{2,16}$/.test(b.char) ? b.char : null
   const ver = typeof b.ver === 'string' ? b.ver.slice(0, 40) : null
   const stmts = [
@@ -186,7 +192,8 @@ app.post('/journey', async c => {
     db.prepare(`UPDATE players SET journeys = journeys + 1, credits = credits + ?, best_sec = CASE WHEN ? >= ? AND (best_sec IS NULL OR ? < best_sec) THEN ? ELSE best_sec END,
                   char_id = COALESCE(?, char_id), last_at = ? WHERE id = ?`).bind(credit, sec, MIN_JOURNEY_SEC, sec, sec, charId, t, pid),
   ]
-  if (credit > 0) stmts.push(db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind('journey:' + b.id, pid, credit, 'journey', t))
+  if (credit > 0) stmts.push(db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind('journey:' + b.id, pid, credit - (hermitNew ? HERMIT_CREDIT : 0), 'journey', t))
+  if (hermitNew) stmts.push(db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind(hermitRef, pid, HERMIT_CREDIT, 'hermit', t))
   if (Array.isArray(b.quiz)) for (const q of b.quiz.slice(0, 4)) {
     if (!q || typeof q !== 'object' || typeof q.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(q.id)) continue
     stmts.push(db.prepare('INSERT INTO quiz_log (player_id, journey_id, qid, ok, tries, hints, at, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -201,7 +208,7 @@ const LEARN_PER_DAY = 3
 const kstDay = (t: number) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10)
 app.post('/learn', async c => {
   const b = await c.req.json().catch(() => null) as { id?: unknown; t?: unknown; ok?: unknown; with?: unknown; both?: unknown } | null
-  if (!b || typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.id) || typeof b.t !== 'string' || !/^T\d\d$/.test(b.t)) return c.json({ ok: false, error: 'bad_input' }, 400)
+  if (!b || typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.id) || typeof b.t !== 'string' || !/^T\d{2,3}$/.test(b.t)) return c.json({ ok: false, error: 'bad_input' }, 400)
   const db = c.env.DB!, pid = c.get('pid'), t = now(), day = kstDay(t)
   const dup = await db.prepare('SELECT credit FROM learn_log WHERE id = ?').bind(b.id).first<{ credit: number }>()
   if (dup) return c.json({ ok: true, dup: true, credit: dup.credit, me: await me(db, pid) })
@@ -245,7 +252,7 @@ app.post('/presence', async c => {
   const moving = b.moving ? 1 : 0, bow = b.bow === true
   // v28 세계마다 다른 방(같은 세계를 걷는 사람끼리만 보임) · 가르침 상태(T01:i / T01:l3 / T01:q:2 / T01:d)
   const world = int(b.world, 1, 10) ?? 1
-  const learn = typeof b.learn === 'string' && /^T\d\d:(i|d|q|q:\d|l\d)$/.test(b.learn) ? b.learn : null
+  const learn = typeof b.learn === 'string' && /^T\d{2,3}:(i|d|q|q:\d|l\d)$/.test(b.learn) ? b.learn : null
   const db = c.env.DB!, pid = c.get('pid'), t = now(), room = 'w' + world
   const p = await db.prepare('SELECT world_sub, nickname FROM players WHERE id = ?').bind(pid).first<{ world_sub: string | null; nickname: string | null }>()
   const name = p?.world_sub && p.nickname ? p.nickname.slice(0, 12) : null

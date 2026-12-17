@@ -8,11 +8,23 @@ export interface TQuestion { q: string; choices: string[]; answer: number; expla
 export interface Teaching {
   id: string; title: string; teacher: string; field: string; worlds: number[]; concepts: string[]
   invite: string; solo: string; lines: string[]; summary: string; refs: string[]; question: TQuestion
+  /** v31 가르침 갈래(원본 지시서 §27): 일반·장소·계절·뇌과학·경전·명상·융합·특별 */
+  kind?: string
+  /** v31 이 계절·시간대에 더 자주 만남(spring|summer|autumn|winter · dawn|day|dusk|night) */
+  season?: string; tod?: string
+  /** v31 길가의 특별한 만남에서 건네는 첫마디(있으면 특별 초청 가르침) */
+  special?: string
+  /** v31 난이도 1~3(짧은·일반·깊은) */
+  level?: number
+  status?: string
 }
 export interface TeacherDef { name: string; role: string; h: number }
 export const TEACHINGS = data.teachings as Teaching[]
 export const TEACHERS = data.teachers as Record<string, TeacherDef>
 export const teachingById = (id: string) => TEACHINGS.find(t => t.id === id)
+/** 지금 시간대·계절(sky.ts 가 넣어 준다) */
+let curTod = 'day', curSeason: string | null = null
+export function setLearnTime(tod: string, season: string | null) { curTod = tod; curSeason = season }
 
 export interface LearnEntry { t: string; at: string; w: number; place: string; with: number; ok: boolean; rewarded: boolean; credit: number }
 const LOG = 'gow.learn.log', RW = 'gow.learn.reward'
@@ -49,12 +61,28 @@ export function learnedConcepts(): Map<string, string> {
 /** 이 개념을 배운 가르침의 제목(배운 적 없으면 null) */
 export const linkedTitle = (concept: string) => learnedConcepts().get(concept) ?? null
 
+/** v31 길가의 특별한 스님: 지금 시간대·계절에 맞는 특별 가르침 → 이 시간·계절 가르침 → 아무 가르침(안 배운 것 먼저) */
+export function pickSpecial(world: number, tod: string, season: string | null, avoidTeacher?: string, rnd = Math.random): Teaching {
+  const done = learnedIds()
+  const fresh = (t: Teaching) => !done.includes(t.id) && t.teacher !== avoidTeacher
+  const fit = (t: Teaching) => (!t.tod || t.tod === tod) && (!t.season || t.season === season)
+  const pools = [
+    TEACHINGS.filter(t => fresh(t) && t.special && fit(t) && (t.tod || t.season)),
+    TEACHINGS.filter(t => fresh(t) && t.special && fit(t)),
+    TEACHINGS.filter(t => fresh(t) && (t.tod === tod || (season && t.season === season))),
+  ]
+  for (const p of pools) if (p.length) return p[Math.floor(rnd() * p.length)]
+  return pickTeaching(world, avoidTeacher, rnd)
+}
 /** 이 세계에서 만날 가르침 고르기: 안 배운 것 중 이 세계에 어울리는 것 → 안 배운 것 → 가장 오래전에 배운 것 */
 export function pickTeaching(world: number, avoidTeacher?: string, rnd = Math.random): Teaching {
   const done = learnedIds()
   const ok = (t: Teaching) => t.teacher !== avoidTeacher
+  // v31 계절·시간대가 따로 있는 가르침은 그때가 아니면 미룬다(같은 곳도 다른 때 오면 새 가르침 §27)
+  const nowOk = (t: Teaching) => (!t.season || t.season === curSeason) && (!t.tod || t.tod === curTod)
   const pools = [
-    TEACHINGS.filter(t => ok(t) && !done.includes(t.id) && t.worlds.includes(world)),
+    TEACHINGS.filter(t => ok(t) && !done.includes(t.id) && t.worlds.includes(world) && nowOk(t) && !t.special),
+    TEACHINGS.filter(t => ok(t) && !done.includes(t.id) && nowOk(t)),
     TEACHINGS.filter(t => ok(t) && !done.includes(t.id)),
   ]
   for (const p of pools) if (p.length) return p[Math.floor(rnd() * p.length)]

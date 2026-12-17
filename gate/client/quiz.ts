@@ -88,10 +88,40 @@ export function racePool(world: number): Question[] {
   }
   return all
 }
+/** v31 오답 복습(원본 지시서 §26 「과거 오답 개념 복습 문제 15%」, §45 「틀렸던 문제 다시 공부」) */
+export const REVIEW_RATE = 0.15
+const REVIEWED = 'gow.reviewed'
+type Stat = { n: number; ok: number; tries: number; hints: number }
+/** 한 번이라도 틀린 적 있는 물음(아직 복습으로 풀어 내지 않은 것), 최근 것 먼저 */
+export function wrongList(): Question[] {
+  const st = load<Record<string, Stat>>(STATS, {}), done = load<Record<string, string>>(REVIEWED, {})
+  const ids = Object.keys(st).filter(id => (st[id].tries > st[id].n || st[id].ok < st[id].n) && !done[id])
+  return ids.reverse().map(id => ALL_QUESTIONS.find(q => q.id === id)).filter((q): q is Question => !!q)
+}
+/** 복습으로 같은 개념의 새 물음을 맞히면 그 오답은 「복습 마침」 */
+export function markReviewed(id: string) { const d = load<Record<string, string>>(REVIEWED, {}); d[id] = new Date().toISOString(); save(REVIEWED, d) }
+export const reviewedCount = () => Object.keys(load<Record<string, string>>(REVIEWED, {})).length
+/** 같은 개념의 다른 물음(안 본 것 먼저) — 없으면 같은 분야의 다른 물음 */
+export function sameConcept(q: Question, rnd = Math.random): Question | null {
+  const seen = load<string[]>(SEEN, [])
+  const live = ALL_QUESTIONS.filter(x => isLive(x) && x.id !== q.id)
+  const pools = [live.filter(x => x.concept === q.concept && !seen.includes(x.id)), live.filter(x => x.concept === q.concept),
+    live.filter(x => x.field === q.field && x.topic && x.topic === q.topic), live.filter(x => x.field === q.field && !seen.includes(x.id))]
+  for (const p of pools) if (p.length) return p[Math.floor(rnd() * p.length)]
+  return null
+}
+/** 문제별 기록 읽기(수행일지 정답률·분야별 현황) */
+export const stats = () => load<Record<string, Stat>>(STATS, {})
 export function pickQuestion(exclude?: string, rnd = Math.random): Question {
   if (forced) { const f = ALL_QUESTIONS.find(q => q.id === forced); forced = null; if (f) return f }
   if (raceNext) { const q = raceNext(); if (q) return q }
   let seen = load<string[]>(SEEN, [])
+  // v31 지난 오답 개념의 새 물음(15%): 같은 문제는 다시 내지 않고 같은 개념의 다른 문제를 낸다
+  if (rnd() < REVIEW_RATE) {
+    const wc = new Set(wrongList().map(q => q.concept)), wid = new Set(wrongList().map(q => q.id))
+    const pool = [...BANK, ...bankPool[worldN - 1]].filter(q => wc.has(q.concept) && !wid.has(q.id) && !seen.includes(q.id) && q.id !== exclude)
+    if (pool.length) return pool[Math.floor(rnd() * pool.length)]
+  }
   const linked = learnedConcepts()
   if (linked.size) {
     const last = learnLog().slice(-1)[0], lastAt = last ? Date.parse(last.at) : 0

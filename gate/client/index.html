@@ -22,7 +22,7 @@
     <div id="char-pick" role="group" aria-label="함께 걸을 아이 고르기"></div>
     <p id="title-world"></p>
     <button id="btn-start" disabled>준비 중…</button>
-    <div id="title-sub"><button id="btn-race" class="tbtn" data-icon="race">지혜 경주</button><button id="btn-journal" class="tbtn" data-icon="book">수행일지</button></div>
+    <div id="title-sub"><button id="btn-race" class="tbtn" data-icon="race">지혜 경주</button><button id="btn-journal" class="tbtn" data-icon="book">수행일지</button><button id="btn-library" class="tbtn" data-icon="book">도서관</button></div>
     <div id="load-wrap"><div id="load-track"><div id="load-bar"></div></div><div id="load-text">숲으로 가는 길을 준비하고 있습니다</div></div>
     <p class="note" id="title-note">소리와 함께하면 더 좋습니다 · 시험판</p>
     <p class="note hide" id="member-line"></p>
@@ -42,9 +42,13 @@
   </div>
 </section>
 <section id="journal" class="sheet-bg hide">
-  <div class="sheet" role="dialog" aria-label="수행일지">
+  <div class="sheet tall" role="dialog" aria-label="수행일지">
     <h2>수행일지 <button id="btn-close-journal" data-icon="close" aria-label="닫기"></button></h2>
     <ul id="journal-sum"></ul>
+    <div class="jbtns"><button id="btn-j-review" class="ghost">틀렸던 물음 다시 공부 <b id="j-wrong"></b></button><button id="btn-j-library" class="ghost">지혜의 도서관</button></div>
+    <h3 class="jh">분야별 공부 기록 <span>평가가 아닌 기록</span></h3>
+    <ul id="j-fields"></ul>
+    <h3 class="jh">여정 기록 <span id="j-places"></span></h3>
     <ol id="journal-list"></ol>
     <h3 class="jh">배운 가르침 <span id="learn-count"></span></h3>
     <ul id="learn-list"></ul>
@@ -312,6 +316,43 @@
     <div class="kicker">지혜의 두루마리</div>
     <p id="scroll-text"></p>
     <div class="btns"><button id="btn-scroll-close" class="gold">마음에 새기기</button></div>
+  </div>
+</section>
+<section id="library" class="sheet-bg hide">
+  <div class="sheet tall" role="dialog" aria-label="지혜의 도서관">
+    <h2>지혜의 도서관 <button id="btn-close-lib" data-icon="close" aria-label="닫기"></button></h2>
+    <p class="help" id="lib-count"></p>
+    <div id="lib-tabs" class="pickrow"></div>
+    <ul id="lib-list" class="shelf"></ul>
+  </div>
+</section>
+<section id="book" class="sheet-bg hide">
+  <div class="sheet tall" role="dialog" aria-labelledby="book-title">
+    <h2><span><small id="book-kicker" class="kicker"></small><br><span id="book-title"></span></span> <button id="btn-close-book" data-icon="close" aria-label="닫기"></button></h2>
+    <p class="help" id="book-who"></p>
+    <div id="book-lines" class="booklines"></div>
+    <p class="booksum" id="book-sum"></p>
+    <div class="pair3"><button id="btn-book-listen" class="ghost">듣기</button><button id="btn-book-quiz" class="ghost">물음 풀기</button><button id="btn-book-share" class="ghost">친구에게</button></div>
+    <div id="book-q" class="hide"><p id="book-qtext" class="qtext"></p><ol id="book-qchoices" class="mini-choices"></ol><p id="book-qexp" class="help"></p></div>
+    <h3 class="jh">참고 경전·문헌</h3><ul id="book-refs" class="refs"></ul>
+    <p class="help" id="book-rel"></p><p class="help" id="book-note"></p>
+  </div>
+</section>
+<section id="review" class="sheet-bg hide">
+  <div class="sheet tall" role="dialog" aria-label="틀렸던 물음 다시 공부">
+    <h2>틀렸던 물음 다시 공부 <button id="btn-close-review" data-icon="close" aria-label="닫기"></button></h2>
+    <p class="help">같은 문제를 되풀이하지 않고, 같은 개념의 새 물음으로 다시 풀어 봅니다. <span id="rv-count"></span></p>
+    <div id="rv-quiz" class="hide"><div class="kicker">같은 개념 · 새 물음</div><p id="rv-qtext" class="qtext"></p><p id="rv-qtype" class="help"></p><ol id="rv-qchoices" class="mini-choices"></ol>
+      <button id="btn-rv-check" class="gold hide">답 확인</button><p id="rv-qexp" class="help"></p><button id="btn-rv-next" class="ghost">목록으로</button></div>
+    <ul id="rv-list" class="rvlist"></ul>
+  </div>
+</section>
+<section id="find" class="sheet-bg center hide" aria-label="발견">
+  <div class="card scroll-card" role="dialog">
+    <div class="kicker">숨겨진 곳을 발견했습니다</div>
+    <h2 id="find-title"></h2>
+    <p id="find-text"></p>
+    <div class="btns"><button id="btn-find-close" class="gold">마음에 담기</button></div>
   </div>
 </section>
 <section id="settings" class="sheet-bg hide">

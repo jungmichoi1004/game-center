@@ -4,7 +4,7 @@
 
 const TKEY = 'gow.token', OUTBOX = 'gow.outbox', LBOX = 'gow.learnbox', SBOX = 'gow.spendbox', RSENT = 'gow.reports.sent', MEKEY = 'gow.me'
 export interface Me { member: boolean; nickname: string | null; credits: number; journeys: number; bestSec: number | null }
-export interface JourneyOut { id: string; sec: number; lotus: number; items: Record<string, number>; char?: string; ver?: string; quiz: { id: string; ok: boolean; tries: number; hints: number; ms?: number }[] }
+export interface JourneyOut { id: string; sec: number; lotus: number; items: Record<string, number>; /** v31 세계 번호(숨겨진 암자 보상은 세계마다 한 번) */ w?: number; char?: string; ver?: string; quiz: { id: string; ok: boolean; tries: number; hints: number; ms?: number }[] }
 
 const qs = new URLSearchParams(location.search)
 const host = location.hostname

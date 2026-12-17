@@ -16,7 +16,10 @@ import { journeyQuiz, useWorldBank, WORLD1, applyReview, forceNext, setRaceDeck 
 import { createRace } from './race'
 import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa } from './worlds'
 import { loadArt, hasArt } from './worldart'
-import { skyFilter, skyClass, skyLabel, tod, todSetting, seasonSetting, setTod, setSeason, isNight, type Tod, type Season } from './sky'
+import { foundAt, addMonk } from './places'
+import { setupLibrary } from './library'
+import { setLearnTime } from './learnlog'
+import { skyFilter, skyClass, skyLabel, seasonIn, tod, todSetting, seasonSetting, setTod, setSeason, isNight, type Tod, type Season } from './sky'
 import { initNet, sendJourney, onMe, fetchReview } from './net'
 import { addCredit, totalCredit, giftLamp } from './credits'
 import type { PlayerChar } from './player'
@@ -112,9 +115,19 @@ function syncSky() {
   $('scene').style.filter = [hasArt(n) ? w.artFilter ?? w.filter : w.filter, skyFilter(n)].filter(Boolean).join(' ')
   $('sky-fx').className = skyClass(n, world?.tier === 'low')
   document.body.dataset.tod = tod()
+  setLearnTime(tod(), seasonIn(n))
   if (world) world.rides.night = isNight()
 }
 let skyKey = ''
+const HIDDEN_CREDIT = 5
+/** ?special=1 이면 길가의 특별한 스님이 꼭 나온다(시험·미리보기) */
+const SPECIAL_FORCE = new URLSearchParams(location.search).get('special') === '1'
+/** v31 발견 카드(숨겨진 암자·특별한 만남) */
+function showFind(title: string, text: string) {
+  $('find-title').textContent = title; $('find-text').textContent = text
+  $('find').classList.remove('hide'); void voice.say(text.replace(/ · 크레딧 \+\d+/, ''))
+}
+$('btn-find-close').addEventListener('click', () => $('find').classList.add('hide'))
 const RAY_MUL: Record<Tod, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0 }
 setInterval(() => { const k = skyLabel(worldN); if (k !== skyKey) { skyKey = k; syncSky(); $('title-world').textContent = `제${worldN}세계 · ${WORLDS[worldN - 1].name} · ${k}` } }, 60000)
 const enterLine = () => { const w = WORLDS[worldN - 1]; return `${w.name}${josa(w.name, '로', '으로')} 들어갑니다` }
@@ -189,6 +202,14 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka)
   world.onPathNote = t => toast(t, 3200)
   syncSky()
+  // v31 숨겨진 암자: 다가가면 흰 사슴·풍경 소리로 귀띔, 길 가장자리에서 그쪽을 바라보면 발견
+  world.places.onHint = p => { if (!foundAt(worldN)) toast(`${p.side < 0 ? '왼쪽' : '오른쪽'} 숲 사이로 희미한 풍경 소리 · 길 가장자리에서 그쪽을 바라보세요`, 3400) }
+  world.places.onFound = (p, first) => {
+    sound?.chime()
+    const credit = first && !race.on
+    if (credit) { addCredit(HIDDEN_CREDIT); world!.places.awarded = true }
+    showFind(p.name, p.line + (credit ? ` · 크레딧 +${HIDDEN_CREDIT}` : first ? '' : ' · 다시 찾아온 곳입니다'))
+  }
   world.rides.onBoard = k => { sound?.chime(); if (k === 'crane') sound?.crane() }
   world.rides.onLand = k => toast(k === 'raft' ? '뗏목에서 내려 호숫가를 걷습니다' : '학이 내려 주고 하늘로 날아갑니다', 2600)
   syncArt()
@@ -234,7 +255,9 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   let bridgeSaid = false
   world.onZone = i => {
     zoneCard(i); if (i === 4 || i === 5 || i >= INNER_ZONE) sound?.chime(); if (i === 0) bridgeSaid = false
-    if (i === 4 && !race.on) setTimeout(() => learn.restArea(), 2600)   // v28 쉼터: 혼자 걷고 있으면 스님이 가르침을 권한다
+    if (i === 4 && !race.on) setTimeout(() => learn.restArea(), 2600)
+    // v31 길가의 특별한 스님·도인: 대숲 구역에 들어서면 여정마다 한 번(열에 여섯 번꼴), 시간대·계절에 맞는 가르침
+    if (i === 3 && !race.on && (SPECIAL_FORCE || Math.random() < 0.6)) setTimeout(() => learn.roadside(tod(), seasonIn(worldN)), 2600)   // v28 쉼터: 혼자 걷고 있으면 스님이 가르침을 권한다
     if (i === INNER_ZONE) toast(`${WORLD1.gate}${josa(WORLD1.gate, '를', '을')} 지나 경내로 들어섭니다`, 3000)
   }
   world.onCourtyard = () => { void courtyard() }
@@ -503,7 +526,7 @@ function showFinish() {
   $('finish').classList.remove('hide')
   addJournal({ at: new Date().toISOString(), sec, lotus: world.lotusCount, credit: journeyCredit(), w: worldN })
   // v20 서버에 여정 저장(끊겨 있으면 기기에 두었다가 다음에)
-  sendJourney({ sec, lotus: world.lotusCount, items: { ...world.items.got }, char: pickedChar().id, ver: __VER__, quiz: journeyQuiz.slice(0, 4) })
+  sendJourney({ sec, lotus: world.lotusCount, items: { ...world.items.got, ...(world.places.foundNow && !race.on ? { hermit: 1 } : {}) }, w: worldN, char: pickedChar().id, ver: __VER__, quiz: journeyQuiz.slice(0, 4) })
   giftLamp()   // v29 여정마다 지혜의 등불 하나(최대 5)
 }
 $('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
@@ -528,7 +551,7 @@ $('btn-ask').addEventListener('click', () => { gate.reopen(); syncAsk(gate.phase
 $('btn-settings').addEventListener('click', () => { syncSoundUi(); syncQualityUi(); $('perf-now').textContent = '지금: 측정 중…'; $('settings').classList.remove('hide') })
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hide'))
 // ── v13 수행 주머니 · 크레딧(지금은 이 기기에만 저장. 서버 연결은 나중에) ──
-const journeyCredit = () => world ? world.lotusCount + world.items.credits : 0
+const journeyCredit = () => world ? world.lotusCount + world.items.credits + (world.places.awarded ? HIDDEN_CREDIT : 0) : 0
 const BAG: ItemKind[] = ['golden', 'gem', 'shield', 'wind', 'scroll']
 const iconUrl = {} as Record<ItemKind, string>
 function openBag() {
@@ -597,6 +620,12 @@ const pickedChar = setupCharPick($('char-pick'))
 const openJournal = setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit, pick: n => applyWorld(n), race: () => race.openEntry(),
   onJournal: () => fillLearnList($('learn-list'), $('learn-count'), tid => { $('journal').classList.add('hide'); learn.replayLesson(tid) }) })
 learn.onJournal = openJournal
+learn.onMeet = name => addMonk(worldN, name)
+// v31 지혜의 도서관 · 틀렸던 물음 다시 공부
+const lib = setupLibrary(voice)
+$('btn-library').addEventListener('click', lib.openLibrary)
+$('btn-j-library').addEventListener('click', () => { $('journal').classList.add('hide'); lib.openLibrary() })
+$('btn-j-review').addEventListener('click', () => { $('journal').classList.add('hide'); lib.openReview() })
 applyWorld(currentWorld())
 // v30 경기방 링크(?race=번호)로 들어왔으면 지혜 경주 창을 연다 · 하던 경주가 있으면 돌아가기 버튼
 {

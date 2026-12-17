@@ -3,6 +3,10 @@
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
 import { WORLDS, openCount, currentWorld, setWorld } from './worlds'
+import { HIDDEN, foundAt, foundCount, metMonks } from './places'
+import { fieldStats } from './library'
+import { wrongList } from './quiz'
+import { learnedIds } from './learnlog'
 export { WORLDS }
 
 function mapSvg() {
@@ -23,7 +27,9 @@ function mapSvg() {
     const ring = here ? `<circle cx="${p.x}" cy="${p.y}" r="30" fill="none" stroke="#e7b84f" stroke-width="3" opacity=".8"><animate attributeName="r" values="24;32;24" dur="2.6s" repeatCount="indefinite"/></circle>` : ''
     const lock = isOpen ? `<text x="${p.x}" y="${p.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">${i + 1}</text>`
       : `<rect x="${p.x - 6}" y="${p.y - 1}" width="12" height="9" rx="2" fill="#f3ead6"/><path d="M ${p.x - 3.6} ${p.y - 1} v -3 a 3.6 3.6 0 0 1 7.2 0 v 3" stroke="#f3ead6" stroke-width="2" fill="none"/>`
-    return `<g class="node" data-i="${i}" role="button" aria-label="제${i + 1}세계 ${w.name}${isOpen ? '' : ' (잠김)'}">${ring}<circle cx="${p.x}" cy="${p.y}" r="21" fill="${isOpen ? w.col : '#b3a48c'}" stroke="#fff8e8" stroke-width="3"/>${lock}${label}</g>`
+    // v31 숨겨진 암자를 찾은 세계는 작은 별 표시
+    const star = foundAt(i + 1) ? `<text x="${p.x + 17}" y="${p.y - 12}" font-size="15" text-anchor="middle" fill="#e7b84f" stroke="#7a5320" stroke-width=".6">★</text>` : ''
+    return `<g class="node" data-i="${i}" role="button" aria-label="제${i + 1}세계 ${w.name}${isOpen ? '' : ' (잠김)'}">${ring}<circle cx="${p.x}" cy="${p.y}" r="21" fill="${isOpen ? w.col : '#b3a48c'}" stroke="#fff8e8" stroke-width="3"/>${lock}${star}${label}</g>`
   }).join('')
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
     <rect width="${W}" height="${H}" fill="none"/>
@@ -50,7 +56,12 @@ export function setupHome(opts: { start: () => void; settings: () => void; credi
   // 세계지도
   const info = (i: number) => {
     const w = WORLDS[i]
-    $('map-info').textContent = i < openCount() ? `제${i + 1}세계 ${w.name} · ${w.sub} · 문지기: ${w.keeper} · 누르면 이 세계로 떠납니다` : `제${i + 1}세계 ${w.name} · 문지기: ${w.keeper} · 앞 세계의 문을 지나면 열립니다`
+    if (i >= openCount()) { $('map-info').textContent = `제${i + 1}세계 ${w.name} · 문지기: ${w.keeper} · 앞 세계의 문을 지나면 열립니다`; return }
+    // v31 세계지도 기록(§45): 통과한 관문·숨겨진 곳·만난 스님
+    const passed = journal().filter(e => (e.w ?? 1) === i + 1).length
+    const hid = foundAt(i + 1) ? `숨겨진 곳 ★ ${HIDDEN[i].name}` : '숨겨진 곳 ? (아직 못 찾음)'
+    const monks = metMonks(i + 1)
+    $('map-info').textContent = `제${i + 1}세계 ${w.name} · ${w.sub} · 문지기: ${w.keeper} · 통과한 관문 ${passed}번 · ${hid}${monks.length ? ` · 만난 분: ${monks.join(', ')}` : ''} · 누르면 이 세계로 떠납니다`
   }
   const drawMap = () => { $('map-svg').innerHTML = mapSvg(); info(currentWorld() - 1) }
   drawMap()
@@ -71,6 +82,12 @@ export function setupHome(opts: { start: () => void; settings: () => void; credi
     let qn = 0, qok = 0
     try { for (const r of Object.values(JSON.parse(localStorage.getItem('gow.qstats') || '{}')) as { n: number; ok: number }[]) { qn += r.n; qok += r.ok } } catch { /* 무시 */ }
     $('journal-sum').innerHTML = `<li><b>${l.length}</b><span>마친 여정</span></li><li><b>${qok}</b><span>풀어 낸 물음</span></li><li><b>${opts.credits()}</b><span>모은 크레딧</span></li>`
+      + `<li><b>${learnedIds().length}</b><span>지혜의 두루마리</span></li><li><b>${qn ? Math.round(qok / qn * 100) + '%' : '-'}</b><span>물음 정답률</span></li><li><b>${foundCount()}</b><span>찾은 숨은 곳</span></li>`
+    // v31 분야별 기록 · 틀렸던 물음
+    $('j-fields').innerHTML = fieldStats().map(f => `<li><b>${f.f}</b><div class="bar"><i style="width:${f.total ? Math.round(f.learned / f.total * 100) : 0}%"></i></div><small>가르침 ${f.learned}/${f.total} · 물음 ${f.ok}/${f.n} 맞힘</small></li>`).join('')
+    const wn = wrongList().length; $('j-wrong').textContent = wn ? `${wn}` : ''
+    const best = l.filter(e => e.sec > 0).reduce((a, e) => Math.min(a, e.sec), Infinity)
+    $('j-places').textContent = Number.isFinite(best) ? `가장 빠른 여정 ${fmtSec(best)}` : ''
     const ol = $('journal-list'); ol.innerHTML = ''
     for (const e of l.slice().reverse().slice(0, 12)) {
       const li = document.createElement('li'); const d = new Date(e.at)

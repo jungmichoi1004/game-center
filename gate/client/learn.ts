@@ -16,7 +16,7 @@ import { assetUrl } from './assets'
 import { toWorld, walkY, inClimb, BRIDGE } from './track'
 import { STOP_D } from './course'
 import { CHARS } from './chars'
-import { TEACHINGS, TEACHERS, teachingById, pickTeaching, canReward, markRewarded, addLearn, learnLog, learnedIds, type Teaching } from './learnlog'
+import { TEACHINGS, TEACHERS, teachingById, pickTeaching, pickSpecial, canReward, markRewarded, addLearn, learnLog, learnedIds, type Teaching } from './learnlog'
 import { sendLearn } from './net'
 import { josa } from './worlds'
 
@@ -74,6 +74,11 @@ export class Learn {
   /** 이번 여정에서 배운 수 · 혼자 배우기 권한 적 있는가 */
   journeyLessons = 0
   private soloOffered = false
+  /** v31 길가의 특별한 스님(이번 여정에 한 번) */
+  private specialOffered = false
+  private special = false
+  /** 특별한 스님·도인을 만났을 때(세계지도 기록) */
+  onMeet?: (name: string) => void
   private replay = false
   private keeper: Keeper | null = null
   private kd = 0; private kx = 0; private fade = 0; private fadeTo = 0
@@ -118,7 +123,7 @@ export class Learn {
       for (let i = 0; i < 12 && !tid; i++) {
         await sleep(500)
         const w = tg?.nearby(14).find(x => x.id === id)
-        const m = w?.learn ? /^(T\d\d):/.exec(w.learn) : null
+        const m = w?.learn ? /^(T\d{2,3}):/.exec(w.learn) : null
         if (m && teachingById(m[1])) tid = m[1]
       }
       this.pendingFrom = null
@@ -146,7 +151,7 @@ export class Learn {
     if (this.state !== 'idle' || learnOff || performance.now() < this.quietUntil) return
     const tg = this.o.together(); if (!tg) return
     for (const x of tg.nearby(9)) {
-      const m = x.learn ? /^(T\d\d):(l\d|q)/.exec(x.learn) : null
+      const m = x.learn ? /^(T\d{2,3}):(l\d|q)/.exec(x.learn) : null
       if (m && !this.declined.has(m[1]) && teachingById(m[1]) && this.canOffer()) {
         this.o.toast('곁의 수행자가 스님께 가르침을 듣고 있습니다', 3000)
         void this.offer(teachingById(m[1])!, 'join'); return
@@ -161,7 +166,19 @@ export class Learn {
     this.o.toast('쉼터에서 은은한 풍경 소리가 들립니다', 3000)
     void this.offer(pickTeaching(this.o.worldN(), this.o.keeperId()), 'solo')
   }
-  newJourney() { this.journeyLessons = 0; this.soloOffered = false; this.declined.clear(); this.quietUntil = 0; if (this.state !== 'idle') this.reset() }
+  /** v31 길가의 특별한 스님·도인(원본 지시서 §11 「길에서 만난 노스님」, §27 계절·시간·특별 초청 가르침).
+   *  혼자 걷고 있을 때 여정마다 한 번, 시간대·계절에 맞는 스님이 길가에서 기다린다 */
+  roadside(tod: string, season: string | null) {
+    if (this.specialOffered || this.journeyLessons > 0 || !this.canOffer()) return false
+    if ((this.o.together()?.nearby(14).length ?? 0) > 0) return false
+    this.specialOffered = true
+    const t = pickSpecial(this.o.worldN(), tod, season, this.o.keeperId())
+    this.special = true
+    this.o.toast('길가에 누군가 앉아 있습니다 · 합장으로 인사해 보세요', 3200)
+    void this.offer(t, 'solo')
+    return true
+  }
+  newJourney() { this.specialOffered = false; this.special = false; this.journeyLessons = 0; this.soloOffered = false; this.declined.clear(); this.quietUntil = 0; if (this.state !== 'idle') this.reset() }
 
   private canOffer() {
     const w = this.o.world()
@@ -189,9 +206,10 @@ export class Learn {
     const tc = TEACHERS[t.teacher]
     $('li-role').textContent = tc.role
     portrait($('li-face'), t.teacher)
-    const text = kind === 'solo' ? t.solo : kind === 'join' ? `마침 잘 오셨소. 지금 「${t.title}」${josa(t.title, '를', '을')} 함께 배우는 중이오. 곁에 앉아 들어 보겠소?` : t.invite
+    const text = kind === 'solo' ? (this.special && t.special ? t.special : t.solo) : kind === 'join' ? `마침 잘 오셨소. 지금 「${t.title}」${josa(t.title, '를', '을')} 함께 배우는 중이오. 곁에 앉아 들어 보겠소?` : t.invite
     $('li-text').textContent = text
-    $('li-topic').textContent = `가르침 · ${t.title} · 약 1분`
+    $('li-topic').textContent = `${this.special ? '특별한 만남' : '가르침'} · ${t.title} · 약 1분`
+    if (this.special) this.onMeet?.(tc.name)
     $('learn-invite').classList.remove('hide')
     document.body.dataset.learnInvite = '1'
     void this.o.voice.say(text)
@@ -229,7 +247,7 @@ export class Learn {
     if (!auto) { this.keeper?.bow(); this.o.bubble(`${TEACHERS[this.t.teacher].name}${josa(TEACHERS[this.t.teacher].name, '가', '이')} 합장하며 웃습니다 · 다음에 또 만나요`, 2600) }
     this.fadeTo = 0
     const tg = this.o.together(); if (tg) tg.learn = null
-    this.state = 'idle'; this.t = null
+    this.state = 'idle'; this.t = null; this.special = false
     this.quietUntil = performance.now() + 60000
   }
 
@@ -464,7 +482,7 @@ export class Learn {
       window.setTimeout(() => { if (tg && this.state === 'idle') tg.learn = null }, 8000)
       this.quietUntil = performance.now() + 90000
     }
-    this.state = 'idle'; this.t = null; this.replay = false
+    this.state = 'idle'; this.t = null; this.replay = false; this.special = false
     delete document.body.dataset.learn
     this.o.onBusy(false)
   }

@@ -15,6 +15,7 @@ import atlas from './atlas.json'
 import sprites from './sprites.json'
 import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade, rideAt } from './track'
 import { Rides } from './rides'
+import { Places } from './places'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** v9: 달리기 빠르기(걷기의 배수) — 걷기 영상도 같은 배율로 빨라져 발이 미끄러지지 않는다 */
@@ -201,6 +202,8 @@ export class World {
   readonly items: Items
   /** v31 뗏목·학·등불·회랑 */
   readonly rides: Rides
+  /** v31 숨겨진 암자 */
+  readonly places: Places
   private rideWas: 'raft' | 'crane' | null = null
   /** 동행의 바람(남은 초) · 마음의 방패(남은 개수) */
   boostT = 0
@@ -628,6 +631,7 @@ export class World {
     this.lotusTotal = this.lotus.length
     this.items = new Items(this.scene, glowTex)
     this.rides = new Rides(this.scene, glowTex, tier)
+    this.places = new Places(this.scene, img.pavilion, glowTex, PATH_N)
     this.items.onPick = k => {
       if (k === 'wind') this.boostT = 15
       if (k === 'shield') this.shields++
@@ -757,7 +761,7 @@ export class World {
   get stopD() { return this.stage === 1 ? STOP_D : STOP2_D }
 
   restart() {
-    this.items.reset(); this.boostT = 0; this.shields = 0
+    this.items.reset(); this.boostT = 0; this.shields = 0; this.places.reset()
     this.life.reset(); this.mist.reset(); this.squirrels.reset(); this.hares.reset(); this.pheasants.reset(); this.raccoons.reset()
     this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
     this.jumpY = 0; this.jumpV = 0; this.hop = null; this.obNear.clear(); this.inPuddle = null
@@ -865,6 +869,7 @@ export class World {
     // 걷기 영상은 2.2배까지만 빨리 돌린다(그 이상은 다리가 너무 바쁘게 보임). 달리기 전용 영상이 생기면 교체
     this.player.update(dt, ride ? 0 : Math.min(2.2, this.speed) * mul * wet, this.airborne)
     this.rides.update(dt, this.time, this.d, this.x, this.player.group, this.player.group.rotation.y)
+    this.places.update(this.time, this.d, this.x, this.yaw, sideLimit(this.d), this.stage)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
 
     // 카메라
