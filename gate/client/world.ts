@@ -58,8 +58,33 @@ const FOG_TEMPLE = new THREE.Color('#d3d0c4')     // v8 경내: 따뜻한 회백
 /** 도인 자리: 멈추는 곳보다 3.4m 앞, 길 오른쪽(수행자와 마주 보는 거리) */
 export const KEEPER = { x: 1.45, d: STOP_D + 3.4, h: 1.86 }
 /** v17 천왕문 큰스님(덩치 큰 어른 스님) — 석탑 마당 멈춤 자리 앞 */
-const MIST_DENS: Record<string, number> = { '숲길 입구': 0.55, '벚꽃길': 0.25, '맑은 계곡': 1, '대나무 숲': 0.8, '고요한 쉼터': 0.45, '일주문 가는 길': 0.6, '전나무 숲길': 1, '연못가': 0.9, '돌계단': 0.5, '석탑 마당': 0.3 }
+const MIST_DENS: Record<string, number> = { '숲길 입구': 0.55, '벚꽃길': 0.25, '맑은 계곡': 1, '대나무 숲': 0.8, '고요한 쉼터': 0.45, '천불암 가는 길': 0.6, '전나무 숲길': 1, '연못가': 0.9, '돌계단': 0.5, '석탑 마당': 0.3 }
 export const BIGMONK = { x: 1.5, d: STOP2_D + 3.4, h: 2.0 }
+/** v32.2 첫 관문(천불암)을 지나면 길 옆에서 맞아 주는 단호스님(제1세계) */
+export const GUIDE = { x: -0.95, d: GATE_D + 11, h: 1.7 }
+/** v32.2 문 위 현판(그림 속 빈 판자 자리, 그림 크기에 대한 비율)에 관문 이름을 쓴다 */
+const PLAQUE = { x0: 0.396, x1: 0.606, y0: 0.287, y1: 0.366 }
+function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.y1): HTMLImageElement | HTMLCanvasElement {
+  if (!text) return im
+  const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
+  const g = cv.getContext('2d'); if (!g) return im
+  g.drawImage(im, 0, 0)
+  const bx = PLAQUE.x0 * W, bw = (PLAQUE.x1 - PLAQUE.x0) * W, by = y0 * H, bh = (y1 - y0) * H
+  // 글자 수에 맞춰 크기와 자간(현판처럼 넉넉하게)
+  const n = [...text].length, size = Math.min(bh * 0.66, (bw * 0.84) / (n + (n - 1) * 0.35))
+  g.font = `700 ${size}px "Nanum Myeongjo","Noto Serif KR","AppleMyungjo","Batang",serif`
+  g.textBaseline = 'middle'; g.textAlign = 'center'
+  const gap = size * 1.35, cx = bx + bw / 2, cy = by + bh / 2 + size * 0.04
+  ;[...text].forEach((ch, i) => {
+    const x = cx + (i - (n - 1) / 2) * gap
+    g.fillStyle = 'rgba(25,12,4,0.75)'; g.fillText(ch, x + size * 0.04, cy + size * 0.05)   // 새긴 그림자
+    const gr = g.createLinearGradient(0, cy - size / 2, 0, cy + size / 2)
+    gr.addColorStop(0, '#fff1b8'); gr.addColorStop(0.5, '#e2b85a'); gr.addColorStop(1, '#a9782a')
+    g.fillStyle = gr; g.fillText(ch, x, cy)
+  })
+  return cv
+}
 const CAM3 = { y: 3.2, back: 5.4, lookY: 0, ahead: 3 }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
@@ -319,6 +344,8 @@ export class World {
   readonly keeper: Keeper
   /** v17 천왕문 큰스님 */
   readonly bigmonk: Keeper
+  /** v32.2 첫 관문을 지나면 맞아 주는 단호스님(제1세계만) */
+  guide: Keeper | null = null
   private greetBig = false
   private greetKeeper = false
   private gateGlow: THREE.Sprite
@@ -340,7 +367,7 @@ export class World {
   private ambT = 0
   private bowPending: (() => void) | null = null
 
-  constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier, char?: PlayerChar, terr?: TerrainImgs, keeperArt?: KeeperArt) {
+  constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier, char?: PlayerChar, terr?: TerrainImgs, keeperArt?: KeeperArt, gateName = '', guideArt?: KeeperArt) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
     this.tier = tier; this.cfg = TIERS[tier]
     const img = loaded.images
@@ -584,7 +611,7 @@ export class World {
 
     // 일주문(정면 판) + 문틈 빛
     const gw = 9.6, gh = gw / atlas.single.gate
-    const gate = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), new THREE.MeshBasicMaterial({ map: tex(img.gate), transparent: true, alphaTest: 0.04 }))
+    const gate = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), new THREE.MeshBasicMaterial({ map: mkTex(plaque(img.gate, gateName), { aniso: 2 }), transparent: true, alphaTest: 0.04 }))
     const gp = frame(GATE_D), gnx = -Math.sin(gp.th), gnz = Math.cos(gp.th)   // 문 앞쪽(걸어오는 쪽) 방향
     gate.position.set(gp.x, gp.y + gh / 2 - 0.05, gp.z); gate.rotation.y = -gp.th; gate.renderOrder = 4
     this.gateGlow = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -593,7 +620,7 @@ export class World {
     this.gateGlow.scale.set(2.6, gh * 0.62, 1); this.gateGlow.position.set(gp.x + gnx * 0.08, gp.y + gh * 0.3, gp.z + gnz * 0.08); this.gateGlow.renderOrder = 9
     // 열린 문(같은 자리, 처음에는 투명 → 정답이면 서서히 나타남)
     const ow = gw, oh = ow / atlas.single.gate_open
-    this.gateOpenMat = new THREE.MeshBasicMaterial({ map: tex(img.gate_open), transparent: true, opacity: 0, depthWrite: false })
+    this.gateOpenMat = new THREE.MeshBasicMaterial({ map: mkTex(plaque(img.gate_open, gateName, 0.289, 0.368), { aniso: 2 }), transparent: true, opacity: 0, depthWrite: false })
     const gateOpen = new THREE.Mesh(new THREE.PlaneGeometry(ow, oh), this.gateOpenMat)
     gateOpen.position.set(gp.x + gnx * 0.02, gp.y + oh / 2 - 0.05, gp.z + gnz * 0.02); gateOpen.rotation.y = -gp.th; gateOpen.renderOrder = 5
     this.scene.add(gate, gateOpen, this.gateGlow)
@@ -659,6 +686,12 @@ export class World {
     this.bigmonk = new Keeper(img.bigmonk_bow, BIGMONK.h, aniso, sprites.bigmonk_bow as typeof sprites.keeper_bow, 1)
     { const bp = toWorld(BIGMONK.d, BIGMONK.x); this.bigmonk.group.position.set(bp.X, groundAt(bp.X, bp.Z), bp.Z) }
     this.scene.add(this.bigmonk.group)
+    if (guideArt) {
+      this.guide = new Keeper(guideArt.img, guideArt.h, aniso, guideArt.cfg as typeof sprites.keeper_bow, 1)
+      const gp2 = toWorld(GUIDE.d, GUIDE.x); this.guide.group.position.set(gp2.X, groundAt(gp2.X, gp2.Z), gp2.Z)
+      this.guide.group.visible = false
+      this.scene.add(this.guide.group)
+    }
 
     // v10 장애물
     this.obstacles = buildObstacles(this.scene, img, atlas.single)
@@ -770,7 +803,7 @@ export class World {
     for (const o of this.obstacles) if (o.kind === 'bigtree' && o.obj) { o.open = false; o.openT = undefined; o.obj.visible = true; o.obj.userData.p0 && o.obj.position.copy(o.obj.userData.p0) }
     this.gateOpenT = -1; this.gateOpened = false; this.gateOpenMat.opacity = 0
     this.gate2OpenT = -1; this.gate2OpenMat.opacity = 0; this.gate2Glow.material.opacity = 0
-    this.keeper.reset(); this.bigmonk.reset()
+    this.keeper.reset(); this.bigmonk.reset(); this.guide?.reset()
     if (this.player.clip === 'sit') void this.player.stand()
     this.d = 0; this.x = 0; this.targetX = 0; this.speed = 0; this.fp = 0; this.yaw = 0; this.autoTo = -1; this.minD = -3; this.walking = false; this.running = false
     this.arrived = false; this.zone = -1; this.deer.shown = false; this.keeperSeen = false; this.wasOnBridge = false; this.lotusCount = 0; this.noteI = 0; this.rideWas = null
@@ -926,6 +959,7 @@ export class World {
     this.keeper.update(dt, this.camera.position)
     this.bigmonk.group.visible = this.stage === 2
     if (this.stage === 2) this.bigmonk.update(dt, this.camera.position)
+    if (this.guide) { this.guide.group.visible = this.stage === 2; if (this.stage === 2) this.guide.update(dt, this.camera.position) }
 
     // v8: 일주문 통과 — 카메라가 문에 닿기 전부터 빛이 차오르고, 문을 지나면 걷히며 경내가 보인다
     if (this.stage === 2) {

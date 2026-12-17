@@ -21,9 +21,9 @@ export const ZONES: Zone[] = [
   { from: 40, name: '맑은 계곡', sub: '나무다리를 건너 강을 지납니다', petals: 0.35 },
   { from: 66, name: '대나무 숲', sub: '바람이 댓잎을 스칩니다', petals: 0.15 },
   { from: 88, name: '고요한 쉼터', sub: '정자와 석탑이 있는 곳', petals: 0.5 },
-  { from: 104, name: '일주문 가는 길', sub: '저 앞에 첫 번째 문이 보입니다', petals: 0.3 },
+  { from: 104, name: '천불암 가는 길', sub: '저 앞에 첫 번째 문, 천불암이 보입니다', petals: 0.3 },
   // v8: 일주문 안(경내)
-  { from: GATE_D, name: '전나무 숲길', sub: '일주문 안, 곧게 뻗은 전나무 사이로', petals: 0.1 },
+  { from: GATE_D, name: '전나무 숲길', sub: '천불암 문 안, 곧게 뻗은 전나무 사이로', petals: 0.1 },
   { from: POND.d0, name: '연못가', sub: '연잎 위로 바람이 지나갑니다', petals: 0.25 },
   { from: STAIRS.d0, name: '돌계단', sub: '한 계단씩, 숨을 고르며 오릅니다', petals: 0.1 },
   { from: PLAZA.d0, name: '석탑 마당', sub: '고요한 절 마당에 들어섭니다', petals: 0.35 },

@@ -60,6 +60,8 @@ svg { width:24px; height:24px; display:block; }
   padding:10px 18px; border-radius:16px; background:rgba(255,250,240,.94); color:var(--ink); font-size:16px; white-space:nowrap; transition:all .3s; pointer-events:none;
   box-shadow:0 6px 20px rgba(30,25,15,.25); }
 #bubble.show { opacity:1; transform:translateX(-50%) scale(1); }
+/* v32.2 긴 말(단호스님 인사 등)은 여러 줄로 */
+#bubble.long { white-space:normal; width:min(86vw, 420px); text-align:center; line-height:1.5; word-break:keep-all; }
 #fps { position:absolute; left:10px; top:calc(max(10px, env(safe-area-inset-top)) + 64px); font:12px monospace; background:rgba(0,0,0,.5); color:#fff; padding:2px 6px; border-radius:4px; pointer-events:none; }
 
 /* 좌우 이동: 화면 양옆 가운데의 은은한 반원 */

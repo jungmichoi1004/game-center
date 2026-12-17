@@ -59,7 +59,7 @@ function toast(text: string, ms = 2400) {
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => el.classList.remove('show'), ms)
 }
 function bubble(text: string, ms = 2600) {
-  const el = $('bubble'); el.textContent = text; el.classList.add('show')
+  const el = $('bubble'); el.textContent = text; el.classList.toggle('long', text.length > 34); el.classList.add('show')
   clearTimeout(msgTimer); msgTimer = window.setTimeout(() => el.classList.remove('show'), ms)
 }
 // ── v26 열 개의 세계: 세계마다 색·날씨·구역 이름·문지기·물음을 바꾼다(길은 제1세계 것을 함께 씀) ──
@@ -69,7 +69,13 @@ let lastPc: PlayerChar | undefined
 /** v27.1 세계 n 의 문지기 그림(없거나 못 받으면 undefined → 도인) */
 const keeperCache = new Map<string, Promise<HTMLImageElement>>()
 async function loadKeeper(n: number): Promise<KeeperArt | undefined> {
-  const k = KEEPERS[n - 1], cfg = k && (keepersCfg as Record<string, unknown>)[k.id]
+  return loadKeeperArt(KEEPERS[n - 1])
+}
+/** v32.2 제1세계: 첫 관문(천불암)을 지나면 단호스님이 맞아 준다 */
+const GUIDE_LINE = '허허, 불사의 문에 들어가 보겠다고 여기까지 왔느냐? 잘 왔다. 한번 도전해 보거라. 도전만으로도 참 의미 있는 여정이 될 테니까...'
+const loadGuide = (n: number) => n === 1 ? loadKeeperArt(KEEPERS.find(k => k.id === 'danho')) : Promise.resolve(undefined)
+async function loadKeeperArt(k: (typeof KEEPERS)[number] | undefined): Promise<KeeperArt | undefined> {
+  const cfg = k && (keepersCfg as Record<string, unknown>)[k.id]
   if (!k || !cfg) return undefined
   let p = keeperCache.get(k.id)
   if (!p) { const im = new Image(); im.src = assetUrl(`kbow_${k.id}.webp`); p = im.decode().then(() => im); p.catch(() => keeperCache.delete(k.id)); keeperCache.set(k.id, p) }
@@ -84,8 +90,8 @@ async function rebuildWorld() {
   together?.stop()
   const old = world; world = null
   old.dispose()
-  const [terr, ka] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN)])
-  startWorld(loaded, lastPc, terr, ka)
+  const [terr, ka, ga] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN), loadGuide(worldN)])
+  startWorld(loaded, lastPc, terr, ka, ga)
 }
 function applyWorld(n: number): Promise<void> {
   worldN = n
@@ -184,8 +190,8 @@ async function beginJourney(raceWorld?: number) {
   if (pl) { try { pc = { images: await pl, cfgs: charCfg(ch.id), h: ch.h } } catch { toast('그림을 받지 못해 동자승으로 떠납니다') } }
   void applyWorld(raceWorld ?? currentWorld())
   lastPc = pc
-  const [terr0, ka0] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN)])
-  startWorld(loaded, pc, terr0, ka0)
+  const [terr0, ka0, ga0] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN), loadGuide(worldN)])
+  startWorld(loaded, pc, terr0, ka0, ga0)
   await unlocking?.catch(() => {})
   sound?.startLoops()
   syncSoundUi()
@@ -203,9 +209,12 @@ async function beginJourney(raceWorld?: number) {
 }
 
 let resizeOn = false
-function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt) {
+/** v32.2 단호스님 인사를 이번 여정에 했는지 · 인사가 끝나는 시각 */
+let guideSaid = false, guideUntil = 0
+function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt, ga?: KeeperArt) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
-  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka)
+  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga)
+  guideSaid = false
   world.onPathNote = t => toast(t, 3200)
   syncSky()
   // v31 숨겨진 암자: 다가가면 흰 사슴·풍경 소리로 귀띔, 길 가장자리에서 그쪽을 바라보면 발견
@@ -307,8 +316,16 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     coop.update(dt)
     // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
     const isAuto = world.autoTo >= 0
-    if (wasAuto && !isAuto) { bubble('손가락으로 밀어 경내를 걸어 보세요', 3200) }
+    if (wasAuto && !isAuto) { const wait = Math.max(0, guideUntil - Date.now()); setTimeout(() => bubble('손가락으로 밀어 경내를 걸어 보세요', 3200), wait) }
     wasAuto = isAuto
+    // v32.2 첫 관문(천불암)을 지나 문 안으로 들어서면 단호스님이 합장하며 맞아 준다(여정마다 한 번)
+    if (world.guide && !guideSaid && world.stage === 2 && world.d >= GATE_D + 4 && world.passage < 0.08 && !race.on && !document.body.dataset.hidden) {
+      guideSaid = true
+      world.guide.bow(); sound?.chime()
+      const ms = 11000; guideUntil = Date.now() + ms
+      bubble(`단호스님 · 「${GUIDE_LINE}」`, ms)
+      void voice.say(GUIDE_LINE)
+    }
     gov.sample(dt, mode === 'auto', world.tier)
     const inner = world.stage === 2
     const left = Math.max(0, Math.round((inner ? PAGODA_D : GATE_D) - world.d))
@@ -548,6 +565,7 @@ function finishHidden() {
 ;(window as unknown as { __teach: unknown }).__teach = teachingById
 function walkAgain() {
   if (!world) return
+  guideSaid = false
   learn.newJourney(); coop.newJourney()
   gate.reset(); world.restart()
   setTimeout(() => showHint(5000), 1200)

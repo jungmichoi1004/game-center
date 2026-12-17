@@ -257,3 +257,4 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - 공동 경주대회: 매일 12:30~13:00·21:00~21:30(한국 시각), 3분마다 출발 조(최대 8명), 방장 없이 정해진 시각에 함께 출발, 대회 순위표.
 - 원브레인월드 크레딧 연동: 서버 `POST /api/admin/world-sync`(관리자만, 서명 HMAC). `WORLD_CREDIT_URL`·`WORLD_CREDIT_SECRET` 이 없으면 꺼져 있음 — 대표님·월드 합의 전에는 켜지 않는다. 수행일지에 「원브레인월드로 보낼 크레딧」 표시.
 - 서버 `migrations/0006_community.sql`. 시험: `tests/community.mjs`(미리보기 화면), `tests/community-api.mjs`(로컬 wrangler, DEVELOP §7-1).
+- v32.2 (혜화 님): 제1세계 첫 관문 이름을 「천불암」으로 바꾸고 문 위 현판에 이름을 씀(`world.ts plaque()` — 그림 속 빈 현판에 금빛 글씨, 다른 세계는 그 세계 관문 이름). 문을 지나 경내로 들어서면 길 왼쪽에 단호스님(`kbow_danho`)이 서 있다가 합장하며 「허허, 불사의 문에 들어가 보겠다고 여기까지 왔느냐? …」(글·목소리, 여정마다 한 번, 경주·숨은 세계에서는 생략). 시험 `tests/guide.mjs`.
