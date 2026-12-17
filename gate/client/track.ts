@@ -10,6 +10,10 @@ const STEP = 0.25
 export const RIVER = { d0: 48.5, d1: 58.5, depth: 1.5, water: 0.8, half: 34 }
 /** 나무 다리: 강보다 양쪽으로 길게, 가운데가 살짝 솟은 무지개 모양 */
 export const BRIDGE = { d0: 45, d1: 62, w: 3.2, arch: 0.5 }
+/** v8 일주문 안(경내): 연못 가운데 돌길(양옆이 물), 돌계단, 석탑 마당 */
+export const POND = { d0: 149, d1: 165, xin: 2.0, xout: 13, depth: 0.8, water: 0.45, walk: 1.75 }
+export const STAIRS = { d0: 169, d1: 185, w: 3.6, step: 0.42 }
+export const PLAZA = { d0: 186.5, d1: 207, half: 7.5 }
 /** 길 양옆 평평한 폭(이 바깥부터 비탈) */
 export const FLAT_W = 5.4
 
@@ -21,15 +25,20 @@ const TURNS = [
   { s: 66, len: 20, deg: -64 },   // 대나무 숲 안에서 크게 왼쪽(앞이 가려졌다가 열림)
   { s: 88, len: 10, deg: 12 },    // 쉼터
   { s: 99, len: 12, deg: 32 },    // 모퉁이를 돌면 언덕 위 일주문이 나타남
+  { s: 146, len: 18, deg: -22 },  // v8: 연못 가운데 돌길에서 살짝 왼쪽으로
 ]
 /** 오르막 기울기(높이/거리) — 사이는 부드럽게 이어짐 */
 const GRADE: [number, number][] = [
-  [-40, 0], [0, 0.02], [14, 0.05], [40, 0.02], [44, 0], [63, 0], [67, 0.07], [86, 0.09], [90, 0.01], [102, 0.02], [108, 0.12], [126, 0.12], [131, 0], [999, 0],
+  [-40, 0], [0, 0.02], [14, 0.05], [40, 0.02], [44, 0], [63, 0], [67, 0.07], [86, 0.09], [90, 0.01], [102, 0.02], [108, 0.12], [126, 0.12], [131, 0],
+  // v8 경내: 전나무 숲길·연못가는 거의 평지 → 돌계단(약 2.4m 오름) → 석탑 마당은 평지
+  [137, 0.015], [165, 0.015], [169, 0.16], [183, 0.16], [186.5, 0], [999, 0],
 ]
 /** 양옆 비탈 높이 [d, 왼쪽, 오른쪽] (+ 솟은 산, - 내려가는 골짜기) */
 const SIDES: [number, number, number][] = [
   [-40, 1.5, 1.5], [12, 1.5, 1.5], [20, -1.5, 4.5], [36, -1.5, 4.5], [45, 3, 5], [62, 3, 5],
-  [70, 5.5, 3.5], [86, 5.5, 3.5], [92, 1, 2], [102, 1, 2], [111, 6.5, 6.5], [999, 6.5, 6.5],
+  [70, 5.5, 3.5], [86, 5.5, 3.5], [92, 1, 2], [102, 1, 2], [111, 6.5, 6.5], [132, 6.5, 6.5],
+  // v8: 전나무 숲길은 양쪽이 살짝 솟음, 연못가는 왼쪽이 낮게 트임, 계단 양옆은 언덕, 마당은 넓게
+  [140, 3.5, 3.5], [149, 0, 3.5], [168, 0, 3.5], [173, 4.5, 4.5], [184, 4.5, 4.5], [191, 2, 2], [999, 2, 2],
 ]
 
 const sstep = (a: number, b: number, t: number) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -81,6 +90,10 @@ export const walkY = (d: number) => heightAt(d) + (onBridge(d) ? archAt(d) + 0.0
 /** 강바닥이 파인 정도(0~1) */
 export const riverMask = (d: number) => sstep(RIVER.d0 - 1.6, RIVER.d0 + 0.8, d) * (1 - sstep(RIVER.d1 - 0.8, RIVER.d1 + 1.6, d))
 export const riverDist = (d: number) => Math.max(0, RIVER.d0 - d, d - RIVER.d1)
+/** 연못이 파인 정도(0~1): 길 양옆(가운데 돌길은 그대로) */
+export const pondMask = (d: number, x: number) => { const a = Math.abs(x)
+  return sstep(POND.d0 - 1, POND.d0 + 1.5, d) * (1 - sstep(POND.d1 - 1.5, POND.d1 + 1, d)) * sstep(POND.xin, POND.xin + 1.0, a) * (1 - sstep(POND.xout - 3, POND.xout, a)) }
+export const pondDist = (d: number) => Math.max(0, POND.d0 - d, d - POND.d1)
 /** (d, x) → 실제 좌표(X, Z). 오른쪽 방향 = (cos th, sin th) */
 export function toWorld(d: number, x: number) {
   const f = frame(d)
@@ -112,7 +125,9 @@ export function groundAt(X: number, Z: number) {
   const hy = heightAt(d), bp = bumps(X, Z)
   const base = hy + sideProfile(d, x) + bp * sstep(FLAT_W, FLAT_W + 5, Math.abs(x))
   const m = riverMask(d) * (1 - sstep(RIVER.half - 6, RIVER.half, Math.abs(x)))
-  return m > 0 ? base + (hy - RIVER.depth + bp * 0.12 - base) * m : base
+  const g = m > 0 ? base + (hy - RIVER.depth + bp * 0.12 - base) * m : base
+  const pm = pondMask(d, x)
+  return pm > 0 ? g + (hy - POND.depth - g) * pm : g
 }
 
 /** 지형 격자(길 주변 전체). 풀 그림은 실제 좌표 기준으로 반복해서 굽이에서도 늘어나지 않게 한다 */

@@ -39,7 +39,7 @@ svg { width:24px; height:24px; display:block; }
 #dist { font-size:13px; opacity:.85; }
 #progress { margin-top:6px; height:3px; border-radius:2px; background:rgba(255,255,255,.25); overflow:hidden; }
 #progress-bar { height:100%; width:0; background:linear-gradient(90deg,#f3dca4,#fff4d6); }
-#lotus-chip { display:flex; align-items:center; gap:4px; padding:0 12px; border-radius:16px; font-size:16px; font-weight:700; color:#ffe3ec; }
+#lotus-chip { border:0; cursor:pointer; font-family:inherit; display:flex; align-items:center; gap:4px; padding:0 12px; border-radius:16px; font-size:16px; font-weight:700; color:#ffe3ec; }
 #lotus-chip svg { width:22px; height:22px; color:#ffc4d6; }
 #lotus-chip.bump { animation:bump .5s ease; }
 @keyframes bump { 40% { transform:scale(1.14); } }
@@ -71,8 +71,8 @@ svg { width:24px; height:24px; display:block; }
 .lane:active { background:rgba(28,24,18,.38); }
 
 /* 하단 조작: 가운데 큰 원 + 양옆 작은 원, 아래에 글씨 */
-#controls { position:absolute; left:0; right:0; bottom:0; padding:28px 16px max(18px, env(safe-area-inset-bottom));
-  display:flex; justify-content:center; align-items:flex-end; gap:30px;
+#controls { position:absolute; left:0; right:0; bottom:0; padding:28px 22px max(18px, env(safe-area-inset-bottom));
+  display:flex; justify-content:space-between; align-items:flex-end; gap:30px;
   background:linear-gradient(180deg, rgba(20,16,10,0), rgba(20,16,10,.38)); pointer-events:none; }
 .cbtn { position:relative; width:64px; height:64px; border-radius:50%; border:1px solid var(--line); background:var(--glass);
   backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); color:#fff8ea; display:flex; align-items:center; justify-content:center;
@@ -131,7 +131,7 @@ body[data-gate]:not([data-gate="idle"]) .lane { display:none; }
 #keeper-say b { display:block; font-size:12.5px; letter-spacing:.24em; color:#a8803a; margin-bottom:2px; }
 #btn-skip { position:fixed; z-index:26; right:12px; bottom:max(18px, env(safe-area-inset-bottom)); min-height:44px; padding:0 18px; border-radius:22px;
   border:1px solid var(--line); background:var(--glass); color:#fff8ea; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); font-size:15px; }
-#btn-ask { position:fixed; z-index:15; left:50%; transform:translateX(-50%); bottom:max(22px, env(safe-area-inset-bottom)); min-height:58px; padding:0 30px;
+#btn-ask, #btn-journey { position:fixed; z-index:15; left:50%; transform:translateX(-50%); bottom:max(22px, env(safe-area-inset-bottom)); min-height:58px; padding:0 30px;
   border-radius:29px; border:1px solid rgba(255,240,200,.85); color:#3b2410; background:linear-gradient(180deg,#f8e6b4,#d6aa58);
   font-size:18px; font-weight:800; letter-spacing:.08em; box-shadow:0 8px 26px rgba(80,40,10,.4); white-space:nowrap; }
 
@@ -151,6 +151,8 @@ body[data-gate]:not([data-gate="idle"]) .lane { display:none; }
   background-image:repeating-linear-gradient(83deg, rgba(150,120,70,.18) 0 1px, transparent 1px 7px), repeating-linear-gradient(-7deg, rgba(150,120,70,.12) 0 1px, transparent 1px 11px); }
 .qhead { display:flex; justify-content:space-between; align-items:flex-start; }
 .qkicker { font-size:12.5px; letter-spacing:.26em; color:#a8803a; font-weight:800; }
+#btn-listen { margin-left:auto; margin-right:6px; }
+#btn-listen.hide { display:none; }
 #q-meta { font-size:13px; opacity:.6; margin-top:3px; letter-spacing:.04em; }
 #btn-q-close { border:0; background:none; width:44px; height:44px; margin:-8px -8px 0 0; display:flex; align-items:center; justify-content:center; opacity:.6; }
 #q-text { margin:10px 0 12px; font-size:clamp(19px, 5.2vw, 22px); line-height:1.55; font-weight:800; word-break:keep-all; }
@@ -212,3 +214,93 @@ body[data-gate]:not([data-gate="idle"]) .lane { display:none; }
 .ghost.wide { width:100%; min-height:50px; border-radius:25px; margin-top:12px; font-size:16px; font-weight:700; }
 .qtool span { white-space:nowrap; }
 @media (max-width:380px) { .qtool { font-size:13.5px; gap:4px; } .qtool svg { width:18px; height:18px; } #q-foot { gap:6px; } }
+
+/* ── v8: 일주문 통과 빛 · 석탑 마당 도착 ── */
+/* v11 햇살: 해가 있는 앞쪽을 볼 때 나무 사이로 빛줄기가 천천히 흔들린다 */
+#rays { position:fixed; inset:0; z-index:2; pointer-events:none; opacity:0; transition:opacity .6s linear;
+  background:repeating-conic-gradient(from 168deg at 50% -8%, rgba(255,238,200,0) 0deg, rgba(255,238,200,.55) 2.2deg, rgba(255,238,200,0) 5deg, rgba(255,238,200,0) 9deg);
+  -webkit-mask-image:linear-gradient(180deg, rgba(0,0,0,.9) 0%, rgba(0,0,0,.35) 45%, transparent 80%); mask-image:linear-gradient(180deg, rgba(0,0,0,.9) 0%, rgba(0,0,0,.35) 45%, transparent 80%);
+  transform-origin:50% -8%; animation:rays 14s ease-in-out infinite alternate; }
+@keyframes rays { from { transform:rotate(-2.5deg) } to { transform:rotate(2.5deg) } }
+@media (prefers-reduced-motion: reduce) { #rays { animation:none } }
+#passage { position:fixed; inset:0; z-index:11; pointer-events:none; opacity:0;
+  background:radial-gradient(ellipse at 50% 48%, #fffaf0, #fff1d2 45%, rgba(255,226,160,.92) 100%); }
+#finish .card { animation:fadein .6s ease; }
+#finish-stats { list-style:none; margin:16px 0 0; padding:0; display:flex; gap:10px; }
+#finish-stats li { flex:1; padding:10px 6px; border-radius:14px; background:#fff8e8; border:1px solid var(--gold2); display:flex; flex-direction:column; gap:2px; }
+#finish-stats span { font-size:13.5px; opacity:.7; }
+#finish-stats b { font-size:19px; color:#6d5114; }
+#finish .next { margin-top:14px; font-size:14px; opacity:.6; letter-spacing:.06em; }
+body[data-gate="finish"] #controls, body[data-gate="finish"] .lane { display:none; }
+
+/* ── v9: 한 손가락 조작 ── */
+#controls .cbtn { pointer-events:auto; }
+#stick { position:fixed; z-index:9; left:0; top:0; width:92px; height:92px; margin:-46px 0 0 -46px; border-radius:50%; pointer-events:none;
+  border:1.5px solid rgba(255,246,225,.4); background:rgba(255,246,225,.06); opacity:0; transform:scale(.8);
+  transition:opacity .15s, transform .15s; }
+#stick.show { opacity:1; transform:none; }
+#stick-knob { position:absolute; left:50%; top:50%; width:38px; height:38px; margin:-19px 0 0 -19px; border-radius:50%; opacity:.8;
+  background:radial-gradient(circle at 50% 35%, rgba(255,244,215,.95), rgba(214,170,88,.9)); box-shadow:0 4px 16px rgba(60,40,10,.35); }
+#stick b { display:none; position:absolute; left:50%; transform:translateX(-50%); font-size:13px; font-weight:800; color:#fff8ea; text-shadow:0 1px 5px rgba(0,0,0,.6); opacity:.45; white-space:nowrap; }
+#stick .mid { top:-24px; } #stick .up { top:-50px; }
+#stick.walk .mid, #stick.run .up { opacity:1; }
+#stick.run #stick-knob { background:radial-gradient(circle at 50% 35%, #fff4d7, #e39a3c); }
+#hint { position:fixed; z-index:8; left:50%; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 120px); transform:translate(-50%, 10px); width:min(86vw, 360px);
+  padding:14px 18px 12px; border-radius:18px; background:rgba(28,24,18,.62); color:#fff8ea; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+  pointer-events:none; opacity:0; transition:all .35s; text-align:center; }
+#hint.show { opacity:1; transform:translate(-50%, 0); }
+#hint p { margin:0 0 6px; font-size:16.5px; }
+#hint ul { list-style:none; margin:0; padding:0; font-size:15px; line-height:1.75; }
+#hint em { font-style:normal; color:#f6d78f; font-weight:800; }
+#hint .hand { position:relative; height:46px; }
+#hint .hand i { position:absolute; left:50%; top:30px; width:26px; height:26px; margin-left:-13px; border-radius:50%; background:rgba(255,236,190,.9);
+  box-shadow:0 0 0 6px rgba(255,236,190,.25); animation:hintup 1.8s ease-in-out infinite; }
+@keyframes hintup { 0%,15% { transform:translateY(0); opacity:0; } 25% { opacity:1; } 70% { transform:translateY(-26px); opacity:1; } 100% { transform:translateY(-26px); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { #hint .hand i { animation:none; } }
+body[data-gate]:not([data-gate="idle"]) #stick, body[data-gate]:not([data-gate="idle"]) #hint { display:none; }
+
+/* v13 수행 주머니 · 지혜의 두루마리 */
+#bag-list { list-style:none; margin:4px 0 10px; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#bag-list li { display:flex; align-items:center; gap:10px; padding:10px; border-radius:14px; background:#fff8e8; border:1px solid var(--gold2); font-size:15px; }
+#bag-list li.none { opacity:.45; }
+#bag-list img { width:40px; height:40px; }
+#bag-list b { display:block; font-size:13px; opacity:.7; font-weight:500; }
+.bag-credit { font-size:16px; margin:4px 0; }
+.bag-credit b { font-size:20px; color:#9a6d1e; }
+#bag-credit-all { font-size:13px; opacity:.65; }
+.scroll-card { background:linear-gradient(#f6ecd2, #efe0bc); }
+#scroll-text { font-size:18px; line-height:1.7; margin:14px 4px 18px; word-break:keep-all; }
+.bag-lotus svg { width:40px; height:40px; color:#e88aa8; }
+.bag-lotus { display:flex; width:40px; height:40px; flex:none; }
+
+/* v15 첫 화면: 작은 버튼 두 개 + 아래 메뉴 + 세계지도 + 수행일지 */
+#title-sub { display:flex; gap:10px; margin-top:12px; }
+.tbtn { flex:1; min-height:46px; border-radius:23px; border:1px solid rgba(255,240,200,.65); background:rgba(40,24,14,.38); color:#fff6e2; font-size:16px; font-weight:700;
+  display:flex; align-items:center; justify-content:center; gap:6px; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); font-family:inherit; }
+.tbtn svg { width:20px; height:20px; }
+#title-menu { width:min(92vw, 440px); display:flex; justify-content:space-around; padding:8px 4px max(10px, env(safe-area-inset-bottom)); margin-top:6px;
+  border-top:1px solid rgba(255,240,200,.35); background:linear-gradient(transparent, rgba(30,18,10,.35)); }
+#title-menu button { border:0; background:none; color:#fff6e2; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; font-weight:600; min-width:64px; min-height:48px; font-family:inherit; text-shadow:0 1px 4px rgba(0,0,0,.6); }
+#title-menu svg { width:24px; height:24px; }
+#title .bottom { padding-bottom:6px; }
+.map-sheet { max-height:92vh; overflow:auto; background:linear-gradient(#f7eed8, #eadbb6); }
+#map-svg svg { width:100%; height:auto; max-height:62vh; display:block; margin:0 auto; }
+#map-svg .node { cursor:pointer; }
+#map-info { min-height:2.6em; font-size:15px; }
+#journal-sum { list-style:none; padding:0; margin:0 0 12px; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
+#journal-sum li { background:#fff8e8; border:1px solid var(--gold2); border-radius:14px; padding:10px 4px; }
+#journal-sum b { display:block; font-size:20px; color:#7a5320; }
+#journal-sum span { font-size:13px; opacity:.7; }
+#journal-list { margin:0; padding-left:20px; font-size:15px; line-height:1.8; max-height:34vh; overflow:auto; }
+#journal-list:empty::before { content:'아직 마친 여정이 없습니다. 첫 여정을 떠나 보세요.'; opacity:.6; }
+/* v17 아이 고르기 */
+#char-pick { display:flex; gap:8px; margin:0 -6vw 12px; padding:4px 6vw 2px; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg, transparent 0, #000 6vw, #000 calc(100% - 6vw), transparent 100%); mask-image:linear-gradient(90deg, transparent 0, #000 6vw, #000 calc(100% - 6vw), transparent 100%); }
+#char-pick::-webkit-scrollbar { display:none; }
+#char-pick .char { flex:0 0 auto; width:min(17vw, 70px); scroll-snap-align:center; padding:0; border:0; background:none; color:#fff3dc; font-size:12px; font-weight:700;
+  display:flex; flex-direction:column; align-items:center; gap:4px; text-shadow:0 1px 3px rgba(0,0,0,.7); cursor:pointer; }
+#char-pick .char img { width:min(15vw, 64px); height:min(15vw, 64px); border-radius:50%; object-fit:cover; background:rgba(255,240,210,.85);
+  border:2px solid rgba(255,240,200,.55); box-shadow:0 2px 8px rgba(0,0,0,.35); transition:transform .15s, border-color .15s; }
+#char-pick .char span { white-space:nowrap; opacity:.8; }
+#char-pick .char.on img { border:3px solid #ffd27a; transform:scale(1.1); box-shadow:0 0 0 3px rgba(255,210,122,.35), 0 3px 10px rgba(0,0,0,.4); }
+#char-pick .char.on span { opacity:1; color:#ffe2a8; }

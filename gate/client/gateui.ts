@@ -2,6 +2,7 @@
 // 꾸짖지 않는다. 기다리기를 강요하지 않는다(앉아 있는 동안에도 바로 다시 답할 수 있음).
 import type { World } from './world'
 import type { Sound } from './audio'
+import { speechText, type Voice } from './voice'
 import { ICON } from './icons'
 import { pickQuestion, present, markSeen, record, report, WORLD1, type Shown } from './quiz'
 
@@ -14,9 +15,14 @@ export type Phase = 'idle' | 'intro' | 'asking' | 'sitting' | 'opening' | 'done'
 export interface GateDeps {
   world: () => World | null
   sound: () => Sound | null
+  /** v12 도인 목소리 */
+  voice: () => Voice | null
   toast: (t: string, ms?: number) => void
   onPhase: (p: Phase) => void
-  onAgain: () => void
+  /** 문이 열린 뒤 「문 안으로 들어가기」 */
+  onEnter: () => void
+  /** v14 석탑의 물음(제2관문)을 푼 뒤 「여정 마치기」 */
+  onFinish: () => void
 }
 
 export function createGateUi(deps: GateDeps) {
@@ -26,16 +32,29 @@ export function createGateUi(deps: GateDeps) {
   let hintsUsed = 0, tries = 0
   let wrong = new Set<number>()
   let introToken = 0
+  /** 1 = 일주문 도인의 물음, 2 = 석탑의 물음(v14) */
+  let mode: 1 | 2 = 1
+  function setMode(m: 1 | 2) {
+    mode = m
+    $('q-kicker').textContent = m === 1 ? `제1관문 · ${WORLD1.gate}` : '제2관문 · 천왕문의 물음'
+    $('btn-again').textContent = m === 1 ? '문 안으로 들어가기' : '여정 마치기'
+  }
   let sayTimer = 0
 
   const setPhase = (p: Phase) => { phase = p; document.body.dataset.gate = p; deps.onPhase(p) }
 
-  function say(text: string, ms = 0) {
+  /** 말풍선 + 목소리. voiced=false 는 해설(“도인을 만났습니다” 같은 글)이라 글로만 보인다.
+   *  v22: 읽기가 끝나고(그리고 최소 ms 가 지나고) 풀리는 Promise → 다음 말이 앞 말을 끊지 않는다 */
+  function say(text: string, ms = 0, voiced = true): Promise<void> {
     const el = $('keeper-say')
     $('keeper-say-text').textContent = text
+    const spoken = voiced ? deps.voice()?.say(text) ?? Promise.resolve() : Promise.resolve()
     el.classList.remove('hide'); void el.offsetWidth; el.classList.add('show')
     clearTimeout(sayTimer)
-    if (ms) sayTimer = window.setTimeout(() => hideSay(), ms)
+    const min = sleep(ms)
+    const all = Promise.all([spoken, min]).then(() => {})
+    if (ms) void all.then(() => { if ($('keeper-say-text').textContent === text) hideSay() })
+    return all
   }
   function hideSay() { const el = $('keeper-say'); el.classList.remove('show'); clearTimeout(sayTimer); sayTimer = window.setTimeout(() => el.classList.add('hide'), 300) }
 
@@ -74,6 +93,20 @@ export function createGateUi(deps: GateDeps) {
     $<HTMLButtonElement>('btn-lamp').disabled = left <= 0
   }
 
+  /** 지금 창에 보이는 것(물음 또는 풀이)을 도인 목소리로 */
+  function speakNow(force = false) {
+    if (!shown) return
+    const v = deps.voice(); if (!v) return
+    if (phase === 'done') {
+      // 풀이에 정답 말이 이미 들어 있으면 「답은 …」을 붙이지 않는다(같은 말 두 번 읽기 방지)
+      const ans = shown.q.choices[shown.q.answer], ex = shown.q.explain
+      const has = speechText(ex).replace(/[\s,]/g, '').includes(speechText(ans).replace(/[\s,]/g, ''))
+      v.say(has ? ex : `답은, ${ans}. ${ex}`, force)
+    }
+    else v.say(shown.q.q, force)
+  }
+  $('btn-listen').addEventListener('click', () => speakNow(true))
+
   function openSheet() {
     $('gate-quiz').classList.remove('hide')
     requestAnimationFrame(() => $('gate-quiz').classList.add('show'))
@@ -90,7 +123,7 @@ export function createGateUi(deps: GateDeps) {
   // ── 고르기 ──
   async function choose(i: number) {
     if (phase !== 'asking' || !shown || wrong.has(i)) return
-    deps.sound()?.moktak()
+    deps.sound()?.moktak(); deps.voice()?.stop()
     tries++
     const btn = $('q-choices').querySelector<HTMLButtonElement>(`button[data-i="${i}"]`)
     $('q-choices').querySelectorAll('button').forEach(b => (b as HTMLButtonElement).disabled = true)
@@ -107,13 +140,18 @@ export function createGateUi(deps: GateDeps) {
     setPhase('opening')
     await sleep(700)
     closeSheet()
-    say('그렇습니다. 문이 열립니다.', 2600)
-    const w = deps.world()
-    w?.openGate(); deps.sound()?.gateOpen()
+    let said: Promise<void>
+    if (mode === 1) {
+      said = say('그렇습니다. 문이 열립니다.', 2600)
+      deps.world()?.openGate(); deps.sound()?.gateOpen()
+    } else {
+      said = say('그렇습니다. 천왕문이 열립니다.', 2600)
+      deps.world()?.openGate2(); deps.sound()?.gateOpen()
+    }
     $('glow-burst').classList.remove('show'); void $('glow-burst').offsetWidth; $('glow-burst').classList.add('show')
-    await sleep(2600)
+    await said; await sleep(250)
     // 풀이 보여주기
-    $('q-res-title').textContent = '문이 열렸습니다'
+    $('q-res-title').textContent = mode === 1 ? '문이 열렸습니다' : '천왕문이 열렸습니다'
     $('q-res-title').className = 'qres-title ok'
     $('q-answer').textContent = shown.q.choices[shown.q.answer]
     $('q-explain').textContent = shown.q.explain
@@ -124,6 +162,7 @@ export function createGateUi(deps: GateDeps) {
     $('q-text').classList.add('small')
     setPhase('done')
     openSheet()
+    speakNow()
   }
 
   async function miss(i: number, btn: HTMLButtonElement | null) {
@@ -150,7 +189,7 @@ export function createGateUi(deps: GateDeps) {
     await deps.world()?.stand()
     render()
     setPhase('asking')
-    hideSay(); openSheet()
+    hideSay(); openSheet(); speakNow()
   }
 
   // ── 버튼 ──
@@ -168,7 +207,7 @@ export function createGateUi(deps: GateDeps) {
     closeSheet(); deps.onPhase(phase)
   })
   $('btn-stay').addEventListener('click', () => { closeSheet(); deps.onPhase(phase) })
-  $('btn-again').addEventListener('click', () => { closeSheet(); deps.onAgain() })
+  $('btn-again').addEventListener('click', () => { closeSheet(); if (mode === 1) deps.onEnter(); else { setPhase('idle'); deps.onFinish() } })
 
   // 신고
   $('btn-report').addEventListener('click', () => { if (shown) $('report-sheet').classList.remove('hide') })
@@ -188,26 +227,46 @@ export function createGateUi(deps: GateDeps) {
     if (phase !== 'intro') return
     setPhase('asking')
     // 말풍선을 먼저 읽게 한 뒤 물음 창을 올린다(작은 화면에서 말풍선과 창이 겹치지 않게)
-    say(`${WORLD1.gate}을 지나려면 마음의 물음 하나에 답해 주십시오.`)
     const tok = introToken
-    setTimeout(() => { if (tok !== introToken || phase !== 'asking') return; hideSay(); openSheet() }, 1900)
+    void say(mode === 1 ? `${WORLD1.gate}을 지나려면 마음의 물음 하나에 답해 주십시오.` : '천왕문의 물음에 답하면 첫 여정이 마무리됩니다.', 1600)
+      .then(() => sleep(250))
+      .then(() => { if (tok !== introToken || phase !== 'asking') return; hideSay(); openSheet(); speakNow() })
   }
 
   return {
     get phase() { return phase },
+    get mode() { return mode },
+    /** v14 석탑 마당에 닿아 합장한 뒤: 석탑에 새겨진 두 번째 물음 */
+    async arrive2() {
+      const tok = ++introToken
+      setMode(2)
+      newQuestion(); $('q-text').classList.remove('small')
+      setPhase('intro')
+      $('btn-skip').classList.remove('hide')
+      // v17 천왕문 큰스님: 아이의 합장에 답례(이미 끝났으면 바로)한 뒤 한마디
+      const w = deps.world()
+      if (w) await w.bigmonk.done()
+      if (tok !== introToken) return
+      await say('허허, 여기까지 잘 왔구나.', 1800); if (tok !== introToken) return
+      await sleep(250); if (tok !== introToken) return
+      await say('큰스님이 천왕문 기둥의 글귀를 가리킵니다. 가만히 읽어 봅니다.', 2600, false); if (tok !== introToken) return
+      finishIntro()
+    },
     /** 일주문 앞에 멈춘 순간 */
     async arrive() {
       const tok = ++introToken
+      setMode(1)
       newQuestion(); $('q-text').classList.remove('small')
       setPhase('intro')
       $('btn-skip').classList.remove('hide')
       await sleep(900); if (tok !== introToken) return
       const w = deps.world()
       // 도인과 마주 서서 서로 합장(수행자 합장 + 도인 답례)
-      say('도인을 만났습니다. 두 손 모아 예를 올립니다.', 2600)
+      void say('도인을 만났습니다. 두 손 모아 예를 올립니다.', 2600, false)
       if (w) {
         const both = w.greet()
-        setTimeout(() => { if (tok === introToken) say('먼 길 오셨습니다.', 2600) }, 2800)
+        await sleep(2800); if (tok !== introToken) return
+        await say('먼 길 오셨습니다.', 1800); if (tok !== introToken) return
         await both
       }
       if (tok !== introToken) return
@@ -223,7 +282,7 @@ export function createGateUi(deps: GateDeps) {
     reset() {
       introToken++; closeSheet(); hideSay()
       $('sit-panel').classList.add('hide'); $('btn-skip').classList.add('hide'); $('report-sheet').classList.add('hide')
-      shown = null; setPhase('idle')
+      shown = null; setMode(1); setPhase('idle')
     },
   }
 }
