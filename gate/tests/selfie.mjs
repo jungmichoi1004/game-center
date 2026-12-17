@@ -103,8 +103,19 @@ async function album(page, file = PHOTO) {
     ok(!!(await page.evaluate(() => localStorage.getItem('gow.selfie.free'))) && !(await page.evaluate(() => localStorage.getItem('gow.spent'))), '첫 장은 크레딧을 쓰지 않음')
     ok((await page.getAttribute('#sf-done', 'src')).startsWith('blob:'), '⑥ 완성 사진(길게 눌러 저장할 수 있는 그림)')
     await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/6-완성.png` })
+    // v33.2 완성 = 아래 창(저장·공유·다시 고치기), 아이폰은 공유창(파일 다운로드 없음)
+    ok(await page.isVisible('#sf-save') && await page.isVisible('#sf-share') && await page.isVisible('#sf-again') && await page.isVisible('#sf-enter'), '완성 창: 저장·공유·다시 고치기 + 위쪽 「들어가기」')
+    await page.evaluate(() => { window.__shared = []; window.__dl = 0; navigator.canShare = () => true; navigator.share = async d => { window.__shared.push(d.files?.[0]?.type) }; const o = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__dl++; else o.call(this) } })
+    await click(page, '#sf-save'); await page.waitForTimeout(200)
+    ok(await page.evaluate(() => window.__shared[0] === 'image/jpeg' && window.__dl === 0), '아이폰 「저장」 → 공유창(이미지 저장), 파일 다운로드 안 함')
+    await click(page, '#sf-share'); await page.waitForTimeout(200)
+    ok(await page.evaluate(() => window.__shared.length === 2), '「공유」 → 공유창')
+    await page.screenshot({ path: `${SHOTS}/6b-완성창.png` })
+    await click(page, '#sf-again'); await page.waitForFunction(() => window.__selfie.step === 4)
+    ok(true, '「다시 고치기」 → 자리 맞추기')
     // 두 번째: 크레딧 0 → 막힘
-    await click(page, '#sf-again'); await page.waitForFunction(() => window.__selfie.step === 2)
+    await click(page, '#sf-back'); await page.waitForFunction(() => window.__selfie.step === 3)
+    await click(page, '#sf-retake'); await page.waitForFunction(() => window.__selfie.step === 2)
     await album(page)
     await click(page, '#sf-tidy-ok'); await page.waitForFunction(() => window.__selfie.step === 4)
     const lab = await page.textContent('#sf-make')
@@ -138,7 +149,11 @@ async function album(page, file = PHOTO) {
 if (VIDEO) {
   const { ctx, page, errs } = await open('selfie=1', { 'gow.selfie.offered': '1' })
   await click(page, '#btn-selfie'); await click(page, '#sf-bg-ok'); await click(page, '#sf-fr-ok')
+  await page.waitForTimeout(1500)
+  ok(!(await st(page)).items.some(i => i.kind === 'me') && (await page.textContent('#sf-shot')).includes('카메라로 찍기'), '카메라는 저절로 켜지지 않고 「카메라로 찍기」를 눌러야 켜짐')
+  await click(page, '#sf-shot')
   await page.waitForFunction(() => window.__selfie.items.some(i => i.kind === 'me'), null, { timeout: 120000 })
+  ok((await page.textContent('#sf-shot')).includes('찍기') && !(await page.textContent('#sf-shot')).includes('카메라로'), '켜지면 같은 버튼이 「찍기」')
   await page.waitForTimeout(1500)
   ok(true, '카메라 화면에 내 모습이 실시간으로 들어감')
   await page.screenshot({ path: `${SHOTS}/3-찍기.png` })
@@ -205,6 +220,35 @@ if (TWO) {
   ok(await canvasSum(page) === c0, '「되돌리기」 → 붓 자국도 되돌림')
   await click(page, '#sf-tidy-ok'); await page.waitForFunction(() => window.__selfie.step === 4); await page.waitForTimeout(300)
   await page.screenshot({ path: `${SHOTS}/7d-맞추기.png` })
+  ok(errs.length === 0, `페이지 오류 없음 ${errs.join(' | ')}`)
+  await ctx.close()
+}
+
+// 6) 카메라가 막혔을 때 허용 방법 안내
+{
+  const { ctx, page, errs } = await open('selfie=1', { 'gow.selfie.offered': '1' }, { permissions: [] })
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' })) })
+  await click(page, '#btn-selfie'); await click(page, '#sf-bg-ok'); await click(page, '#sf-fr-ok'); await click(page, '#sf-shot'); await page.waitForTimeout(300)
+  ok(await page.isVisible('#sf-camhelp') && (await page.textContent('#sf-camhelp')).includes('허용'), '카메라가 막히면 「허용」으로 바꾸는 방법 안내')
+  await page.screenshot({ path: `${SHOTS}/3b-카메라막힘.png` })
+  ok(errs.length === 0, `페이지 오류 없음 ${errs.join(' | ')}`)
+  await ctx.close()
+}
+
+// 7) 붙어 선 두 사람도 한 명씩
+if (process.env.TOUCH) {
+  const { ctx, page, errs } = await open('selfie=1', { 'gow.selfie.offered': '1' })
+  await click(page, '#btn-selfie'); await click(page, '#sf-bg-ok'); await click(page, '#sf-fr-ok')
+  await album(page, process.env.TOUCH)
+  const s = await st(page), n0 = s.removed.length
+  const box = await page.locator('#sf-cv').boundingBox(), r = s.tidyRect
+  const p = { x: box.x + (r.x + 0.6 * r.w) / 720 * box.width, y: box.y + (r.y + 0.72 * r.h) / 1280 * box.height }
+  await page.mouse.click(p.x, p.y); await page.waitForTimeout(200)
+  ok((await page.textContent('#sf-pop')) === '지우기', '붙어 선 옆 사람을 누르면 그 사람만 「지우기」')
+  await page.screenshot({ path: `${SHOTS}/7e-붙은사람.png` })
+  await click(page, '#sf-pop'); await page.waitForTimeout(200)
+  ok((await st(page)).removed.length === n0 + 1, '「지우기」 → 옆 사람만 지워짐')
+  await page.screenshot({ path: `${SHOTS}/7f-붙은사람-지움.png` })
   ok(errs.length === 0, `페이지 오류 없음 ${errs.join(' | ')}`)
   await ctx.close()
 }
