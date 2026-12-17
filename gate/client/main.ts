@@ -667,7 +667,7 @@ function openBag() {
     row(`<img src="${iconUrl[k]}" alt="">`, ITEM_INFO[k].name, sub, n > 0)
   }
   $('bag-credit').textContent = `+${journeyCredit()}`
-  $('bag-credit-all').textContent = `(지금까지 모두 ${totalCredit()})`
+  $('bag-credit-all').textContent = `(남은 크레딧 ${totalCredit()})`
   $('bag').classList.remove('hide')
 }
 $('lotus-chip').addEventListener('click', openBag)
@@ -735,10 +735,10 @@ applyWorld(currentWorld())
 onMe(m => {
   const el = $('member-line')
   el.classList.toggle('hide', !m)
-  if (m) el.textContent = m.member ? `${m.nickname ? m.nickname + ' 님 · ' : ''}원브레인월드 회원 · 크레딧 ${totalCredit()}` : `손님으로 걷는 중 · 크레딧 ${totalCredit()}`
+  if (m) el.textContent = m.member ? `${m.nickname ? m.nickname + ' 님 · ' : ''}원브레인월드 회원 · 불사의 문 크레딧 ${totalCredit()}` : `손님으로 걷는 중 · 불사의 문 크레딧 ${totalCredit()}`
   // v32 크레딧 연동: 원브레인월드로 보낼 크레딧(연동을 켜기 전까지는 「준비 중」)
   const jw = $('j-world'); jw.classList.toggle('hide', !m?.member)
-  if (m?.member) jw.textContent = `원브레인월드로 보낼 크레딧 ${m.worldPending ?? 0} · 원브레인월드와 협의 후 연동됩니다(지금은 불사의 문 안에서만 쓰입니다)`
+  if (m?.member) jw.textContent = `지금까지 번 불사의 문 크레딧 ${m.worldPending ?? 0} · 원브레인월드(트레이닝센터) 크레딧과는 아직 따로예요. 협의 후 연동됩니다`
 })
 void initNet().then(async err => {
   if (serverOn) void loadBonds()

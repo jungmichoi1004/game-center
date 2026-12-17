@@ -81,7 +81,7 @@ export function setupHome(opts: { start: () => void; settings: () => void; credi
     const l = journal()
     let qn = 0, qok = 0
     try { for (const r of Object.values(JSON.parse(localStorage.getItem('gow.qstats') || '{}')) as { n: number; ok: number }[]) { qn += r.n; qok += r.ok } } catch { /* 무시 */ }
-    $('journal-sum').innerHTML = `<li><b>${l.length}</b><span>마친 여정</span></li><li><b>${qok}</b><span>풀어 낸 물음</span></li><li><b>${opts.credits()}</b><span>모은 크레딧</span></li>`
+    $('journal-sum').innerHTML = `<li><b>${l.length}</b><span>마친 여정</span></li><li><b>${qok}</b><span>풀어 낸 물음</span></li><li><b>${opts.credits()}</b><span>남은 크레딧</span></li>`
       + `<li><b>${learnedIds().length}</b><span>지혜의 두루마리</span></li><li><b>${qn ? Math.round(qok / qn * 100) + '%' : '-'}</b><span>물음 정답률</span></li><li><b>${foundCount()}</b><span>찾은 숨은 곳</span></li>`
     // v31 분야별 기록 · 틀렸던 물음
     $('j-fields').innerHTML = fieldStats().map(f => `<li><b>${f.f}</b><div class="bar"><i style="width:${f.total ? Math.round(f.learned / f.total * 100) : 0}%"></i></div><small>가르침 ${f.learned}/${f.total} · 물음 ${f.ok}/${f.n} 맞힘</small></li>`).join('')

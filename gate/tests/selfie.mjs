@@ -1,11 +1,12 @@
-// v33 아바타 기념사진 점검(에뮬레이터): 5단계 화면, 앨범 사진 오리기·얼굴 점·보정, 첫 장 무료·100 크레딧, 카메라(가짜 장치), 도구 없이도 동작
+// v33 아바타 기념사진 점검(에뮬레이터): 6단계 화면, 앨범 사진 오리기·얼굴 점·얼굴 고르기, 사람 지우기(누르기·붓·되돌리기), 첫 장 무료·100 크레딧, 카메라(가짜 장치), 도구 없이도 동작
+//   TWO=두 사람이 떨어져 찍힌 사진(있으면 사람 지우기 점검)
 // 쓰는 법: dist 를 띄운 뒤 BASE=http://localhost:3101/ CHROME=... MP_DIR=/tmp/mp PHOTO=/tmp/person.jpg VIDEO=/tmp/person.y4m node tests/selfie.mjs
 //   MP_DIR: @mediapipe/tasks-vision@0.10.14 패키지(package/) + models/(selfie_segmenter.tflite, face_landmarker.task). 없으면 CDN 을 그대로 쓴다.
 import fs from 'node:fs'
 import path from 'node:path'
 import { chromium, devices } from '../../node_modules/playwright/index.mjs'
 const BASE = process.env.BASE || 'http://localhost:3101/'
-const CHROME = process.env.CHROME, MP = process.env.MP_DIR, PHOTO = process.env.PHOTO, VIDEO = process.env.VIDEO
+const CHROME = process.env.CHROME, MP = process.env.MP_DIR, PHOTO = process.env.PHOTO, VIDEO = process.env.VIDEO, TWO = process.env.TWO
 const SHOTS = process.env.SHOTS || '/tmp/selfie-shots'
 fs.mkdirSync(SHOTS, { recursive: true })
 let pass = 0, fail = 0
@@ -42,8 +43,8 @@ async function open(q = 'selfie=1', seed = {}, opt = {}) {
 const st = page => page.evaluate(() => window.__selfie)
 const click = (page, sel) => page.evaluate(s => document.querySelector(s).click(), sel)
 const canvasSum = page => page.evaluate(() => { const c = document.getElementById('sf-cv'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 97) s += d[i]; return s })
-async function album(page) {
-  await page.setInputFiles('#sf-file', PHOTO)
+async function album(page, file = PHOTO) {
+  await page.setInputFiles('#sf-file', file)
   await page.waitForFunction(() => window.__selfie?.step === 3, null, { timeout: 120000 })
   await page.waitForTimeout(400)
 }
@@ -70,17 +71,26 @@ async function album(page) {
   if (PHOTO) {
     await album(page)
     const s = await st(page)
+    ok((await page.textContent('#sf-title')).includes('사진 다듬기'), '④ 사진 다듬기(사진을 크게)')
     ok(s.mask, '앨범 사진: 내 모습 오리기(가림막) 됨')
     ok(s.face, '앨범 사진: 얼굴 점 찾음')
-    ok(s.items.some(i => i.kind === 'me') && s.items.filter(i => i.kind === 'friend').length === 2, '그림 속에 나 + 친구 2명')
-    await page.screenshot({ path: `${SHOTS}/4-맞추기.png` })
+    ok(await page.locator('.sf-tab').evaluateAll(b => b.filter(x => x.offsetParent).every(x => x.getBoundingClientRect().height >= 70)), '큰 칸 버튼(높이 70px 이상) 3개')
+    await page.screenshot({ path: `${SHOTS}/4-다듬기.png` })
+    await click(page, '#sf-t-face')
+    ok(await page.isVisible('#sf-faces') && await page.locator('#sf-faces button').count() === 3, '「얼굴 고르기」 → 얼굴 3장(원본·자연스럽게·화사하게)')
+    ok((await st(page)).look === 1, '처음엔 「자연스럽게」')
     const a = await canvasSum(page)
-    for (const id of ['#sf-b-smooth', '#sf-b-white', '#sf-b-slim', '#sf-b-eye']) await page.evaluate(i => { const e = document.querySelector(i); e.value = '100'; e.dispatchEvent(new Event('input')) }, id)
-    await page.waitForTimeout(300)
+    await click(page, '#sf-faces button[data-k="2"]'); await page.waitForTimeout(300)
     const b = await canvasSum(page)
-    ok(a !== b, `얼굴 보정 슬라이더가 사진을 바꿈 (${a} → ${b})`)
-    await page.screenshot({ path: `${SHOTS}/4b-보정최대.png` })
-    for (const id of ['#sf-b-smooth', '#sf-b-white', '#sf-b-slim', '#sf-b-eye']) await page.evaluate(i => { const e = document.querySelector(i); e.value = i.includes('smooth') ? '50' : i.includes('white') ? '30' : '25'; e.dispatchEvent(new Event('input')) }, id)
+    ok((await st(page)).look === 2 && a !== b, `「화사하게」를 누르면 사진이 바뀜 (${a} → ${b})`)
+    await page.screenshot({ path: `${SHOTS}/4b-얼굴고르기.png` })
+    await click(page, '#sf-faces button[data-k="1"]')
+    await click(page, '#sf-tidy-ok'); await page.waitForFunction(() => window.__selfie.step === 4)
+    ok((await page.textContent('#sf-title')).includes('자리 맞추기'), '⑤ 자리 맞추기')
+    ok((await st(page)).items.some(i => i.kind === 'me') && (await st(page)).items.filter(i => i.kind === 'friend').length === 2, '그림 속에 나 + 친구 2명')
+    await page.screenshot({ path: `${SHOTS}/5-맞추기.png` })
+    const f0 = await canvasSum(page); await click(page, '#sf-flip'); await page.waitForTimeout(100)
+    ok(f0 !== await canvasSum(page), '「좌우 바꾸기」가 바로 바뀜'); await click(page, '#sf-flip')
     // 끌어 옮기기
     const box = await page.locator('#sf-cv').boundingBox()
     const me0 = (await st(page)).items.find(i => i.kind === 'me')
@@ -89,18 +99,21 @@ async function album(page) {
     ok(me1.x > me0.x + 30, `끌어서 옮기기 (x ${Math.round(me0.x)} → ${Math.round(me1.x)})`)
     ok((await page.textContent('#sf-make')).includes('무료'), '완성 버튼: 첫 장 무료 표시')
     await click(page, '#sf-make')
-    await page.waitForFunction(() => window.__selfie.step === 4, null, { timeout: 10000 })
+    await page.waitForFunction(() => window.__selfie.step === 5, null, { timeout: 10000 })
     ok(!!(await page.evaluate(() => localStorage.getItem('gow.selfie.free'))) && !(await page.evaluate(() => localStorage.getItem('gow.spent'))), '첫 장은 크레딧을 쓰지 않음')
-    ok((await page.getAttribute('#sf-done', 'src')).startsWith('blob:'), '⑤ 완성 사진(길게 눌러 저장할 수 있는 그림)')
-    await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/5-완성.png` })
+    ok((await page.getAttribute('#sf-done', 'src')).startsWith('blob:'), '⑥ 완성 사진(길게 눌러 저장할 수 있는 그림)')
+    await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/6-완성.png` })
     // 두 번째: 크레딧 0 → 막힘
     await click(page, '#sf-again'); await page.waitForFunction(() => window.__selfie.step === 2)
     await album(page)
-    ok((await page.textContent('#sf-make')).includes('100 크레딧'), '두 번째부터 「100 크레딧」 표시')
+    await click(page, '#sf-tidy-ok'); await page.waitForFunction(() => window.__selfie.step === 4)
+    const lab = await page.textContent('#sf-make')
+    ok(lab.includes('100') && lab.includes('불사의 문 크레딧 0'), `두 번째부터 「100 · 불사의 문 크레딧 N」 표시 (${lab})`)
     await click(page, '#sf-make'); await page.waitForTimeout(400)
-    ok((await st(page)).step === 3 && (await page.textContent('#sf-msg')).includes('모자라'), '크레딧이 모자라면 완성되지 않고 안내')
+    ok((await st(page)).step === 4 && (await page.textContent('#sf-msg')).includes('모자라') && (await page.textContent('#sf-msg')).includes('트레이닝센터'), '크레딧이 모자라면 완성되지 않고 「트레이닝센터 크레딧과는 따로」 안내')
+    await page.screenshot({ path: `${SHOTS}/5b-모자람.png` })
     await page.evaluate(() => localStorage.setItem('gow.credits', '150'))
-    await click(page, '#sf-make'); await page.waitForFunction(() => window.__selfie.step === 4, null, { timeout: 10000 })
+    await click(page, '#sf-make'); await page.waitForFunction(() => window.__selfie.step === 5, null, { timeout: 10000 })
     ok(await page.evaluate(() => localStorage.getItem('gow.spent')) === '100', '크레딧 150 → 100 쓰고 완성')
     await click(page, '#sf-enter')
     await page.waitForFunction(() => document.getElementById('title').classList.contains('hide'), null, { timeout: 30000 })
@@ -141,6 +154,7 @@ if (PHOTO) {
   const { ctx, page, errs } = await open('selfie=1', { 'gow.selfie.offered': '1' }, { noMp: true, permissions: [] })
   await click(page, '#btn-selfie'); await click(page, '#sf-bg-ok'); await click(page, '#sf-fr-ok')
   await album(page)
+  await click(page, '#sf-tidy-ok'); await page.waitForFunction(() => window.__selfie.step === 4)
   const s = await st(page)
   ok(!s.mask && s.items.some(i => i.kind === 'me'), '오리기 도구 없이도 사진 액자로 넣어짐')
   await page.screenshot({ path: `${SHOTS}/6-도구없음.png` })
@@ -156,6 +170,45 @@ if (PHOTO) {
   ok(true, '자동 점검 브라우저에서는 바로 출발(기존 e2e 영향 없음)')
   await ctx.close()
 }
+// 5) 사람 지우기: 뒤에 찍힌 사람은 처음부터 지워지고, 누르면 되살리기·다시 지우기, 붓, 되돌리기
+if (TWO) {
+  const { ctx, page, errs } = await open('selfie=1', { 'gow.selfie.offered': '1' })
+  await click(page, '#btn-selfie'); await click(page, '#sf-bg-ok'); await click(page, '#sf-fr-ok')
+  await album(page, TWO)
+  let s = await st(page)
+  ok(s.people >= 2, `사진 속 사람 ${s.people}명을 나눔`)
+  ok(s.removed.length >= 1 && (await page.textContent('#sf-msg')).includes('지웠어요'), '뒤에 찍힌 사람은 처음부터 지워짐 · 안내')
+  await page.screenshot({ path: `${SHOTS}/7-지우기-자동.png` })
+  // 지워진 사람(오른쪽 아래)을 눌러 되살리기
+  const box = await page.locator('#sf-cv').boundingBox(), r = s.tidyRect
+  const at = (u, v) => ({ x: box.x + (r.x + u * r.w) / 720 * box.width, y: box.y + (r.y + v * r.h) / 1280 * box.height })
+  const p = at(0.8, 0.65)
+  await page.mouse.click(p.x, p.y); await page.waitForTimeout(200)
+  ok(await page.isVisible('#sf-pop') && (await page.textContent('#sf-pop')) === '되살리기', '지운 사람을 누르면 「되살리기」')
+  await page.screenshot({ path: `${SHOTS}/7b-되살리기.png` })
+  await click(page, '#sf-pop'); s = await st(page)
+  ok(s.removed.length === 0 || !(await page.isVisible('#sf-pop')), '「되살리기」 → 다시 사진에')
+  const n0 = s.removed.length
+  await page.mouse.click(p.x, p.y); await page.waitForTimeout(200)
+  ok((await page.textContent('#sf-pop')) === '지우기', '사람을 누르면 빨갛게 + 「지우기」')
+  await page.screenshot({ path: `${SHOTS}/7c-지우기.png` })
+  await click(page, '#sf-pop')
+  ok((await st(page)).removed.length === n0 + 1, '「지우기」 → 지워짐')
+  await click(page, '#sf-undo')
+  ok((await st(page)).removed.length === n0, '「되돌리기」 → 방금 지운 것 되돌림')
+  // 붓으로 문지르기
+  const c0 = await canvasSum(page), q = at(0.15, 0.85), q2 = at(0.35, 0.9)
+  await page.mouse.move(q.x, q.y); await page.mouse.down(); await page.mouse.move(q2.x, q2.y, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(200)
+  const c1 = await canvasSum(page)
+  ok(c0 !== c1, '손가락으로 문지르면 그 자리가 지워짐')
+  await click(page, '#sf-undo'); await page.waitForTimeout(200)
+  ok(await canvasSum(page) === c0, '「되돌리기」 → 붓 자국도 되돌림')
+  await click(page, '#sf-tidy-ok'); await page.waitForFunction(() => window.__selfie.step === 4); await page.waitForTimeout(300)
+  await page.screenshot({ path: `${SHOTS}/7d-맞추기.png` })
+  ok(errs.length === 0, `페이지 오류 없음 ${errs.join(' | ')}`)
+  await ctx.close()
+}
+
 await browser.close()
 console.log(`\n${pass} ok, ${fail} fail`)
 process.exit(fail ? 1 : 0)
