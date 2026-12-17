@@ -11,13 +11,17 @@ import { presence, serverOn, type Other } from './net'
 import { WALK_SPEED } from './world'
 
 type Clips = Record<'walk' | 'hapjang' | 'sit', HTMLImageElement>
-export interface Me { d: number; x: number; stage: number; clip: string; moving: boolean; char: string }
+export interface Me { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; world?: number }
 
 interface Walker {
   id: string; char: string; p: Player; name: string; label: HTMLElement
   d: number; x: number; td: number; tx: number; v: number
   seen: number; clip: string; bowAt: number; greeted: number; near: boolean
+  /** v28 함께 배우기: 이 수행자의 가르침 상태(T01:q:2 등) · 가까이 함께 있은 시간(초) */
+  learn: string | null; nearT: number; walked: boolean
 }
+/** v28 함께 걷다 이만큼(초) 가까이 머물면 「오래 함께 걸었다」 */
+export const WALK_TOGETHER_S = 25
 
 const SEND_MS = 2000
 const GREET_M = 6          // 이만큼 가까이에서
@@ -36,12 +40,17 @@ export class Together {
   private busy = false
   private v = new THREE.Vector3()
   /** 서로 합장했을 때 */
-  onGreet?: (name: string) => void
+  onGreet?: (name: string, id: string) => void
+  /** v28 가까이에서 오래 함께 걸었을 때 */
+  onWalkTogether?: (name: string, id: string) => void
+  /** v28 내 가르침 상태(서버로 보냄) · 서버가 알려 준 내 임시 번호 */
+  learn: string | null = null
+  myTag: string | null = null
   /** 다른 수행자가 처음 가까이 왔을 때 */
   onNear?: (name: string) => void
   /** 숲에 있는 사람 수가 바뀔 때(나 포함) */
   onCount?: (n: number) => void
-  private bots: { id: string; char: string; name: string; d: number; x: number; v: number; bowAt: number; sit: number }[] = []
+  private bots: { id: string; char: string; name: string; d: number; x: number; v: number; bowAt: number; sit: number; learn?: string | null }[] = []
 
   constructor(scene: THREE.Scene, private camera: THREE.Camera, private monk: Clips, private aniso: number,
               private me: () => Me, private layer: HTMLElement, private max = 4, private shadow = true) {
@@ -81,8 +90,9 @@ export class Together {
       const m = this.me(), bow = this.bowToSend
       this.bowToSend = false
       if (this.bots.length) { this.applyBots(); return }
-      const r = await presence({ ...m, d: +m.d.toFixed(2), x: +m.x.toFixed(2), ...(bow ? { bow: true } : {}) })
+      const r = await presence({ ...m, d: +m.d.toFixed(2), x: +m.x.toFixed(2), ...(bow ? { bow: true } : {}), ...(this.learn ? { learn: this.learn } : {}) })
       if (!r) { if (bow) this.bowToSend = true; return }
+      if (r.you) this.myTag = r.you
       if (r.online !== this.online) { this.online = r.online; this.onCount?.(r.online) }
       this.apply(r.others)
     } finally { this.busy = false }
@@ -90,7 +100,7 @@ export class Together {
 
   private applyBots() {
     const now = Date.now()
-    const list: Other[] = this.bots.map(b => ({ id: b.id, d: b.d, x: b.x, stage: 1, clip: b.sit > 0 ? 'sit' : 'walk', moving: b.v > 0 && b.sit <= 0, char: b.char, name: null, bowAgo: b.bowAt ? now - b.bowAt : null, age: 0 }))
+    const list: Other[] = this.bots.map(b => ({ id: b.id, d: b.d, x: b.x, stage: 1, clip: b.sit > 0 ? 'sit' : 'walk', moving: b.v > 0 && b.sit <= 0, char: b.char, name: null, bowAgo: b.bowAt ? now - b.bowAt : null, age: 0, learn: b.learn ?? null }))
     if (this.online !== 3) { this.online = 3; this.onCount?.(3) }
     this.apply(list)
   }
@@ -106,6 +116,7 @@ export class Together {
       const dv = (o.d - w.td) / (SEND_MS / 1000)
       w.v = o.moving ? Math.max(0, Math.min(WALK_SPEED * 3.4, dv > 0 ? dv : w.v)) : 0
       w.td = o.d; w.tx = o.x; w.seen = t
+      w.learn = typeof o.learn === 'string' ? o.learn : null
       if (o.clip !== w.clip) {
         w.clip = o.clip
         if (o.clip === 'sit') w.p.sit(); else if (w.p.clip === 'sit') void w.p.stand()
@@ -128,7 +139,7 @@ export class Together {
     label.className = 'walker-name'; label.textContent = name
     this.layer.appendChild(label)
     const p = this.makePlayer(char, this.monk)
-    const w: Walker = { id: o.id, char, p, name, label, d: o.d, x: o.x, td: o.d, tx: o.x, v: 0, seen: performance.now(), clip: 'walk', bowAt: -1e9, greeted: -1e9, near: false }
+    const w: Walker = { id: o.id, char, p, name, label, d: o.d, x: o.x, td: o.d, tx: o.x, v: 0, seen: performance.now(), clip: 'walk', bowAt: -1e9, greeted: -1e9, near: false, learn: typeof o.learn === 'string' ? o.learn : null, nearT: 0, walked: false }
     this.walkers.set(o.id, w)
     // 다른 아이 그림은 받아지면 바꿔 낀다
     const pl = loadChar(char)
@@ -153,7 +164,7 @@ export class Together {
     const t = performance.now(), m = this.me()
     if (Math.abs(w.d - m.d) > GREET_M || t - w.greeted < 20000) return
     if (Math.abs(this.myBowAt - w.bowAt) < GREET_WINDOW && t - Math.min(this.myBowAt, w.bowAt) < GREET_WINDOW + 4000) {
-      w.greeted = t; this.onGreet?.(w.name)
+      w.greeted = t; this.onGreet?.(w.name, w.id)
     }
   }
 
@@ -163,6 +174,7 @@ export class Together {
     for (const b of this.bots) {
       // 미리보기 길벗: 내 앞뒤에서 천천히 걷고, 가끔 쉬어 앉는다
       if (b.sit > 0) { b.sit -= dt; continue }
+      if (this.held) continue
       const gap = b.d - m.d
       const sp = WALK_SPEED * (gap > 14 ? 0.15 : gap < -10 ? 1.6 : b.v)
       b.d = Math.min(118, b.d + sp * dt)
@@ -185,17 +197,35 @@ export class Together {
       const o = 1 - Math.max(0, Math.min(1, (dist - (SHOW_M - 10)) / 10))
       w.p.setOpacity(o)
       // 이름표: 머리 위
-      this.v.set(pw.X, walkY(w.d) + (CHARS.find(c => c.id === w.char)?.h ?? CHAR_HEIGHT) + 0.25, pw.Z).project(this.camera)
+      this.v.set(pw.X, walkY(w.d) + (CHARS.find(c => c.id === w.char)?.h ?? CHAR_HEIGHT) * (w.p.clip === 'sit' ? 0.62 : 1) + 0.25, pw.Z).project(this.camera)   // v28 앉으면 이름표도 내려옴
       const on = o > 0.05 && this.v.z < 1 && Math.abs(this.v.x) < 1.1 && this.v.y > -1 && this.v.y < 1.1
       w.label.style.display = on ? '' : 'none'
       if (on) w.label.style.transform = `translate(${((this.v.x + 1) * half * w0).toFixed(1)}px, ${((1 - this.v.y) * half * h0).toFixed(1)}px) translate(-50%, -100%)`
       const near = dist < 4.5
       if (near && !w.near) this.onNear?.(w.name)
       w.near = near
+      // v28 오래 함께 걷기: 6m 안에 머문 시간을 모은다(멀어지면 천천히 줄어듦)
+      w.nearT = dist < 6 ? w.nearT + dt : Math.max(0, w.nearT - dt * 0.5)
+      if (!w.walked && w.nearT >= WALK_TOGETHER_S) { w.walked = true; this.onWalkTogether?.(w.name, w.id) }
       i++
     }
     return i
   }
+  /** v28 가까이(r m 안) 있는 수행자들 */
+  nearby(r = 8) {
+    const m = this.me()
+    return [...this.walkers.values()].filter(w => Math.abs(w.d - m.d) < r).map(w => ({ id: w.id, name: w.name, char: w.char, d: w.d, learn: w.learn }))
+  }
+  get demo() { return this.bots.length > 0 }
+  /** v28 미리보기 길벗: 내 곁으로 와서 함께 앉는다 / 다시 일어나 걷는다 */
+  private held = false
+  botsSit(d: number) {
+    this.held = true
+    this.bots.forEach((b, i) => { b.d = d + (i ? 0.5 : 0.8); b.x = i ? -0.8 : 0.8; b.sit = 1e6 })   // 뒷모습 화면(좁은 세로 화면) 안에 보이게 내 양옆 조금 앞
+    if (this.bots.length) this.applyBots()
+  }
+  botsRelease() { this.held = false; this.bots.forEach(b => { b.sit = 0; b.learn = null }); if (this.bots.length) this.applyBots() }
+  botLearn(id: string, v: string | null) { const b = this.bots.find(x => x.id === id); if (b) { b.learn = v; this.applyBots() } }
   /** 시험용 */
   get count() { return this.walkers.size }
   names() { return [...this.walkers.values()].map(w => ({ name: w.name, d: w.d, x: w.x, clip: w.p.clip })) }

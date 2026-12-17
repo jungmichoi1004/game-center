@@ -8,6 +8,7 @@
  *  - POST /api/journey  : 여정 하나(기기가 만든 id 로 한 번만). 크레딧은 서버가 연꽃·아이템 수로 다시 계산
  *  - POST /api/report   : 「이 문제가 이상해요」
  *  - POST /api/presence : v24 함께 걷기 — 내 자리(길 위 거리·옆·동작)를 알리고, 지금 가까이 있는 다른 수행자 몇 명을 받는다
+ *  - POST /api/learn    : v28 인연의 가르침 — 배움 하나(기기가 만든 id 로 한 번만). 크레딧은 같은 가르침 하루 한 번, 하루 3번까지
  *  - DB 바인딩(DB)이 없으면 모든 요청에 503 server_off → 게임은 기기 저장으로 그대로 돈다.
  * 키·토큰 값은 로그에 남기지 않는다.
  */
@@ -147,6 +148,7 @@ app.post('/enter', async c => {
 
 app.use('/me', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
 app.use('/journey', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
+app.use('/learn', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
 app.use('/report', async (c, next) => { const p = await playerOf(c); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() })
 
 // 함께 걷기는 2초마다 부르므로 토큰 사용 시각은 고치지 않는다(쓰기 줄이기)
@@ -188,6 +190,27 @@ app.post('/journey', async c => {
   return c.json({ ok: true, credit, me: await me(db, pid) })
 })
 
+// ── v28 인연의 가르침: 배움 하나 = 한 줄. 크레딧 1(함께 맞히면 2) · 같은 가르침은 한국 날짜로 하루 한 번 · 하루 3번까지 ──
+const LEARN_PER_DAY = 3
+const kstDay = (t: number) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10)
+app.post('/learn', async c => {
+  const b = await c.req.json().catch(() => null) as { id?: unknown; t?: unknown; ok?: unknown; with?: unknown; both?: unknown } | null
+  if (!b || typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.id) || typeof b.t !== 'string' || !/^T\d\d$/.test(b.t)) return c.json({ ok: false, error: 'bad_input' }, 400)
+  const db = c.env.DB!, pid = c.get('pid'), t = now(), day = kstDay(t)
+  const dup = await db.prepare('SELECT credit FROM learn_log WHERE id = ?').bind(b.id).first<{ credit: number }>()
+  if (dup) return c.json({ ok: true, dup: true, credit: dup.credit, me: await me(db, pid) })
+  const withN = int(b.with, 0, 6) ?? 0
+  const same = await db.prepare('SELECT 1 FROM credit_ledger WHERE ref = ?').bind(`learn:${pid}:${b.t}:${day}`).first()
+  const n = await db.prepare("SELECT COUNT(*) AS n FROM credit_ledger WHERE player_id = ? AND reason = 'learn' AND at > ?").bind(pid, Date.parse(day + 'T00:00:00+09:00')).first<{ n: number }>()
+  const credit = !same && (n?.n ?? 0) < LEARN_PER_DAY ? 1 + (b.both === true && withN > 0 ? 1 : 0) : 0
+  const stmts = [db.prepare('INSERT INTO learn_log (id, player_id, tid, at, with_n, ok, credit) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(b.id, pid, b.t, t, withN, b.ok === true ? 1 : 0, credit)]
+  if (credit > 0) stmts.push(
+    db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind(`learn:${pid}:${b.t}:${day}`, pid, credit, 'learn', t),
+    db.prepare('UPDATE players SET credits = credits + ?, last_at = ? WHERE id = ?').bind(credit, t, pid))
+  await db.batch(stmts)
+  return c.json({ ok: true, credit, me: await me(db, pid) })
+})
+
 app.post('/report', async c => {
   const b = await c.req.json().catch(() => null) as { list?: unknown } | null
   const list = Array.isArray(b?.list) ? b!.list.slice(0, 20) : []
@@ -214,23 +237,27 @@ app.post('/presence', async c => {
   const clip = typeof b.clip === 'string' && CLIPS.has(b.clip) ? b.clip : 'walk'
   const charId = typeof b.char === 'string' && /^[a-z]{2,16}$/.test(b.char) ? b.char : 'monk'
   const moving = b.moving ? 1 : 0, bow = b.bow === true
-  const db = c.env.DB!, pid = c.get('pid'), t = now(), room = 'w1'
+  // v28 세계마다 다른 방(같은 세계를 걷는 사람끼리만 보임) · 가르침 상태(T01:i / T01:l3 / T01:q:2 / T01:d)
+  const world = int(b.world, 1, 10) ?? 1
+  const learn = typeof b.learn === 'string' && /^T\d\d:(i|d|q|q:\d|l\d)$/.test(b.learn) ? b.learn : null
+  const db = c.env.DB!, pid = c.get('pid'), t = now(), room = 'w' + world
   const p = await db.prepare('SELECT world_sub, nickname FROM players WHERE id = ?').bind(pid).first<{ world_sub: string | null; nickname: string | null }>()
   const name = p?.world_sub && p.nickname ? p.nickname.slice(0, 12) : null
   const tag = [...crypto.getRandomValues(new Uint8Array(6))].map(v => v.toString(16).padStart(2, '0')).join('')
   await db.batch([
-    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(player_id) DO UPDATE SET room = excluded.room, d = excluded.d, x = excluded.x, stage = excluded.stage, clip = excluded.clip, moving = excluded.moving,
-        char_id = excluded.char_id, name = excluded.name, bow_at = CASE WHEN ? THEN excluded.bow_at ELSE presence.bow_at END, at = excluded.at`)
-      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, bow ? 1 : 0),
+        char_id = excluded.char_id, name = excluded.name, bow_at = CASE WHEN ? THEN excluded.bow_at ELSE presence.bow_at END, at = excluded.at, learn = excluded.learn`)
+      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, bow ? 1 : 0),
     db.prepare('DELETE FROM presence WHERE at < ?').bind(t - PRESENCE_DROP_MS),
   ])
-  const rows = await db.prepare(`SELECT tag, d, x, stage, clip, moving, char_id, name, bow_at, at FROM presence
+  const mine = await db.prepare('SELECT tag FROM presence WHERE player_id = ?').bind(pid).first<{ tag: string }>()
+  const rows = await db.prepare(`SELECT tag, d, x, stage, clip, moving, char_id, name, bow_at, at, learn FROM presence
       WHERE room = ? AND at > ? AND player_id != ? ORDER BY ABS(d - ?) LIMIT ?`).bind(room, t - PRESENCE_LIVE_MS, pid, d, PRESENCE_MAX).all<any>()
   const cnt = await db.prepare('SELECT COUNT(*) AS n FROM presence WHERE room = ? AND at > ?').bind(room, t - PRESENCE_LIVE_MS).first<{ n: number }>()
   return c.json({
-    ok: true, now: t, online: cnt?.n ?? 1,
-    others: (rows.results ?? []).map(r => ({ id: r.tag, d: r.d, x: r.x, stage: r.stage, clip: r.clip, moving: !!r.moving, char: r.char_id, name: r.name, bowAgo: r.bow_at ? t - r.bow_at : null, age: t - r.at })),
+    ok: true, now: t, online: cnt?.n ?? 1, you: mine?.tag ?? null,
+    others: (rows.results ?? []).map(r => ({ id: r.tag, d: r.d, x: r.x, stage: r.stage, clip: r.clip, moving: !!r.moving, char: r.char_id, name: r.name, bowAgo: r.bow_at ? t - r.bow_at : null, age: t - r.at, learn: r.learn ?? null })),
   })
 })
 

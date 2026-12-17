@@ -8,6 +8,8 @@ import keepersCfg from './keepers.json'
 import { assetUrl } from './assets'
 import { Together } from './together'
 import { Voice } from './voice'
+import { Learn, fillLearnList } from './learn'
+import { teachingById } from './learnlog'
 import { setupHome, addJournal } from './home'
 import { setupCharPick, loadChar, charCfg } from './chars'
 import { journeyQuiz, useWorldBank, WORLD1 } from './quiz'
@@ -66,6 +68,7 @@ let rebuilding: Promise<void> | null = null
 async function rebuildWorld() {
   if (!world || !loaded) return
   cancelAnimationFrame(raf)
+  learn.reset()
   together?.stop()
   const old = world; world = null
   old.dispose()
@@ -143,6 +146,7 @@ $('btn-start').addEventListener('click', async () => {
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
   together?.start()
+  learn.newJourney()
   journeyStart = performance.now(); journeyQuiz.length = 0
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
   setTimeout(() => { sound?.chime(); bubble(enterLine()) }, 900)
@@ -158,11 +162,12 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   // v24 함께 걷기
   together?.stop()
   together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
-    () => ({ d: world!.d, x: world!.x, stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id }),
+    () => ({ d: world!.d, x: world!.x, stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN }),
     $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low')
   const nearSaid = new Set<string>()
   together.onNear = name => { if (nearSaid.has(name) || nearSaid.size > 6) return; nearSaid.add(name); toast(`${name}이 곁에서 함께 걷습니다 · 합장으로 인사해 보세요`, 3400) }
-  together.onGreet = name => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800) }
+  together.onGreet = (name, id) => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800); setTimeout(() => void learn.meet(id, 'greet'), 2200) }
+  together.onWalkTogether = (_name, id) => void learn.meet(id, 'walk')
   together.onCount = n => { const c = $('together-chip'); c.textContent = `지금 함께 걷는 사람 ${n}명`; c.classList.toggle('hide', n < 2) }
   world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); bump($('lotus-chip')); addCredit(1) }
   // v13 아이템
@@ -189,6 +194,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   let bridgeSaid = false
   world.onZone = i => {
     zoneCard(i); if (i === 4 || i === 5 || i >= INNER_ZONE) sound?.chime(); if (i === 0) bridgeSaid = false
+    if (i === 4) setTimeout(() => learn.restArea(), 2600)   // v28 쉼터: 혼자 걷고 있으면 스님이 가르침을 권한다
     if (i === INNER_ZONE) toast(`${WORLD1.gate}${josa(WORLD1.gate, '를', '을')} 지나 경내로 들어섭니다`, 3000)
   }
   world.onCourtyard = () => { void courtyard() }
@@ -223,6 +229,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     keyDrive(dt)
     world.update(dt)
     together?.update(dt, window.innerWidth, window.innerHeight)
+    learn.update(dt)
     // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
     const isAuto = world.autoTo >= 0
     if (wasAuto && !isAuto) { bubble('손가락으로 밀어 경내를 걸어 보세요', 3200) }
@@ -290,7 +297,7 @@ const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
 let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean; f: number } | null = null
 const deadTurn = (kx: number) => Math.sign(kx) * Math.max(0, Math.abs(kx) - TURN_DEAD)
 let hintTimer = 0
-const canDrive = () => !!world && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
+const canDrive = () => !!world && !learn.busy && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
 function showHint(ms = 7000) {
   const el = $('hint'); el.classList.add('show')
   clearTimeout(hintTimer); hintTimer = window.setTimeout(() => el.classList.remove('show'), ms)
@@ -338,7 +345,7 @@ stage.addEventListener('pointercancel', endDrag)
 const keys = new Set<string>()
 window.addEventListener('keydown', e => {
   if (!world) return
-  if (e.key === 'h' && gate.phase === 'idle') $('btn-hapjang').click()
+  if (e.key === 'h' && gate.phase === 'idle' && !learn.busy) $('btn-hapjang').click()
   else if (e.key === ' ') { tryJump(); e.preventDefault() }
   else if (e.key === 'v') $('btn-view').click()
   else if (/^Arrow/.test(e.key) || e.key === 'Shift') { keys.add(e.key); e.preventDefault() }
@@ -379,8 +386,19 @@ const gate = createGateUi({
     world.enterGate(); setWalkUi()
   },
 })
+// ── v28 인연의 가르침(3단계): 만나면 스님·도인이 나타나 함께 배운다 ──
+const learn = new Learn({
+  world: () => world, together: () => together, voice, sound: () => sound, toast, bubble, addCredit,
+  worldN: () => worldN, keeperId: () => KEEPERS[worldN - 1]?.id,
+  place: () => world ? (world.stage === 1 ? ZONES[zoneIndex(world.d)].name : ZONES[INNER_ZONE].name) : '',
+  dosaImg: () => loaded?.images.keeper_bow ?? null,
+  onBusy: b => { if (world) { world.walking = false; world.running = false } drag = null; setWalkUi(); if (b) hideHint() },
+})
+;(window as unknown as { __learn: Learn }).__learn = learn
+;(window as unknown as { __teach: unknown }).__teach = teachingById
 function walkAgain() {
   if (!world) return
+  learn.newJourney()
   gate.reset(); world.restart()
   setTimeout(() => showHint(5000), 1200)
   journeyStart = performance.now(); journeyQuiz.length = 0
@@ -508,7 +526,9 @@ $('btn-reload').addEventListener('click', () => location.reload())
 
 // v15 첫 화면 메뉴(세계지도·수행일지·보관함·설정 등)
 const pickedChar = setupCharPick($('char-pick'))
-setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit, pick: n => applyWorld(n) })
+const openJournal = setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit, pick: n => applyWorld(n),
+  onJournal: () => fillLearnList($('learn-list'), $('learn-count'), tid => { $('journal').classList.add('hide'); learn.replayLesson(tid) }) })
+learn.onJournal = openJournal
 applyWorld(currentWorld())
 
 // ── v20 서버 연결: 회원 표시 · 밀린 기록 보내기 ──

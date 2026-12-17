@@ -49,6 +49,13 @@ export class Keeper {
     this.frame = i
   }
 
+  /** v28 가르침 스님이 나타나고 사라질 때 */
+  setOpacity(o: number) {
+    (this.mesh.material as THREE.MeshBasicMaterial).opacity = o
+    ;((this.group.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.5 * o
+    this.group.visible = o > 0.01
+  }
+  dispose() { this.tex.dispose(); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose() }
   get bowing() { return this.state === 'bow' }
   get greeted() { return this.state !== 'idle' }
 

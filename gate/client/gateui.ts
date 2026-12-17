@@ -1,5 +1,6 @@
 // 일주문 관문: 도착 → 합장 → 문지기 인사 → 물음 → (정답) 문이 열림 / (오답) 잠시 앉아 숨 고르기 → 다시
 // 꾸짖지 않는다. 기다리기를 강요하지 않는다(앉아 있는 동안에도 바로 다시 답할 수 있음).
+import { linkedTitle } from './learnlog'
 import type { World } from './world'
 import type { Sound } from './audio'
 import { speechText, type Voice } from './voice'
@@ -63,7 +64,8 @@ export function createGateUi(deps: GateDeps) {
   function render() {
     if (!shown) return
     const q = shown.q
-    $('q-meta').textContent = `${q.field} · ${LEVEL[q.level] ?? ''}`
+    const lt = linkedTitle(q.concept)
+    $('q-meta').textContent = `${q.field} · ${LEVEL[q.level] ?? ''}${lt ? ` · 길에서 배운 「${lt}」${josa(lt, "와", "과")} 이어진 물음` : ''}`
     $('q-text').textContent = q.q
     const list = $('q-choices'); list.innerHTML = ''
     shown.choices.forEach((c, i) => {

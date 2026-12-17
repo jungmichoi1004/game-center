@@ -15,7 +15,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   const errors = []
   page.on('pageerror', e => errors.push(String(e)))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
-  await page.goto(BASE, { waitUntil: 'load' })
+  await page.goto(BASE + (BASE.includes('?') ? '&' : '?') + 'learn=0', { waitUntil: 'load' })   // v28 가르침이 끼어들지 않게(가르침은 tests/learn.mjs)
   await page.waitForFunction(() => !document.getElementById('btn-start').disabled, null, { timeout: 40000 })
   // ── v15 첫 화면 메뉴: 세계지도(v26 10세계, 제1세계만 열림) · 수행일지 ──
   await page.tap('#m-map'); await page.waitForTimeout(400)

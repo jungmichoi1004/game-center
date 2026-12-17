@@ -2,7 +2,7 @@
 // 원칙: 서버가 없거나 끊겨도 게임은 그대로(기기 저장). 보낼 것은 기기에 모아 두었다가 다음에 보낸다.
 // 미리보기·로컬 시험 주소에서는 서버를 부르지 않는다(?api=1 이면 부름).
 
-const TKEY = 'gow.token', OUTBOX = 'gow.outbox', RSENT = 'gow.reports.sent', MEKEY = 'gow.me'
+const TKEY = 'gow.token', OUTBOX = 'gow.outbox', LBOX = 'gow.learnbox', RSENT = 'gow.reports.sent', MEKEY = 'gow.me'
 export interface Me { member: boolean; nickname: string | null; credits: number; journeys: number; bestSec: number | null }
 export interface JourneyOut { id: string; sec: number; lotus: number; items: Record<string, number>; char?: string; ver?: string; quiz: { id: string; ok: boolean; tries: number; hints: number }[] }
 
@@ -63,6 +63,14 @@ export async function flush() {
       box.shift(); save(OUTBOX, box)
       if (r?.me) setMe(r.me)
     }
+    // v28 배움(가르침) 기록: 크레딧은 서버가 같은 가르침 하루 한 번·하루 3번까지로 다시 정한다
+    const lb = load<LearnOut[]>(LBOX, [])
+    while (lb.length) {
+      const r = await call('POST', '/learn', lb[0], tok)
+      if (!r?.ok && r?.status !== 400) break
+      lb.shift(); save(LBOX, lb)
+      if (r?.me) setMe(r.me)
+    }
     const reps = load<unknown[]>('gow.reports', []), sent = Math.min(+(localStorage.getItem(RSENT) || 0), reps.length)
     if (reps.length > sent) {
       const r = await call('POST', '/report', { list: reps.slice(sent, sent + 20) }, tok)
@@ -94,12 +102,21 @@ export function sendJourney(j: Omit<JourneyOut, 'id'>) {
 export function pendingCredit(credit: (j: JourneyOut) => number) { return load<JourneyOut[]>(OUTBOX, []).reduce((a, j) => a + credit(j), 0) }
 
 // ── v24 함께 걷기 ──
-export interface Other { id: string; d: number; x: number; stage: number; clip: string; moving: boolean; char: string; name: string | null; bowAgo: number | null; age: number }
-export interface PresenceOut { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; bow?: boolean }
+export interface Other { id: string; d: number; x: number; stage: number; clip: string; moving: boolean; char: string; name: string | null; bowAgo: number | null; age: number; learn?: string | null }
+export interface PresenceOut { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; bow?: boolean; world?: number; learn?: string }
 /** 내 자리를 알리고 가까운 수행자들을 받는다. 서버가 없거나 끊기면 null */
-export async function presence(p: PresenceOut): Promise<{ online: number; others: Other[] } | null> {
+export async function presence(p: PresenceOut): Promise<{ online: number; others: Other[]; you?: string } | null> {
   if (!serverOn) return null
   const tok = await token(); if (!tok) return null
   const r = await call('POST', '/presence', p, tok)
-  return r?.ok && Array.isArray(r.others) ? { online: +r.online || 1, others: r.others as Other[] } : null
+  return r?.ok && Array.isArray(r.others) ? { online: +r.online || 1, others: r.others as Other[], you: typeof r.you === 'string' ? r.you : undefined } : null
+}
+
+// ── v28 인연의 가르침 ──
+export interface LearnOut { id: string; t: string; ok: boolean; with: number; both: boolean; at: number }
+/** 가르침을 마치고 보상을 받았을 때: 기기에 먼저 담고 보낸다 */
+export function sendLearn(l: Omit<LearnOut, 'id' | 'at'>) {
+  const id = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+  const box = load<LearnOut[]>(LBOX, []); box.push({ id, at: Date.now(), ...l }); save(LBOX, box.slice(-30))
+  void flush()
 }

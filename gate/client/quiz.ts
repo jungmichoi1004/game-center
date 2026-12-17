@@ -10,6 +10,7 @@ import w7 from '../content/w7.json'
 import w8 from '../content/w8.json'
 import w9 from '../content/w9.json'
 import w10 from '../content/w10.json'
+import { learnedConcepts, learnLog } from './learnlog'
 
 export interface Ref { t: string; check?: boolean }
 export interface Question {
@@ -36,8 +37,24 @@ const load = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.g
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 저장 공간 부족 등 무시 */ } }
 
 /** 안 본 문제 중에서, 처음 몇 번은 쉬운 문제(1단계)가 더 자주 나오게 고른다 */
+/** v28 길에서 배운 개념의 응용 문제를 섞는 비율(원본 지시서 §26 예: 일반 60 · 배운 개념 25 · 오답 복습 15).
+ *  방금(한 시간 안) 배운 가르침이 있고 아직 그 개념 문제를 안 만났으면 꼭 한 번 낸다 */
+export const LINK_RATE = 0.25
+const LINKED = 'gow.learn.linked'
 export function pickQuestion(exclude?: string, rnd = Math.random): Question {
   let seen = load<string[]>(SEEN, [])
+  const linked = learnedConcepts()
+  if (linked.size) {
+    const last = learnLog().slice(-1)[0], lastAt = last ? Date.parse(last.at) : 0
+    const fresh = Date.now() - lastAt < 3600e3 && load<number>(LINKED, 0) < lastAt
+    if (fresh || rnd() < LINK_RATE) {
+      // 지금 세계 문제 → 다른 세계 문제 순으로, 배운 개념과 같은 개념의 안 본 문제
+      const fit = (q: Question) => linked.has(q.concept) && !seen.includes(q.id) && q.id !== exclude
+      const here = BANK.filter(fit), all = banks.flat().filter(fit)
+      const pool = here.length ? here : all
+      if (pool.length) { if (fresh) save(LINKED, Date.now()); return pool[Math.floor(rnd() * pool.length)] }
+    }
+  }
   let pool = BANK.filter(q => !seen.includes(q.id) && q.id !== exclude)
   if (!pool.length) { seen = exclude ? [exclude] : []; save(SEEN, seen); pool = BANK.filter(q => q.id !== exclude) }
   const early = seen.length < 4

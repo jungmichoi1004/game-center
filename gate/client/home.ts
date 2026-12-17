@@ -42,7 +42,7 @@ export function addJournal(e: JournalEntry) {
 function journal(): JournalEntry[] { try { return JSON.parse(localStorage.getItem(JKEY) || '[]') } catch { return [] } }
 const fmtSec = (s: number) => s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`
 
-export function setupHome(opts: { start: () => void; settings: () => void; credits: () => number; pick: (n: number) => void }) {
+export function setupHome(opts: { start: () => void; settings: () => void; credits: () => number; pick: (n: number) => void; onJournal?: () => void }) {
   const note = $('title-note'), base = note.textContent
   let noteT = 0
   const say = (t: string) => { note.textContent = t; clearTimeout(noteT); noteT = window.setTimeout(() => { note.textContent = base }, 3200) }
@@ -77,6 +77,7 @@ export function setupHome(opts: { start: () => void; settings: () => void; credi
       li.textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 · ${WORLDS[(e.w ?? 1) - 1]?.name ?? WORLDS[0].name} · ${fmtSec(e.sec)} · 연꽃 ${e.lotus} · 크레딧 +${e.credit}`
       ol.appendChild(li)
     }
+    opts.onJournal?.()
     $('journal').classList.remove('hide')
   }
   $('btn-journal').addEventListener('click', openJournal)
@@ -86,4 +87,5 @@ export function setupHome(opts: { start: () => void; settings: () => void; credi
   $('btn-race').addEventListener('click', () => say('지혜 경주는 여러 사람이 함께하는 기능으로, 다음 단계에 열립니다'))
   $('m-friends').addEventListener('click', () => say('인연은 원브레인월드 로그인과 함께 열립니다'))
   $('m-settings').addEventListener('click', opts.settings)
+  return openJournal
 }

@@ -46,6 +46,8 @@
     <h2>수행일지 <button id="btn-close-journal" data-icon="close" aria-label="닫기"></button></h2>
     <ul id="journal-sum"></ul>
     <ol id="journal-list"></ol>
+    <h3 class="jh">배운 가르침 <span id="learn-count"></span></h3>
+    <ul id="learn-list"></ul>
     <p class="help">기록은 지금은 이 기기에만 저장됩니다. 원브레인월드 로그인이 열리면 함께 보관됩니다.</p>
   </div>
 </section>
@@ -87,6 +89,50 @@
 <div id="fx" class="fx" aria-hidden="true"></div>
 <div id="rays" aria-hidden="true"></div>
 <div id="passage" aria-hidden="true"></div>
+
+<!-- v28 인연의 가르침 -->
+<section id="learn-invite" class="hide" role="dialog" aria-label="스님의 초대">
+  <div class="lwho"><i class="lface" id="li-face"></i><div><b id="li-role"></b><span id="li-topic"></span></div></div>
+  <p id="li-text"></p>
+  <div class="lbtns"><button id="btn-learn-yes" class="gold">함께 배우기</button><button id="btn-learn-no" class="ghost">다음에 배우기</button></div>
+</section>
+<section id="learn-top" class="hide" aria-live="polite">
+  <div class="lrow"><b id="lt-title"></b><span id="lt-n"></span></div>
+  <div id="lt-dots"></div>
+  <span id="lt-with"></span>
+</section>
+<section id="learn-sub" class="hide" role="region" aria-label="가르침 자막">
+  <div class="lwho"><i class="lface" id="ls-face"></i><b id="ls-role"></b></div>
+  <p id="ls-text" aria-live="polite"></p>
+  <div class="lsbtns"><button id="btn-ls-again" data-icon="sound"><span>다시 듣기</span></button><button id="btn-ls-big"><span>가 자막 크게</span></button><button id="btn-ls-next">다음 ›</button></div>
+  <button id="btn-ls-leave" class="lleave">그만 듣고 일어나기</button>
+</section>
+<section id="learn-q" class="sheet-bg center hide" aria-label="함께 푸는 물음">
+  <div class="card lq-card" role="dialog">
+    <div class="kicker" id="lq-kicker">함께 푸는 물음</div>
+    <h2 id="lq-text"></h2>
+    <ol id="lq-choices"></ol>
+    <p id="lq-status"></p>
+    <p id="lq-explain" class="hide"></p>
+    <button id="btn-lq-check" class="gold wide" disabled>답 확인하기</button>
+    <button id="btn-lq-done" class="gold wide hide">배움 마치기</button>
+  </div>
+</section>
+<section id="learn-done" class="sheet-bg center hide" aria-label="배움을 마쳤습니다">
+  <div class="card ld-card" role="dialog">
+    <div class="ld-scroll" aria-hidden="true"></div>
+    <div class="kicker" id="ld-kicker">배 움 을 마 쳤 습 니 다</div>
+    <h2 id="ld-title"></h2>
+    <ul id="ld-chips"></ul>
+    <p id="ld-note"></p>
+    <div id="ld-log"></div>
+    <p id="ld-bye"></p>
+    <details><summary>관련 참고자료</summary><ul id="ld-refs"></ul></details>
+    <button id="btn-ld-walk" class="gold wide">계속 걷기</button>
+    <button id="btn-ld-journal" class="ghost wide">수행일지에서 다시 보기</button>
+    <p class="ld-fic">가르침의 인물은 모두 지어낸 인물입니다</p>
+  </div>
+</section>
 
 <!-- v8: 경내 석탑 마당 도착 -->
 <section id="finish" class="sheet-bg center hide" aria-label="여정을 마쳤습니다">
