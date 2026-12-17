@@ -8,7 +8,7 @@ export interface JourneyOut { id: string; sec: number; lotus: number; items: Rec
 
 const qs = new URLSearchParams(location.search)
 const host = location.hostname
-export const serverOn = qs.get('api') === '1' || (qs.get('api') !== '0' && !/^(localhost|127\.|\[::1\])|claudeusercontent|claude\.ai|claude\.site/.test(host))
+export let serverOn = qs.get('api') === '1' || (qs.get('api') !== '0' && !/^(localhost|127\.|\[::1\])|claudeusercontent|claude\.ai|claude\.site/.test(host))
 
 const load = <T>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d } catch { return d } }
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 가득 참 */ } }
@@ -26,6 +26,7 @@ async function call(method: 'GET' | 'POST', path: string, body?: unknown, token?
   try {
     const r = await fetch('/api' + path, { method, signal: ctrl.signal, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined })
     const j = await r.json().catch(() => null)
+    if (r.status === 503 && j?.error === 'server_off') { serverOn = false; return null }   // 아직 서버(DB)를 켜지 않은 배포: 이번에는 더 부르지 않음
     if (r.status === 401 && token) { localStorage.removeItem(TKEY); return null }   // 토큰이 없어졌으면 다음에 손님으로 새로
     return j && typeof j === 'object' ? { status: r.status, ...j } : null
   } catch { return null } finally { clearTimeout(t) }
