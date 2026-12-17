@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c9d3d2">
 <title>불사의 문 · GATE OF WISDOM</title>
+<link rel="icon" href="data:,">
 <link rel="preload" as="image" href="assets/title.webp?v=__VER__">
 <link rel="stylesheet" href="style.css?v=__VER__">
 </head>
@@ -18,9 +19,33 @@
     <p class="slogan">길 위에서 인연을 만나고,<br>지혜를 나누며, 함께 성장하는 세상.</p>
   </header>
   <div class="bottom">
+    <div id="char-pick" role="group" aria-label="함께 걸을 아이 고르기"></div>
     <button id="btn-start" disabled>준비 중…</button>
+    <div id="title-sub"><button id="btn-race" class="tbtn" data-icon="race">지혜 경주</button><button id="btn-journal" class="tbtn" data-icon="book">수행일지</button></div>
     <div id="load-wrap"><div id="load-track"><div id="load-bar"></div></div><div id="load-text">숲으로 가는 길을 준비하고 있습니다</div></div>
-    <p class="note">소리와 함께하면 더 좋습니다 · 시험판</p>
+    <p class="note" id="title-note">소리와 함께하면 더 좋습니다 · 시험판</p>
+    <p class="note hide" id="member-line"></p>
+  </div>
+  <nav id="title-menu" aria-label="메뉴">
+    <button id="m-map" data-icon="map"><span>세계지도</span></button>
+    <button id="m-friends" data-icon="friends"><span>인연</span></button>
+    <button id="m-box" data-icon="box"><span>보관함</span></button>
+    <button id="m-settings" data-icon="gear"><span>설정</span></button>
+  </nav>
+</section>
+<section id="worldmap" class="sheet-bg hide">
+  <div class="sheet map-sheet" role="dialog" aria-label="세계지도">
+    <h2>세계지도 <button id="btn-close-map" data-icon="close" aria-label="닫기"></button></h2>
+    <div id="map-svg"></div>
+    <p id="map-info" class="help"></p>
+  </div>
+</section>
+<section id="journal" class="sheet-bg hide">
+  <div class="sheet" role="dialog" aria-label="수행일지">
+    <h2>수행일지 <button id="btn-close-journal" data-icon="close" aria-label="닫기"></button></h2>
+    <ul id="journal-sum"></ul>
+    <ol id="journal-list"></ol>
+    <p class="help">기록은 지금은 이 기기에만 저장됩니다. 원브레인월드 로그인이 열리면 함께 보관됩니다.</p>
   </div>
 </section>
 
@@ -30,18 +55,22 @@
       <div class="row1"><span id="place">숲길 입구</span><span id="dist"></span></div>
       <div id="progress"><div id="progress-bar"></div></div>
     </div>
-    <div id="lotus-chip" class="glass" data-icon="lotus"><span id="lotus-n">0</span></div>
+    <button id="lotus-chip" class="glass" data-icon="lotus" aria-label="수행 주머니 열기"><span id="lotus-n">0</span></button>
     <button id="btn-settings" class="glass round" data-icon="gear" aria-label="설정"></button>
   </header>
   <div id="zone-card"><div id="zone-name"></div><div id="zone-sub"></div></div>
   <div id="toast" role="status"></div>
   <div id="bubble"></div>
   <div id="fps" class="hide"></div>
-  <button id="btn-left" class="lane" data-icon="left" aria-label="왼쪽으로"></button>
-  <button id="btn-right" class="lane" data-icon="right" aria-label="오른쪽으로"></button>
+  <!-- v9: 화면 아무 곳에 손가락을 대면 나타나는 반투명 원 -->
+  <div id="stick" aria-hidden="true"><i id="stick-knob"></i><b class="up">달리기</b><b class="mid">걷기</b></div>
+  <div id="hint" role="status">
+    <div class="hand" aria-hidden="true"><i></i></div>
+    <p><b>화면 아래쪽</b>에 손가락을 대고</p>
+    <ul><li><em>위로 밀면</em> 걷기 · 더 밀면 달리기</li><li><em>옆으로 밀면</em> 몸이 돌아갑니다</li><li><em>손을 떼면</em> 멈춥니다</li><li><em>톡 치면</em> 점프</li></ul>
+  </div>
   <nav id="controls">
     <button id="btn-view" class="cbtn"></button>
-    <button id="btn-walk" class="cbtn main"></button>
     <button id="btn-hapjang" class="cbtn" data-icon="palms"><span>합장</span></button>
   </nav>
 </section>
@@ -51,11 +80,27 @@
 <div id="keeper-say" class="hide" role="status"><b>문지기</b><span id="keeper-say-text"></span></div>
 <button id="btn-skip" class="hide">건너뛰기</button>
 <button id="btn-ask" class="hide">물음 다시 보기</button>
+<button id="btn-journey" class="hide">여정 마침 · 다시 보기</button>
+<div id="rays" aria-hidden="true"></div>
+<div id="passage" aria-hidden="true"></div>
+
+<!-- v8: 경내 석탑 마당 도착 -->
+<section id="finish" class="sheet-bg center hide" aria-label="여정을 마쳤습니다">
+  <div class="card" role="dialog" aria-labelledby="finish-title">
+    <div class="kicker">알아차림의 숲 · 첫 여정</div>
+    <h2 id="finish-title">경내에 들어섰습니다</h2>
+    <p>숲길을 걸어 일주문을 지나<br>천왕문을 열고 첫 여정을 마쳤습니다.</p>
+    <ul id="finish-stats"><li><span>주운 연꽃</span><b id="finish-lotus"></b></li><li><span>걸은 시간</span><b id="finish-time"></b></li><li><span>얻은 크레딧</span><b id="finish-credit"></b></li></ul>
+    <div class="btns"><button id="btn-finish-stay" class="ghost">머물기</button><button id="btn-finish-again" class="gold">처음부터 다시</button></div>
+    <p class="next">다음 길 · 천왕문 (준비 중)</p>
+  </div>
+</section>
 
 <section id="gate-quiz" class="hide" aria-label="문지기의 물음">
   <div class="hanji" role="dialog" aria-labelledby="q-text">
     <header class="qhead">
-      <div><div class="qkicker">제1관문 · 일주문</div><div id="q-meta"></div></div>
+      <div><div class="qkicker" id="q-kicker">제1관문 · 일주문</div><div id="q-meta"></div></div>
+      <button id="btn-listen" data-icon="sound" aria-label="도인 목소리로 다시 듣기"></button>
       <button id="btn-q-close" data-icon="close" aria-label="물음 창 내리기"></button>
     </header>
     <h2 id="q-text"></h2>
@@ -73,7 +118,7 @@
       <button id="btn-report" class="qtool small" data-icon="flag" aria-label="이 문제가 이상해요"></button>
     </footer>
     <div id="q-after" class="btns hide">
-      <button id="btn-stay" class="ghost">머물기</button><button id="btn-again" class="gold">다시 걷기</button>
+      <button id="btn-stay" class="ghost">머물기</button><button id="btn-again" class="gold">문 안으로 들어가기</button>
     </div>
   </div>
 </section>
@@ -103,6 +148,21 @@
   </div>
 </section>
 
+<section id="bag" class="sheet-bg hide">
+  <div class="sheet" role="dialog" aria-label="수행 주머니">
+    <h2>수행 주머니 <button id="btn-close-bag" data-icon="close" aria-label="닫기"></button></h2>
+    <ul id="bag-list"></ul>
+    <p class="bag-credit">모은 크레딧 <b id="bag-credit">0</b> <span id="bag-credit-all"></span></p>
+    <p class="help">아이템은 길가에 드문드문 놓여 있습니다. 그 위를 지나가면 줍습니다.</p>
+  </div>
+</section>
+<section id="scroll" class="sheet-bg center hide" aria-label="지혜의 두루마리">
+  <div class="card scroll-card" role="dialog">
+    <div class="kicker">지혜의 두루마리</div>
+    <p id="scroll-text"></p>
+    <div class="btns"><button id="btn-scroll-close" class="gold">마음에 새기기</button></div>
+  </div>
+</section>
 <section id="settings" class="sheet-bg hide">
   <div class="sheet" role="dialog" aria-label="설정">
     <h2>설정 <button id="btn-close-settings" data-icon="close" aria-label="닫기"></button></h2>
@@ -113,8 +173,9 @@
     <div id="quality">
       <button data-q="auto">자동</button><button data-q="low">낮음</button><button data-q="mid">보통</button><button data-q="high">높음</button>
     </div>
+    <label class="row toggle" for="opt-voice"><span>도인 목소리(물음·풀이 읽어 주기)</span><input id="opt-voice" type="checkbox" checked></label>
     <label class="row toggle" for="opt-bob"><span>걸을 때 화면 흔들림</span><input id="opt-bob" type="checkbox" checked></label>
-    <p class="help">화면을 위로 밀면 걷기, 아래로 밀면 멈춥니다. 좌우로 밀면 길 안에서 옮겨 걷습니다.<br>빛나는 연꽃 위를 지나가면 주울 수 있습니다.</p>
+    <p class="help">화면 아무 곳에 손가락을 대고 위로 밀면 걷고, 더 밀면 달립니다. 옆으로 밀면 몸이 돌아가고, 손을 떼면 멈춥니다. 화면을 톡 치면 점프합니다(걷는 중에는 다른 손가락으로 톡).<br>길을 막은 큰 나무 앞에서는 합장해 보세요.<br>빛나는 연꽃 위를 지나가면 주울 수 있습니다.</p>
   </div>
 </section>
 

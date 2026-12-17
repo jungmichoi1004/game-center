@@ -1,22 +1,32 @@
 // 불사의 문 v5 — 타이틀 → 알아차림의 숲 1구간(약 114m, 6구역) → 일주문 문지기의 물음
 import { loadAll, type Loaded } from './assets'
 import { Sound, type Channel } from './audio'
-import { World, LANE } from './world'
-import { ZONES, STOP_D, GATE_D } from './course'
+import { World } from './world'
+import { Voice } from './voice'
+import { setupHome, addJournal } from './home'
+import { setupCharPick, loadChar, charCfg } from './chars'
+import { journeyQuiz } from './quiz'
+import { initNet, sendJourney, pendingCredit, getMe, onMe } from './net'
+import type { PlayerChar } from './player'
+import { ITEM_INFO, TEACHINGS, iconCanvas, type ItemKind } from './items'
+import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from './course'
+/** 구역별 햇살 세기(숲길 입구·벚꽃길·계곡·대숲·쉼터·일주문 길·전나무·연못·돌계단·석탑 마당) */
+const ZONES_SUN = [0.55, 0.4, 0.25, 0.5, 0.3, 0.45, 0.6, 0.25, 0.3, 0.25]
 import { ICON } from './icons'
 import { createGateUi, type Phase } from './gateui'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const QKEY = 'gow.quality', VKEY = 'gow.view', BKEY = 'gow.bob'
+const QKEY = 'gow.quality', VKEY = 'gow.view2', BKEY = 'gow.bob'
 
 let loaded: Loaded | null = null
 let world: World | null = null
 let sound: Sound | null = null
 let gov: Governor | null = null
 let mode: QualityMode = (localStorage.getItem(QKEY) as QualityMode) || 'auto'
-let viewPref: 'first' | 'third' = (localStorage.getItem(VKEY) as 'first' | 'third') || 'first'
+let viewPref: 'first' | 'third' = (localStorage.getItem(VKEY) as 'first' | 'third') || 'third'   // v21: 캐릭터가 보이는 뒷모습이 기본, 1인칭은 고르면
 let last = 0, raf = 0, toastTimer = 0, msgTimer = 0, zoneTimer = 0
+let journeyStart = 0
 const showFps = new URLSearchParams(location.search).has('fps')
 
 // 아이콘 채우기
@@ -57,23 +67,42 @@ $('btn-start').addEventListener('click', async () => {
   if (!loaded) return
   $('btn-start').setAttribute('disabled', '')
   sound = new Sound(loaded.sounds)
+  voice.unlock()                          // 아이폰: 첫 터치 안에서 음성도 깨워 둔다
   const unlocking = sound.unlock()        // 터치 이벤트 안에서 바로 호출(아이폰 소리 허용)
-  startWorld(loaded)
+  // v17: 고른 아이의 그림(대개 타이틀에서 미리 받아 둠). 못 받으면 동자승으로 간다.
+  const ch = pickedChar(); let pc: PlayerChar | undefined
+  const pl = loadChar(ch.id)
+  if (pl) { try { pc = { images: await pl, cfgs: charCfg(ch.id), h: ch.h } } catch { toast('그림을 받지 못해 동자승으로 떠납니다') } }
+  startWorld(loaded, pc)
   await unlocking.catch(() => {})
   sound.startLoops()
   syncSoundUi()
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
+  journeyStart = performance.now(); journeyQuiz.length = 0
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
   setTimeout(() => { sound?.chime(); bubble('알아차림의 숲으로 들어갑니다') }, 900)
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
 })
 
-function startWorld(l: Loaded) {
+function startWorld(l: Loaded, pc?: PlayerChar) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
-  world = new World($<HTMLCanvasElement>('scene'), l, tier)
-  world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다'); bump($('lotus-chip')) }
+  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc)
+  world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); bump($('lotus-chip')); addCredit(1) }
+  // v13 아이템
+  world.onItem = k => {
+    sound?.lotus(); if (k !== 'scroll') toast(ITEM_INFO[k].text, 3200); bump($('lotus-chip')); addCredit(ITEM_INFO[k].credit)
+    if (k === 'golden' || k === 'gem') sound?.chime()
+    if (k === 'scroll') openScroll()
+  }
+  world.onShield = () => toast('마음의 방패가 장애물을 넘게 도와주었습니다', 2600)
   world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
+  world.life.onFlock = () => sound?.chirp(2 + Math.floor(Math.random() * 3))
+  world.squirrels.onRun = () => sound?.chirp(1)
+  world.hares.onRun = () => toast('산토끼 한 마리가 숲으로 깡충 뛰어갑니다', 2400)
+  world.pheasants.onRun = () => toast('꿩 한 마리가 푸드득 날아오릅니다', 2400)
+  world.raccoons.onRun = () => toast('너구리 한 마리가 종종걸음으로 숲에 숨습니다', 2400)
+  world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
   world.onArrive = () => { sound?.bell(); setWalkUi(); void gate.arrive() }
   world.onLost = () => { cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
@@ -82,9 +111,19 @@ function startWorld(l: Loaded) {
     if (world.onBridge) sound?.stepWood(); else sound?.step()
   }
   let bridgeSaid = false
-  world.onZone = i => { zoneCard(i); if (i === 4 || i === 5) sound?.chime(); if (i === 0) bridgeSaid = false }
+  world.onZone = i => {
+    zoneCard(i); if (i === 4 || i === 5 || i >= INNER_ZONE) sound?.chime(); if (i === 0) bridgeSaid = false
+    if (i === INNER_ZONE) toast('일주문을 지나 경내로 들어섭니다', 3000)
+  }
+  world.onCourtyard = () => { void courtyard() }
   world.onBridgeEnter = () => { if (!bridgeSaid) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
   world.onKeeperSeen = () => toast('일주문 앞에 도인이 서 있습니다', 3000)
+  // v10 장애물 안내(꾸짖지 않고, 어떻게 하면 되는지만)
+  const OB_NEAR = { rock: '앞에 바윗돌 · 화면을 톡 치면 뛰어넘습니다', log: '길을 가로지른 나무 · 톡 쳐서 뛰어넘으세요', puddle: '물웅덩이 · 톡 쳐서 뛰어넘으면 젖지 않아요', bigtree: '큰 나무가 쓰러져 길을 막았습니다 · 합장해 보세요' }
+  world.onObstacleNear = o => toast(OB_NEAR[o.kind], 3200)
+  world.onBlocked = o => bubble(o.kind === 'bigtree' ? '너무 높아 넘을 수 없습니다 · 합장해 보세요' : '톡 쳐서 뛰어넘거나 옆으로 돌아가세요', 2400)
+  world.onPuddle = () => { sound?.step(); bubble('철벅! 발이 조금 젖었습니다', 1800) }
+  world.onLand = () => sound?.step()
   world.keeper.onDeepest = () => sound?.chime()
   world.player.onBow = () => sound?.chime()
   world.bobScale = localStorage.getItem(BKEY) === '0' ? 0 : 1
@@ -92,19 +131,34 @@ function startWorld(l: Loaded) {
   const resize = () => world?.resize(window.innerWidth, window.innerHeight)
   window.addEventListener('resize', resize); resize()
   world.warmup()
-  world.walking = true
+  world.walking = false
   setWalkUi(); syncViewUi()
+  setTimeout(() => showHint(), 1600)
+  let wasAuto = false, lastRays = -1
   last = performance.now()
   gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); resize(); syncQualityUi() })
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
     const dt = Math.min(0.05, (now - last) / 1000); last = now
     if (document.hidden || !world || !gov) return
+    keyDrive(dt)
     world.update(dt)
+    // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
+    const isAuto = world.autoTo >= 0
+    if (wasAuto && !isAuto) { bubble('손가락으로 밀어 경내를 걸어 보세요', 3200) }
+    wasAuto = isAuto
     gov.sample(dt, mode === 'auto', world.tier)
-    const left = Math.max(0, Math.round(GATE_D - world.d))
+    const inner = world.stage === 2
+    const left = Math.max(0, Math.round((inner ? PAGODA_D : GATE_D) - world.d))
     $('dist').textContent = world.arrived ? '도착' : `${left}m`
-    $('progress-bar').style.width = `${Math.min(100, world.d / STOP_D * 100)}%`
+    const prog = inner ? (world.d - STOP_D) / (STOP2_D - STOP_D) : world.d / STOP_D
+    $('progress-bar').style.width = `${Math.max(0, Math.min(100, prog * 100))}%`
+    $('passage').style.opacity = world.passage > 0.002 ? world.passage.toFixed(3) : '0'
+    // v11 햇살: 해(앞쪽)를 바라볼 때, 나무가 많은 구간에서 더 진하게. 낮은 화질에서는 끈다
+    const zi = ZONES_SUN[Math.min(ZONES_SUN.length - 1, zoneIndex(world.d))]
+    const face = Math.max(0, Math.cos(world.yaw))
+    const rays = world.tier === 'low' ? 0 : zi * face * face * (world.arrived ? 0.5 : 1)
+    if (Math.abs(rays - lastRays) > 0.02) { $('rays').style.opacity = rays.toFixed(2); lastRays = rays }
     if (gov.fps) {
       const s = world.stats()
       const txt = `${Math.round(gov.fps)} fps · ${TIER_LABEL[s.tier]} · ${s.w}×${s.h}`
@@ -118,21 +172,17 @@ function startWorld(l: Loaded) {
 }
 function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 
-// ── 조작 ──
-function setWalkUi() {
-  const w = !!world?.walking
-  const b = $('btn-walk')
-  b.innerHTML = (w ? ICON.pause : ICON.play) + `<span>${w ? '멈추기' : '걷기'}</span>`
-  b.setAttribute('aria-pressed', w ? 'true' : 'false')
-  b.classList.toggle('on', w)
-}
+// ── 조작(v9): 화면 아무 곳에 손가락을 대고 끌기 ──
+// · 위로 밀면 걷기, 더 밀면 달리기, 손을 떼면 멈춤
+// · 옆으로 끌면 끈 만큼 몸이 돈다(스크롤하듯, 계속 끌면 한 바퀴 돌아 뒤도 봄)
+// · 대각선 = 돌면서 걷기. 누른 자리에 반투명 원이 나타나 지금 상태(걷기·달리기)를 보여 준다
+function setWalkUi() { $('stick').classList.toggle('show', !!drag && !drag.turnOnly) }
 function syncViewUi() {
   const fpv = world?.view === 'first'
   const b = $('btn-view')
   b.innerHTML = (fpv ? ICON.person : ICON.eye) + `<span>${fpv ? '뒷모습' : '내 눈으로'}</span>`
   b.setAttribute('aria-label', fpv ? '뒷모습 보기' : '1인칭 시점')
 }
-$('btn-walk').addEventListener('click', () => { if (!world || world.arrived) return; world.walking = !world.walking; setWalkUi() })
 $('btn-view').addEventListener('click', () => {
   if (!world) return
   world.view = world.view === 'first' ? 'third' : 'first'
@@ -142,55 +192,189 @@ $('btn-hapjang').addEventListener('click', async () => {
   if (!world || world.player.clip === 'hapjang') return
   $('btn-hapjang').setAttribute('disabled', '')
   bubble('합장합니다')
+  const tree = !!world.nearTree()
   await world.hapjang()
+  // v10: 큰 쓰러진 나무 앞에서 합장하면 길이 열린다
+  if (tree && world.openTree()) { sound?.chime(); toast('쓰러진 나무가 비켜나 길이 열렸습니다', 3000) }
   $('btn-hapjang').removeAttribute('disabled')
 })
-const nudge = (dir: number) => { if (world) world.targetX = Math.max(-LANE, Math.min(LANE, world.targetX + dir * LANE)) }
-$('btn-left').addEventListener('click', () => nudge(-1))
-$('btn-right').addEventListener('click', () => nudge(1))
-// 화면 밀기(스와이프): 좌우 = 길 안에서 옮겨 걷기, 위 = 걷기, 아래 = 멈추기
-let sx = 0, sy = 0, st = 0
+const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): 화면 폭(약 390px)을 끌면 약 235°
+const WALK_PX = 22, RUN_PX = 70, KNOB_MAX = 40   // v10.1: 달리기를 더 쉽게(95→70px) · v21 원이 작아져 손잡이 이동 62→40
+// v21: 걷기 원은 화면 아래쪽(STICK_ZONE 아래)에서만 생긴다 → 엄지가 캐릭터를 덜 가림. 위쪽을 끌면 몸만 돈다
+const STICK_ZONE = 0.55
+let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean } | null = null
+let hintTimer = 0
+const canDrive = () => !!world && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
+function showHint(ms = 7000) {
+  const el = $('hint'); el.classList.add('show')
+  clearTimeout(hintTimer); hintTimer = window.setTimeout(() => el.classList.remove('show'), ms)
+}
+function hideHint() { clearTimeout(hintTimer); $('hint').classList.remove('show') }
 const stage = $('scene')
-stage.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = performance.now() })
-stage.addEventListener('pointerup', e => {
-  const dx = e.clientX - sx, dy = e.clientY - sy
-  if (performance.now() - st > 700 || Math.hypot(dx, dy) < 36 || !world || world.arrived) return
-  if (Math.abs(dx) > Math.abs(dy)) nudge(dx > 0 ? 1 : -1)
-  else { world.walking = dy < 0; setWalkUi() }
+// v10 점프: 화면을 톡 치면(짧게 눌렀다 떼기) 점프. 한 손가락으로 걷는 중에는 다른 손가락으로 톡
+const tryJump = () => { if (world && canDrive()) world.jump() }
+stage.addEventListener('pointerdown', e => {
+  if (!world) return
+  if (drag) { if (e.pointerId !== drag.id) tryJump(); return }
+  const turnOnly = e.clientY < window.innerHeight * STICK_ZONE
+  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX, t: performance.now(), moved: 0, turnOnly }
+  try { stage.setPointerCapture(e.pointerId) } catch {}
+  const st = $('stick'); st.style.left = `${e.clientX}px`; st.style.top = `${e.clientY}px`
+  $('stick-knob').style.transform = ''; st.classList.remove('walk', 'run'); setWalkUi()
+  hideHint()
 })
+stage.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id || !world) return
+  const dx = e.clientX - drag.lx; drag.lx = e.clientX
+  drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.ox, e.clientY - drag.oy))
+  const ok = canDrive()
+  if (ok) world.yaw += dx * TURN
+  const up = drag.turnOnly ? 0 : drag.oy - e.clientY
+  world.walking = ok && up > WALK_PX
+  world.running = world.walking && up > RUN_PX
+  let kx = e.clientX - drag.ox, ky = e.clientY - drag.oy; const r = Math.hypot(kx, ky)
+  if (r > KNOB_MAX) { kx *= KNOB_MAX / r; ky *= KNOB_MAX / r }
+  $('stick-knob').style.transform = `translate(${kx}px, ${ky}px)`
+  $('stick').classList.toggle('walk', world.walking && !world.running); $('stick').classList.toggle('run', world.running)
+})
+const endDrag = (e: PointerEvent) => {
+  if (!drag || e.pointerId !== drag.id) return
+  const tap = e.type === 'pointerup' && performance.now() - drag.t < 280 && drag.moved < 14
+  drag = null; setWalkUi()
+  if (tap) tryJump()
+  if (world) { world.walking = false; world.running = false }
+}
+stage.addEventListener('pointerup', endDrag)
+stage.addEventListener('pointercancel', endDrag)
+// 키보드(컴퓨터): ↑ 걷기, Shift+↑ 달리기, ←→ 몸 돌리기, h 합장, v 시점
+const keys = new Set<string>()
 window.addEventListener('keydown', e => {
-  if (!world || gate.phase !== 'idle') return
-  if (e.key === 'ArrowLeft') nudge(-1)
-  else if (e.key === 'ArrowRight') nudge(1)
-  else if (e.key === ' ') { $('btn-walk').click(); e.preventDefault() }
-  else if (e.key === 'h') $('btn-hapjang').click()
+  if (!world) return
+  if (e.key === 'h' && gate.phase === 'idle') $('btn-hapjang').click()
+  else if (e.key === ' ') { tryJump(); e.preventDefault() }
   else if (e.key === 'v') $('btn-view').click()
+  else if (/^Arrow/.test(e.key) || e.key === 'Shift') { keys.add(e.key); e.preventDefault() }
 })
+let keyWalk = false
+window.addEventListener('keyup', e => { keys.delete(e.key) })
+function keyDrive(dt: number) {
+  if (!world || drag) return
+  const ok = canDrive()
+  if (ok) world.yaw += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * 1.8 * dt
+  // ↑ 를 누르고 있는 동안만 걷기(키를 떼면 멈춤). 키를 쓰지 않을 때는 걷기 상태를 건드리지 않는다
+  const up = ok && keys.has('ArrowUp')
+  if (up || keyWalk) { world.walking = up; world.running = up && keys.has('Shift'); keyWalk = up }
+}
 // ── 제1관문(일주문) ──
+// v12 도인 목소리
+const voice = new Voice()
+voice.onSpeaking = on => sound?.duck(on)
+$('btn-listen').classList.toggle('hide', !voice.available)
+$<HTMLInputElement>('opt-voice').checked = voice.on
+$<HTMLInputElement>('opt-voice').addEventListener('change', e => voice.setOn((e.target as HTMLInputElement).checked))
+;(window as unknown as { __voice: Voice }).__voice = voice
 const gate = createGateUi({
   world: () => world,
   sound: () => sound,
+  voice: () => voice,
   toast,
   onPhase: syncAsk,
-  onAgain: () => {
+  onFinish: showFinish,
+  onEnter: () => {
     if (!world) return
-    gate.reset(); world.restart(); world.walking = true
-    if (viewPref === 'first') setTimeout(() => { if (world && !world.arrived) { world.view = 'first'; syncViewUi() } }, 2500)
-    else world.view = 'third'
-    setWalkUi(); syncViewUi()
+    // 도인이 다시 합장하며 배웅하고, 수행자는 열린 문 안으로 걸어 들어간다
+    gate.reset()
+    world.keeper.reset(); world.keeper.bow()
+    bubble('도인이 합장하며 배웅합니다', 2600)
+    world.enterGate(); setWalkUi()
   },
 })
+function walkAgain() {
+  if (!world) return
+  gate.reset(); world.restart()
+  setTimeout(() => showHint(5000), 1200)
+  journeyStart = performance.now(); journeyQuiz.length = 0
+  $('finish').classList.add('hide'); $('btn-journey').classList.add('hide')
+  if (viewPref === 'first') setTimeout(() => { if (world && !world.arrived) { world.view = 'first'; syncViewUi() } }, 2500)
+  else world.view = 'third'
+  setWalkUi(); syncViewUi()
+}
+// ── v8: 경내 석탑 마당 도착 → 석탑 앞 합장 → 여정 마침 ──
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+async function courtyard() {
+  if (!world) return
+  sound?.bell(); setWalkUi()
+  document.body.dataset.gate = 'finish'
+  await sleep(900)
+  bubble('천왕문 앞 큰스님께 두 손 모아 예를 올립니다', 2800)
+  await world.hapjang()
+  await sleep(600)
+  if (!world || world.stage !== 2 || !world.arrived) return
+  // v14 제2관문: 석탑에 새겨진 물음 → 풀면 여정 마침 카드
+  void gate.arrive2()
+}
+function showFinish() {
+  if (!world) return
+  document.body.dataset.gate = 'finish'
+  const sec = Math.round((performance.now() - journeyStart) / 1000)
+  $('finish-lotus').textContent = `${world.lotusCount} / ${world.lotusTotal}송이`
+  $('finish-credit').textContent = `+${journeyCredit()}`
+  $('finish-time').textContent = sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`
+  $('finish').classList.remove('hide')
+  addJournal({ at: new Date().toISOString(), sec, lotus: world.lotusCount, credit: journeyCredit() })
+  // v20 서버에 여정 저장(끊겨 있으면 기기에 두었다가 다음에)
+  sendJourney({ sec, lotus: world.lotusCount, items: { ...world.items.got }, char: pickedChar().id, ver: __VER__, quiz: journeyQuiz.slice(0, 4) })
+}
+$('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
+$('btn-finish-again').addEventListener('click', walkAgain)
+$('btn-journey').addEventListener('click', () => { $('btn-journey').classList.add('hide'); $('finish').classList.remove('hide') })
 function syncAsk(p: Phase) {
   const b = $('btn-ask')
   const show = (p === 'asking' || p === 'done') && !gate.sheetOpen
   b.classList.toggle('hide', !show)
-  b.textContent = p === 'done' ? '풀이 보기 · 다시 걷기' : '물음 다시 보기'
+  b.textContent = p === 'done' ? (gate.mode === 1 ? '풀이 보기 · 문 안으로' : '풀이 보기 · 여정 마치기') : '물음 다시 보기'
 }
 $('btn-ask').addEventListener('click', () => { gate.reopen(); syncAsk(gate.phase) })
 
 // ── 설정(소리·화질) ──
 $('btn-settings').addEventListener('click', () => { syncSoundUi(); syncQualityUi(); $('perf-now').textContent = '지금: 측정 중…'; $('settings').classList.remove('hide') })
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hide'))
+// ── v13 수행 주머니 · 크레딧(지금은 이 기기에만 저장. 서버 연결은 나중에) ──
+const CKEY = 'gow.credits'
+const localCredit = () => +(localStorage.getItem(CKEY) || 0)
+/** v20 서버에 기록이 있으면 서버 합계 + 아직 못 보낸 여정, 없으면 이 기기 합계 */
+const totalCredit = () => {
+  const m = getMe(); if (!m) return localCredit()
+  return m.credits + pendingCredit(j => j.lotus + (j.items.golden ?? 0) * ITEM_INFO.golden.credit + (j.items.gem ?? 0) * ITEM_INFO.gem.credit)
+}
+function addCredit(n: number) { if (n > 0) localStorage.setItem(CKEY, String(localCredit() + n)) }
+const journeyCredit = () => world ? world.lotusCount + world.items.credits : 0
+const BAG: ItemKind[] = ['golden', 'gem', 'shield', 'wind', 'scroll']
+const iconUrl = {} as Record<ItemKind, string>
+function openBag() {
+  if (!world) return
+  const ul = $('bag-list'); ul.innerHTML = ''
+  const row = (img: string, name: string, sub: string, has: boolean) => {
+    const li = document.createElement('li'); if (!has) li.className = 'none'
+    li.innerHTML = `${img}<div><span></span><b></b></div>`
+    li.querySelector('span')!.textContent = name; li.querySelector('b')!.textContent = sub; ul.appendChild(li)
+  }
+  row(`<span class="bag-lotus">${ICON.lotus}</span>`, '작은 연꽃', `${world.lotusCount} / ${world.lotusTotal}송이`, world.lotusCount > 0)
+  for (const k of BAG) {
+    iconUrl[k] ??= iconCanvas(k).toDataURL()
+    const n = world.items.got[k]
+    const sub = k === 'shield' ? (n ? `남은 방패 ${world.shields}` : '아직 못 찾음') : k === 'wind' ? (world.boostT > 0 ? `${Math.ceil(world.boostT)}초 남음` : n ? '지나간 바람' : '아직 못 찾음') : n ? `${n}개` : '아직 못 찾음'
+    row(`<img src="${iconUrl[k]}" alt="">`, ITEM_INFO[k].name, sub, n > 0)
+  }
+  $('bag-credit').textContent = `+${journeyCredit()}`
+  $('bag-credit-all').textContent = `(지금까지 모두 ${totalCredit()})`
+  $('bag').classList.remove('hide')
+}
+$('lotus-chip').addEventListener('click', openBag)
+$('btn-close-bag').addEventListener('click', () => $('bag').classList.add('hide'))
+let scrollN = 0
+function openScroll() { $('scroll-text').textContent = TEACHINGS[scrollN++ % TEACHINGS.length]; $('scroll').classList.remove('hide'); voice.say($('scroll-text').textContent!) }
+$('btn-scroll-close').addEventListener('click', () => $('scroll').classList.add('hide'))
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').classList.add('hide') })
 for (const c of ['music', 'nature', 'sfx'] as Channel[]) {
   $<HTMLInputElement>(`vol-${c}`).addEventListener('input', e => sound?.setVol(c, +(e.target as HTMLInputElement).value / 100))
@@ -217,3 +401,18 @@ $<HTMLInputElement>('opt-bob').addEventListener('change', e => {
   localStorage.setItem(BKEY, on ? '1' : '0'); if (world) world.bobScale = on ? 1 : 0
 })
 $('btn-reload').addEventListener('click', () => location.reload())
+
+// v15 첫 화면 메뉴(세계지도·수행일지·보관함·설정 등)
+const pickedChar = setupCharPick($('char-pick'))
+setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit })
+
+// ── v20 서버 연결: 회원 표시 · 밀린 기록 보내기 ──
+onMe(m => {
+  const el = $('member-line')
+  el.classList.toggle('hide', !m)
+  if (m) el.textContent = m.member ? `${m.nickname ? m.nickname + ' 님 · ' : ''}원브레인월드 회원 · 크레딧 ${totalCredit()}` : `손님으로 걷는 중 · 크레딧 ${totalCredit()}`
+})
+void initNet().then(err => {
+  if (err) toast(err === 'ticket_expired' ? '입장권 시간이 지났습니다. 트레이닝센터에서 다시 들어와 주세요' : '회원 확인을 못 했습니다. 손님으로 걷고, 기록은 이 기기에 둡니다', 3600)
+})
+
