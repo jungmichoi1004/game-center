@@ -467,6 +467,19 @@
     "atlasW": 992,
     "atlasH": 960,
     "hold": 2
+   },
+   "climb": {
+    "fw": 216,
+    "fh": 464,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.5187,
+    "feetY": 0.0216,
+    "charH": 0.8036,
+    "atlasW": 864,
+    "atlasH": 928
    }
   },
   "nun": {
@@ -634,6 +647,19 @@
     "atlasW": 1120,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 284,
+    "fh": 476,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.4771,
+    "feetY": 0.021,
+    "charH": 0.7834,
+    "atlasW": 1136,
+    "atlasH": 952
    }
   },
   "bigmonk": {
@@ -681,6 +707,19 @@
     "atlasW": 1312,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 304,
+    "fh": 472,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.5112,
+    "feetY": 0.0212,
+    "charH": 0.79,
+    "atlasW": 1216,
+    "atlasH": 944
    }
   }
  }
