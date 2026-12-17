@@ -90,6 +90,19 @@
   "atlasW": 816,
   "atlasH": 928
  },
+ "danho": {
+  "fw": 228,
+  "fh": 464,
+  "cols": 4,
+  "rows": 2,
+  "frames": 8,
+  "fps": 2.4,
+  "anchorX": 0.4986,
+  "feetY": 0.0216,
+  "charH": 0.9483,
+  "atlasW": 912,
+  "atlasH": 928
+ },
  "bosal": {
   "fw": 212,
   "fh": 464,

@@ -77,7 +77,7 @@ export const KEEPERS: KeeperDef[] = [
   { id: 'beggar', short: '걸인 노인', h: 1.68 },
   { id: 'lantern', short: '등불 든 학승', h: 1.74 },
   { id: 'woodcutter', short: '나무꾼 노인', h: 1.7 },
-  { id: 'seonmonk', short: '선방 노스님', h: 1.74 },
+  { id: 'danho', short: '단호스님', h: 1.7 },   // 혜화 님: 허름한 승복에 늘 웃는 통통한 선 수행자(선방 노스님 그림 seonmonk 은 남겨 둠)
   { id: 'bosal', short: '보살 할머니', h: 1.58 },
   { id: 'gangbaek', short: '강백 스님', h: 1.76 },
   { id: 'seonsa', short: '큰 선사', h: 1.8 },

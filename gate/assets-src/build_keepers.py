@@ -5,7 +5,7 @@ import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_child import atlas, RAW, CLIENT
 
-IDS = ['oldmonk', 'wanderer', 'nun', 'beggar', 'lantern', 'woodcutter', 'seonmonk', 'bosal', 'gangbaek', 'seonsa']
+IDS = ['oldmonk', 'wanderer', 'nun', 'beggar', 'lantern', 'woodcutter', 'seonmonk', 'danho', 'bosal', 'gangbaek', 'seonsa']
 if __name__ == '__main__':
     out = {}
     for k in IDS:
