@@ -717,3 +717,37 @@ body.racing #btn-rest, body.racing #btn-people { display:none; }
 body[data-hidden="1"] #scene { filter:sepia(.28) saturate(1.35) hue-rotate(-8deg) brightness(1.06) !important; }
 body[data-hidden="1"] #fx { background:radial-gradient(ellipse at 50% 20%, rgba(255,226,150,.28), rgba(255,226,150,0) 60%); }
 #garden .sheet h2, #tree .sheet h2 { position:sticky; top:-18px; z-index:2; background:var(--paper); margin:-18px -20px 10px; padding:18px 20px 4px; }
+
+/* v33 아바타와 기념사진 */
+#selfie { position:fixed; inset:0; z-index:36; display:flex; flex-direction:column; background:#1d150f; color:#fff3dc; padding-top:env(safe-area-inset-top); }
+#sf-head { position:relative; text-align:center; padding:8px 44px 6px; background:#2a1e15; }
+#sf-dots { display:flex; justify-content:center; gap:10px; margin:2px 0 4px; }
+#sf-dots i { width:9px; height:9px; border-radius:50%; background:#6e5f50; } #sf-dots i.on { background:#f0be5a; }
+#sf-title { margin:0; font-size:19px; font-weight:800; } #sf-sub { margin:2px 0 0; font-size:13px; opacity:.85; }
+#sf-close { position:absolute; right:8px; top:8px; width:38px; height:38px; border:0; border-radius:50%; background:rgba(255,255,255,.12); font-size:18px; }
+#sf-stage { position:relative; flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:6px; }
+#sf-cv, #sf-done { max-width:100%; max-height:100%; aspect-ratio:9/16; border-radius:10px; touch-action:none; box-shadow:0 4px 18px rgba(0,0,0,.4); -webkit-touch-callout:default; user-select:auto; -webkit-user-select:auto; }
+#sf-stage.flash::after { content:''; position:absolute; inset:0; background:#fff; animation:sfflash .3s ease-out forwards; }
+@keyframes sfflash { from { opacity:.9 } to { opacity:0 } }
+#sf-wait { position:absolute; left:50%; top:45%; transform:translate(-50%,-50%); padding:12px 18px; border-radius:14px; background:rgba(0,0,0,.62); font-size:16px; font-weight:700; text-align:center; max-width:80%; }
+#sf-panel { background:#2a1e15; padding:10px 14px max(12px, env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px; }
+.sf-step { display:flex; flex-direction:column; gap:8px; }
+.sf-grid { display:flex; gap:8px; overflow-x:auto; padding:4px 2px; }
+.sf-grid button, .sf-soon { position:relative; flex:0 0 auto; width:84px; border:2px solid transparent; border-radius:12px; background:rgba(255,255,255,.08); padding:4px 2px 6px; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:12px; }
+.sf-grid button.on { border-color:#f0be5a; background:rgba(240,190,90,.2); }
+.sf-grid img { width:72px; height:96px; object-fit:cover; object-position:top; border-radius:8px; }
+.sf-friends img { object-fit:contain; height:92px; }
+.sf-grid b { position:absolute; right:-4px; top:-4px; width:22px; height:22px; border-radius:50%; background:#c8462a; color:#fff; font-size:13px; display:flex; align-items:center; justify-content:center; }
+.sf-soon { justify-content:center; height:126px; border:2px dashed rgba(255,255,255,.25); background:none; color:#bcae98; text-align:center; line-height:1.4; }
+.sf-main { min-height:50px; border:0; border-radius:25px; background:#c0502c; color:#fff; font-size:17px; font-weight:800; flex:1; }
+.sf-ghost { min-height:44px; border:1.5px solid rgba(255,230,190,.55); border-radius:22px; background:rgba(255,255,255,.06); color:#ffeccb; font-size:14.5px; font-weight:700; padding:0 12px; flex:1; }
+.sf-link { border:0; background:none; color:#d8c6a8; font-size:14px; text-decoration:underline; min-height:34px; }
+.sf-row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+.sf-small .sf-ghost { min-height:38px; font-size:13.5px; }
+.sf-shutter { flex:0 0 76px; height:76px; border-radius:50%; border:6px solid #fff; background:#fff; box-shadow:inset 0 0 0 5px #2a1e15; }
+.sf-note { margin:0; text-align:center; font-size:13px; color:#d8c6a8; }
+.sf-sliders { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px 14px; font-size:13px; }
+.sf-sliders label { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.sf-sliders input { flex:1; min-width:0; accent-color:#f0a050; }
+#sf-msg { margin:0; min-height:0; text-align:center; font-size:13.5px; color:#ffd6a0; }
+#sf-msg:empty { display:none; }
