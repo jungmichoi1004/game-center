@@ -67,6 +67,22 @@ export const WORLDS: WorldDef[] = [
 ]
 export const WORLD_N = WORLDS.length
 
+/** v27.1 세계마다 다른 문지기(혜화 님: 노스님·걸인 등 한국 정서, 불교 중심). id = 그림 이름(kbow_{id}.webp), h = 키(m).
+ *  그림이 아직 없으면 제1세계 도인 그림으로 서 있고 이름만 바뀐다. 천왕문 큰스님은 모든 세계 같음 */
+export interface KeeperDef { id: string; short: string; h: number }
+export const KEEPERS: KeeperDef[] = [
+  { id: 'oldmonk', short: '노스님', h: 1.74 },
+  { id: 'wanderer', short: '탁발 스님', h: 1.76 },
+  { id: 'nun', short: '비구니 스님', h: 1.66 },
+  { id: 'beggar', short: '걸인 노인', h: 1.68 },
+  { id: 'lantern', short: '등불 든 학승', h: 1.74 },
+  { id: 'woodcutter', short: '나무꾼 노인', h: 1.7 },
+  { id: 'seonmonk', short: '선방 노스님', h: 1.74 },
+  { id: 'bosal', short: '보살 할머니', h: 1.58 },
+  { id: 'gangbaek', short: '강백 스님', h: 1.76 },
+  { id: 'seonsa', short: '큰 선사', h: 1.8 },
+]
+
 const CUR = 'gow.world', OPEN = 'gow.open'
 const num = (k: string, d: number) => { const v = Number(localStorage.getItem(k)); return Number.isInteger(v) && v >= 1 && v <= WORLD_N ? v : d }
 /** 열린 세계 수(1 = 제1세계만) */

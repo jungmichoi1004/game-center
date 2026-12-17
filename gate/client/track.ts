@@ -40,11 +40,17 @@ function keyed<T extends number[]>(keys: T[], d: number, i: number) {
   }
   return keys[keys.length - 1][i]
 }
-export const gradeAt = (d: number) => keyed(GRADE, d, 1)
+/** v27.1 절벽 오르기 구간의 기울기(높이/거리) — 구간 밖은 0 */
+export function climbGrade(d: number) { for (const c of PATH.climbs ?? []) if (d > c[0] && d < c[1]) return c[2] / (c[1] - c[0]); return 0 }
+/** 절벽 오르기 중인가(구간 앞뒤 조금 여유) */
+export const inClimb = (d: number, pad = 0) => (PATH.climbs ?? []).some(c => d > c[0] - pad && d < c[1] + pad)
+export const gradeAt = (d: number) => keyed(GRADE, d, 1) + climbGrade(d)
 const flatW = (d: number, x: number) => FLAT.length ? keyed(FLAT, d, x < 0 ? 1 : 2) : FLAT_W
 const steepW = (d: number, x: number) => STEEP.length ? keyed(STEEP, d, x < 0 ? 1 : 2) : 16
 /** 그 자리에서 걸을 수 있는 옆 거리(좁은 벼랑길·동굴은 좁게). 없으면 -1 */
-export function narrowAt(d: number) { for (const n of PATH.narrow ?? []) if (d > n[0] && d < n[1]) return n[2]; return -1 }
+export function narrowAt(d: number) {
+  if (inClimb(d, 0.3)) return 0.75
+  for (const n of PATH.narrow ?? []) if (d > n[0] && d < n[1]) return n[2]; return -1 }
 function curvature(d: number) {
   let k = 0
   for (const t of TURNS) if (d > t.s && d < t.s + t.len) k += (t.deg * Math.PI / 180) * (1 - Math.cos(2 * Math.PI * (d - t.s) / t.len)) / t.len

@@ -26,7 +26,7 @@ const FILES = [w1, w2, w3, w4, w5, w6, w7, w8, w9, w10]
 const banks = FILES.map(f => (f.questions as Question[]).filter(q => LIVE.has(q.status)))
 export let BANK: Question[] = banks[0]
 /** 지금 세계의 이름·제1관문 이름(gateui 가 읽는다) */
-export const WORLD1 = { name: w1.name, gate: w1.gate }
+export const WORLD1 = { name: w1.name, gate: w1.gate, keeper: '도인' }
 export function useWorldBank(n: number) {
   const f = FILES[n - 1] ?? w1
   BANK = banks[n - 1] ?? banks[0]; WORLD1.name = f.name; WORLD1.gate = f.gate

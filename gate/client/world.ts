@@ -13,7 +13,7 @@ import { Items, type ItemKind } from './items'
 import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D, GATE2_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
-import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW } from './track'
+import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade } from './track'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** v9: 달리기 빠르기(걷기의 배수) — 걷기 영상도 같은 배율로 빨라져 발이 미끄러지지 않는다 */
@@ -160,6 +160,9 @@ function rockCanvas() {
   return cv
 }
 
+/** v27.1 세계별 문지기 그림 */
+export interface KeeperArt { img: HTMLImageElement; cfg: unknown; h: number }
+
 interface Lotus { g: THREE.Group; flower: THREE.Sprite; glow: THREE.Sprite; d: number; x: number; state: 0 | 1 | 2; f: number }
 
 export class World {
@@ -241,6 +244,7 @@ export class World {
   /** v27 길 안내(벼랑길·징검다리 등)를 처음 지날 때 */
   onPathNote: ((text: string) => void) | null = null
   private noteI = 0
+  private wasClimb = false
   private keeperSeen = false
 
   private time = 0
@@ -326,7 +330,7 @@ export class World {
   private ambT = 0
   private bowPending: (() => void) | null = null
 
-  constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier, char?: PlayerChar, terr?: TerrainImgs) {
+  constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier, char?: PlayerChar, terr?: TerrainImgs, keeperArt?: KeeperArt) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
     this.tier = tier; this.cfg = TIERS[tier]
     const img = loaded.images
@@ -356,14 +360,42 @@ export class World {
     // 흙길: 다리 구간은 비우고 앞뒤 두 토막(무늬가 이어지도록 v 오프셋 맞춤)
     const pd0 = D_MIN, pd1 = PLAZA.d0 + 1
     const roadMask = edgeMask(128, 4, 0.2, 0)
-    // v8: 다리 구간과 연못 가운데 돌길 구간은 흙길을 비운다
-    for (const [a0, a1] of [[pd0, BRIDGE.d0 + 0.4], [BRIDGE.d1 - 0.4, POND.d0 - 0.3], [POND.d1 + 0.3, pd1]]) {
-      const t = mkTex(img.path, { wrapT: THREE.RepeatWrapping, aniso })
-      t.repeat.set(1, (a1 - a0) / GL); t.offset.y = ((a0 - pd0) / GL) % 1
-      const road = new THREE.Mesh(ribbon(a0, a1, -GW / 2, GW / 2, 0.02, 0.5), new THREE.MeshBasicMaterial({
-        map: t, transparent: true, alphaMap: roadMask, depthWrite: false, opacity: PATH.road ?? 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
+    // v8: 다리 구간과 연못 가운데 돌길 구간은 흙길을 비운다. v27.1 절벽 오르기 구간도 비우고, 조각들은 한 묶음(그리기 1번)
+    {
+      const cuts: [number, number][] = [[BRIDGE.d0 + 0.4, BRIDGE.d1 - 0.4] as [number, number], [POND.d0 - 0.3, POND.d1 + 0.3] as [number, number], ...(PATH.climbs ?? []).map(c => [c[0] - 0.15, c[1] + 0.15] as [number, number])].sort((a, b) => a[0] - b[0])
+      const pieces: [number, number][] = []; let at = pd0
+      for (const [c0, c1] of cuts) { if (c0 > at + 0.5) pieces.push([at, c0]); at = Math.max(at, c1) }
+      if (pd1 > at + 0.5) pieces.push([at, pd1])
+      // 좁은 길(벼랑길·동굴)은 흙길도 좁게
+      const half = (d: number) => { const n = narrowAt(d); return n > 0 ? Math.min(GW / 2, n + 1.1) : GW / 2 }
+      const rt = PATH.roadTex, tileL = rt ? rt[1] : GL
+      const geos = pieces.map(([a0, a1]) => {
+        const g = ribbon(a0, a1, d => -half(d), d => half(d), 0.02, 0.5, tileL)
+        const uv = g.attributes.uv as THREE.BufferAttribute
+        for (let i = 0; i < uv.count; i++) { uv.setY(i, uv.getY(i) + (a0 - pd0) / tileL); if (rt) uv.setX(i, uv.getX(i) * GW / rt[1]) }
+        return g
+      })
+      const src = !rt ? img.path : rt[0] === 'paving' ? pavingCanvas() : terr?.road ?? img.path
+      const t = mkTex(src, { wrapS: rt ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: THREE.RepeatWrapping, aniso })
+      const road = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshBasicMaterial({
+        map: t, color: PATH.roadTint ?? '#ffffff', transparent: true, alphaMap: roadMask, depthWrite: false, opacity: PATH.road ?? 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
       road.renderOrder = 0
       this.scene.add(road)
+    }
+    // v27.1 절벽 오르기: 바위 벽 판 + 가운데 밧줄(정점 색으로 한 묶음)
+    if (PATH.climbs?.length) {
+      const geos: THREE.BufferGeometry[] = []
+      const tint = (g: THREE.BufferGeometry, r: number, gg: number, b: number) => { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = gg; c[i * 3 + 2] = b } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g }
+      for (const [c0, c1] of PATH.climbs) {
+        const wall = ribbon(c0 - 0.5, c1 + 0.3, -3.2, 3.2, 0.03, 0.05)
+        const uv = wall.attributes.uv as THREE.BufferAttribute, pos = wall.attributes.position as THREE.BufferAttribute
+        for (let i = 0; i < uv.count; i++) { uv.setX(i, uv.getX(i) * 6.4 / 3.5); uv.setY(i, pos.getY(i) / 3.5) }
+        geos.push(tint(wall, 1, 1, 1))
+        for (const rx of [-0.35, 0.4]) geos.push(tint(ribbon(c0 - 0.6, c1 + 0.5, rx - 0.045, rx + 0.045, 0.1, 0.05), 0.55, 0.38, 0.22))
+      }
+      const rt2 = mkTex(terr?.rock ?? rockCanvas(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
+      const cl = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshBasicMaterial({ map: rt2, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }))
+      cl.renderOrder = 1; this.scene.add(cl)
     }
 
     // v7: 길을 가로질러 흐르는 강(오른쪽→왼쪽으로 흐름) + 무지개 모양 나무다리
@@ -598,7 +630,8 @@ export class World {
     this.scene.add(this.petals)
 
     // 도인(문지기): 정면으로 서서 수행자를 바라본다. 합장 인사를 받으면 같이 허리 굽혀 답례
-    this.keeper = new Keeper(img.keeper_bow, KEEPER.h, aniso)
+    // v27.1 세계마다 다른 문지기(그림이 없으면 도인)
+    this.keeper = keeperArt ? new Keeper(keeperArt.img, keeperArt.h, aniso, keeperArt.cfg as typeof sprites.keeper_bow, 1) : new Keeper(img.keeper_bow, KEEPER.h, aniso)
     { const kp = toWorld(KEEPER.d, KEEPER.x); this.keeper.group.position.set(kp.X, groundAt(kp.X, kp.Z), kp.Z) }
     this.scene.add(this.keeper.group)
     this.bigmonk = new Keeper(img.bigmonk_bow, BIGMONK.h, aniso, sprites.bigmonk_bow as typeof sprites.keeper_bow, 1)
@@ -616,7 +649,7 @@ export class World {
 
     // 수행자
     // v17: 고른 아이(없으면 동자승)
-    this.player = new Player(char?.images ?? { walk: img.walk, hapjang: img.hapjang, sit: img.sit }, aniso, char?.cfgs, char?.h)
+    this.player = new Player(char?.images ?? { walk: img.walk, hapjang: img.hapjang, sit: img.sit, climb: img.climb }, aniso, char?.cfgs, char?.h)
     // v18: 큰스님처럼 키 큰 주인공은 카메라를 조금 뒤·위로(아이 키 1.32m 기준)
     this.tall = Math.max(0, (char?.h ?? 1.32) - 1.32)
     this.scene.add(this.player.group)
@@ -676,7 +709,7 @@ export class World {
   /** v10 점프(땅에 있을 때만). 걷는 중이면 앞으로 날아가고, 서 있으면 제자리에서 뛴다 */
   jump() {
     const busy = this.player.clip !== 'walk' || !!this.bowPending
-    if (this.airborne || busy || this.arrived || this.autoTo >= 0) return false
+    if (this.airborne || busy || this.arrived || this.autoTo >= 0 || inClimb(this.d, 0.4)) return false
     this.jumpV = JUMP_V
     // 바로 앞(1.6m 안)에 넘을 수 있는 낮은 장애물(바윗돌·나무·웅덩이)이 있고 그쪽을 보고 있으면 너머로 건너뛴다
     const cy = Math.cos(this.yaw)
@@ -730,7 +763,7 @@ export class World {
     // 걷기 속도(부드럽게 출발/정지)
     const auto = this.autoTo > this.d && !this.arrived
     if (this.autoTo >= 0 && !auto) this.autoTo = -1
-    const target = busy || this.arrived ? 0 : auto ? 1 : this.walking ? (this.running ? RUN_MUL : 1) : 0
+    const target = busy || this.arrived ? 0 : auto ? 1 : this.walking ? (this.running && !inClimb(this.d, 0.2) ? RUN_MUL : 1) : 0
     // 달리기로 올릴 때는 빨리(약 0.3초) 붙고, 멈출 때는 부드럽게
     this.speed += (target - this.speed) * Math.min(1, dt * (target > this.speed && target > 1 ? 5 : 2.5))
     // 도착·저절로 걷기 때는 몸을 길 방향으로 천천히 되돌린다
@@ -742,7 +775,9 @@ export class World {
     this.fp += Math.sign(fpTarget - this.fp) * Math.min(Math.abs(fpTarget - this.fp), dt * rate)
     const k = smooth(this.fp)
     // 오르막에서는 걸음이 조금 느려진다(영상 재생 속도도 같이 줄어 발은 미끄러지지 않음)
-    const mul = lerp(1, FP_SPEED_MUL, k) * (1 - Math.min(0.15, Math.max(0, gradeAt(this.d))) * 1.6)
+    const cg = climbGrade(this.d)
+    const mul = cg > 0 ? 0.8 / Math.sqrt(1 + cg * cg)    // v27.1 절벽: 몸이 위로 오르는 빠르기 ≈ 걷기의 0.8배
+      : lerp(1, FP_SPEED_MUL, k) * (1 - Math.min(0.15, Math.max(0, gradeAt(this.d))) * 1.6)
     // 이동: 화면 이동량 = 걸음 영상 재생 속도 × 보폭 (같은 값 사용)
     // v9: 몸이 향한 쪽으로 걷는다(길을 따라 앞뒤 cos, 옆으로 sin). 길 밖으로는 못 나간다
     // v10 점프(위로 솟았다가 떨어짐)
@@ -806,6 +841,7 @@ export class World {
     const py = walkY(this.d)
     this.player.group.position.set(pw.X, py, pw.Z)
     this.player.setAir(this.jumpY)
+    this.player.setClimb(inClimb(this.d, 0) && !this.arrived)
     this.player.group.rotation.y = -pw.f.th - this.yaw
     // 걷기 영상은 2.2배까지만 빨리 돌린다(그 이상은 다리가 너무 바쁘게 보임). 달리기 전용 영상이 생기면 교체
     this.player.update(dt, Math.min(2.2, this.speed) * mul * wet, this.airborne)
@@ -836,8 +872,19 @@ export class World {
     const hy = py
     const camY = hy + lerp(lerp(1.95, CAM3.y, camNear) + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k)
     const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.3, 0.9, k)
-    this.camera.position.set(cp.X, camY, cp.Z)
-    this.camera.lookAt(lp.X, lookY, lp.Z)
+    // v27.1 절벽 오르기: 카메라를 수행자 높이 가까이 내리고 벽 위쪽(수행자 머리 위)을 올려다본다 → 오르는 모습이 화면 가운데
+    let cf = 0
+    for (const c of PATH.climbs ?? []) cf = Math.max(cf, smooth((this.d - (c[0] - 2.5)) / 2) * (1 - smooth((this.d - (c[1] + 0.2)) / 1.6)))
+    if (cf > 0) {
+      const wp = toWorld(Math.max(this.d + 0.4, (PATH.climbs ?? []).find(c => this.d < c[1] + 2)?.[0] ?? this.d), this.x)
+      const cy2 = lerp(camY, py + 0.9 + this.tall * 0.5, cf), ly2 = lerp(lookY, py + 1.9 + this.tall * 0.6, cf)
+      const bp2 = toWorld(this.d - lerp(bk, Math.max(bk, 4.2), cf) * cy, cx0 - bk * sy)
+      this.camera.position.set(lerp(cp.X, bp2.X, cf), cy2, lerp(cp.Z, bp2.Z, cf))
+      this.camera.lookAt(lerp(lp.X, wp.X, cf), ly2, lerp(lp.Z, wp.Z, cf))
+    } else {
+      this.camera.position.set(cp.X, camY, cp.Z)
+      this.camera.lookAt(lp.X, lookY, lp.Z)
+    }
     this.camera.updateMatrixWorld()
     this.squirrels.update(dt, this.d, this.camera)
     this.hares.update(dt, this.d, this.camera)
@@ -866,6 +913,7 @@ export class World {
     if (zi !== this.zone) { this.zone = zi; this.onZone?.(zi) }
     if (!this.deer.shown && this.d > this.deer.d - 24) { this.deer.shown = true; this.onDeer?.() }
     const ob = onBridge(this.d); if (ob && !this.wasOnBridge) this.onBridgeEnter?.(); this.wasOnBridge = ob
+    const cl = inClimb(this.d, 1.2); if (cl && !this.wasClimb && this.d < (PATH.climbs ?? []).find(c => this.d < c[1] + 1.2)![0]) this.onPathNote?.('앞에 절벽 · 위로 밀면 손발로 타고 오릅니다'); this.wasClimb = cl
     const notes = PATH.notes ?? []
     while (this.noteI < notes.length && this.d >= notes[this.noteI][0]) { if (this.d - notes[this.noteI][0] < 6) this.onPathNote?.(notes[this.noteI][1]); this.noteI++ }
     if (this.stage === 1 && !this.keeperSeen && this.d > KEEPER.d - 16) { this.keeperSeen = true; this.onKeeperSeen?.() }

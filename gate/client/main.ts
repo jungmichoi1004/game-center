@@ -3,13 +3,15 @@ import { loadAll, loadTerrain, type Loaded } from './assets'
 import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h } from './track'
 import { PATHS } from './paths'
 import { Sound, type Channel } from './audio'
-import { World } from './world'
+import { World, type KeeperArt } from './world'
+import keepersCfg from './keepers.json'
+import { assetUrl } from './assets'
 import { Together } from './together'
 import { Voice } from './voice'
 import { setupHome, addJournal } from './home'
 import { setupCharPick, loadChar, charCfg } from './chars'
 import { journeyQuiz, useWorldBank, WORLD1 } from './quiz'
-import { WORLDS, WORLD_N, currentWorld, setWorld, unlockAfter, josa } from './worlds'
+import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa } from './worlds'
 import { loadArt, hasArt } from './worldart'
 import { initNet, sendJourney, pendingCredit, getMe, onMe } from './net'
 import type { PlayerChar } from './player'
@@ -50,6 +52,15 @@ function bubble(text: string, ms = 2600) {
 const ZONES0 = ZONES.map(z => [z.name, z.sub] as [string, string])
 let worldN = 1
 let lastPc: PlayerChar | undefined
+/** v27.1 세계 n 의 문지기 그림(없거나 못 받으면 undefined → 도인) */
+const keeperCache = new Map<string, Promise<HTMLImageElement>>()
+async function loadKeeper(n: number): Promise<KeeperArt | undefined> {
+  const k = KEEPERS[n - 1], cfg = k && (keepersCfg as Record<string, unknown>)[k.id]
+  if (!k || !cfg) return undefined
+  let p = keeperCache.get(k.id)
+  if (!p) { const im = new Image(); im.src = assetUrl(`kbow_${k.id}.webp`); p = im.decode().then(() => im); p.catch(() => keeperCache.delete(k.id)); keeperCache.set(k.id, p) }
+  try { return { img: await p, cfg, h: k.h } } catch { return undefined }
+}
 let rebuilding: Promise<void> | null = null
 /** v27 세계마다 길 모양이 달라서, 다른 세계로 가면 장면을 새로 만든다 */
 async function rebuildWorld() {
@@ -58,14 +69,15 @@ async function rebuildWorld() {
   together?.stop()
   const old = world; world = null
   old.dispose()
-  const terr = await loadTerrain(PATHS[worldN - 1])
-  startWorld(loaded, lastPc, terr)
+  const [terr, ka] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN)])
+  startWorld(loaded, lastPc, terr, ka)
 }
 function applyWorld(n: number): Promise<void> {
   worldN = n
   if (PATH_N !== n) setPath(n)
   const w = WORLDS[n - 1]
   useWorldBank(n)
+  WORLD1.keeper = KEEPERS[n - 1]?.short ?? '도인'
   ZONES.forEach((z, i) => { const t = w.zones[i] ?? ZONES0[i]; z.name = t[0]; z.sub = t[1] })
   $('scene').style.filter = hasArt(n) ? w.artFilter ?? w.filter : w.filter
   syncArt()
@@ -123,7 +135,8 @@ $('btn-start').addEventListener('click', async () => {
   if (pl) { try { pc = { images: await pl, cfgs: charCfg(ch.id), h: ch.h } } catch { toast('그림을 받지 못해 동자승으로 떠납니다') } }
   void applyWorld(currentWorld())
   lastPc = pc
-  startWorld(loaded, pc, await loadTerrain(PATHS[worldN - 1]))
+  const [terr0, ka0] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN)])
+  startWorld(loaded, pc, terr0, ka0)
   await unlocking.catch(() => {})
   sound.startLoops()
   syncSoundUi()
@@ -137,9 +150,9 @@ $('btn-start').addEventListener('click', async () => {
 })
 
 let resizeOn = false
-function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>) {
+function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
-  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr)
+  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka)
   world.onPathNote = t => toast(t, 3200)
   syncArt()
   // v24 함께 걷기
@@ -180,7 +193,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   }
   world.onCourtyard = () => { void courtyard() }
   world.onBridgeEnter = () => { if (!bridgeSaid && worldN === 1) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
-  world.onKeeperSeen = () => toast(`${WORLD1.gate} 앞에 ${worldN === 1 ? '도인' : '문지기'}이 서 있습니다`, 3000)
+  world.onKeeperSeen = () => toast(`${WORLD1.gate} 앞에 ${WORLD1.keeper}${josa(WORLD1.keeper, '가', '이')} 서 있습니다`, 3000)
   // v10 장애물 안내(꾸짖지 않고, 어떻게 하면 되는지만)
   const OB_NEAR = { rock: '앞에 바윗돌 · 화면을 톡 치면 뛰어넘습니다', log: '길을 가로지른 나무 · 톡 쳐서 뛰어넘으세요', puddle: '물웅덩이 · 톡 쳐서 뛰어넘으면 젖지 않아요', bigtree: '큰 나무가 쓰러져 길을 막았습니다 · 합장해 보세요' }
   world.onObstacleNear = o => toast(OB_NEAR[o.kind], 3200)
@@ -362,7 +375,7 @@ const gate = createGateUi({
     // 도인이 다시 합장하며 배웅하고, 수행자는 열린 문 안으로 걸어 들어간다
     gate.reset()
     world.keeper.reset(); world.keeper.bow()
-    bubble('도인이 합장하며 배웅합니다', 2600)
+    bubble(`${WORLD1.keeper}${josa(WORLD1.keeper, '가', '이')} 합장하며 배웅합니다`, 2600)
     world.enterGate(); setWalkUi()
   },
 })

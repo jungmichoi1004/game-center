@@ -5,6 +5,7 @@ import type { Sound } from './audio'
 import { speechText, type Voice } from './voice'
 import { ICON } from './icons'
 import { pickQuestion, present, markSeen, record, report, WORLD1, type Shown } from './quiz'
+import { josa } from './worlds'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const LEVEL = ['', '●○○', '●●○', '●●●']
@@ -262,7 +263,7 @@ export function createGateUi(deps: GateDeps) {
       await sleep(900); if (tok !== introToken) return
       const w = deps.world()
       // 도인과 마주 서서 서로 합장(수행자 합장 + 도인 답례)
-      void say('도인을 만났습니다. 두 손 모아 예를 올립니다.', 2600, false)
+      void say(`${WORLD1.keeper}${josa(WORLD1.keeper, '를', '을')} 만났습니다. 두 손 모아 예를 올립니다.`, 2600, false)
       if (w) {
         const both = w.greet()
         await sleep(2800); if (tok !== introToken) return
