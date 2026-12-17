@@ -87,7 +87,7 @@ export function setPath(n: number) {
   // 징검다리·언 강은 다리 대신 강 폭만큼(흙길을 비우는 구간으로도 쓴다)
   if (p.crossing !== 'bridge') { BRIDGE.d0 = RIVER.d0 - 1.4; BRIDGE.d1 = RIVER.d1 + 1.4 }
   // 징검돌은 물 위로 한 뼘쯤만 나오게
-  if (p.crossing === 'stones') RIVER.water = Math.min(RIVER.water, 0.12)
+  if (p.crossing === 'stones' || p.crossing === 'lotus') RIVER.water = Math.min(RIVER.water, p.crossing === 'lotus' ? 0.06 : 0.12)
   buildTables()
 }
 setPath(1)
@@ -108,9 +108,31 @@ export const onBridge = (d: number) => PATH.crossing === 'bridge' && d > BRIDGE.
 /** v27 징검다리 돌 자리(길 방향 간격 STONE_GAP) */
 export const STONE_GAP = 0.82
 export const STONE_TOP = 0.16
-export const onStones = (d: number) => PATH.crossing === 'stones' && d > RIVER.d0 - 1.2 && d < RIVER.d1 + 1.2
+export const onStones = (d: number) => (PATH.crossing === 'stones' || PATH.crossing === 'lotus') && d > RIVER.d0 - 1.2 && d < RIVER.d1 + 1.2
+/** v31 탈것(원본 지시서 §8 「뗏목 타기」「학을 타고 하늘 이동」): 그 구간이면 'raft' | 'crane' */
+export function rideAt(d: number): 'raft' | 'crane' | null {
+  const c = PATH.crossing
+  if (c === 'raft') return d > RIVER.d0 - 0.6 && d < RIVER.d1 + 0.6 ? 'raft' : null
+  if (c === 'crane') return d > BRIDGE.d0 && d < BRIDGE.d1 ? 'crane' : null
+  return null
+}
+/** 뗏목 바닥 높이(물 위) · 학 등 위 높이(하늘로 솟았다 내려앉음) — 길 높이에서 더할 값 */
+export const RAFT_TOP = 0.3
+export const CRANE_UP = 3.2
+function rideLift(d: number) {
+  const c = PATH.crossing
+  if (c === 'raft') {
+    const k = sstep(RIVER.d0 - 1.6, RIVER.d0 - 0.2, d) * (1 - sstep(RIVER.d1 + 0.2, RIVER.d1 + 1.6, d))
+    return k * (RAFT_TOP - RIVER.water)
+  }
+  if (c === 'crane' && d > BRIDGE.d0 && d < BRIDGE.d1) {
+    const t = (d - BRIDGE.d0) / (BRIDGE.d1 - BRIDGE.d0)
+    return CRANE_UP * Math.sin(Math.PI * t) ** 0.8 + 0.55 * sstep(0, 0.08, t) * (1 - sstep(0.92, 1, t))
+  }
+  return 0
+}
 /** 수행자가 밟는 높이(땅 또는 다리 널판·징검돌 위). 징검돌은 돌마다 살짝 올라섰다 내려온다 */
-export const walkY = (d: number) => heightAt(d) + (onBridge(d) ? archAt(d) + 0.07
+export const walkY = (d: number) => heightAt(d) + rideLift(d) + (onBridge(d) ? archAt(d) + 0.07
   : onStones(d) ? STONE_TOP * sstep(RIVER.d0 - 1.2, RIVER.d0 - 0.4, d) * (1 - sstep(RIVER.d1 + 0.4, RIVER.d1 + 1.2, d)) * (0.75 + 0.25 * Math.abs(Math.cos(Math.PI * (d - RIVER.d0) / STONE_GAP))) : 0)
 /** 강바닥이 파인 정도(0~1) */
 export const riverMask = (d: number) => sstep(RIVER.d0 - 1.6, RIVER.d0 + 0.8, d) * (1 - sstep(RIVER.d1 - 0.8, RIVER.d1 + 1.6, d))

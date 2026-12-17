@@ -94,6 +94,7 @@
 <button id="btn-ask" class="hide">물음 다시 보기</button>
 <button id="btn-journey" class="hide">여정 마침 · 다시 보기</button>
 <div id="fx" class="fx" aria-hidden="true"></div>
+<div id="sky-fx" class="sky" aria-hidden="true"></div>
 <div id="rays" aria-hidden="true"></div>
 <div id="passage" aria-hidden="true"></div>
 
@@ -323,6 +324,10 @@
     <div id="quality">
       <button data-q="auto">자동</button><button data-q="low">낮음</button><button data-q="mid">보통</button><button data-q="high">높음</button>
     </div>
+    <div class="row sub"><label>시간</label><span class="help-s">자동 = 지금 한국 시각</span></div>
+    <div id="pick-tod" class="pickrow"><button data-v="auto">자동</button><button data-v="dawn">아침</button><button data-v="day">낮</button><button data-v="dusk">저녁</button><button data-v="night">밤</button></div>
+    <div class="row sub"><label>계절</label><span class="help-s">자동 = 지금 계절</span></div>
+    <div id="pick-season" class="pickrow"><button data-v="auto">자동</button><button data-v="spring">봄</button><button data-v="summer">여름</button><button data-v="autumn">가을</button><button data-v="winter">겨울</button></div>
     <label class="row toggle" for="opt-voice"><span>도인 목소리(물음·풀이 읽어 주기)</span><input id="opt-voice" type="checkbox" checked></label>
     <label class="row toggle" for="opt-bob"><span>걸을 때 화면 흔들림</span><input id="opt-bob" type="checkbox" checked></label>
     <p class="help">화면 아무 곳에 손가락을 대고 위로 밀면 걷고, 더 밀면 달립니다. 옆으로 밀면 몸이 돌아가고, 손을 떼면 멈춥니다. 화면을 톡 치면 점프합니다(걷는 중에는 다른 손가락으로 톡).<br>길을 막은 큰 나무 앞에서는 합장해 보세요.<br>빛나는 연꽃 위를 지나가면 주울 수 있습니다.</p>

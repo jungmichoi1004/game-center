@@ -13,7 +13,8 @@ import { Items, type ItemKind } from './items'
 import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D, GATE2_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
-import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade } from './track'
+import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade, rideAt } from './track'
+import { Rides } from './rides'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** v9: 달리기 빠르기(걷기의 배수) — 걷기 영상도 같은 배율로 빨라져 발이 미끄러지지 않는다 */
@@ -22,6 +23,7 @@ export const RUN_MUL = 3.2   // v10.1: 휴대폰 의견「달리기가 느리다
 const JUMP_V = 3.9, GRAVITY = 9.8
 /** 그 자리에서 길 옆으로 갈 수 있는 거리(다리·돌길·계단은 좁게, 마당은 넓게) */
 function sideLimit(d: number) {
+  if (rideAt(d)) return 0.3            // v31 뗏목·학 위
   if (onBridge(d)) return 1.25
   if (onStones(d) && d > RIVER.d0 - 0.6 && d < RIVER.d1 + 0.6) return 0.55   // v27 징검돌 위
   const nw = narrowAt(d); if (nw > 0) return nw
@@ -197,6 +199,9 @@ export class World {
   readonly raccoons: Squirrels
   /** v13 아이템 */
   readonly items: Items
+  /** v31 뗏목·학·등불·회랑 */
+  readonly rides: Rides
+  private rideWas: 'raft' | 'crane' | null = null
   /** 동행의 바람(남은 초) · 마음의 방패(남은 개수) */
   boostT = 0
   shields = 0
@@ -449,8 +454,9 @@ export class World {
       this.scene.add(deck, pierMesh)
     }
     // v27 징검다리: 강바닥에서 솟은 납작한 돌(한 묶음 = 그리기 1번)
-    if (PATH.crossing === 'stones') {
-      const geo = new THREE.CylinderGeometry(0.46, 0.6, 1, 10, 1)
+    if (PATH.crossing === 'stones' || PATH.crossing === 'lotus') {
+      const lotusPads = PATH.crossing === 'lotus'   // v31 연꽃 발판: 물 위에 뜬 넓은 연잎
+      const geo = lotusPads ? new THREE.CylinderGeometry(0.62, 0.6, 1, 14, 1) : new THREE.CylinderGeometry(0.46, 0.6, 1, 10, 1)
       const cols = new Float32Array(geo.attributes.position.count * 3)
       for (let i = 0; i < geo.attributes.position.count; i++) {
         const y = geo.attributes.position.getY(i), ny = geo.attributes.normal.getY(i)
@@ -459,15 +465,24 @@ export class World {
       }
       geo.setAttribute('color', new THREE.BufferAttribute(cols, 3))
       const n = Math.ceil((RIVER.d1 - RIVER.d0 + 2.4) / STONE_GAP) + 1
-      const stones = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: mkTex(terr?.stone ?? rockCanvas(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }), color: terr?.stone ? '#ffffff' : '#b8b2a6', vertexColors: true }), n)
+      const stones = new THREE.InstancedMesh(geo, lotusPads ? new THREE.MeshBasicMaterial({ color: '#5f9a48', vertexColors: true })
+        : new THREE.MeshBasicMaterial({ map: mkTex(terr?.stone ?? rockCanvas(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }), color: terr?.stone ? '#ffffff' : '#b8b2a6', vertexColors: true }), n)
+      const buds = lotusPads ? new THREE.InstancedMesh(new THREE.ConeGeometry(0.13, 0.3, 7), new THREE.MeshBasicMaterial({ color: '#f2a6c2' }), n) : null
+      let bk = 0
       let k = 0
       for (let d = RIVER.d0 - 1.2; d <= RIVER.d1 + 1.2 + 1e-6 && k < n; d += STONE_GAP) {
         const f = frame(d), x = (k % 2 ? 0.2 : -0.2), X = f.x + Math.cos(f.th) * x, Z = f.z + Math.sin(f.th) * x
-        const top = f.y + STONE_TOP - 0.02, bot = f.y - RIVER.depth - 0.2, sc = 0.85 + ((k * 37) % 10) / 40
-        m4.compose(v3.set(X, (top + bot) / 2, Z), q.setFromAxisAngle(up, k * 1.7), s3.set(sc, top - bot, sc * 0.9)); stones.setMatrixAt(k++, m4)
+        const top = f.y + STONE_TOP - 0.02, bot = lotusPads ? top - 0.07 : f.y - RIVER.depth - 0.2, sc = 0.85 + ((k * 37) % 10) / 40
+        m4.compose(v3.set(X, (top + bot) / 2, Z), q.setFromAxisAngle(up, k * 1.7), s3.set(sc, top - bot, sc * 0.9)); stones.setMatrixAt(k, m4)
+        if (buds && k % 3 === 1) {   // 세 잎에 하나꼴로 연잎 가장자리에 분홍 연꽃 봉오리
+          const bx = x + (k % 2 ? 0.42 : -0.42), B = toWorld(d + 0.15, bx)
+          m4.compose(v3.set(B.X, top + 0.15, B.Z), q.identity(), s3.set(1, 1, 1)); buds.setMatrixAt(bk++, m4)
+        }
+        k++
       }
       stones.count = k; stones.renderOrder = 3
       this.scene.add(stones)
+      if (buds) { buds.count = bk; buds.renderOrder = 3; this.scene.add(buds) }
     }
 
     // v8 경내: 돌계단(길 가운데 돌판 + 양옆 낮은 돌 테두리), 석탑 마당 박석, 왼쪽 연못
@@ -612,6 +627,7 @@ export class World {
     }
     this.lotusTotal = this.lotus.length
     this.items = new Items(this.scene, glowTex)
+    this.rides = new Rides(this.scene, glowTex, tier)
     this.items.onPick = k => {
       if (k === 'wind') this.boostT = 15
       if (k === 'shield') this.shields++
@@ -709,7 +725,7 @@ export class World {
   /** v10 점프(땅에 있을 때만). 걷는 중이면 앞으로 날아가고, 서 있으면 제자리에서 뛴다 */
   jump() {
     const busy = this.player.clip !== 'walk' || !!this.bowPending
-    if (this.airborne || busy || this.arrived || this.autoTo >= 0 || inClimb(this.d, 0.4)) return false
+    if (this.airborne || busy || this.arrived || this.autoTo >= 0 || inClimb(this.d, 0.4) || rideAt(this.d)) return false
     this.jumpV = JUMP_V
     // 바로 앞(1.6m 안)에 넘을 수 있는 낮은 장애물(바윗돌·나무·웅덩이)이 있고 그쪽을 보고 있으면 너머로 건너뛴다
     const cy = Math.cos(this.yaw)
@@ -751,23 +767,26 @@ export class World {
     this.keeper.reset(); this.bigmonk.reset()
     if (this.player.clip === 'sit') void this.player.stand()
     this.d = 0; this.x = 0; this.targetX = 0; this.speed = 0; this.fp = 0; this.yaw = 0; this.autoTo = -1; this.minD = -3; this.walking = false; this.running = false
-    this.arrived = false; this.zone = -1; this.deer.shown = false; this.keeperSeen = false; this.wasOnBridge = false; this.lotusCount = 0; this.noteI = 0
+    this.arrived = false; this.zone = -1; this.deer.shown = false; this.keeperSeen = false; this.wasOnBridge = false; this.lotusCount = 0; this.noteI = 0; this.rideWas = null
     for (const l of this.lotus) { l.state = 0; l.f = 0; l.g.visible = true; l.flower.material.opacity = 1; l.glow.scale.setScalar(1.3) }
   }
 
   update(dt: number) {
     this.time += dt
     windTime.value += dt
-    const busy = this.player.clip === 'hapjang' || this.player.clip === 'sit' || !!this.bowPending
+    // v31 뗏목·학: 그 구간에서는 앉은 채 저절로 앞으로 건너간다(조작 없음)
+    const ride = rideAt(this.d)
+    if (ride !== this.rideWas) { if (ride) this.player.sit(); else if (this.rideWas && this.player.clip === 'sit') void this.player.stand(); this.rideWas = ride }
+    const busy = this.player.clip === 'hapjang' || (this.player.clip === 'sit' && !ride) || !!this.bowPending
     if (this.bowPending && this.fp < 0.3) { const done = this.bowPending; this.bowPending = null; this.player.hapjang().then(done) }
     // 걷기 속도(부드럽게 출발/정지)
     const auto = this.autoTo > this.d && !this.arrived
     if (this.autoTo >= 0 && !auto) this.autoTo = -1
-    const target = busy || this.arrived ? 0 : auto ? 1 : this.walking ? (this.running && !inClimb(this.d, 0.2) ? RUN_MUL : 1) : 0
+    const target = ride ? (ride === 'crane' ? 2.4 : 1.3) : busy || this.arrived ? 0 : auto ? 1 : this.walking ? (this.running && !inClimb(this.d, 0.2) ? RUN_MUL : 1) : 0
     // 달리기로 올릴 때는 빨리(약 0.3초) 붙고, 멈출 때는 부드럽게
     this.speed += (target - this.speed) * Math.min(1, dt * (target > this.speed && target > 1 ? 5 : 2.5))
     // 도착·저절로 걷기 때는 몸을 길 방향으로 천천히 되돌린다
-    if (auto || this.arrived) { const w = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw)); this.yaw = w - w * Math.min(1, dt * 2.2) }
+    if (auto || this.arrived || ride) { const w = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw)); this.yaw = w - w * Math.min(1, dt * 2.2) }
     if (this.speed < 0.003 && target === 0) this.speed = 0
     // 시점 전환(합장·관문 도착 때는 잠시 뒷모습으로 빠져서 동작을 보여준다)
     const fpTarget = this.view === 'first' && !busy && !this.arrived ? 1 : 0
@@ -776,7 +795,7 @@ export class World {
     const k = smooth(this.fp)
     // 오르막에서는 걸음이 조금 느려진다(영상 재생 속도도 같이 줄어 발은 미끄러지지 않음)
     const cg = climbGrade(this.d)
-    const mul = cg > 0 ? 0.8 / Math.sqrt(1 + cg * cg)    // v27.1 절벽: 몸이 위로 오르는 빠르기 ≈ 걷기의 0.8배
+    const mul = ride ? 1 : cg > 0 ? 0.8 / Math.sqrt(1 + cg * cg)    // v27.1 절벽: 몸이 위로 오르는 빠르기 ≈ 걷기의 0.8배
       : lerp(1, FP_SPEED_MUL, k) * (1 - Math.min(0.15, Math.max(0, gradeAt(this.d))) * 1.6)
     // 이동: 화면 이동량 = 걸음 영상 재생 속도 × 보폭 (같은 값 사용)
     // v9: 몸이 향한 쪽으로 걷는다(길을 따라 앞뒤 cos, 옆으로 sin). 길 밖으로는 못 나간다
@@ -791,7 +810,7 @@ export class World {
     this.inPuddle = pud && this.jumpY < 0.05 ? pud : (pud ? this.inPuddle : null)
     const wet = (this.inPuddle ? 0.55 : 1) * (this.boostT > 0 ? 1.35 : 1)   // v13 동행의 바람: 잠시 1.35배
     if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt)
-    const step = this.speed * WALK_SPEED * mul * wet * dt, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw)
+    const step = this.speed * WALK_SPEED * mul * (ride ? 1 : wet) * dt, cy = ride ? 1 : Math.cos(this.yaw), sy = ride ? 0 : Math.sin(this.yaw)
     {
       // v10 장애물: 넘을 높이보다 낮게 있으면 들어가지 못하고 그 자리에 멈춘다(옆으로는 움직일 수 있음)
       let nd = Math.max(this.minD, Math.min(this.stopD, this.d + step * cy))
@@ -844,7 +863,8 @@ export class World {
     this.player.setClimb(inClimb(this.d, 0) && !this.arrived)
     this.player.group.rotation.y = -pw.f.th - this.yaw
     // 걷기 영상은 2.2배까지만 빨리 돌린다(그 이상은 다리가 너무 바쁘게 보임). 달리기 전용 영상이 생기면 교체
-    this.player.update(dt, Math.min(2.2, this.speed) * mul * wet, this.airborne)
+    this.player.update(dt, ride ? 0 : Math.min(2.2, this.speed) * mul * wet, this.airborne)
+    this.rides.update(dt, this.time, this.d, this.x, this.player.group, this.player.group.rotation.y)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
 
     // 카메라

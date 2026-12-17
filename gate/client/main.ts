@@ -16,6 +16,7 @@ import { journeyQuiz, useWorldBank, WORLD1, applyReview, forceNext, setRaceDeck 
 import { createRace } from './race'
 import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa } from './worlds'
 import { loadArt, hasArt } from './worldart'
+import { skyFilter, skyClass, skyLabel, tod, todSetting, seasonSetting, setTod, setSeason, isNight, type Tod, type Season } from './sky'
 import { initNet, sendJourney, onMe, fetchReview } from './net'
 import { addCredit, totalCredit, giftLamp } from './credits'
 import type { PlayerChar } from './player'
@@ -84,12 +85,12 @@ function applyWorld(n: number): Promise<void> {
   useWorldBank(n)
   WORLD1.keeper = KEEPERS[n - 1]?.short ?? '도인'
   ZONES.forEach((z, i) => { const t = w.zones[i] ?? ZONES0[i]; z.name = t[0]; z.sub = t[1] })
-  $('scene').style.filter = hasArt(n) ? w.artFilter ?? w.filter : w.filter
+  syncSky()
   syncArt()
   $('scene').setAttribute('aria-label', `${w.name} 여행 화면`)
   document.body.dataset.world = String(n)
   syncFx()
-  $('title-world').textContent = `제${n}세계 · ${w.name}`
+  $('title-world').textContent = `제${n}세계 · ${w.name} · ${skyLabel(n)}`
   if (world && world.pathN !== n) rebuilding = rebuildWorld().finally(() => { rebuilding = null })
   return rebuilding ?? Promise.resolve()
 }
@@ -103,7 +104,19 @@ function syncArt() {
 function syncFx() {
   const w = WORLDS[worldN - 1]
   $('fx').className = world?.tier === 'low' ? `fx fx-${w.fx} fx-lite` : `fx fx-${w.fx}`
+  $('sky-fx').className = skyClass(worldN, world?.tier === 'low')
 }
+/** v31 사계절·시간대: 세계 색 뒤에 시간·계절 색을 이어 입히고 덮개를 바꾼다(시계가 바뀌면 1분마다 따라감) */
+function syncSky() {
+  const n = worldN, w = WORLDS[n - 1]
+  $('scene').style.filter = [hasArt(n) ? w.artFilter ?? w.filter : w.filter, skyFilter(n)].filter(Boolean).join(' ')
+  $('sky-fx').className = skyClass(n, world?.tier === 'low')
+  document.body.dataset.tod = tod()
+  if (world) world.rides.night = isNight()
+}
+let skyKey = ''
+const RAY_MUL: Record<Tod, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0 }
+setInterval(() => { const k = skyLabel(worldN); if (k !== skyKey) { skyKey = k; syncSky(); $('title-world').textContent = `제${worldN}세계 · ${WORLDS[worldN - 1].name} · ${k}` } }, 60000)
 const enterLine = () => { const w = WORLDS[worldN - 1]; return `${w.name}${josa(w.name, '로', '으로')} 들어갑니다` }
 function zoneCard(i: number) {
   const z = ZONES[i]
@@ -165,6 +178,8 @@ async function beginJourney(raceWorld?: number) {
   if (race.on) { setTimeout(() => { sound?.chime(); bubble(`${WORLDS[worldN - 1].name} · 지혜 경주 출발 줄에 섰습니다`, 2600) }, 700); return }
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
   setTimeout(() => { sound?.chime(); bubble(enterLine()) }, 900)
+  // v31 시간대 인사: 저녁에는 멀리서 범종, 밤에는 손에 등불
+  { const t = tod(); if (t !== 'day') setTimeout(() => { if (t === 'dusk') sound?.bell(); toast(t === 'dawn' ? '이른 아침 · 안개 사이로 새소리가 들립니다' : t === 'dusk' ? '노을 지는 저녁 · 멀리서 범종 소리가 울립니다' : '달빛 내린 밤 · 등불을 들고 걷습니다', 3200) }, 4200) }
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
 }
 
@@ -173,6 +188,9 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   const tier: Tier = mode === 'auto' ? initialTier() : mode
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka)
   world.onPathNote = t => toast(t, 3200)
+  syncSky()
+  world.rides.onBoard = k => { sound?.chime(); if (k === 'crane') sound?.crane() }
+  world.rides.onLand = k => toast(k === 'raft' ? '뗏목에서 내려 호숫가를 걷습니다' : '학이 내려 주고 하늘로 날아갑니다', 2600)
   syncArt()
   // v24 함께 걷기
   together?.stop()
@@ -266,7 +284,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     // v11 햇살: 해(앞쪽)를 바라볼 때, 나무가 많은 구간에서 더 진하게. 낮은 화질에서는 끈다
     const zi = ZONES_SUN[Math.min(ZONES_SUN.length - 1, zoneIndex(world.d))]
     const face = Math.max(0, Math.cos(world.yaw))
-    const rays = world.tier === 'low' ? 0 : zi * face * face * (world.arrived ? 0.5 : 1)
+    const rays = world.tier === 'low' ? 0 : zi * face * face * (world.arrived ? 0.5 : 1) * RAY_MUL[tod()]   // v31 밤에는 햇살 없음, 저녁·아침은 엷게
     if (Math.abs(rays - lastRays) > 0.02) { $('rays').style.opacity = rays.toFixed(2); lastRays = rays }
     if (gov.fps) {
       const s = world.stats()
@@ -563,6 +581,16 @@ $<HTMLInputElement>('opt-bob').addEventListener('change', e => {
   localStorage.setItem(BKEY, on ? '1' : '0'); if (world) world.bobScale = on ? 1 : 0
 })
 $('btn-reload').addEventListener('click', () => location.reload())
+// v31 설정: 시간·계절(자동 = 한국 시각·날짜를 따름)
+function syncSkyUi() {
+  const t = todSetting(), se = seasonSetting()
+  document.querySelectorAll<HTMLButtonElement>('#pick-tod button').forEach(b => b.classList.toggle('on', b.dataset.v === t))
+  document.querySelectorAll<HTMLButtonElement>('#pick-season button').forEach(b => b.classList.toggle('on', b.dataset.v === se))
+}
+document.querySelectorAll<HTMLButtonElement>('#pick-tod button').forEach(b => b.addEventListener('click', () => { setTod(b.dataset.v as Tod | 'auto'); syncSkyUi(); applySkyNow() }))
+document.querySelectorAll<HTMLButtonElement>('#pick-season button').forEach(b => b.addEventListener('click', () => { setSeason(b.dataset.v as Season | 'auto'); syncSkyUi(); applySkyNow() }))
+function applySkyNow() { syncSky(); skyKey = skyLabel(worldN); $('title-world').textContent = `제${worldN}세계 · ${WORLDS[worldN - 1].name} · ${skyKey}` }
+syncSkyUi()
 
 // v15 첫 화면 메뉴(세계지도·수행일지·보관함·설정 등)
 const pickedChar = setupCharPick($('char-pick'))
