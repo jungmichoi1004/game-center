@@ -34,6 +34,7 @@ import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from 
 /** 구역별 햇살 세기(숲길 입구·벚꽃길·계곡·대숲·쉼터·일주문 길·전나무·연못·돌계단·석탑 마당) */
 const ZONES_SUN = [0.55, 0.4, 0.25, 0.5, 0.3, 0.45, 0.6, 0.25, 0.3, 0.25]
 import { ICON } from './icons'
+import { setupSelfie, shouldOffer as shouldOfferSelfie } from './selfie'
 import { createGateUi, type Phase } from './gateui'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
 
@@ -169,8 +170,13 @@ $('btn-start').addEventListener('click', () => {
   if ($('btn-start').dataset.retry) { location.reload(); return }
   if (!loaded) return
   unlockSound()
+  // v33 처음 들어갈 때 한 번: 아바타와 기념사진을 권한다(건너뛰기 = 닫기 ✕ → 다시 「여행 시작」)
+  if (shouldOfferSelfie()) { selfie.open({ enter: () => void beginJourney(), char: pickedChar().id }); return }
   void beginJourney()
 })
+// v33 아바타 기념사진(타이틀의 「기념사진」에서 언제든)
+const selfie = setupSelfie()
+$('btn-selfie').addEventListener('click', () => { unlockSound(); selfie.open({ enter: () => { if (loaded) void beginJourney() }, char: pickedChar().id }) })
 let unlocking: Promise<unknown> | null = null
 /** 터치 이벤트 안에서 바로 호출(아이폰 소리·음성 허용) */
 function unlockSound() {

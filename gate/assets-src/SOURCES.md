@@ -86,3 +86,10 @@
 | pheasant.webp | 꿩(서 있음 · 날아오름) |
 | raccoon.webp | 너구리(앉음 · 종종걸음) |
 모두 녹색(#00B140) 배경, 원본은 프로젝트 파일 gate-v8/ai-art.
+
+## v33 아바타 기념사진 (`build_selfie.py`)
+| 결과 | 원본 |
+|---|---|
+| pose_{아이}.webp · pose_danho.webp | 아이 12명 정면 그림(왼쪽 절반) · keepers/keeper_danho.webp — 프로젝트 파일 gate-v8/ai-art |
+| selfie_bg.webp | world3/bg_far.webp + terrain/moss_stone.webp + cheonwang.webp + 현판 「천불암」(나눔명조 ExtraBold, OFL) |
+얼굴 보정(client/beautify.ts)은 GPUPixel(github.com/pixpark/gpupixel, Apache-2.0)의 미용 필터 방식을 참고해 새로 쓴 코드.

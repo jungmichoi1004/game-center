@@ -341,8 +341,8 @@ app.post('/presence', async c => {
   })
 })
 
-// ── v29 크레딧 쓰기(§37): 1단계 힌트 5 · 2단계 힌트 10 · 문제 바꾸기 15. 남은 크레딧이 모자라면 409 ──
-export const SPEND_COST: Record<string, number> = { hint1: 5, hint2: 10, swap: 15 }
+// ── v29 크레딧 쓰기(§37): 1단계 힌트 5 · 2단계 힌트 10 · 문제 바꾸기 15 · v33 기념사진 100. 남은 크레딧이 모자라면 409 ──
+export const SPEND_COST: Record<string, number> = { hint1: 5, hint2: 10, swap: 15, selfie: 100 }  // v33 기념사진(첫 장은 기기에서 무료)
 app.post('/spend', async c => {
   const b = await c.req.json().catch(() => null) as { id?: unknown; kind?: unknown; cost?: unknown; qid?: unknown } | null
   if (!b || typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.id) || typeof b.kind !== 'string' || !(b.kind in SPEND_COST)) return c.json({ ok: false, error: 'bad_input' }, 400)
