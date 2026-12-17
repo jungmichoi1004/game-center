@@ -1,4 +1,5 @@
 // v33 아바타와 기념사진(입장 전): ① 배경 고르기 → ② 같이 찍을 친구(최대 2) → ③ 찍기(카메라·앨범) → ④ 사진 다듬기(사람 지우기·얼굴 고르기) → ⑤ 자리 맞추기 → ⑥ 완성(저장·보내기·들어가기)
+// v33.2 (아이폰 의견): 찍기 = 큰 버튼 2개(누를 때 카메라 켜기, 타이머 없음), 붙어 선 사람도 얼굴로 나누기, 굵은 붓, 완성 = 아래 창(저장·공유·다시 고치기), 아이폰은 파일 다운로드 대신 공유창
 // v33.1 (주인 휴대폰 의견): 보정 슬라이더 5개 → 얼굴 3장(원본·자연스럽게·화사하게) 중 고르기, 사진을 크게 놓고 주변 사람 지우기(누르기·문지르기·되돌리기), 큰 버튼
 // - 사진은 이 기기 안에서만 쓴다. 저장·전송 없음(받는 것은 MediaPipe 도구·모델 파일뿐).
 // - 내 모습 오리기 = MediaPipe 셀카 분리(selfie_segmenter), 얼굴 보정 = beautify.ts(WebGL).
@@ -39,6 +40,11 @@ const IC = {
   face: SVG('<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><circle cx="15" cy="10" r="1.3" fill="currentColor"/><path d="M8 14.5q4 3.5 8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   undo: SVG('<path d="M5 8h9a5.5 5.5 0 0 1 0 11H8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="m8.5 4-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
   flip: SVG('<path d="M12 3v18" stroke="currentColor" stroke-width="2" stroke-dasharray="2 2.5"/><path d="M9.5 6 3 18h6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14.5 6 21 18h-6.5z" fill="currentColor"/>'),
+  cam: SVG('<path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/>'),
+  shot: SVG('<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="6" fill="currentColor"/>'),
+  album: SVG('<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="m4 18 5.5-6 4 4 2.5-2.5L20 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="9" r="1.6" fill="currentColor"/>'),
+  save: SVG('<path d="M12 3v11m-4.5-4.5L12 14l4.5-4.5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  share: SVG('<path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 11v9h14v-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
   order: SVG('<rect x="3" y="3" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="9" y="9" width="12" height="12" rx="2" fill="currentColor"/>'),
 }
 
@@ -55,13 +61,15 @@ export function shouldOffer(): boolean {
 }
 
 const HTML = `
-<div id="sf-head"><div id="sf-dots"></div><h2 id="sf-title"></h2><p id="sf-sub"></p><button id="sf-close" aria-label="닫기">✕</button></div>
+<div id="sf-head"><div id="sf-dots"></div><h2 id="sf-title"></h2><p id="sf-sub"></p><button id="sf-close" aria-label="닫기">✕</button><button id="sf-enter" class="hide">들어가기 ▶</button></div>
 <div id="sf-stage"><canvas id="sf-cv" width="${W}" height="${H}"></canvas><img id="sf-done" alt="완성된 기념사진" class="hide"><div id="sf-wait" class="hide"></div><button id="sf-pop" class="hide"></button></div>
 <div id="sf-panel">
   <div class="sf-step" data-s="0"><div id="sf-bgs" class="sf-grid"></div><button class="sf-main" id="sf-bg-ok">이 배경으로</button><button class="sf-link" id="sf-skip">건너뛰고 바로 들어가기</button></div>
   <div class="sf-step" data-s="1"><div id="sf-friends" class="sf-grid sf-friends"></div><button class="sf-main" id="sf-fr-ok">다음</button></div>
-  <div class="sf-step" data-s="2"><p class="sf-note">사진은 폰 밖으로 나가지 않아요</p>
-    <div class="sf-row"><button id="sf-album" class="sf-ghost">앨범에서</button><button id="sf-shot" class="sf-shutter" aria-label="찍기"></button><button id="sf-timer" class="sf-ghost">3초 타이머</button></div>
+  <div class="sf-step" data-s="2">
+    <div id="sf-camhelp" class="sf-help hide"></div>
+    <div class="sf-tabs sf-two"><button id="sf-shot" class="sf-tab sf-pri">${IC.cam}<span>카메라로 찍기</span></button><button id="sf-album" class="sf-tab">${IC.album}<span>앨범에서 고르기</span></button></div>
+    <p class="sf-note">사진은 폰 밖으로 나가지 않아요</p>
     <input id="sf-file" type="file" accept="image/*" class="hide"></div>
   <div class="sf-step" data-s="3">
     <div id="sf-faces" class="sf-faces hide">${LOOKS.map((l, i) => `<button data-k="${i}"><canvas width="160" height="128"></canvas><span>${l.name}</span></button>`).join('')}</div>
@@ -71,9 +79,10 @@ const HTML = `
   <div class="sf-step" data-s="4">
     <div class="sf-tabs"><button id="sf-flip" class="sf-tab">${IC.flip}<span>좌우 바꾸기</span></button><button id="sf-order" class="sf-tab">${IC.order}<span>앞뒤 바꾸기</span></button><button id="sf-reset" class="sf-tab">${IC.undo}<span>처음대로</span></button></div>
     <div class="sf-row"><button id="sf-back" class="sf-ghost sf-big sf-side">← 다듬기</button><button class="sf-main sf-big" id="sf-make">완성하기</button></div></div>
-  <div class="sf-step" data-s="5">
-    <div class="sf-row sf-small"><button id="sf-save" class="sf-ghost">저장하기</button><button id="sf-share" class="sf-ghost">보내기</button><button id="sf-again" class="sf-ghost">다시 찍기</button></div>
-    <button class="sf-main" id="sf-enter">불사의 문 들어가기 ▶</button></div>
+  <div class="sf-step sf-sheet" data-s="5"><i class="sf-grip"></i>
+    <p class="sf-sheet-t">기념사진이 완성됐어요</p>
+    <div class="sf-tabs"><button id="sf-save" class="sf-tab sf-pri">${IC.save}<span>저장</span></button><button id="sf-share" class="sf-tab">${IC.share}<span>공유</span></button><button id="sf-again" class="sf-tab">${IC.undo}<span>다시 고치기</span></button></div>
+    <p class="sf-note">저장: 사진 앱(갤러리)에 넣어요</p></div>
   <p id="sf-msg" aria-live="polite"></p>
 </div>`
 
@@ -81,7 +90,7 @@ export function setupSelfie() {
   const root = document.createElement('section'); root.id = 'selfie'; root.className = 'hide'; root.innerHTML = HTML; document.body.appendChild(root)
   const cv = $<HTMLCanvasElement>('sf-cv'), ctx = cv.getContext('2d')!
   const STEPS = [['배경 고르기', '기념사진을 찍을 곳을 골라요'], ['같이 찍을 친구 고르기', '최대 2명까지 · 다시 누르면 빼기'], ['찍기', '화면 속 그림 안에 내 모습이 들어가요'],
-    ['사진 다듬기', '지울 사람은 지우고, 얼굴을 골라요'], ['자리 맞추기', '끌어서 옮기고, 두 손가락으로 크기'], ['완성', '길게 누르거나 「저장하기」로 간직해요']]
+    ['사진 다듬기', '지울 사람은 지우고, 얼굴을 골라요'], ['자리 맞추기', '끌어서 옮기고, 두 손가락으로 크기'], ['완성', '「저장」을 누르면 사진 앱에 넣을 수 있어요']]
   let step = 0, bg = 0, bgImg: HTMLImageElement | null = null
   let picked: string[] = [], items: Item[] = [], sel: Item | null = null
   let onEnter: () => void = () => {}
@@ -216,17 +225,27 @@ export function setupSelfie() {
     return old ? Object.assign(old, { img, iw: img.width, ih: img.height }) : { kind: 'me', id: 'me', img, iw: img.width, ih: img.height, x: ME_X, y: H + 40, h: meH(img.width, img.height), flip: false }
   }
   const putMe = (img: HTMLCanvasElement, ax?: number) => { const it = meItem(img); if (ax !== undefined) it.ax = ax; if (!items.includes(it)) items.push(it); return it }
-  const stopCam = () => { camTok++; cancelAnimationFrame(live); live = 0; stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null }
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  const CAM_DENIED = isIOS ? '카메라가 막혀 있어요. 주소창 왼쪽 「가가」 → 웹사이트 설정 → 카메라 「허용」으로 바꾼 뒤 다시 눌러 주세요'
+    : '카메라가 막혀 있어요. 주소창 왼쪽 자물쇠 → 권한 → 카메라 「허용」으로 바꾼 뒤 다시 눌러 주세요'
+  const camHelp = (t: string) => { const h = $('sf-camhelp'); h.textContent = t; h.classList.toggle('hide', !t) }
+  const shotLabel = (on: boolean) => { $('sf-shot').innerHTML = on ? `${IC.shot}<span>찍기</span>` : `${IC.cam}<span>카메라로 찍기</span>` }
+  const stopCam = () => { shotLabel(false); camTok++; cancelAnimationFrame(live); live = 0; stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null }
   const startCam = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) { msg('이 브라우저에서는 카메라를 쓸 수 없어요. 「앨범에서」로 사진을 골라 주세요'); return }
+    camHelp('')
+    if (!navigator.mediaDevices?.getUserMedia) { camHelp('이 브라우저에서는 카메라를 쓸 수 없어요. 「앨범에서 고르기」로 사진을 넣어 주세요'); return }
     const tok = ++camTok   // 기다리는 사이 앨범으로 찍었거나 다른 단계로 가면 여기서 멈춘다
     wait('카메라를 켜고 있어요')
     let s: MediaStream
     try {
       s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
-    } catch { if (tok === camTok) { wait(''); msg('카메라를 켜지 못했어요. 「앨범에서」로 사진을 골라도 돼요') } return }
+    } catch (e) {
+      if (tok === camTok) { wait(''); camHelp((e as Error)?.name === 'NotAllowedError' ? CAM_DENIED : '카메라를 켜지 못했어요. 다른 앱이 카메라를 쓰고 있으면 닫고 다시 눌러 주세요. 「앨범에서 고르기」도 돼요') }
+      return
+    }
     if (tok !== camTok) { s.getTracks().forEach(t => t.stop()); return }
     stream = s; video.srcObject = s; try { await video.play() } catch { /* 아래 readyState 로 기다림 */ }
+    shotLabel(true)
     wait('내 모습 오리는 도구를 받고 있어요 (처음 한 번)')
     const m0 = await loadMp(); if (tok !== camTok) return
     mpNow = m0; wait('')
@@ -250,7 +269,7 @@ export function setupSelfie() {
   }
   /** 찍은 사진(거울로 뒤집은 것) 또는 앨범 사진 → 오리기·사람 나누기·얼굴 점 → ④ 다듬기 */
   let still: HTMLCanvasElement | null = null, stillMask: HTMLCanvasElement | null = null, face: FacePts | null = null, stillAx = .5
-  let look = 1
+  let look = 1, faceN = 0
   const beautifier = makeBeautifier()
   const meCut = document.createElement('canvas'), meWarm = document.createElement('canvas')
   /** 보정한 사진(지금 고른 얼굴) */
@@ -262,7 +281,7 @@ export function setupSelfie() {
     const c = pretty.getContext('2d')!; c.clearRect(0, 0, pretty.width, pretty.height); c.drawImage(b, 0, 0)
   }
   // ── 사람 나누기: 가림막의 이어진 덩어리 = 사람 하나(겹친 사람은 한 덩어리 → 붓으로) ──
-  let labels: Int32Array | null = null, comps: { id: number; n: number }[] = [], removed = new Set<number>(), cand = 0
+  let mineId = 0, labels: Int32Array | null = null, comps: { id: number; n: number }[] = [], removed = new Set<number>(), cand = 0
   const brush = document.createElement('canvas'), bctx = brush.getContext('2d')!
   const keep = document.createElement('canvas')
   const history: { removed: number[]; brush: ImageData }[] = []
@@ -280,6 +299,29 @@ export function setupSelfie() {
       out.push({ id, n })
     }
     labels = lab; comps = out
+  }
+  /** 덩어리 l 을 가까운 중심(얼굴·누른 곳)마다 나눈다. 돌려주는 값 = 중심마다의 새 번호(첫째는 l 그대로) */
+  const splitComp = (l: number, cs: [number, number][]) => {
+    if (!labels || !stillMask) return [l]
+    const w = stillMask.width, h = stillMask.height
+    const ids = cs.map((_, k) => { if (k === 0) return l; const id = comps.length + 1; comps.push({ id, n: 0 }); return id })
+    const cnt = new Array(cs.length).fill(0)
+    for (let i = 0; i < w * h; i++) {
+      if (labels[i] !== l) continue
+      const u = (i % w) / w, v = Math.floor(i / w) / h
+      let best = 0, bd = Infinity
+      cs.forEach((c, k) => { const dx = u - c[0], dy = (v - c[1]) * 0.35; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = k } })
+      labels[i] = ids[best]; cnt[best]++
+    }
+    ids.forEach((id, k) => { const c = comps.find(x => x.id === id); if (c) c.n = cnt[k] })
+    return ids
+  }
+  /** 붙어 선 사람: 한 덩어리 안에 얼굴이 둘 이상이면 가까운 얼굴 쪽으로 나눈다 */
+  const splitByFaces = (fs: FacePts[]) => {
+    if (!labels || fs.length < 2) return
+    const by = new Map<number, [number, number][]>()
+    for (const f of fs) { const l = compAt(f.center[0], f.center[1], 6); if (l) { const a = by.get(l) ?? []; a.push(f.center); by.set(l, a) } }
+    for (const [l, cs] of by) if (cs.length >= 2) splitComp(l, cs)
   }
   /** 사진 좌표(0~1) → 덩어리 번호(주변 몇 칸까지 찾음) */
   const compAt = (u: number, v: number, r = 0) => {
@@ -341,15 +383,16 @@ export function setupSelfie() {
       try { await setMode(m.seg, 'IMAGE'); const r = m.seg.segment(c); const mc = maskToCanvas(r.confidenceMasks[0]); stillMask = document.createElement('canvas'); stillMask.width = mc.width; stillMask.height = mc.height; stillMask.getContext('2d')!.drawImage(mc, 0, 0); r.close?.() } catch (e) { console.warn(e) }
       try { const fr = m.face?.detect(c); faces = (fr?.faceLandmarks ?? []).map((l: { x: number; y: number }[]) => facePts(l, c.width, c.height)) } catch (e) { console.warn(e) }
     }
-    faces.sort((a, b) => b.rad[0] - a.rad[0]); face = faces[0] ?? null   // 가장 큰 얼굴 = 나
+    faces.sort((a, b) => b.rad[0] - a.rad[0]); face = faces[0] ?? null; faceN = faces.length   // 가장 큰 얼굴 = 나
     let gone = 0
     if (stillMask) {
-      splitPeople(stillMask)
+      splitPeople(stillMask); splitByFaces(faces)
       brush.width = stillMask.width; brush.height = stillMask.height; bctx.clearRect(0, 0, brush.width, brush.height)
       // 처음엔 나만 남긴다: 가장 큰 얼굴이 있는 덩어리(얼굴이 없으면 가장 큰 덩어리)
       const big = [...comps].sort((a, b) => b.n - a.n)
       const mine = face ? compAt(face.center[0], face.center[1], 6) || big[0]?.id : big[0]?.id
       const total = comps.reduce((t, x) => t + x.n, 0)
+      mineId = mine ?? 0
       for (const x of comps) if (x.id !== mine) { removed.add(x.id); if (x.n > total * 0.02) gone++ }
     }
     makePretty(); thumbs(); sel = null
@@ -368,14 +411,18 @@ export function setupSelfie() {
     if (!stillMask || !labels) return
     const mw = stillMask.width, mh = stillMask.height
     if (ov.width !== mw || ov.height !== mh) { ov.width = mw; ov.height = mh }
-    const oc = ov.getContext('2d')!, id = oc.createImageData(mw, mh), bd = bctx.getImageData(0, 0, mw, mh).data
+    const oc = ov.getContext('2d')!, id = oc.createImageData(mw, mh), bd = bctx.getImageData(0, 0, mw, mh).data, md = stillMask.getContext('2d')!.getImageData(0, 0, mw, mh).data
     for (let i = 0; i < mw * mh; i++) {
       const l = labels[i]
       if (l && l === cand) { id.data[i * 4] = 255; id.data[i * 4 + 1] = 60; id.data[i * 4 + 2] = 40; id.data[i * 4 + 3] = 120 }
-      else if ((l && removed.has(l)) || bd[i * 4 + 3] > 40) { id.data[i * 4] = 18; id.data[i * 4 + 1] = 14; id.data[i * 4 + 2] = 10; id.data[i * 4 + 3] = 205 }
+      else if ((l && removed.has(l)) || (bd[i * 4 + 3] > 40 && md[i * 4 + 3] >= 60)) { id.data[i * 4] = 18; id.data[i * 4 + 1] = 14; id.data[i * 4 + 2] = 10; id.data[i * 4 + 3] = 205 }
     }
     oc.putImageData(id, 0, 0)
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(ov, tidyRect.x, tidyRect.y, w, h); ctx.restore()
+    if (brushing?.moved) {   // 손가락 자리 = 붓 동그라미
+      ctx.save(); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 6
+      ctx.beginPath(); ctx.arc(brushing.x, brushing.y, BRUSH, 0, 7); ctx.stroke(); ctx.restore()
+    }
   }
   let tidyTab: 'erase' | 'face' = 'erase'
   const setTab = (t: 'erase' | 'face') => {
@@ -408,24 +455,22 @@ export function setupSelfie() {
     msg(was ? '되살렸어요' : '지웠어요 · 「되돌리기」로 되돌릴 수 있어요'); cand = 0; pop(null); draw()
   })
   const toPhoto = (p: { x: number; y: number }) => ({ u: (p.x - tidyRect.x) / tidyRect.w, v: (p.y - tidyRect.y) / tidyRect.h })
+  const BRUSH = 36   // 붓 반지름(그림 720 기준)
   let brushing: { x: number; y: number; moved: boolean } | null = null
   const brushLine = (a: { x: number; y: number }, b: { x: number; y: number }) => {
     if (!stillMask) return
     const pa = toPhoto(a), pb = toPhoto(b), mw = brush.width, mh = brush.height
-    bctx.strokeStyle = '#fff'; bctx.lineCap = 'round'; bctx.lineWidth = Math.max(4, 26 / tidyRect.w * mw)
+    bctx.strokeStyle = '#fff'; bctx.lineCap = 'round'; bctx.lineWidth = Math.max(6, BRUSH * 2 / tidyRect.w * mw)
     bctx.beginPath(); bctx.moveTo(pa.u * mw, pa.v * mh); bctx.lineTo(pb.u * mw, pb.v * mh); bctx.stroke()
   }
   const shoot = () => {
-    if (!stream || !video.videoWidth) { msg('카메라가 아직 켜지지 않았어요'); return }
+    if (!stream || !video.videoWidth) { msg('카메라를 켜고 있어요. 잠시 뒤 다시 눌러 주세요'); return }
     const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight
     const x = c.getContext('2d')!; x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(video, 0, 0)
     $('sf-stage').classList.add('flash'); setTimeout(() => $('sf-stage').classList.remove('flash'), 300)
     void useStill(c)
   }
-  $('sf-shot').addEventListener('click', shoot)
-  $('sf-timer').addEventListener('click', () => {
-    let n = 3; const tick = () => { if (step !== 2) { wait(''); return } if (n === 0) { wait(''); shoot(); return } wait(String(n)); n--; setTimeout(tick, 1000) }; tick()
-  })
+  $('sf-shot').addEventListener('click', () => { if (stream && video.videoWidth) shoot(); else void startCam() })
   $('sf-album').addEventListener('click', () => $<HTMLInputElement>('sf-file').click())
   $<HTMLInputElement>('sf-file').addEventListener('change', async e => {
     const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (!f) return
@@ -459,7 +504,7 @@ export function setupSelfie() {
   cv.addEventListener('pointermove', e => {
     if (step === 3 && brushing) {
       const p = toStage(e)
-      if (!brushing.moved && Math.hypot(p.x - brushing.x, p.y - brushing.y) < 14) return
+      if (!brushing.moved && Math.hypot(p.x - brushing.x, p.y - brushing.y) < 10) return
       if (!brushing.moved) { brushing.moved = true; pushHist(); cand = 0; pop(null) }
       brushLine(brushing, p); brushing.x = p.x; brushing.y = p.y
       cancelAnimationFrame(rq); rq = requestAnimationFrame(() => draw()); return
@@ -472,8 +517,10 @@ export function setupSelfie() {
   const up = (e: PointerEvent) => {
     if (step === 3 && brushing) {
       const b = brushing; brushing = null
-      if (b.moved || e.type === 'pointercancel') return
-      const t = toPhoto(b), l = t.u >= 0 && t.u <= 1 && t.v >= 0 && t.v <= 1 ? compAt(t.u, t.v, 3) : 0
+      if (b.moved || e.type === 'pointercancel') { draw(); return }
+      const t = toPhoto(b); let l = t.u >= 0 && t.u <= 1 && t.v >= 0 && t.v <= 1 ? compAt(t.u, t.v, 3) : 0
+      // 얼굴을 못 찾은 사람이 나와 붙어 있으면: 내 얼굴에서 먼 곳을 누르면 그 쪽만 따로 고른다
+      if (l && l === mineId && face && Math.abs(t.u - face.center[0]) > face.rad[0] * 1.6) l = splitComp(l, [face.center, [t.u, t.v]])[1]
       cand = l === cand ? 0 : l; pop(cand ? b : null); draw(); return
     }
     pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { const d = drag; drag = null; if (d) draw() }
@@ -516,16 +563,20 @@ export function setupSelfie() {
   }
   $('sf-make').addEventListener('click', () => void finish())
   const fileName = () => { const d = new Date(); return `불사의문-기념사진-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.jpg` }
-  const download = () => { const a = document.createElement('a'); a.href = doneUrl; a.download = fileName(); document.body.appendChild(a); a.click(); a.remove(); msg('사진을 내려받았어요. 안 되면 사진을 길게 눌러 저장해 주세요') }
+  const download = () => { const a = document.createElement('a'); a.href = doneUrl; a.download = fileName(); document.body.appendChild(a); a.click(); a.remove(); msg('사진을 저장했어요 (갤러리 · 다운로드). 안 보이면 사진을 꾹 눌러 저장해 주세요') }
   const shareFile = async (text?: string) => {
     if (!doneBlob) return false
     const file = new File([doneBlob], fileName(), { type: 'image/jpeg' })
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], ...(text ? { text } : {}) }); return true } catch { return true } }
     return false
   }
-  $('sf-save').addEventListener('click', async () => { if (/iPhone|iPad|Android/i.test(navigator.userAgent) && await shareFile()) return; download() })
-  $('sf-share').addEventListener('click', async () => { if (!await shareFile('불사의 문 · 천불암 앞에서 아바타 친구들과 찍은 기념사진이에요')) download() })
-  $('sf-again').addEventListener('click', () => go(2))
+  // 아이폰은 웹페이지가 사진 앱에 바로 넣을 수 없다 → 공유창(「이미지 저장」), 그것도 안 되면 꾹 눌러 저장 안내. 파일 다운로드는 하지 않는다
+  $('sf-save').addEventListener('click', async () => {
+    if (isIOS) { if (!await shareFile()) msg('사진을 꾹 눌러 「사진 앱에 저장」을 눌러 주세요'); else msg('열린 창에서 「이미지 저장」을 누르면 사진 앱에 들어가요'); return }
+    download()
+  })
+  $('sf-share').addEventListener('click', async () => { if (!await shareFile('불사의 문 · 천불암 앞에서 아바타 친구들과 찍은 기념사진이에요')) msg('이 브라우저는 공유를 못 해요. 먼저 저장한 뒤 보내 주세요') })
+  $('sf-again').addEventListener('click', () => go(4))
   $('sf-enter').addEventListener('click', () => { close(); onEnter() })
   $('sf-close').addEventListener('click', () => close())
   $('sf-skip').addEventListener('click', () => { close(); onEnter() })
@@ -539,15 +590,16 @@ export function setupSelfie() {
     $('sf-title').textContent = `${'①②③④⑤⑥'[s]} ${STEPS[s][0]}`; $('sf-sub').textContent = STEPS[s][1]
     for (const el of root.querySelectorAll<HTMLElement>('.sf-step')) el.classList.toggle('hide', +el.dataset.s! !== s)
     $('sf-done').classList.toggle('hide', s !== 5); cv.classList.toggle('hide', s === 5)
+    $('sf-enter').classList.toggle('hide', s !== 5); $('sf-close').classList.toggle('hide', s === 5); root.classList.toggle('sf-fin', s === 5)
     cand = 0; pop(null)
     if (s === 3) setTab(tidyTab)
-    if (s === 2) { void startCam() } else if (s !== 2) stopCam()
+    if (s !== 2) stopCam(); else { camHelp(''); shotLabel(!!stream) }
     if (s === 4) { makeLabel(); draw() }
     if (s < 2) draw()
   }
   const close = () => { stopCam(); root.classList.add('hide'); wait('') }
   // 점검용(테스트에서 읽기만)
-  ;(window as unknown as { __selfie: unknown }).__selfie = { get step() { return step }, get items() { return items.map(i => ({ kind: i.kind, id: i.id, x: i.x, y: i.y, h: i.h })) }, get face() { return !!face }, get mask() { return !!stillMask }, get picked() { return [...picked] }, get people() { return comps.filter(c => c.n > comps.reduce((t, x) => t + x.n, 0) * 0.02).length }, get removed() { return [...removed] }, get look() { return look }, get tidyRect() { return tidyRect } }
+  ;(window as unknown as { __selfie: unknown }).__selfie = { get step() { return step }, get items() { return items.map(i => ({ kind: i.kind, id: i.id, x: i.x, y: i.y, h: i.h })) }, get face() { return !!face }, get mask() { return !!stillMask }, get picked() { return [...picked] }, get people() { return comps.filter(c => c.n > comps.reduce((t, x) => t + x.n, 0) * 0.02).length }, get removed() { return [...removed] }, get look() { return look }, get faceN() { return faceN }, get tidyRect() { return tidyRect } }
   return {
     /** opts.enter = 「들어가기」를 누르면 할 일(여행 시작) */
     open(opts: { enter: () => void; char?: string }) {

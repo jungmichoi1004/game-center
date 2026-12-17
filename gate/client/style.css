@@ -762,3 +762,13 @@ body[data-hidden="1"] #fx { background:radial-gradient(ellipse at 50% 20%, rgba(
 #sf-pop { position:absolute; z-index:2; min-width:132px; min-height:56px; padding:0 18px; border:4px solid #fff; border-radius:18px; background:#c0502c; color:#fff; font-size:19px; font-weight:800; box-shadow:0 4px 14px rgba(0,0,0,.45); }
 #sf-msg { margin:0; min-height:0; text-align:center; font-size:13.5px; color:#ffd6a0; }
 #sf-msg:empty { display:none; }
+/* v33.2 찍기 2칸 · 완성 아래 창 */
+.sf-tabs.sf-two { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.sf-tabs.sf-two .sf-tab { min-height:96px; font-size:17px; }
+.sf-tab.sf-pri { background:#c0502c; border-color:#c0502c; color:#fff; }
+.sf-help { padding:10px 12px; border-radius:14px; border:1.5px solid rgba(255,170,120,.7); background:rgba(120,50,30,.45); color:#ffe0c4; font-size:14px; line-height:1.45; }
+#sf-enter { position:absolute; right:8px; top:8px; height:40px; padding:0 16px; border:0; border-radius:20px; background:#f0be5a; color:#2a1a0a; font-size:15px; font-weight:800; }
+#selfie.sf-fin #sf-panel { border-radius:22px 22px 0 0; box-shadow:0 -6px 20px rgba(0,0,0,.45); animation:sfup .28s ease-out; padding-top:8px; }
+@keyframes sfup { from { transform:translateY(100%); } to { transform:none; } }
+.sf-grip { display:block; width:44px; height:5px; border-radius:3px; background:#6e5f50; margin:0 auto 2px; }
+.sf-sheet-t { margin:0 0 2px; text-align:center; font-size:17px; font-weight:800; }
