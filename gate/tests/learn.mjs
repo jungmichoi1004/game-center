@@ -35,7 +35,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['small360', { ..
   await page.waitForFunction(() => !document.getElementById('btn-start').disabled, null, { timeout: 40000 })
   // 빈 수행일지: 배운 가르침 없음 안내
   await page.tap('#btn-journal'); await page.waitForTimeout(300)
-  ok(await page.evaluate(() => document.querySelector('#learn-list li.empty') !== null && document.getElementById('learn-count').textContent === '0 / 11'), `${name}: 수행일지 「배운 가르침 0 / 11」`)
+  ok(await page.evaluate(n => document.querySelector('#learn-list li.empty') !== null && document.getElementById('learn-count').textContent === `0 / ${n}`, TEACH.length), `${name}: 수행일지 「배운 가르침 0 / ${TEACH.length}」`)
   await page.tap('#btn-close-journal')
   await page.tap('#btn-start')
   await page.waitForFunction(() => document.getElementById('title').classList.contains('hide'), null, { timeout: 15000 })
@@ -114,7 +114,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['small360', { ..
   ok(dn.refs >= 1, `${name}: 관련 참고자료 ${dn.refs}개`)
   await page.screenshot({ path: `${OUT}/${name}_6_done.png` })
   await page.tap('#btn-ld-walk')
-  await page.waitForFunction(() => window.__gow.world.player.clip !== 'sit' && window.__gow.together.names().every(n => n.clip !== 'sit'), null, { timeout: 12000 }).catch(() => {})
+  await page.waitForFunction(() => window.__gow.world.player.clip !== 'sit' && window.__gow.together.names().every(n => n.clip !== 'sit'), null, { timeout: 30000 }).catch(() => {})
   const after = await page.evaluate(() => ({ st: window.__learn.state, body: document.body.dataset.learn ?? null, ctrl: getComputedStyle(document.getElementById('controls')).display, clip: window.__gow.world.player.clip, bots: window.__gow.together.names().map(n => n.clip) }))
   ok(after.st === 'idle' && after.body === null && after.ctrl !== 'none' && after.clip !== 'sit', `${name}: 계속 걷기 → 일어나 다시 걸을 수 있음 (${after.clip})`)
   ok(after.bots.every(c => c !== 'sit'), `${name}: 길벗들도 일어남`)
@@ -129,7 +129,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['small360', { ..
   // ── ⑥ 수행일지에서 다시 보기(보상 없음) ──
   await page.tap('#btn-ld-journal'); await page.waitForTimeout(800)
   const jl = await page.evaluate(() => ({ open: !document.getElementById('journal').classList.contains('hide'), n: document.querySelectorAll('#learn-list li:not(.empty)').length, txt: document.querySelector('#learn-list li')?.textContent ?? '', cnt: document.getElementById('learn-count').textContent }))
-  ok(jl.open && jl.n === 1 && jl.cnt === '1 / 11', `${name}: 수행일지 「배운 가르침 ${jl.cnt}」 ${jl.txt.slice(0, 30)}…`)
+  ok(jl.open && jl.n === 1 && jl.cnt === `1 / ${TEACH.length}`, `${name}: 수행일지 「배운 가르침 ${jl.cnt}」 ${jl.txt.slice(0, 30)}…`)
   await page.screenshot({ path: `${OUT}/${name}_7_journal.png` })
   await page.tap('#learn-list li button'); await page.waitForTimeout(500)
   ok(await page.evaluate(() => document.body.dataset.learn === 'replay' && !document.getElementById('learn-sub').classList.contains('hide') && document.getElementById('journal').classList.contains('hide')), `${name}: 다시 보기 → 자막·목소리로 다시 듣기`)

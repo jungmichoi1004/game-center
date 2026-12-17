@@ -21,6 +21,8 @@ export interface Question {
   choices: string[]; answer: number | number[] | null; hints: string[]; explain: string; refs: Ref[]
   status: string; version: number
   type?: QType; topic?: string
+  /** v31 가르침 물음을 은행에 옮긴 것이면 원래 가르침 id */
+  teaching?: string
   /** 보기마다 「왜 아닌가」(정답 자리는 빈 글) */
   why?: string[]
 }
@@ -117,18 +119,20 @@ export function pickQuestion(exclude?: string, rnd = Math.random): Question {
   if (raceNext) { const q = raceNext(); if (q) return q }
   let seen = load<string[]>(SEEN, [])
   // v31 지난 오답 개념의 새 물음(15%): 같은 문제는 다시 내지 않고 같은 개념의 다른 문제를 낸다
-  if (rnd() < REVIEW_RATE) {
+  const linked = learnedConcepts()
+  const last = learnLog().slice(-1)[0], lastAt = last ? Date.parse(last.at) : 0
+  const fresh = linked.size > 0 && Date.now() - lastAt < 3600e3 && load<number>(LINKED, 0) < lastAt
+  // 이미 들은 가르침의 물음을 은행에서 그대로 다시 내지 않음(가르침 중에 풀었음)
+  const heard = new Set(learnLog().map(e => e.t))
+  if (!fresh && rnd() < REVIEW_RATE) {
     const wc = new Set(wrongList().map(q => q.concept)), wid = new Set(wrongList().map(q => q.id))
     const pool = [...BANK, ...bankPool[worldN - 1]].filter(q => wc.has(q.concept) && !wid.has(q.id) && !seen.includes(q.id) && q.id !== exclude)
     if (pool.length) return pool[Math.floor(rnd() * pool.length)]
   }
-  const linked = learnedConcepts()
   if (linked.size) {
-    const last = learnLog().slice(-1)[0], lastAt = last ? Date.parse(last.at) : 0
-    const fresh = Date.now() - lastAt < 3600e3 && load<number>(LINKED, 0) < lastAt
     if (fresh || rnd() < LINK_RATE) {
       // 지금 세계 문제 → 다른 세계 문제 순으로, 배운 개념과 같은 개념의 안 본 문제
-      const fit = (q: Question) => linked.has(q.concept) && !seen.includes(q.id) && q.id !== exclude
+      const fit = (q: Question) => linked.has(q.concept) && !seen.includes(q.id) && q.id !== exclude && !(q.teaching && heard.has(q.teaching))
       const here = BANK.filter(fit), all = banks.flat().filter(fit)
       const pool = here.length ? here : all
       if (pool.length) { if (fresh) save(LINKED, Date.now()); return pool[Math.floor(rnd() * pool.length)] }

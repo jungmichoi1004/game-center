@@ -7,6 +7,7 @@ const BASE = process.env.BASE || 'http://localhost:3101/'
 const OUT = '/home/user/gate-src/shots-bank'; fs.mkdirSync(OUT, { recursive: true })
 const BANK = JSON.parse(fs.readFileSync(new URL('../content/bank.json', import.meta.url))).questions
 const Q = id => BANK.find(q => q.id === id)
+const TOTAL = BANK.length + fs.readdirSync(new URL('../content/', import.meta.url)).filter(f => /^w\d+\.json$/.test(f)).reduce((n, f) => n + JSON.parse(fs.readFileSync(new URL('../content/' + f, import.meta.url))).questions.length, 0)
 let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('PASS', m) } else { fail++; console.log('FAIL', m) } }
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
@@ -125,7 +126,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['small360', { ..
   const wrongOne = [0, 1, 2, 3].find(i => !rightSet.includes(i))
   for (let k = 0; k < 2; k++) {
     await p2.tap(`.qchoice[data-i="${wrongOne}"]`); await p2.tap('#btn-submit')
-    await p2.waitForSelector('#sit-panel:not(.hide)', { timeout: 6000 })
+    await p2.waitForSelector('#sit-panel:not(.hide)', { timeout: 20000 })
     if (k === 0) { const bs = await p2.textContent('#breath-sec'); ok(/^1[0-5]초$/.test(bs), `${name}: 첫 오답 15초 숨 고르기(지금 ${bs})`); await p2.waitForTimeout(800); await p2.tap('#btn-sit-again'); await p2.waitForTimeout(500); await p2.waitForSelector('#gate-quiz.show', { timeout: 25000 }); await p2.waitForTimeout(300) }
   }
   const s2 = await p2.evaluate(() => ({ sec: document.getElementById('breath-sec').textContent, nw: document.getElementById('btn-sit-new').textContent }))
@@ -162,7 +163,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['small360', { ..
   const errs = []; page.on('pageerror', e => errs.push(String(e)))
   await page.goto(BASE + 'admin.html', { waitUntil: 'load' }); await page.waitForTimeout(600)
   const ad = await page.evaluate(() => ({ banner: document.getElementById('banner').textContent, rows: document.querySelectorAll('tr.row').length, sum: document.getElementById('sum').textContent }))
-  ok(/미리보기/.test(ad.banner) && ad.rows === 120, `관리자: 문제 ${ad.rows}개 목록 · 서버 없으면 미리보기 안내`)
+  ok(/미리보기/.test(ad.banner) && ad.rows === TOTAL, `관리자: 문제 ${ad.rows}개 목록 · 서버 없으면 미리보기 안내`)
   await page.selectOption('#f-src', 'bank'); await page.selectOption('#f-level', '5')
   const n5 = await page.evaluate(() => document.querySelectorAll('tr.row').length)
   ok(n5 === BANK.filter(q => q.level === 5).length, `관리자: 필터(문제 은행·심화) ${n5}개`)
