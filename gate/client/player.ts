@@ -4,17 +4,19 @@ import sprites from './sprites.json'
 
 /** 수행자 동작만(도인 동작 keeper_bow 는 keeper.ts 에서 따로 씀) */
 const CLIPS = ['walk', 'hapjang', 'sit'] as const
-type ClipName = typeof CLIPS[number]
+type BaseClip = typeof CLIPS[number]
+/** v27.1 절벽 오르기(그림이 있을 때만) */
+type ClipName = BaseClip | 'climb'
 export const CHAR_HEIGHT = 1.32      // 월드 단위(미터 느낌) — v16 일곱 살 동자승(어른 도인보다 작게)
 
-type Cfg = typeof sprites[ClipName] & { steps?: number[]; air?: number; hold?: number }
+type Cfg = typeof sprites['walk'] & { steps?: number[]; air?: number; hold?: number }
 /** v17 고른 아이: 그림 3장, 그림 설정, 키 */
-export interface PlayerChar { images?: Record<ClipName, HTMLImageElement>; cfgs?: Partial<Record<ClipName, Cfg>>; h?: number }
+export interface PlayerChar { images?: Record<BaseClip, HTMLImageElement> & { climb?: HTMLImageElement }; cfgs?: Partial<Record<ClipName, Cfg>>; h?: number }
 interface Clip { mesh: THREE.Mesh; tex: THREE.Texture; cfg: Cfg }
 
 export class Player {
   group = new THREE.Group()
-  private clips = {} as Record<ClipName, Clip>
+  private clips = {} as Record<BaseClip, Clip> & { climb?: Clip }
   private cur: ClipName = 'walk'
   private t = 0
   frame = 0
@@ -32,10 +34,13 @@ export class Player {
   private blobMat: THREE.MeshBasicMaterial
 
   /** v17: 고른 아이의 그림 설정(chars.json)과 키. 없으면 동자승(sprites.json). */
-  constructor(images: Record<ClipName, HTMLImageElement>, aniso: number, cfgs?: Partial<Record<ClipName, Cfg>>, height = CHAR_HEIGHT) {
-    for (const name of CLIPS) {
-      const cfg = (cfgs?.[name] ?? sprites[name]) as Cfg
-      const tex = new THREE.Texture(images[name])
+  constructor(images: Record<BaseClip, HTMLImageElement> & { climb?: HTMLImageElement }, aniso: number, cfgs?: Partial<Record<ClipName, Cfg>>, height = CHAR_HEIGHT) {
+    const names: ClipName[] = [...CLIPS]
+    const climbCfg = cfgs ? cfgs.climb : (sprites as Record<string, unknown>).climb as Cfg | undefined
+    if (images.climb && climbCfg) names.push('climb')
+    for (const name of names) {
+      const cfg = (name === 'climb' ? climbCfg : cfgs?.[name] ?? sprites[name]) as Cfg
+      const tex = new THREE.Texture(images[name]!)
       tex.colorSpace = THREE.SRGBColorSpace
       tex.repeat.set(1 / cfg.cols, 1 / cfg.rows)
       tex.anisotropy = aniso
@@ -71,8 +76,15 @@ export class Player {
     this.group.visible = o > 0.01
   }
 
+  /** v27.1 절벽에 붙으면 오르기 동작(그림이 없으면 걷기 그대로) */
+  get canClimb() { return !!this.clips.climb }
+  setClimb(on: boolean) {
+    if (on && this.clips.climb && this.cur === 'walk') this.use('climb')
+    else if (!on && this.cur === 'climb') this.use('walk')
+  }
+
   private setFrame(i: number) {
-    const c = this.clips[this.cur]
+    const c = this.clips[this.cur]!
     const col = i % c.cfg.cols, row = Math.floor(i / c.cfg.cols)
     c.tex.offset.set(col / c.cfg.cols, 1 - (row + 1) / c.cfg.rows)
     this.frame = i
@@ -80,12 +92,13 @@ export class Player {
 
   private use(name: ClipName) {
     if (this.cur === name) return
-    this.clips[this.cur].mesh.visible = false
-    this.cur = name; this.clips[name].mesh.visible = true; this.t = 0; this.setFrame(0)
+    this.clips[this.cur]!.mesh.visible = false
+    this.cur = name; this.clips[name]!.mesh.visible = true; this.t = 0; this.setFrame(0)
   }
 
   /** 합장 인사 1회 재생 → 끝나면 resolve */
   hapjang(): Promise<void> {
+    if (this.cur === 'climb') this.use('walk')
     this.use('hapjang'); this.bowFired = false
     return new Promise(res => { this.hapjangDone = res })
   }
@@ -101,7 +114,7 @@ export class Player {
 
   /** speed: 걸음 빠르기(1 = 영상 원래 속도). 화면 이동 속도와 같은 값을 넣어야 발이 미끄러지지 않는다 */
   update(dt: number, speed: number, air = false) {
-    const c = this.clips[this.cur]
+    const c = this.clips[this.cur]!
     if (air && this.cur === 'walk') return
     if (this.cur === 'sit') {
       const N = c.cfg.frames, HOLD = c.cfg.hold ?? 5

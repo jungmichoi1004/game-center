@@ -1,12 +1,18 @@
 // 불사의 문 v5 — 타이틀 → 알아차림의 숲 1구간(약 114m, 6구역) → 일주문 문지기의 물음
-import { loadAll, type Loaded } from './assets'
+import { loadAll, loadTerrain, type Loaded } from './assets'
+import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h } from './track'
+import { PATHS } from './paths'
 import { Sound, type Channel } from './audio'
-import { World } from './world'
+import { World, type KeeperArt } from './world'
+import keepersCfg from './keepers.json'
+import { assetUrl } from './assets'
 import { Together } from './together'
 import { Voice } from './voice'
 import { setupHome, addJournal } from './home'
 import { setupCharPick, loadChar, charCfg } from './chars'
-import { journeyQuiz } from './quiz'
+import { journeyQuiz, useWorldBank, WORLD1 } from './quiz'
+import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa } from './worlds'
+import { loadArt, hasArt } from './worldart'
 import { initNet, sendJourney, pendingCredit, getMe, onMe } from './net'
 import type { PlayerChar } from './player'
 import { ITEM_INFO, TEACHINGS, iconCanvas, type ItemKind } from './items'
@@ -42,6 +48,58 @@ function bubble(text: string, ms = 2600) {
   const el = $('bubble'); el.textContent = text; el.classList.add('show')
   clearTimeout(msgTimer); msgTimer = window.setTimeout(() => el.classList.remove('show'), ms)
 }
+// ── v26 열 개의 세계: 세계마다 색·날씨·구역 이름·문지기·물음을 바꾼다(길은 제1세계 것을 함께 씀) ──
+const ZONES0 = ZONES.map(z => [z.name, z.sub] as [string, string])
+let worldN = 1
+let lastPc: PlayerChar | undefined
+/** v27.1 세계 n 의 문지기 그림(없거나 못 받으면 undefined → 도인) */
+const keeperCache = new Map<string, Promise<HTMLImageElement>>()
+async function loadKeeper(n: number): Promise<KeeperArt | undefined> {
+  const k = KEEPERS[n - 1], cfg = k && (keepersCfg as Record<string, unknown>)[k.id]
+  if (!k || !cfg) return undefined
+  let p = keeperCache.get(k.id)
+  if (!p) { const im = new Image(); im.src = assetUrl(`kbow_${k.id}.webp`); p = im.decode().then(() => im); p.catch(() => keeperCache.delete(k.id)); keeperCache.set(k.id, p) }
+  try { return { img: await p, cfg, h: k.h } } catch { return undefined }
+}
+let rebuilding: Promise<void> | null = null
+/** v27 세계마다 길 모양이 달라서, 다른 세계로 가면 장면을 새로 만든다 */
+async function rebuildWorld() {
+  if (!world || !loaded) return
+  cancelAnimationFrame(raf)
+  together?.stop()
+  const old = world; world = null
+  old.dispose()
+  const [terr, ka] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN)])
+  startWorld(loaded, lastPc, terr, ka)
+}
+function applyWorld(n: number): Promise<void> {
+  worldN = n
+  if (PATH_N !== n) setPath(n)
+  const w = WORLDS[n - 1]
+  useWorldBank(n)
+  WORLD1.keeper = KEEPERS[n - 1]?.short ?? '도인'
+  ZONES.forEach((z, i) => { const t = w.zones[i] ?? ZONES0[i]; z.name = t[0]; z.sub = t[1] })
+  $('scene').style.filter = hasArt(n) ? w.artFilter ?? w.filter : w.filter
+  syncArt()
+  $('scene').setAttribute('aria-label', `${w.name} 여행 화면`)
+  document.body.dataset.world = String(n)
+  syncFx()
+  $('title-world').textContent = `제${n}세계 · ${w.name}`
+  if (world && world.pathN !== n) rebuilding = rebuildWorld().finally(() => { rebuilding = null })
+  return rebuilding ?? Promise.resolve()
+}
+/** v26 세계 그림: 세계에 들어갈 때 받아서 나무·풀꽃·먼 배경을 그 세계 그림으로 바꾼다(못 받으면 임시 색 그대로) */
+function syncArt() {
+  const n = worldN, w = world
+  if (!w) return
+  if (n === 1 || !hasArt(n)) { w.setArt(n, null); return }
+  void loadArt(n).then(a => { if (world === w && worldN === n) w.setArt(n, a) })
+}
+function syncFx() {
+  const w = WORLDS[worldN - 1]
+  $('fx').className = world?.tier === 'low' ? `fx fx-${w.fx} fx-lite` : `fx fx-${w.fx}`
+}
+const enterLine = () => { const w = WORLDS[worldN - 1]; return `${w.name}${josa(w.name, '로', '으로')} 들어갑니다` }
 function zoneCard(i: number) {
   const z = ZONES[i]
   $('zone-name').textContent = z.name; $('zone-sub').textContent = z.sub
@@ -75,7 +133,10 @@ $('btn-start').addEventListener('click', async () => {
   const ch = pickedChar(); let pc: PlayerChar | undefined
   const pl = loadChar(ch.id)
   if (pl) { try { pc = { images: await pl, cfgs: charCfg(ch.id), h: ch.h } } catch { toast('그림을 받지 못해 동자승으로 떠납니다') } }
-  startWorld(loaded, pc)
+  void applyWorld(currentWorld())
+  lastPc = pc
+  const [terr0, ka0] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN)])
+  startWorld(loaded, pc, terr0, ka0)
   await unlocking.catch(() => {})
   sound.startLoops()
   syncSoundUi()
@@ -84,13 +145,16 @@ $('btn-start').addEventListener('click', async () => {
   together?.start()
   journeyStart = performance.now(); journeyQuiz.length = 0
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
-  setTimeout(() => { sound?.chime(); bubble('알아차림의 숲으로 들어갑니다') }, 900)
+  setTimeout(() => { sound?.chime(); bubble(enterLine()) }, 900)
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
 })
 
-function startWorld(l: Loaded, pc?: PlayerChar) {
+let resizeOn = false
+function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
-  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc)
+  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka)
+  world.onPathNote = t => toast(t, 3200)
+  syncArt()
   // v24 함께 걷기
   together?.stop()
   together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
@@ -125,11 +189,11 @@ function startWorld(l: Loaded, pc?: PlayerChar) {
   let bridgeSaid = false
   world.onZone = i => {
     zoneCard(i); if (i === 4 || i === 5 || i >= INNER_ZONE) sound?.chime(); if (i === 0) bridgeSaid = false
-    if (i === INNER_ZONE) toast('일주문을 지나 경내로 들어섭니다', 3000)
+    if (i === INNER_ZONE) toast(`${WORLD1.gate}${josa(WORLD1.gate, '를', '을')} 지나 경내로 들어섭니다`, 3000)
   }
   world.onCourtyard = () => { void courtyard() }
-  world.onBridgeEnter = () => { if (!bridgeSaid) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
-  world.onKeeperSeen = () => toast('일주문 앞에 도인이 서 있습니다', 3000)
+  world.onBridgeEnter = () => { if (!bridgeSaid && worldN === 1) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
+  world.onKeeperSeen = () => toast(`${WORLD1.gate} 앞에 ${WORLD1.keeper}${josa(WORLD1.keeper, '가', '이')} 서 있습니다`, 3000)
   // v10 장애물 안내(꾸짖지 않고, 어떻게 하면 되는지만)
   const OB_NEAR = { rock: '앞에 바윗돌 · 화면을 톡 치면 뛰어넘습니다', log: '길을 가로지른 나무 · 톡 쳐서 뛰어넘으세요', puddle: '물웅덩이 · 톡 쳐서 뛰어넘으면 젖지 않아요', bigtree: '큰 나무가 쓰러져 길을 막았습니다 · 합장해 보세요' }
   world.onObstacleNear = o => toast(OB_NEAR[o.kind], 3200)
@@ -141,14 +205,17 @@ function startWorld(l: Loaded, pc?: PlayerChar) {
   world.bobScale = localStorage.getItem(BKEY) === '0' ? 0 : 1
   $('lotus-n').textContent = `0/${world.lotusTotal}`
   const resize = () => world?.resize(window.innerWidth, window.innerHeight)
-  window.addEventListener('resize', resize); resize()
+  if (!resizeOn) { resizeOn = true; window.addEventListener('resize', resize) }
+  resize()
   world.warmup()
   world.walking = false
   setWalkUi(); syncViewUi()
   setTimeout(() => showHint(), 1600)
   let wasAuto = false, lastRays = -1
   last = performance.now()
-  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(world.tier === 'low' ? 2 : 4, world.tier !== 'low'); resize(); syncQualityUi() })
+  const prevFps = gov?.fps ?? 0
+  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(world.tier === 'low' ? 2 : 4, world.tier !== 'low'); resize(); syncQualityUi(); syncFx() })
+  gov.fps = prevFps   // v27 세계를 바꿔 장면을 새로 만들어도 마지막 측정값은 보여 준다
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
     const dt = Math.min(0.05, (now - last) / 1000); last = now
@@ -181,7 +248,8 @@ function startWorld(l: Loaded, pc?: PlayerChar) {
   }
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
-  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together } }
+  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, track: { groundAt: _g, locate: _l, heightAt: _h } }
+  ;(window as unknown as { __applyWorld: unknown }).__applyWorld = (n: number) => { setWorld(n); return applyWorld(n) }   // 시험용
 }
 function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 
@@ -307,7 +375,7 @@ const gate = createGateUi({
     // 도인이 다시 합장하며 배웅하고, 수행자는 열린 문 안으로 걸어 들어간다
     gate.reset()
     world.keeper.reset(); world.keeper.bow()
-    bubble('도인이 합장하며 배웅합니다', 2600)
+    bubble(`${WORLD1.keeper}${josa(WORLD1.keeper, '가', '이')} 합장하며 배웅합니다`, 2600)
     world.enterGate(); setWalkUi()
   },
 })
@@ -342,13 +410,27 @@ function showFinish() {
   $('finish-lotus').textContent = `${world.lotusCount} / ${world.lotusTotal}송이`
   $('finish-credit').textContent = `+${journeyCredit()}`
   $('finish-time').textContent = sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`
+  // v26 다음 세계 열기
+  const w = WORLDS[worldN - 1], nx = WORLDS[worldN]
+  const fresh = unlockAfter(worldN)
+  $('finish-kicker').textContent = `제${worldN}세계 · ${w.name}`
+  $('finish-text').innerHTML = `${w.name}${josa(w.name, '를', '을')} 걸어 ${WORLD1.gate}${josa(WORLD1.gate, '를', '을')} 지나<br>천왕문을 열고 여정을 마쳤습니다.`
+  $('finish-next').textContent = nx ? `${fresh ? '새로 열린 세계' : '다음 세계'} · 제${worldN + 1}세계 ${nx.name}` : '열 개의 세계를 모두 지났습니다. 새로운 세계가 열립니다'
+  $('btn-finish-next').classList.toggle('hide', !nx)
   $('finish').classList.remove('hide')
-  addJournal({ at: new Date().toISOString(), sec, lotus: world.lotusCount, credit: journeyCredit() })
+  addJournal({ at: new Date().toISOString(), sec, lotus: world.lotusCount, credit: journeyCredit(), w: worldN })
   // v20 서버에 여정 저장(끊겨 있으면 기기에 두었다가 다음에)
   sendJourney({ sec, lotus: world.lotusCount, items: { ...world.items.got }, char: pickedChar().id, ver: __VER__, quiz: journeyQuiz.slice(0, 4) })
 }
 $('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
 $('btn-finish-again').addEventListener('click', walkAgain)
+$('btn-finish-next').addEventListener('click', async () => {
+  if (worldN >= WORLD_N) return
+  setWorld(worldN + 1)
+  $('finish').classList.add('hide')
+  await applyWorld(worldN + 1)
+  walkAgain(); zoneCard(0); sound?.chime(); setTimeout(() => bubble(enterLine()), 700)
+})
 $('btn-journey').addEventListener('click', () => { $('btn-journey').classList.add('hide'); $('finish').classList.remove('hide') })
 function syncAsk(p: Phase) {
   const b = $('btn-ask')
@@ -426,7 +508,8 @@ $('btn-reload').addEventListener('click', () => location.reload())
 
 // v15 첫 화면 메뉴(세계지도·수행일지·보관함·설정 등)
 const pickedChar = setupCharPick($('char-pick'))
-setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit })
+setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit, pick: n => applyWorld(n) })
+applyWorld(currentWorld())
 
 // ── v20 서버 연결: 회원 표시 · 밀린 기록 보내기 ──
 onMe(m => {

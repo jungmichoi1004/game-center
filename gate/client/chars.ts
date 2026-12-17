@@ -4,7 +4,7 @@ import chars from './chars.json'
 import { assetUrl } from './assets'
 
 export interface CharInfo { id: string; name: string; h: number }
-type Clips = Record<'walk' | 'hapjang' | 'sit', HTMLImageElement>
+type Clips = Record<'walk' | 'hapjang' | 'sit', HTMLImageElement> & { climb?: HTMLImageElement }
 export const CHARS = chars.list as CharInfo[]
 const KEY = 'gow.char'
 
@@ -23,8 +23,10 @@ export function loadChar(id: string): Promise<Clips> | null {
   if (id === 'monk') return null
   let p = cache.get(id)
   if (!p) {
-    p = Promise.all([img(`walk_${id}.webp`), img(`hapjang_${id}.webp`), img(`sit_${id}.webp`)])
-      .then(([walk, hapjang, sit]) => ({ walk, hapjang, sit }))
+    // v27.1 오르기 그림은 있으면 받고, 없으면(아직 안 그린 아이) 걷기 그림으로 오른다
+    const climb = (chars.clips as Record<string, { climb?: unknown }>)[id]?.climb ? img(`climb_${id}.webp`).catch(() => undefined) : Promise.resolve(undefined)
+    p = Promise.all([img(`walk_${id}.webp`), img(`hapjang_${id}.webp`), img(`sit_${id}.webp`), climb])
+      .then(([walk, hapjang, sit, climb]) => ({ walk, hapjang, sit, climb }))
     p.catch(() => cache.delete(id))
     cache.set(id, p)
   }
@@ -32,7 +34,7 @@ export function loadChar(id: string): Promise<Clips> | null {
 }
 /** chars.json 의 그림 설정(동자승은 undefined → sprites.json) */
 export function charCfg(id: string) {
-  return (chars.clips as Record<string, unknown>)[id] as Record<'walk' | 'hapjang' | 'sit', never> | undefined
+  return (chars.clips as Record<string, unknown>)[id] as Record<'walk' | 'hapjang' | 'sit' | 'climb', never> | undefined
 }
 
 /** 타이틀 화면의 아이 고르기 줄 */

@@ -17,10 +17,10 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   await page.goto(BASE, { waitUntil: 'load' })
   await page.waitForFunction(() => !document.getElementById('btn-start').disabled, null, { timeout: 40000 })
-  // ── v15 첫 화면 메뉴: 세계지도(7세계, 제1세계만 열림) · 수행일지 ──
+  // ── v15 첫 화면 메뉴: 세계지도(v26 10세계, 제1세계만 열림) · 수행일지 ──
   await page.tap('#m-map'); await page.waitForTimeout(400)
   const mp = await page.evaluate(() => ({ open: !document.getElementById('worldmap').classList.contains('hide'), n: document.querySelectorAll('#map-svg .node').length, info: document.getElementById('map-info').textContent }))
-  ok(mp.open && mp.n === 7 && /알아차림의 숲/.test(mp.info), `${name}: 세계지도 7세계 (${mp.info.slice(0, 18)}…)`)
+  ok(mp.open && mp.n === 10 && /알아차림의 숲/.test(mp.info), `${name}: 세계지도 10세계 (${mp.info.slice(0, 18)}…)`)
   await page.screenshot({ path: `${OUT}/${name}_0b_map.png` })
   await page.tap('#btn-close-map'); await page.waitForTimeout(200)
   await page.tap('#btn-journal'); await page.waitForTimeout(300)
@@ -316,11 +316,25 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.tap('#btn-finish-stay'); await page.waitForTimeout(300)
   ok(await page.evaluate(() => document.getElementById('finish').classList.contains('hide') && !document.getElementById('btn-journey').classList.contains('hide')), `${name}: 머물기 → 카드 닫고 「여정 마침」 버튼`)
   await page.tap('#btn-journey'); await page.waitForTimeout(300)
+  // v26 첫 여정을 마치면 제2세계가 열리고 「다음 세계로」 버튼이 보인다
+  const nx = await page.evaluate(() => ({ btn: !document.getElementById('btn-finish-next').classList.contains('hide'), next: document.getElementById('finish-next').textContent, open: localStorage.getItem('gow.open') }))
+  ok(nx.btn && /감정의 계곡/.test(nx.next) && nx.open === '2', `${name}: 제2세계 열림 「${nx.next}」`)
   await page.tap('#btn-finish-again'); await page.waitForTimeout(600)
   ok(await page.evaluate(() => { const w = window.__gow.world; return w.d < 2 && w.stage === 1 && !w.arrived && !w.gateOpened && w['gateParts'].every(o => o.visible) && document.body.dataset.gate === 'idle' && document.getElementById('finish').classList.contains('hide') }),
     `${name}: 처음부터 다시 → 숲길 입구, 문 닫힘`)
+  // v26 다음 세계로: 색·구역 이름·문제 파일이 제2세계로 바뀐다
+  await page.evaluate(() => { document.getElementById('btn-finish-next').click() })
+  // v27 세계마다 길이 달라 장면을 새로 만든다(징검다리 세계)
+  await page.waitForFunction(() => window.__gow?.world?.pathN === 2, null, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(900)
+  const w2 = await page.evaluate(() => ({ f: document.getElementById('scene').style.filter, z: document.getElementById('zone-name').textContent, w: document.body.dataset.world, cur: localStorage.getItem('gow.world'), d: window.__gow.world.d, p: window.__gow.world.pathN }))
+  ok(w2.w === '2' && w2.cur === '2' && /hue-rotate/.test(w2.f) && w2.z === '물안개 들머리' && w2.d < 2 && w2.p === 2, `${name}: 다음 세계로 → 제2세계 감정의 계곡 (${w2.z}, 새 길 ${w2.p})`)
+  // v27 제2세계: 징검돌 위에서는 옆으로 좁게, 발이 돌 위(물 위)에 있다
+  const stn = await page.evaluate(() => { const w = window.__gow.world; w.d = 53; w.x = w.targetX = 1.5; w.walking = false; for (let i = 0; i < 90; i++) w.update(0.016); return { x: w.x, y: w.player.group.position.y } })
+  ok(Math.abs(stn.x) < 0.7, `${name}: 징검돌 위 옆 거리 제한 (x ${stn.x.toFixed(2)})`)
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 0; w.x = w.targetX = 0 })
   // 설정: fps 표시
   await page.tap('#btn-settings'); await page.waitForTimeout(2600)
+  await page.waitForFunction(() => /fps/.test(document.getElementById('perf-now').textContent), null, { timeout: 8000 }).catch(() => {})
   const perf = await page.evaluate(() => document.getElementById('perf-now').textContent)
   ok(/fps/.test(perf), `${name}: 설정 창에 fps 표시 「${perf}」`)
   await page.screenshot({ path: `${OUT}/${name}_10_settings.png` })

@@ -107,6 +107,19 @@
     "atlasW": 1200,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 232,
+    "fh": 476,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.4896,
+    "feetY": 0.021,
+    "charH": 0.7834,
+    "atlasW": 928,
+    "atlasH": 952
    }
   },
   "island": {
@@ -154,6 +167,19 @@
     "atlasW": 1056,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 248,
+    "fh": 468,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.4962,
+    "feetY": 0.0214,
+    "charH": 0.7968,
+    "atlasW": 992,
+    "atlasH": 936
    }
   },
   "hiker": {
@@ -201,6 +227,19 @@
     "atlasW": 960,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 280,
+    "fh": 508,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.488,
+    "feetY": 0.0197,
+    "charH": 0.734,
+    "atlasW": 1120,
+    "atlasH": 1016
    }
   },
   "scholar": {
@@ -248,6 +287,19 @@
     "atlasW": 1008,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 228,
+    "fh": 480,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.5327,
+    "feetY": 0.0208,
+    "charH": 0.7769,
+    "atlasW": 912,
+    "atlasH": 960
    }
   },
   "hanbok": {
@@ -295,6 +347,19 @@
     "atlasW": 1120,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 240,
+    "fh": 480,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.5502,
+    "feetY": 0.0208,
+    "charH": 0.7769,
+    "atlasW": 960,
+    "atlasH": 960
    }
   },
   "traveler": {
@@ -342,6 +407,19 @@
     "atlasW": 1152,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 284,
+    "fh": 488,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.4933,
+    "feetY": 0.0205,
+    "charH": 0.7641,
+    "atlasW": 1136,
+    "atlasH": 976
    }
   },
   "runner": {
@@ -389,6 +467,19 @@
     "atlasW": 992,
     "atlasH": 960,
     "hold": 2
+   },
+   "climb": {
+    "fw": 216,
+    "fh": 464,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.5187,
+    "feetY": 0.0216,
+    "charH": 0.8036,
+    "atlasW": 864,
+    "atlasH": 928
    }
   },
   "nun": {
@@ -436,6 +527,19 @@
     "atlasW": 1024,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 228,
+    "fh": 480,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.541,
+    "feetY": 0.0208,
+    "charH": 0.7769,
+    "atlasW": 912,
+    "atlasH": 960
    }
   },
   "wood": {
@@ -483,6 +587,19 @@
     "atlasW": 960,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 264,
+    "fh": 484,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.4685,
+    "feetY": 0.0207,
+    "charH": 0.7704,
+    "atlasW": 1056,
+    "atlasH": 968
    }
   },
   "kite": {
@@ -530,6 +647,19 @@
     "atlasW": 1120,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 284,
+    "fh": 476,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.4771,
+    "feetY": 0.021,
+    "charH": 0.7834,
+    "atlasW": 1136,
+    "atlasH": 952
    }
   },
   "bigmonk": {
@@ -577,6 +707,19 @@
     "atlasW": 1312,
     "atlasH": 920,
     "hold": 2
+   },
+   "climb": {
+    "fw": 304,
+    "fh": 472,
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "fps": 4.0,
+    "anchorX": 0.5112,
+    "feetY": 0.0212,
+    "charH": 0.79,
+    "atlasW": 1216,
+    "atlasH": 944
    }
   }
  }

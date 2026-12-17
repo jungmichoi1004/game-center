@@ -217,3 +217,15 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - DB 표: `migrations/0001_init.sql` (players, tokens, journeys, credit_ledger, quiz_log, reports).
 - 게임 `client/net.ts`: 보낼 것은 `gow.outbox` 에 먼저 담고 보냄. 주소 `#t=<입장권>` 이면 회원으로 들어가고 주소에서 지움.
 - 켜는 순서는 DEVELOP.md §7-1.
+
+## v27 세계마다 다른 길 (2026-12-17)
+- 길 모양은 `client/paths.ts` 한 곳에서 세계마다 정한다(굽이 turns · 기울기 grade · 양옆 높이 sides · 절벽 폭 steep · 평평한 폭 flat · 좁은 길 narrow · 강 건너기 crossing · stairs · rails · walls · ceiling · ground/rock 무늬).
+- `track.setPath(n)` 이 길 표를 다시 만들고, `main.applyWorld` 는 다른 세계면 `World` 를 버리고 새로 만든다.
+- 땅·바위 무늬: `python3 assets-src/build_terrain.py` (원본 /mnt/project-files/gate-v8/ai-art/terrain).
+
+## v26 열 개의 세계 바탕 (2026-12-17)
+- 세계지도 10세계: 제1세계 여정을 마치면 다음 세계가 열리고, 지도에서 열린 세계를 골라 떠난다(`client/worlds.ts`, 저장 키 `gow.world`·`gow.open`).
+- 세계마다: 구역 이름·제1관문 이름·색(화면 CSS filter)·날씨 효과·물음 6개(`content/w2~w10.json`)·세계 그림(나무·풀꽃·시설·먼 배경).
+- 세계 그림 만들기: `python3 assets-src/build_worlds.py` (원본 `/mnt/project-files/gate-v8/ai-art/worldN/cut`) → `public/assets/wartN.webp`·`wfarN.webp`, `client/worldart.json`.
+- 경치 풍부하게: `course.ts` 의 `richer()` — 나무 줄을 겹겹이, 떨기나무·꽃무더기·바위·석등·시설 자리. 그리기 횟수는 그대로(59).
+- 아직 바탕 단계: 길 모양·지형·이동 방식(뗏목·징검다리 등)·문지기 그림·전용 소리는 모든 세계가 제1세계 것을 함께 쓴다. 다음에 세계 하나씩 다듬는다.

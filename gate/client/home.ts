@@ -1,21 +1,14 @@
 // v15 첫 화면(원본 지시서 §48): 여행 시작(가장 큰 버튼) · 지혜 경주 · 수행일지, 아래 메뉴(세계지도·인연·보관함·설정)
-// 세계지도는 SVG 로 직접 그린다(7세계, 제1세계만 열림). 수행일지·보관함은 이 기기에 저장된 기록을 보여 준다.
+// 세계지도는 SVG 로 직접 그린다(v26: 10세계, 앞 세계를 마치면 다음 세계가 열림). 수행일지·보관함은 이 기기에 저장된 기록을 보여 준다.
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
-export const WORLDS = [
-  { name: '알아차림의 숲', keeper: '지혜로운 노스님', col: '#5f9a4e', sub: '소나무·대나무 숲, 꽃길, 계곡, 일주문' },
-  { name: '감정의 계곡', keeper: '명상 지도 스님', col: '#4c9c97', sub: '' },
-  { name: '기억의 호수', keeper: '기억과 지혜를 연구하는 스님', col: '#4f7fb8', sub: '' },
-  { name: '집착의 사막', keeper: '집착을 내려놓는 수행을 가르치는 스님', col: '#c79a52', sub: '' },
-  { name: '무명의 동굴', keeper: '문수보살을 모티브로 한 지혜의 문지기', col: '#6c5a8e', sub: '' },
-  { name: '연기의 산맥', keeper: '불교 교학에 정통한 스님', col: '#8c6a4a', sub: '' },
-  { name: '고요의 설산', keeper: '깊은 명상을 수행하는 스님', col: '#9fb6cc', sub: '' },
-]
+import { WORLDS, openCount, currentWorld, setWorld } from './worlds'
+export { WORLDS }
 
 function mapSvg() {
-  const W = 360, H = 560
+  const W = 360, H = 700, open = openCount(), cur = currentWorld()
   // 아래(제1세계)에서 위(제7세계)로 굽이치는 길
-  const pts = WORLDS.map((_, i) => ({ x: W / 2 + Math.sin(i * 1.25 + 0.4) * 105, y: H - 58 - i * 74 }))
+  const pts = WORLDS.map((_, i) => ({ x: W / 2 + Math.sin(i * 1.25 + 0.4) * 105, y: H - 58 - i * 66 }))
   let path = `M ${pts[0].x} ${pts[0].y}`
   for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; path += ` C ${a.x} ${a.y - 40}, ${b.x} ${b.y + 40}, ${b.x} ${b.y}` }
   // 먹선 산 능선(배경)
@@ -25,48 +18,51 @@ function mapSvg() {
     return `<path d="${d} L ${W} ${H} L 0 ${H} Z" fill="rgba(90,70,50,${op})"/>`
   }
   const nodes = pts.map((p, i) => {
-    const w = WORLDS[i], open = i === 0
-    const label = `<text x="${p.x + (p.x > W / 2 ? -34 : 34)}" y="${p.y + 5}" text-anchor="${p.x > W / 2 ? 'end' : 'start'}" font-size="16" font-weight="700" fill="${open ? '#3b2410' : '#7d6a55'}">제${i + 1}세계 ${w.name}</text>`
-    const ring = open ? `<circle cx="${p.x}" cy="${p.y}" r="30" fill="none" stroke="#e7b84f" stroke-width="3" opacity=".8"><animate attributeName="r" values="24;32;24" dur="2.6s" repeatCount="indefinite"/></circle>` : ''
-    const lock = open ? `<text x="${p.x}" y="${p.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">1</text>`
+    const w = WORLDS[i], isOpen = i < open, here = i + 1 === cur
+    const label = `<text x="${p.x + (p.x > W / 2 ? -34 : 34)}" y="${p.y + 5}" text-anchor="${p.x > W / 2 ? 'end' : 'start'}" font-size="16" font-weight="700" fill="${isOpen ? '#3b2410' : '#7d6a55'}">제${i + 1}세계 ${w.name}</text>`
+    const ring = here ? `<circle cx="${p.x}" cy="${p.y}" r="30" fill="none" stroke="#e7b84f" stroke-width="3" opacity=".8"><animate attributeName="r" values="24;32;24" dur="2.6s" repeatCount="indefinite"/></circle>` : ''
+    const lock = isOpen ? `<text x="${p.x}" y="${p.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">${i + 1}</text>`
       : `<rect x="${p.x - 6}" y="${p.y - 1}" width="12" height="9" rx="2" fill="#f3ead6"/><path d="M ${p.x - 3.6} ${p.y - 1} v -3 a 3.6 3.6 0 0 1 7.2 0 v 3" stroke="#f3ead6" stroke-width="2" fill="none"/>`
-    return `<g class="node" data-i="${i}" role="button" aria-label="제${i + 1}세계 ${w.name}${open ? '' : ' (잠김)'}">${ring}<circle cx="${p.x}" cy="${p.y}" r="21" fill="${open ? w.col : '#b3a48c'}" stroke="#fff8e8" stroke-width="3"/>${lock}${label}</g>`
+    return `<g class="node" data-i="${i}" role="button" aria-label="제${i + 1}세계 ${w.name}${isOpen ? '' : ' (잠김)'}">${ring}<circle cx="${p.x}" cy="${p.y}" r="21" fill="${isOpen ? w.col : '#b3a48c'}" stroke="#fff8e8" stroke-width="3"/>${lock}${label}</g>`
   }).join('')
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
     <rect width="${W}" height="${H}" fill="none"/>
     ${ridge(170, 60, 1, 0.08)}${ridge(330, 50, 3, 0.07)}${ridge(470, 40, 5, 0.06)}
     <path d="${path}" fill="none" stroke="#a88a5c" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 12" opacity=".7"/>
     ${nodes}
-    <text x="${pts[0].x}" y="${pts[0].y + 44}" text-anchor="middle" font-size="13" fill="#7a5320">지금 여기</text>
+    <text x="${pts[cur - 1].x}" y="${pts[cur - 1].y + 44}" text-anchor="middle" font-size="13" fill="#7a5320">지금 여기</text>
   </svg>`
 }
 
 const JKEY = 'gow.journal'
-export interface JournalEntry { at: string; sec: number; lotus: number; credit: number }
+export interface JournalEntry { at: string; sec: number; lotus: number; credit: number; /** v26 세계 번호(없으면 1) */ w?: number }
 export function addJournal(e: JournalEntry) {
   try { const l = JSON.parse(localStorage.getItem(JKEY) || '[]') as JournalEntry[]; l.push(e); localStorage.setItem(JKEY, JSON.stringify(l.slice(-50))) } catch { /* 무시 */ }
 }
 function journal(): JournalEntry[] { try { return JSON.parse(localStorage.getItem(JKEY) || '[]') } catch { return [] } }
 const fmtSec = (s: number) => s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`
 
-export function setupHome(opts: { start: () => void; settings: () => void; credits: () => number }) {
+export function setupHome(opts: { start: () => void; settings: () => void; credits: () => number; pick: (n: number) => void }) {
   const note = $('title-note'), base = note.textContent
   let noteT = 0
   const say = (t: string) => { note.textContent = t; clearTimeout(noteT); noteT = window.setTimeout(() => { note.textContent = base }, 3200) }
 
   // 세계지도
-  $('map-svg').innerHTML = mapSvg()
   const info = (i: number) => {
     const w = WORLDS[i]
-    $('map-info').textContent = i === 0 ? `제1세계 ${w.name} · ${w.sub} · 문지기: ${w.keeper}` : `제${i + 1}세계 ${w.name} · 문지기: ${w.keeper} · 앞 세계의 문을 지나면 열립니다`
+    $('map-info').textContent = i < openCount() ? `제${i + 1}세계 ${w.name} · ${w.sub} · 문지기: ${w.keeper} · 누르면 이 세계로 떠납니다` : `제${i + 1}세계 ${w.name} · 문지기: ${w.keeper} · 앞 세계의 문을 지나면 열립니다`
   }
-  info(0)
+  const drawMap = () => { $('map-svg').innerHTML = mapSvg(); info(currentWorld() - 1) }
+  drawMap()
   $('map-svg').addEventListener('click', e => {
     const g = (e.target as Element).closest('.node') as SVGGElement | null; if (!g) return
     const i = +(g.dataset.i ?? 0); info(i)
-    if (i === 0 && !$<HTMLButtonElement>('btn-start').disabled) { $('worldmap').classList.add('hide'); opts.start() }
+    if (i < openCount()) {
+      setWorld(i + 1); opts.pick(i + 1); drawMap(); info(i)
+      if (!$<HTMLButtonElement>('btn-start').disabled) setTimeout(() => { $('worldmap').classList.add('hide'); opts.start() }, 450)
+    }
   })
-  $('m-map').addEventListener('click', () => $('worldmap').classList.remove('hide'))
+  $('m-map').addEventListener('click', () => { drawMap(); $('worldmap').classList.remove('hide') })
   $('btn-close-map').addEventListener('click', () => $('worldmap').classList.add('hide'))
 
   // 수행일지
@@ -78,7 +74,7 @@ export function setupHome(opts: { start: () => void; settings: () => void; credi
     const ol = $('journal-list'); ol.innerHTML = ''
     for (const e of l.slice().reverse().slice(0, 12)) {
       const li = document.createElement('li'); const d = new Date(e.at)
-      li.textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 · 알아차림의 숲 · ${fmtSec(e.sec)} · 연꽃 ${e.lotus} · 크레딧 +${e.credit}`
+      li.textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 · ${WORLDS[(e.w ?? 1) - 1]?.name ?? WORLDS[0].name} · ${fmtSec(e.sec)} · 연꽃 ${e.lotus} · 크레딧 +${e.credit}`
       ol.appendChild(li)
     }
     $('journal').classList.remove('hide')
