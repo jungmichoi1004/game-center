@@ -5,10 +5,20 @@ import { toWorld, groundAt } from './track'
 import atlas from './atlas.json'
 
 /** v17: 같은 방식으로 산토끼도 쓴다(그림 왼쪽 앉음 · 오른쪽 뜀) */
-export interface Critter { key: string; spots: { d: number; x: number }[]; h: number; near: number; runT: number; runV: number; hopH: number; hopF: number; far: number }
+export interface Critter { key: string; spots: { d: number; x: number }[]; h: number; near: number; runT: number; runV: number; hopH: number; hopF: number; far: number; lift?: number }
 export const SQUIRREL: Critter = {
   key: 'squirrel', spots: [{ d: 22, x: 3.3 }, { d: 59, x: -3.4 }, { d: 99, x: 3.1 }, { d: 151, x: -3.2 }],
   h: 0.5, near: 7.5, runT: 1.5, runV: 3.4, hopH: 0.08, hopF: 16, far: 26,       // 앉은 키 0.5m — 아이 키 1.32m
+}
+/** v19 꿩: 길가에 서 있다가 가까이 가면 푸드득 뛰어오르며 날아간다 */
+export const PHEASANT: Critter = {
+  key: 'pheasant', spots: [{ d: 25, x: 2.0 }, { d: 112, x: 2.0 }, { d: 137, x: 1.9 }],
+  h: 0.72, near: 9, runT: 1.9, runV: 4.6, hopH: 0.05, hopF: 12, far: 18, lift: 1.5,
+}
+/** v19 너구리: 대숲·쉼터·전나무 숲 길가에 앉아 있다가 종종걸음으로 숲에 숨는다 */
+export const RACCOON: Critter = {
+  key: 'raccoon', spots: [{ d: 74, x: 2.0 }, { d: 96, x: -2.0 }, { d: 126, x: -1.9 }],
+  h: 0.66, near: 7.5, runT: 1.6, runV: 3.6, hopH: 0.05, hopF: 13, far: 22,
 }
 export const HARE: Critter = {
   key: 'hare', spots: [{ d: 41, x: -3.8 }, { d: 104, x: 3.9 }, { d: 141, x: -3.6 }],
@@ -55,7 +65,7 @@ export class Squirrels {
         s.t += dt
         s.x += s.dir * this.k.runV * dt
         const p = toWorld(s.d, s.x), hop = Math.abs(Math.sin(s.t * this.k.hopF)) * this.k.hopH
-        s.mesh.position.set(p.X, groundAt(p.X, p.Z) + hop, p.Z)
+        s.mesh.position.set(p.X, groundAt(p.X, p.Z) + hop + (this.k.lift ?? 0) * s.t * s.t, p.Z)
         if (s.t > this.k.runT) { s.state = 2; s.mesh.visible = false; continue }
       }
       // 카메라를 바라보는 판(세로축만 돌림). 달릴 때는 화면에서 가는 쪽으로 얼굴을 돌린다(그림은 오른쪽을 봄)

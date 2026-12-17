@@ -155,7 +155,12 @@
   "bridge_rail": 3.8095,
   "squirrel": 1.7222,
   "cheonwang": 1.2106,
-  "hare": 1.3597
+  "hare": 1.3597,
+  "pheasant": 1.7958,
+  "ob_log": 8.0052,
+  "ob_rock": 2.7068,
+  "ob_tree": 3.1187,
+  "raccoon": 1.4681
  },
  "props2": {
   "pine2": [

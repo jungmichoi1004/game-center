@@ -154,7 +154,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   const zone = await page.evaluate(() => document.getElementById('place').textContent)
   // ── v11 살아 있는 숲: 나비·새 떼·학 ──
   const life = await page.evaluate(async () => {
-    const w = window.__gow.world; w.d = 22; w.x = w.targetX = 0; w.life.nextFlock = 0
+    const w = window.__gow.world; w.d = 22; w.x = w.targetX = 0; w.life.birds = []; w.life.nextFlock = 0   // 앞 시험에서 날던 새 떼가 1마리라도 남아 있으면 새 떼가 안 나오므로 비우고 시작
     await new Promise(r => setTimeout(r, 1500)); const a = w.life.counts
     w.d = 44; await new Promise(r => setTimeout(r, 1200)); const b = w.life.counts
     return { flies: a.flies, birds: a.birds, crane: b.crane, sway: window.__gow.world.time > 0 }

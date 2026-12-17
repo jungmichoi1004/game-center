@@ -206,3 +206,8 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 - 고르기 줄에 7명 추가: 한복 소녀(hanbok)·꼬마 나그네(traveler)·달리기 소녀(runner)·꼬마 비구니(nun)·나무꾼 소년(wood)·연 소년(kite)·큰스님(bigmonk, 1.95m). 줄은 옆으로 밀어 넘긴다.
 - 큰스님은 석탑 마당(2단계)에서 천왕문 앞에 서 있다가 합장하면 답례(`bigmonk_bow.webp`, `world.bigmonk`).
 - 키가 1.32m보다 크면 카메라를 그만큼 뒤·위로 물린다(`world.tall`).
+
+## v19 1단계 마무리: 장애물 그림 · 꿩·너구리 · 안개
+- 장애물 그림 `ob_log/ob_rock/ob_tree.webp` (원본 `obstacles.webp` 한 장을 `assets-src/build_child.py`가 잘라 만듦, 통나무는 가운데 껍질을 이어 길게). `client/obstacles.ts`에서 길을 가로지르는 세운 판으로 놓는다.
+- 꿩·너구리는 다람쥐와 같은 방식(`client/squirrel.ts`의 `PHEASANT`, `RACCOON`, 그림 왼쪽 앉음·오른쪽 뜀). 꿩은 `lift`로 날아오른다.
+- 안개 `client/mist.ts`: 판 9장을 한 번에 그림(draw call 1). 구역마다 짙기(`MIST_DENS`), 화질 낮음이면 끈다.

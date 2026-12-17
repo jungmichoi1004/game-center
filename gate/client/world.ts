@@ -6,7 +6,8 @@ import type { Loaded } from './assets'
 import { Player, blobTexture, type PlayerChar } from './player'
 import { Batch, windTime } from './billboard'
 import { Life } from './life'
-import { Squirrels, HARE } from './squirrel'
+import { Mist } from './mist'
+import { Squirrels, HARE, PHEASANT, RACCOON } from './squirrel'
 import { Items, type ItemKind } from './items'
 import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D, GATE2_D } from './course'
 import atlas from './atlas.json'
@@ -50,6 +51,7 @@ const FOG_TEMPLE = new THREE.Color('#d3d0c4')     // v8 경내: 따뜻한 회백
 /** 도인 자리: 멈추는 곳보다 3.4m 앞, 길 오른쪽(수행자와 마주 보는 거리) */
 export const KEEPER = { x: 1.45, d: STOP_D + 3.4, h: 1.86 }
 /** v17 천왕문 큰스님(덩치 큰 어른 스님) — 석탑 마당 멈춤 자리 앞 */
+const MIST_DENS: Record<string, number> = { '숲길 입구': 0.55, '벚꽃길': 0.25, '맑은 계곡': 1, '대나무 숲': 0.8, '고요한 쉼터': 0.45, '일주문 가는 길': 0.6, '전나무 숲길': 1, '연못가': 0.9, '돌계단': 0.5, '석탑 마당': 0.3 }
 export const BIGMONK = { x: 1.5, d: STOP2_D + 3.4, h: 2.0 }
 const CAM3 = { y: 2.75, back: 5.4, lookY: 1.25, ahead: 8 }
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
@@ -158,9 +160,12 @@ export class World {
   readonly obstacles: Obstacle[]
   /** v11 새 떼·나비·학 */
   readonly life: Life
+  readonly mist: Mist
   readonly squirrels: Squirrels
   /** v17 산토끼(다람쥐와 같은 방식) */
   readonly hares: Squirrels
+  readonly pheasants: Squirrels
+  readonly raccoons: Squirrels
   /** v13 아이템 */
   readonly items: Items
   /** 동행의 바람(남은 초) · 마음의 방패(남은 개수) */
@@ -452,10 +457,13 @@ export class World {
     this.scene.add(this.bigmonk.group)
 
     // v10 장애물
-    this.obstacles = buildObstacles(this.scene, img, atlas.single.stream_rocks)
+    this.obstacles = buildObstacles(this.scene, img, atlas.single)
     this.life = new Life(this.scene)
+    this.mist = new Mist(this.scene)
     this.squirrels = new Squirrels(this.scene, img.squirrel)
     this.hares = new Squirrels(this.scene, img.hare, HARE)
+    this.pheasants = new Squirrels(this.scene, img.pheasant, PHEASANT)
+    this.raccoons = new Squirrels(this.scene, img.raccoon, RACCOON)
 
     // 수행자
     // v17: 고른 아이(없으면 동자승)
@@ -552,7 +560,7 @@ export class World {
 
   restart() {
     this.items.reset(); this.boostT = 0; this.shields = 0
-    this.life.reset(); this.squirrels.reset(); this.hares.reset()
+    this.life.reset(); this.mist.reset(); this.squirrels.reset(); this.hares.reset(); this.pheasants.reset(); this.raccoons.reset()
     this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
     this.jumpY = 0; this.jumpV = 0; this.hop = null; this.obNear.clear(); this.inPuddle = null
     for (const o of this.obstacles) if (o.kind === 'bigtree' && o.obj) { o.open = false; o.openT = undefined; o.obj.visible = true; o.obj.userData.p0 && o.obj.position.copy(o.obj.userData.p0) }
@@ -684,7 +692,12 @@ export class World {
     this.camera.updateMatrixWorld()
     this.squirrels.update(dt, this.d, this.camera)
     this.hares.update(dt, this.d, this.camera)
+    this.pheasants.update(dt, this.d, this.camera)
+    this.raccoons.update(dt, this.d, this.camera)
     this.life.update(dt, this.time, this.d, this.camera)   // 카메라가 자리 잡은 뒤(학이 시선 앞에 나타나도록)
+    // v19 안개: 계곡·대숲·전나무 숲·연못에서 짙게, 꽃길·마당은 엷게
+    const mz = ZONES[Math.max(0, zoneIndex(this.d))].name
+    this.mist.update(dt, this.d, this.tier === 'low' ? 0 : MIST_DENS[mz] ?? 0.4, (this.scene.fog as THREE.Fog).color)   // 화질 낮음에서는 안개를 끈다(draw call 아끼기)
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
     this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))
     this.keeper.update(dt, this.camera.position)

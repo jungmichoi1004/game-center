@@ -91,10 +91,12 @@ def main():
     sq.alpha_composite(a, ((cw - a.width) // 2, ch - a.height)); sq.alpha_composite(b, (cw + (cw - b.width) // 2, ch - b.height))
     sq = save(sq, 'squirrel.webp', 360)
     meta['single']['squirrel'] = round(sq.width / 2 / sq.height, 4)
-    # v17 산토끼: 왼쪽 앉음 · 오른쪽 뜀 → 다람쥐와 같은 두 칸 아틀라스
-    if os.path.exists(f'{RAW}/hare.webp'):
-        from scipy import ndimage
-        hk = np.asarray(key(f'{RAW}/hare.webp')); m = hk[..., 3] > 24
+    # v17 산토끼 · v19 꿩·너구리: 왼쪽 앉음(섬) · 오른쪽 뜀 → 다람쥐와 같은 두 칸 아틀라스
+    from scipy import ndimage
+    for nm in ('hare', 'pheasant', 'raccoon'):
+        if not os.path.exists(f'{RAW}/{nm}.webp'):
+            continue
+        hk = np.asarray(key(f'{RAW}/{nm}.webp')); m = hk[..., 3] > 24
         lab, n = ndimage.label(ndimage.binary_dilation(m, iterations=3))
         sz = ndimage.sum(m, lab, range(1, n + 1)); big = sorted(np.argsort(sz)[::-1][:2] + 1, key=lambda i: np.nonzero(lab == i)[1].mean())
         parts = []
@@ -103,8 +105,30 @@ def main():
         a, b = parts; ch = max(a.height, b.height); cw = max(a.width, b.width)
         hs = Image.new('RGBA', (cw * 2, ch), (0, 0, 0, 0))
         hs.alpha_composite(a, ((cw - a.width) // 2, ch - a.height)); hs.alpha_composite(b, (cw + (cw - b.width) // 2, ch - b.height))
-        hs = save(hs, 'hare.webp', 360)
-        meta['single']['hare'] = round(hs.width / 2 / hs.height, 4)
+        hs = save(hs, f'{nm}.webp', 360)
+        meta['single'][nm] = round(hs.width / 2 / hs.height, 4)
+    # v19 장애물 그림: 위 왼쪽 통나무 · 위 오른쪽 바위 · 아래 큰 쓰러진 나무
+    if os.path.exists(f'{RAW}/obstacles.webp'):
+        ok_ = key(f'{RAW}/obstacles.webp'); W, H = ok_.size
+        a = np.asarray(ok_); m = a[..., 3] > 24
+        rows = np.nonzero(m.any(1))[0]
+        # 위·아래 줄을 가르는 빈 줄 찾기
+        empty = [y for y in range(int(H * 0.2), int(H * 0.6)) if not m[y].any()]
+        ysplit = empty[len(empty) // 2] if empty else int(H * 0.4)
+        top = m[:ysplit]; cols_ = np.nonzero(top.any(0))[0]
+        gaps = [x for x in range(cols_.min(), cols_.max()) if not top[:, x].any()]
+        xsplit = gaps[len(gaps) // 2] if gaps else W // 2
+        log = cut(ok_.crop((0, 0, xsplit, ysplit))); rock = cut(ok_.crop((xsplit, 0, W, ysplit))); tree = cut(ok_.crop((0, ysplit, W, H)))
+        # 통나무는 길을 가로지르게 길게: 양 끝은 두고 가운데 껍질을 좌우 뒤집어 가며 이어 붙인다
+        lw, lh = log.size; e = int(lw * 0.22); mid = log.crop((e, 0, lw - e, lh)); mw = mid.width
+        reps = 5; long_ = Image.new('RGBA', (e * 2 + mw * reps, lh), (0, 0, 0, 0))
+        long_.alpha_composite(log.crop((0, 0, e, lh)), (0, 0))
+        for i in range(reps):
+            long_.alpha_composite(mid if i % 2 == 0 else mid.transpose(Image.FLIP_LEFT_RIGHT), (e + i * mw, 0))
+        long_.alpha_composite(log.crop((lw - e, 0, lw, lh)), (e + reps * mw, 0))
+        for nm, im, mh in (('ob_log', long_, 200), ('ob_rock', rock, 300), ('ob_tree', tree, 480)):
+            sv = save(im, f'{nm}.webp', mh)
+            meta['single'][nm] = round(sv.width / sv.height, 4)
     # 천왕문: 닫힘/열림 같은 틀로 잘라 겹쳐도 어긋나지 않게
     c0, c1 = key(f'{RAW}/cheonwang.webp'), key(f'{RAW}/cheonwang_open.webp')
     bb0 = c0.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox(); bb1 = c1.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox()

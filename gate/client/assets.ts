@@ -1,7 +1,7 @@
 // 자원 목록과 미리 받기(진행률 표시용). 파일 크기는 빌드 때 __MANIFEST__ 로 들어온다.
 export const IMAGES = ['path', 'grass_l', 'grass_r', 'water', 'trees', 'smalls', 'bamboo', 'forest_far', 'lantern', 'deer', 'lotus',
   'pavilion', 'pagoda', 'gate', 'gate_open', 'keeper_bow', 'bridge_deck', 'bridge_rail', 'stream_rocks', 'walk', 'hapjang', 'sit', 'sky',
-  'cheonwang', 'cheonwang_open', 'squirrel', 'props2', 'hare', 'bigmonk_bow'] as const
+  'cheonwang', 'cheonwang_open', 'squirrel', 'props2', 'hare', 'bigmonk_bow', 'ob_log', 'ob_rock', 'ob_tree', 'pheasant', 'raccoon'] as const
 export const SOUNDS = ['bgm_forest', 'amb_forest', 'amb_stream', 'amb_bamboo', 'sfx_chime', 'sfx_lotus', 'sfx_steps', 'sfx_bell',
   'sfx_gate_open', 'sfx_moktak', 'sfx_steps_wood'] as const
 export type ImageName = typeof IMAGES[number]

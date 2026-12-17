@@ -78,3 +78,11 @@
 | girl/boy/runner/nun/woodboy/kiteboy/bigmonk(_walk/_hap/_sit).webp | 7명 뒤에서 본 걷기·합장·앉기 8장 |
 | bigmonk_bow.webp | 큰스님 앞모습 답례 8장(천왕문 문지기) |
 모두 녹색(#00B140) 배경, 원본은 프로젝트 파일 gate-v8/ai-art.
+
+## v19 (ChatGPT, 2026-12-16)
+| 파일 | 내용 |
+|---|---|
+| obstacles.webp | 장애물 3종(이끼 통나무 · 바위 두 개 · 큰 쓰러진 나무) |
+| pheasant.webp | 꿩(서 있음 · 날아오름) |
+| raccoon.webp | 너구리(앉음 · 종종걸음) |
+모두 녹색(#00B140) 배경, 원본은 프로젝트 파일 gate-v8/ai-art.

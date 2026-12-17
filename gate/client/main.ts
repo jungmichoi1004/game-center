@@ -98,6 +98,8 @@ function startWorld(l: Loaded, pc?: PlayerChar) {
   world.life.onFlock = () => sound?.chirp(2 + Math.floor(Math.random() * 3))
   world.squirrels.onRun = () => sound?.chirp(1)
   world.hares.onRun = () => toast('산토끼 한 마리가 숲으로 깡충 뛰어갑니다', 2400)
+  world.pheasants.onRun = () => toast('꿩 한 마리가 푸드득 날아오릅니다', 2400)
+  world.raccoons.onRun = () => toast('너구리 한 마리가 종종걸음으로 숲에 숨습니다', 2400)
   world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
   world.onArrive = () => { sound?.bell(); setWalkUi(); void gate.arrive() }
