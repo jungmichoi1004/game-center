@@ -27,7 +27,8 @@ export const todSetting = (): Tod | 'auto' => { const v = qs.get('tod') ?? local
 export const seasonSetting = (): Season | 'auto' => { const v = qs.get('season') ?? localStorage.getItem(KS); return (SEASONS as string[]).includes(v ?? '') ? v as Season : 'auto' }
 export function setTod(v: Tod | 'auto') { if (v === 'auto') localStorage.removeItem(KT); else localStorage.setItem(KT, v) }
 export function setSeason(v: Season | 'auto') { if (v === 'auto') localStorage.removeItem(KS); else localStorage.setItem(KS, v) }
-export const tod = (): Tod => { const s = todSetting(); return s === 'auto' ? clockTod() : s }
+/** v34 혜화 님: 「밤 화면 없이」 — 시계를 따라 어두워지지 않고 늘 밝은 낮. 설정에서 아침·저녁만 골라 볼 수 있다(밤은 없앰) */
+export const tod = (): Tod => { const s = todSetting(); return s === 'auto' || s === 'night' ? 'day' : s }
 export const season = (): Season => { const s = seasonSetting(); return s === 'auto' ? clockSeason() : s }
 /** 세계 n 에서 실제로 보일 계절(설산은 늘 겨울, 동굴·구름 위는 계절 없음) */
 export function seasonIn(n: number): Season | null { return n === 7 ? 'winter' : n === 5 || n === 10 ? null : season() }

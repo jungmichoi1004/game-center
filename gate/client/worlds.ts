@@ -95,6 +95,13 @@ export function unlockAfter(n: number) {
   if (n >= WORLD_N || n < openCount()) return false
   localStorage.setItem(OPEN, String(n + 1)); return true
 }
+/** v34 서버에 저장된 열린 세계 수가 더 크면 이 기기에도 연다(다른 기기·브라우저에서 마친 세계) */
+export function raiseOpen(n: number | undefined) {
+  if (!n || !Number.isInteger(n)) return false
+  const v = Math.min(WORLD_N, n)
+  if (v <= openCount()) return false
+  localStorage.setItem(OPEN, String(v)); return true
+}
 /** 「는/은」「로/으로」 고르기(받침) */
 export const josa = (w: string, a: string, b: string) => {
   const c = w.charCodeAt(w.length - 1) - 0xac00

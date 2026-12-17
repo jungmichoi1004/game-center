@@ -101,7 +101,9 @@ async function me(db: D1Database, pid: number) {
   const p = await db.prepare('SELECT world_sub, nickname, credits, journeys, best_sec, alias FROM players WHERE id = ?').bind(pid).first<any>()
   // v32 크레딧 연동: 회원이면 아직 원브레인월드로 안 보낸 크레딧
   const pend = p?.world_sub ? await db.prepare('SELECT COALESCE(SUM(amount),0) AS s FROM credit_ledger WHERE player_id = ? AND world_sent = 0 AND amount > 0').bind(pid).first<{ s: number }>() : null
-  return { member: !!p?.world_sub, nickname: p?.nickname ?? null, credits: p?.credits ?? 0, journeys: p?.journeys ?? 0, bestSec: p?.best_sec ?? null, alias: p?.world_sub ? null : p?.alias ?? null, worldPending: pend?.s ?? 0 }
+  // v34 열린 세계 수(0007 이전 DB 에서도 /me 가 깨지지 않게 따로 묻는다)
+  const wo = await db.prepare('SELECT world_open FROM players WHERE id = ?').bind(pid).first<{ world_open: number }>().catch(() => null)
+  return { member: !!p?.world_sub, nickname: p?.nickname ?? null, credits: p?.credits ?? 0, journeys: p?.journeys ?? 0, bestSec: p?.best_sec ?? null, alias: p?.world_sub ? null : p?.alias ?? null, worldPending: pend?.s ?? 0, worldOpen: wo?.world_open ?? 1 }
 }
 
 // ── v32 7단계 공통 ──
@@ -250,6 +252,8 @@ app.post('/journey', async c => {
       .bind(pid, b.id, q.id, q.ok ? 1 : 0, int(q.tries, 0, 20) ?? 0, int(q.hints, 0, 20) ?? 0, t, int(q.ms, 0, 600000)))
   }
   await db.batch(stmts)
+  // v34 여정을 마친 세계의 다음 세계를 서버에도 열어 둔다(0007 전이면 조용히 넘어감)
+  if (hw) await db.prepare('UPDATE players SET world_open = MAX(world_open, ?) WHERE id = ?').bind(Math.min(10, hw + 1), pid).run().catch(() => null)
   return c.json({ ok: true, credit, me: await me(db, pid) })
 })
 
@@ -271,6 +275,8 @@ app.post('/learn', async c => {
     db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind(`learn:${pid}:${b.t}:${day}`, pid, credit, 'learn', t),
     db.prepare('UPDATE players SET credits = credits + ?, last_at = ? WHERE id = ?').bind(credit, t, pid))
   await db.batch(stmts)
+  // v34 여정을 마친 세계의 다음 세계를 서버에도 열어 둔다(0007 전이면 조용히 넘어감)
+  if (hw) await db.prepare('UPDATE players SET world_open = MAX(world_open, ?) WHERE id = ?').bind(Math.min(10, hw + 1), pid).run().catch(() => null)
   return c.json({ ok: true, credit, me: await me(db, pid) })
 })
 
@@ -1056,6 +1062,8 @@ app.post('/coop', async c => {
     db.prepare('INSERT INTO credit_ledger (ref, player_id, amount, reason, at) VALUES (?, ?, ?, ?, ?)').bind(ref, pid, credit, 'coop', t),
     db.prepare('UPDATE players SET credits = credits + ? WHERE id = ?').bind(credit, pid))
   await db.batch(stmts)
+  // v34 여정을 마친 세계의 다음 세계를 서버에도 열어 둔다(0007 전이면 조용히 넘어감)
+  if (hw) await db.prepare('UPDATE players SET world_open = MAX(world_open, ?) WHERE id = ?').bind(Math.min(10, hw + 1), pid).run().catch(() => null)
   return c.json({ ok: true, credit, me: await me(db, pid) })
 })
 
