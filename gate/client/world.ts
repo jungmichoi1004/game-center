@@ -53,7 +53,7 @@ export const KEEPER = { x: 1.45, d: STOP_D + 3.4, h: 1.86 }
 /** v17 천왕문 큰스님(덩치 큰 어른 스님) — 석탑 마당 멈춤 자리 앞 */
 const MIST_DENS: Record<string, number> = { '숲길 입구': 0.55, '벚꽃길': 0.25, '맑은 계곡': 1, '대나무 숲': 0.8, '고요한 쉼터': 0.45, '일주문 가는 길': 0.6, '전나무 숲길': 1, '연못가': 0.9, '돌계단': 0.5, '석탑 마당': 0.3 }
 export const BIGMONK = { x: 1.5, d: STOP2_D + 3.4, h: 2.0 }
-const CAM3 = { y: 2.75, back: 5.4, lookY: 1.25, ahead: 8 }
+const CAM3 = { y: 3.0, back: 5.4, lookY: 0.8, ahead: 6 }   // v21: 카메라를 조금 올려 캐릭터가 화면 위쪽에(엄지와 멀리)
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }

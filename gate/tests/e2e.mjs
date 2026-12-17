@@ -56,6 +56,15 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.waitForFunction(() => window.__gow.world.speed < 0.2, null, { timeout: 15000 }).catch(() => {})
   const c4 = await page.evaluate(() => { const w = window.__gow.world; return { walking: w.walking, speed: w.speed, stick: document.getElementById('stick').classList.contains('show') } })
   ok(!c4.walking && c4.speed < 0.2 && !c4.stick, `${name}: 손을 떼면 멈춤`)
+  // v21: 화면 위쪽을 끌면 몸만 돌고(걷지 않음) 원도 안 생김
+  await page.evaluate(() => { window.__gow.world.yaw = 0 })
+  const cyTop = Math.round(vp.height * 0.3)
+  await page.mouse.move(cx, cyTop); await page.mouse.down()
+  await page.mouse.move(cx + 60, cyTop - 80, { steps: 6 }); await page.waitForTimeout(400)
+  const ct = await page.evaluate(() => { const w = window.__gow.world; return { walking: w.walking, yaw: w.yaw, stick: document.getElementById('stick').classList.contains('show') } })
+  await page.mouse.up()
+  ok(!ct.walking && !ct.stick && ct.yaw > 0.4, `${name}: 위쪽을 끌면 몸만 돎 (걷지 않음, 원 없음)`)
+  await page.evaluate(() => { window.__gow.world.yaw = 0 })
   // 뒤돌아 걷기: 한 바퀴 반 돌려 뒤를 보고 걸으면 왔던 길로 돌아간다
   const back0 = await page.evaluate(() => { const w = window.__gow.world; w.d = 20; w.x = w.targetX = 0; w.yaw = Math.PI; w.walking = true; return w.d })
   await page.waitForFunction(() => window.__gow.world.d < 19.4, null, { timeout: 20000 }).catch(() => {})
@@ -140,10 +149,12 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
     requestAnimationFrame(tick)
   }))
   ok(Math.abs(sync.perCycle - 1.5) < 0.12, `${name}: 걸음 1주기당 화면 이동 ${sync.perCycle.toFixed(2)}m (기준 1.5m = 두 걸음, 이전 버전은 2.85m)`)
-  // 자동 1인칭 전환(출발 5.2초 뒤 시작, 2.6초 걸림)
+  // v21: 뒷모습이 기본(자동 1인칭 전환 없음) → 시점 버튼으로 1인칭
+  ok(await page.evaluate(() => window.__gow.world.view === 'third' && window.__gow.world.player.group.visible), `${name}: 기본은 캐릭터가 보이는 뒷모습`)
+  await page.tap('#btn-view')
   await page.waitForFunction(() => window.__gow.world.fp > 0.99, null, { timeout: 12000 })
   const fpS = await page.evaluate(() => ({ vis: window.__gow.world.player.group.visible, view: window.__gow.world.view }))
-  ok(fpS.view === 'first' && !fpS.vis, `${name}: 1인칭으로 자동 전환, 수행자 숨김`)
+  ok(fpS.view === 'first' && !fpS.vis, `${name}: 시점 버튼 → 1인칭, 수행자 숨김`)
   await page.screenshot({ path: `${OUT}/${name}_2_first.png` })
   // 구역별 장면: 벚꽃길·계곡·대나무·쉼터·일주문 앞으로 순간이동해 촬영
   for (const [d, tag, x] of [[28, '3_cherry', 0], [53, '4_stream', -1.2], [76, '5_bamboo', 0], [93, '6_rest', 0]]) {

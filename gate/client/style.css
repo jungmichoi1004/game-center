@@ -235,13 +235,13 @@ body[data-gate="finish"] #controls, body[data-gate="finish"] .lane { display:non
 
 /* ── v9: 한 손가락 조작 ── */
 #controls .cbtn { pointer-events:auto; }
-#stick { position:fixed; z-index:9; left:0; top:0; width:136px; height:136px; margin:-68px 0 0 -68px; border-radius:50%; pointer-events:none;
-  border:1.5px solid rgba(255,246,225,.55); background:radial-gradient(circle, rgba(255,246,225,.1), rgba(255,246,225,.22)); opacity:0; transform:scale(.8);
+#stick { position:fixed; z-index:9; left:0; top:0; width:92px; height:92px; margin:-46px 0 0 -46px; border-radius:50%; pointer-events:none;
+  border:1.5px solid rgba(255,246,225,.4); background:rgba(255,246,225,.06); opacity:0; transform:scale(.8);
   transition:opacity .15s, transform .15s; }
 #stick.show { opacity:1; transform:none; }
-#stick-knob { position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:50%;
+#stick-knob { position:absolute; left:50%; top:50%; width:38px; height:38px; margin:-19px 0 0 -19px; border-radius:50%; opacity:.8;
   background:radial-gradient(circle at 50% 35%, rgba(255,244,215,.95), rgba(214,170,88,.9)); box-shadow:0 4px 16px rgba(60,40,10,.35); }
-#stick b { position:absolute; left:50%; transform:translateX(-50%); font-size:13px; font-weight:800; color:#fff8ea; text-shadow:0 1px 5px rgba(0,0,0,.6); opacity:.45; white-space:nowrap; }
+#stick b { display:none; position:absolute; left:50%; transform:translateX(-50%); font-size:13px; font-weight:800; color:#fff8ea; text-shadow:0 1px 5px rgba(0,0,0,.6); opacity:.45; white-space:nowrap; }
 #stick .mid { top:-24px; } #stick .up { top:-50px; }
 #stick.walk .mid, #stick.run .up { opacity:1; }
 #stick.run #stick-knob { background:radial-gradient(circle at 50% 35%, #fff4d7, #e39a3c); }

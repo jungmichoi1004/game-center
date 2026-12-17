@@ -17,14 +17,14 @@ import { createGateUi, type Phase } from './gateui'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const QKEY = 'gow.quality', VKEY = 'gow.view', BKEY = 'gow.bob'
+const QKEY = 'gow.quality', VKEY = 'gow.view2', BKEY = 'gow.bob'
 
 let loaded: Loaded | null = null
 let world: World | null = null
 let sound: Sound | null = null
 let gov: Governor | null = null
 let mode: QualityMode = (localStorage.getItem(QKEY) as QualityMode) || 'auto'
-let viewPref: 'first' | 'third' = (localStorage.getItem(VKEY) as 'first' | 'third') || 'first'
+let viewPref: 'first' | 'third' = (localStorage.getItem(VKEY) as 'first' | 'third') || 'third'   // v21: 캐릭터가 보이는 뒷모습이 기본, 1인칭은 고르면
 let last = 0, raf = 0, toastTimer = 0, msgTimer = 0, zoneTimer = 0
 let journeyStart = 0
 const showFps = new URLSearchParams(location.search).has('fps')
@@ -176,7 +176,7 @@ function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidt
 // · 위로 밀면 걷기, 더 밀면 달리기, 손을 떼면 멈춤
 // · 옆으로 끌면 끈 만큼 몸이 돈다(스크롤하듯, 계속 끌면 한 바퀴 돌아 뒤도 봄)
 // · 대각선 = 돌면서 걷기. 누른 자리에 반투명 원이 나타나 지금 상태(걷기·달리기)를 보여 준다
-function setWalkUi() { $('stick').classList.toggle('show', !!drag) }
+function setWalkUi() { $('stick').classList.toggle('show', !!drag && !drag.turnOnly) }
 function syncViewUi() {
   const fpv = world?.view === 'first'
   const b = $('btn-view')
@@ -199,8 +199,10 @@ $('btn-hapjang').addEventListener('click', async () => {
   $('btn-hapjang').removeAttribute('disabled')
 })
 const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): 화면 폭(약 390px)을 끌면 약 235°
-const WALK_PX = 22, RUN_PX = 70, KNOB_MAX = 62   // v10.1: 달리기를 더 쉽게(95→70px)
-let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number } | null = null
+const WALK_PX = 22, RUN_PX = 70, KNOB_MAX = 40   // v10.1: 달리기를 더 쉽게(95→70px) · v21 원이 작아져 손잡이 이동 62→40
+// v21: 걷기 원은 화면 아래쪽(STICK_ZONE 아래)에서만 생긴다 → 엄지가 캐릭터를 덜 가림. 위쪽을 끌면 몸만 돈다
+const STICK_ZONE = 0.5
+let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean } | null = null
 let hintTimer = 0
 const canDrive = () => !!world && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
 function showHint(ms = 7000) {
@@ -214,7 +216,8 @@ const tryJump = () => { if (world && canDrive()) world.jump() }
 stage.addEventListener('pointerdown', e => {
   if (!world) return
   if (drag) { if (e.pointerId !== drag.id) tryJump(); return }
-  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX, t: performance.now(), moved: 0 }
+  const turnOnly = e.clientY < window.innerHeight * STICK_ZONE
+  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX, t: performance.now(), moved: 0, turnOnly }
   try { stage.setPointerCapture(e.pointerId) } catch {}
   const st = $('stick'); st.style.left = `${e.clientX}px`; st.style.top = `${e.clientY}px`
   $('stick-knob').style.transform = ''; st.classList.remove('walk', 'run'); setWalkUi()
@@ -226,7 +229,7 @@ stage.addEventListener('pointermove', e => {
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.ox, e.clientY - drag.oy))
   const ok = canDrive()
   if (ok) world.yaw += dx * TURN
-  const up = drag.oy - e.clientY
+  const up = drag.turnOnly ? 0 : drag.oy - e.clientY
   world.walking = ok && up > WALK_PX
   world.running = world.walking && up > RUN_PX
   let kx = e.clientX - drag.ox, ky = e.clientY - drag.oy; const r = Math.hypot(kx, ky)
