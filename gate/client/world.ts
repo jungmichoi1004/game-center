@@ -783,6 +783,8 @@ export class World {
   private faceT: { d: number; x: number } | null = null
   /** 인사를 마치면 가던 방향으로 다시 돌아선다 */
   private turnBack: number | null = null
+  /** v36 이번 장면 사이에 손가락·화살표로 직접 몸을 돌렸는지(main 이 켜고 update 가 끈다) */
+  steered = false
   private turnBack0 = 0
   private replies: { k: Keeper; t: number }[] = []
   /** 도인과 마주하여 서로 합장(수행자 동작과 도인 답례가 모두 끝나면 resolve) */
@@ -857,11 +859,13 @@ export class World {
       if (Math.abs(faceLeft) < 0.12 && this.player.clip !== 'hapjang' && !this.bowPending && !this.replies.length) { this.faceT = null; this.turnBack = this.turnBack0 }
     } else this.faceT = null
     if (!this.faceT && this.turnBack !== null) {
-      // 손가락으로 걷기 시작하면 그 방향을 따른다
+      // v36 혜화 님 「1세계를 마치면 이어지지 않는다」: 엄지로 계속 걷고 있으면 예전엔 몸을 되돌리지 않아 스님 쪽(길 옆)으로만 걸어 막혔다.
+      //   이제는 걸으면서도 길 방향으로 되돌리고, 손가락으로 직접 방향을 틀 때만 그만둔다
       const left = Math.atan2(Math.sin(this.turnBack - this.yaw), Math.cos(this.turnBack - this.yaw))
-      if (this.walking || ride || Math.abs(left) < 0.02) this.turnBack = null
+      if (this.steered || ride || Math.abs(left) < 0.02) this.turnBack = null
       else this.yaw += left * Math.min(1, dt * 4)
     }
+    this.steered = false
     if (this.bowPending && this.fp < 0.3 && Math.abs(faceLeft) < 0.25) { const done = this.bowPending; this.bowPending = null; this.player.hapjang().then(done) }
     // 수행자가 합장을 시작한 뒤 스님이 답례
     if (!this.bowPending && this.replies.length) for (const r of [...this.replies]) { r.t -= dt; if (r.t <= 0) { r.k.bow(); this.replies.splice(this.replies.indexOf(r), 1) } }
