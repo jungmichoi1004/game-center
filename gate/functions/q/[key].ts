@@ -36,12 +36,13 @@ export const onRequestGet = async ({ request, env, params }: { request: Request;
   html = html.replace('<head>', '<head>\n<base href="/">')
   if (m) {
     html = html
-      .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(m.title)}">`)
-      .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(m.desc)}">`)
-      .replace(/<title>[^<]*<\/title>/, `<title>${esc(m.title)}</title>`)
+      // 바꿀 글을 함수로 넘긴다: 별명·문제에 $' $& 같은 글자가 있어도 그대로 들어가게
+      .replace(/<meta property="og:title" content="[^"]*">/, () => `<meta property="og:title" content="${esc(m.title)}">`)
+      .replace(/<meta property="og:description" content="[^"]*">/, () => `<meta property="og:description" content="${esc(m.desc)}">`)
+      .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(m.title)}</title>`)
   }
-  html = html.replace(/(<meta property="og:image" content=")https:\/\/[^/"]+/, `$1${url.origin}`)
-    .replace('<meta property="og:type"', `<meta property="og:url" content="${esc(url.origin + url.pathname)}">\n<meta property="og:type"`)
+  html = html.replace(/(<meta property="og:image" content=")https:\/\/[^/"]+/, (_, a: string) => a + url.origin)
+    .replace('<meta property="og:type"', () => `<meta property="og:url" content="${esc(url.origin + url.pathname)}">\n<meta property="og:type"`)
   return new Response(html, { status: 200, headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex',
   } })

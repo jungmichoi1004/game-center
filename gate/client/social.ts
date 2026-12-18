@@ -62,6 +62,12 @@ export class Social {
       const m = await this.talk.ask(id); this.msg(m)
       if (/말을 걸었어요/.test(m)) setTimeout(() => { if (this.pick === id) this.close() }, 900)
     })
+    // v40 목소리로 말 걸기: 상대가 「좋아요」를 누르면 가까이 있는 동안 서로 목소리로(녹음 없음)
+    $('btn-p-voice').addEventListener('click', async () => {
+      const id = this.pick; if (!id || !this.talk) return
+      const m = await this.talk.ask(id, true); this.msg(m)
+      if (/말을 걸었어요/.test(m)) setTimeout(() => { if (this.pick === id) this.close() }, 900)
+    })
     $('btn-p-walk').addEventListener('click', () => void (this.walk?.id === this.pick ? this.endWalk(true) : this.askWalk()))
     $('btn-p-sit').addEventListener('click', () => { this.close(); this.sit() })
     $('btn-p-gift').addEventListener('click', () => void this.gift())
@@ -103,6 +109,8 @@ export class Social {
     // v35 말 걸기 단추: 가까울 때만 눌린다
     const st = this.talk?.state(id) ?? { can: false, note: '' }
     $('btn-p-talk').toggleAttribute('disabled', !st.can)
+    $('btn-p-voice').toggleAttribute('disabled', !st.can)
+    $('btn-p-voice').classList.toggle('hide', !this.talk?.voiceOk)
     $('p-talk-note').textContent = st.note
     $('person').classList.remove('hide')
   }
@@ -263,8 +271,10 @@ export class Social {
       if (m.kind === 'walk_ok') { if (!this.walk) this.startWalk(m.from, m.name ?? '길벗'); continue }
       if (m.kind === 'walk_no') { this.o.toast(`${m.name ?? '길벗'}은 지금 혼자 걷고 싶어 합니다`, 2600); continue }
       if (m.kind === 'walk_end') { if (this.walk?.id === m.from) void this.endWalk(false); continue }
-      if (m.kind === 'bond_req' || m.kind === 'walk_req' || m.kind === 'talk_req') { if (!this.pending.some(p => p.from === m.from && p.kind === m.kind)) this.pending.push(m); continue }
-      if (m.kind.startsWith('talk')) this.talk?.inbox(m)
+      // v40 목소리 요청: 어린이 안전(인사말만 쓰기)이면 묻지 않고 「다음에」
+      if (m.kind === 'voice_req' && this.talk?.kid) { this.talk.answerVoice(m, false); continue }
+      if (m.kind === 'bond_req' || m.kind === 'walk_req' || m.kind === 'talk_req' || m.kind === 'voice_req') { if (!this.pending.some(p => p.from === m.from && p.kind === m.kind)) this.pending.push(m); continue }
+      if (m.kind.startsWith('talk') || m.kind.startsWith('voice')) this.talk?.inbox(m)
     }
     this.nextAsk()
   }
@@ -273,9 +283,11 @@ export class Social {
     const m = this.pending.shift()!
     this.asking = m
     const name = m.name ?? '길벗'
-    const talk = m.kind === 'talk_req'
-    $('sa-text').textContent = talk ? `${name}이 이야기하고 싶어해요` : m.kind === 'bond_req' ? `${name}이 인연을 맺자고 합니다` : `${name}이 함께 걷자고 합니다`
-    $('sa-sub').textContent = talk ? '「좋아요」를 누르면 가까이 있는 동안 말풍선으로 이야기할 수 있어요' : m.kind === 'bond_req' ? '인연을 맺으면 인연의 나무에 잎이 돋고, 함께한 일이 기록됩니다' : '함께 걸으면 빠르기가 서로 맞춰집니다 · 언제든 그만할 수 있어요'
+    const talk = m.kind === 'talk_req' || m.kind === 'voice_req'
+    // v40 목소리로: 처음부터 목소리로 청함(talk_req v=voice) 또는 이야기 중에 목소리로(voice_req)
+    const voice = m.kind === 'voice_req' || (m.kind === 'talk_req' && m.v === 'voice' && !this.talk?.kid && !!this.talk?.voiceOk)
+    $('sa-text').textContent = voice ? `${name}이 목소리로 이야기하고 싶어해요` : talk ? `${name}이 이야기하고 싶어해요` : m.kind === 'bond_req' ? `${name}이 인연을 맺자고 합니다` : `${name}이 함께 걷자고 합니다`
+    $('sa-sub').textContent = voice ? '「좋아요」를 누르면 가까이 있는 동안 서로 목소리로 이야기해요 · 녹음하지 않아요 · 멀어지면 저절로 끝나요' : talk ? '「좋아요」를 누르면 가까이 있는 동안 말풍선으로 이야기할 수 있어요' : m.kind === 'bond_req' ? '인연을 맺으면 인연의 나무에 잎이 돋고, 함께한 일이 기록됩니다' : '함께 걸으면 빠르기가 서로 맞춰집니다 · 언제든 그만할 수 있어요'
     $('btn-sa-yes').textContent = talk ? '좋아요' : m.kind === 'bond_req' ? '인연 맺기' : '함께 걷기'
     $('btn-sa-no').textContent = talk ? '다음에' : m.kind === 'bond_req' ? '다음에' : '혼자 걷기'
     $('social-ask').classList.toggle('talk', talk)
@@ -290,6 +302,7 @@ export class Social {
     this.asking = null
     $('social-ask').classList.add('hide')
     if (m.kind === 'talk_req') { await this.talk?.answer(m, yes); this.nextAsk(); return }
+    if (m.kind === 'voice_req') { this.talk?.answerVoice(m, yes); this.nextAsk(); return }
     const kind = m.kind === 'bond_req' ? (yes ? 'bond_ok' : 'bond_no') : (yes ? 'walk_ok' : 'walk_no')
     const r = await this.send(m.from, kind)
     if (yes) {
@@ -313,10 +326,10 @@ export class Social {
   }
 
   /** 미리보기 길벗이 먼저 인연을 청한다(시험·미리보기에서 받는 쪽 화면 보기) */
-  demoAsk(kind: 'bond_req' | 'walk_req' | 'talk_req') {
+  demoAsk(kind: 'bond_req' | 'walk_req' | 'talk_req' | 'voice_req', v: string | null = null) {
     const near = this.tg()?.nearby(30).filter(w => w.id.startsWith('demo') && (kind !== 'bond_req' || !demoBonded(w.id)))[0]
     if (!near) return false
-    this.inbox([{ id: Date.now(), from: near.id, name: near.name, kind, v: null, ago: 0 }]); return true
+    this.inbox([{ id: Date.now(), from: near.id, name: near.name, kind, v, ago: 0 }]); return true
   }
 
   /** 매 장면 */
