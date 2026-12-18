@@ -43,7 +43,7 @@ const SEASON_FILTER: Record<Season, string> = {
   spring: 'saturate(1.06)',
   summer: 'saturate(1.18) contrast(1.03)',
   autumn: 'sepia(0.32) saturate(1.45) hue-rotate(-18deg)',
-  winter: 'saturate(0.6) brightness(1.08)',
+  winter: '',   // v39 혜화 님: 겨울에도 흐리게 바래지 않고 맑게(눈도 내리지 않음)
 }
 /** 세계 색(filter) 뒤에 이어 붙일 시간·계절 색 */
 export function skyFilter(n: number): string {
