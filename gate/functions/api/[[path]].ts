@@ -19,6 +19,8 @@
  *  - v35 가까이 대화: /api/social kind talk_req·talk_ok·talk_no·talk_end·talk(가까이 있을 때만, 나쁜 말은 🙏) · POST /api/talk/report(사람 신고)
  *          정원 GET·POST /api/garden · /garden/gift · /garden/claim · /garden/of/:bond, POST /api/daily, 기록 경주 /record/start · /record/finish · GET /records,
  *          공동 경주대회 GET /tour · POST /tour/join · GET /tour/board, 공동 지혜의 문 POST /coop, 크레딧 연동 POST /admin/world-sync(꺼져 있음)
+ *  - v40 목소리로 이야기하기: /api/social kind voice_req·voice_ok·voice_no·voice_end(이야기가 열린 둘만) · talk_req { voice: true }(처음부터 목소리로)
+ *          GET /api/voice(켜져 있나) · POST /api/voice { op }(함께성장 일상토크와 같은 Cloudflare Realtime SFU 음성 중계, server/voice.ts)
  *  - DB 바인딩(DB)이 없으면 모든 요청에 503 server_off → 게임은 기기 저장으로 그대로 돈다.
  * 키·토큰 값은 로그에 남기지 않는다.
  */
@@ -27,8 +29,9 @@ import { handle } from 'hono/cloudflare-pages'
 import { QUESTIONS, WORLD_FILES, typeOf, shownAnswer, type SQ } from '../../server/bank'
 import { cleanTalk } from '../../server/words'
 import { LANE_CAP, LANE_KEEP, DOBAN_MAX, laneName } from '../../server/lanes'
+import { handleVoice, sfuReady, voiceClose, type VoiceEnv } from '../../server/voice'
 
-interface Bindings { DB?: D1Database; GATE_TICKET_SECRET?: string; ADMIN_KEY?: string; /** v32 크레딧 연동(원브레인월드). 둘 다 있어야 켜짐 */ WORLD_CREDIT_URL?: string; WORLD_CREDIT_SECRET?: string }
+interface Bindings extends VoiceEnv { DB?: D1Database; GATE_TICKET_SECRET?: string; ADMIN_KEY?: string; /** v32 크레딧 연동(원브레인월드). 둘 다 있어야 켜짐 */ WORLD_CREDIT_URL?: string; WORLD_CREDIT_SECRET?: string }
 type Env = { Bindings: Bindings; Variables: { pid: number } }
 
 export const TICKET_AUD = 'gate'
@@ -711,7 +714,7 @@ app.post('/race/:code/leave', async c => {
 
 // ══ v32 7단계 공동체와 장기 성장(원본 지시서 §16~18 보충, §42~45, §62) ══
 const authed = async (c: any, next: () => Promise<void>) => { const p = await playerOf(c, false); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() }
-for (const r of ['/social', '/talk/report', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop', '/lanes', '/doban', '/doban/*']) app.use(r, authed)
+for (const r of ['/social', '/talk/report', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop', '/lanes', '/doban', '/doban/*', '/voice']) app.use(r, authed)
 
 // ══ v38 길 나누기 · 도반 모임 ══
 /** 내 도반(같은 모임) 수행자 번호 */
@@ -828,7 +831,7 @@ app.post('/doban/leave', async c => {
 })
 
 // ── 인연 맺기 · 함께 걷기(동행) · 합장 인사 보상(§16~18) ──
-const SOCIAL_KINDS = new Set(['bond_req', 'bond_ok', 'bond_no', 'walk_req', 'walk_ok', 'walk_no', 'walk_end', 'greet', 'talk_req', 'talk_ok', 'talk_no', 'talk_end', 'talk'])
+const SOCIAL_KINDS = new Set(['bond_req', 'bond_ok', 'bond_no', 'walk_req', 'walk_ok', 'walk_no', 'walk_end', 'greet', 'talk_req', 'talk_ok', 'talk_no', 'talk_end', 'talk', 'voice_req', 'voice_ok', 'voice_no', 'voice_end'])
 // v35 가까이 대화: 말 걸기는 이만큼(m) 안에서만, 대화는 이만큼 안에 있을 때만 오간다(화면은 8m부터 흐려지고 12m에서 닫힘)
 const TALK_ASK_M = 9, TALK_KEEP_M = 14, TALK_ASK_MS = 90e3
 /** 두 사람이 같은 방에서 지금 얼마나 떨어져 있나(m). 한 사람이라도 숲에 없으면 null */
@@ -890,21 +893,25 @@ app.post('/social', async c => {
   }
   // ── v35 가까이 대화 ──
   if (kind === 'talk_req') {
+    const wantVoice = b.voice === true && sfuReady(c.env)
     const g = await gapOf(db, pid, to, t)
     if (g === null || g > TALK_ASK_M) return c.json({ ok: false, error: 'far' }, 409)
     await db.batch([
-      db.prepare("INSERT OR REPLACE INTO talks (a, b, asker, state, at, last_at) VALUES (?, ?, ?, 'ask', ?, ?)").bind(a, bb, pid, t, t),
-      db.prepare("DELETE FROM social_msgs WHERE from_pid = ? AND to_pid = ? AND kind = 'talk_req'").bind(pid, to), send('talk_req'),
+      // v40 처음부터 목소리로 청하면 voice = 1(받는 쪽 「좋아요」로 목소리까지 열림)
+      db.prepare("INSERT OR REPLACE INTO talks (a, b, asker, state, at, last_at, voice, voice_asker) VALUES (?, ?, ?, 'ask', ?, ?, ?, ?)").bind(a, bb, pid, t, t, wantVoice ? 1 : 0, wantVoice ? pid : null),
+      db.prepare("DELETE FROM social_msgs WHERE from_pid = ? AND to_pid = ? AND kind = 'talk_req'").bind(pid, to), send('talk_req', wantVoice ? 'voice' : null),
     ])
-    return c.json({ ok: true })
+    return c.json({ ok: true, voice: wantVoice })
   }
   if (kind === 'talk_ok') {
-    const r = await db.prepare("SELECT asker, at FROM talks WHERE a = ? AND b = ? AND state = 'ask'").bind(a, bb).first<{ asker: number; at: number }>()
+    const r = await db.prepare("SELECT asker, at, voice FROM talks WHERE a = ? AND b = ? AND state = 'ask'").bind(a, bb).first<{ asker: number; at: number; voice: number }>()
     if (!r || r.asker !== to || t - r.at > TALK_ASK_MS) return c.json({ ok: false, error: 'no_request' }, 409)
     const g = await gapOf(db, pid, to, t)
     if (g === null || g > TALK_KEEP_M) return c.json({ ok: false, error: 'far' }, 409)
-    await db.batch([db.prepare("UPDATE talks SET state = 'on', last_at = ? WHERE a = ? AND b = ?").bind(t, a, bb), send('talk_ok')])
-    return c.json({ ok: true })
+    // v40 목소리로 청한 것을 받으면(받는 쪽이 「글로만」을 고르지 않았으면) 목소리도 바로 열린다
+    const voice = r.voice === 1 && b.voice !== false && sfuReady(c.env)
+    await db.batch([db.prepare("UPDATE talks SET state = 'on', last_at = ?, voice = ? WHERE a = ? AND b = ?").bind(t, voice ? 2 : 0, a, bb), send('talk_ok', voice ? 'voice' : null)])
+    return c.json({ ok: true, voice })
   }
   if (kind === 'talk') {
     const on = await db.prepare("SELECT 1 FROM talks WHERE a = ? AND b = ? AND state = 'on'").bind(a, bb).first()
@@ -918,7 +925,29 @@ app.post('/social', async c => {
     await db.batch([db.prepare('UPDATE talks SET last_at = ? WHERE a = ? AND b = ?').bind(t, a, bb), send('talk', v)])
     return c.json({ ok: true, v })
   }
-  if (kind === 'talk_no' || kind === 'talk_end') await db.prepare('DELETE FROM talks WHERE a = ? AND b = ?').bind(a, bb).run()
+  // ── v40 목소리로 이야기하기(이야기가 열린 둘 사이에서만) ──
+  if (kind === 'voice_req') {
+    if (!sfuReady(c.env)) return c.json({ ok: false, error: 'voice_off' }, 503)
+    const on = await db.prepare("SELECT voice FROM talks WHERE a = ? AND b = ? AND state = 'on'").bind(a, bb).first<{ voice: number }>()
+    if (!on) return c.json({ ok: false, error: 'no_talk' }, 409)
+    if (on.voice === 2) return c.json({ ok: true, voice: true })
+    await db.batch([
+      db.prepare('UPDATE talks SET voice = 1, voice_asker = ?, last_at = ? WHERE a = ? AND b = ?').bind(pid, t, a, bb),
+      db.prepare("DELETE FROM social_msgs WHERE from_pid = ? AND to_pid = ? AND kind = 'voice_req'").bind(pid, to), send('voice_req'),
+    ])
+    return c.json({ ok: true })
+  }
+  if (kind === 'voice_ok') {
+    const r = await db.prepare("SELECT voice, voice_asker FROM talks WHERE a = ? AND b = ? AND state = 'on'").bind(a, bb).first<{ voice: number; voice_asker: number | null }>()
+    if (!r || r.voice !== 1 || r.voice_asker !== to) return c.json({ ok: false, error: 'no_request' }, 409)
+    await db.batch([db.prepare('UPDATE talks SET voice = 2, last_at = ? WHERE a = ? AND b = ?').bind(t, a, bb), send('voice_ok')])
+    return c.json({ ok: true, voice: true })
+  }
+  if (kind === 'voice_no' || kind === 'voice_end') {
+    await db.prepare('UPDATE talks SET voice = 0, voice_asker = NULL WHERE a = ? AND b = ?').bind(a, bb).run()
+    await voiceClose(db, pid, to)
+  }
+  if (kind === 'talk_no' || kind === 'talk_end') { await db.prepare('DELETE FROM talks WHERE a = ? AND b = ?').bind(a, bb).run(); await voiceClose(db, pid, to) }
   if (kind === 'bond_no') await db.prepare("DELETE FROM social_msgs WHERE kind IN ('bond_req', 'bond_seen') AND from_pid = ? AND to_pid = ?").bind(to, pid).run()
   await send(kind).run()
   return c.json({ ok: true })
@@ -972,10 +1001,21 @@ app.post('/block', async c => {
     db.prepare('DELETE FROM bond_learns WHERE bond_id = ?').bind(bond?.id ?? 0),
     db.prepare('DELETE FROM social_msgs WHERE (from_pid = ? AND to_pid = ?) OR (from_pid = ? AND to_pid = ?)').bind(pid, other, other, pid),
     db.prepare('DELETE FROM talks WHERE a = ? AND b = ?').bind(a, bb),
+    db.prepare('DELETE FROM voice_members WHERE pid IN (?, ?)').bind(pid, other),
   ])
   return c.json({ ok: true })
 })
 /** v35 신고: 길에서 보이던 사람(tag)과 그 사람이 한 말. 관리자가 살펴본다 */
+// ── v40 목소리 중계(함께성장 일상토크와 같은 Cloudflare Realtime SFU) ──
+app.get('/voice', c => c.json({ ok: true, ready: sfuReady(c.env) }))
+app.post('/voice', async c => {
+  const b = await c.req.json().catch(() => null)
+  try {
+    const r = await handleVoice(c.env, c.env.DB!, c.get('pid'), b)
+    return c.json(r.body, r.status as 200)
+  } catch { return c.json({ ok: false, error: 'sfu' }, 502) }
+})
+
 app.post('/talk/report', async c => {
   const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
   const db = c.env.DB!, pid = c.get('pid'), t = now()

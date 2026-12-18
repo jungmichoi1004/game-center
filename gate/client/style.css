@@ -843,3 +843,18 @@ body.talking #btn-hapjang, body.talking #btn-rest, body.talking #btn-people, bod
 #lane-ask p::before { content:'🏮 '; }
 #lane-ask small { display:block; font-size:13px; opacity:.7; margin-bottom:10px; line-height:1.5; }
 body.racing #lane-ask { display:none !important; }
+
+/* v40 목소리로 이야기하기: 목소리 중에는 글·인사말 칸을 접고 한 줄만 */
+.card button.talkbtn.voicebtn { margin-top:2px; min-height:46px; font-size:17px; }
+#talk.voice #talk-log, #talk.voice #talk-chips, #talk.voice #talk-form, #talk.voice #talk-kid { display:none; }
+#talk.voice.chips #talk-chips { display:flex; }
+#talk.voice #btn-talk-voice { display:none; }
+#talk-voice { display:flex; align-items:center; gap:6px; margin-top:6px; font-size:13.5px; font-weight:800; color:#3f5a2a; }
+#talk-voice.hide { display:none; }
+#talk-voice span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#talk-voice .tbtn { margin-left:0; padding:7px 9px; }
+#talk-voice .vdot { flex:none; width:11px; height:11px; border-radius:50%; background:#c9b98f; }
+#talk-voice.on .vdot { background:#3fa34d; }
+#talk-voice.speak .vdot { background:#3fa34d; box-shadow:0 0 0 4px rgba(63,163,77,.28), 0 0 0 9px rgba(63,163,77,.12); }
+#talk-voice.muted #btn-tv-mic { background:#f3d6cc; color:#8a2d1d; }
+#talk-voice.trouble .vdot { background:#d08a2f; }

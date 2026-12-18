@@ -7,6 +7,10 @@
 //     「인사말만 쓰기」(설정, 어린이 안전)를 켜면 직접 쓰기가 사라지고 남이 직접 쓴 말도 🙏 로만 보인다
 //  ⑥ 대화창의 「인연 맺기」로 다음에도 만날 수 있다
 //  · 미리보기 주소(서버 없음)에서는 미리보기 길벗이 받아 주고 다정하게 답한다
+//  v40 목소리로 이야기하기(혜화 님 2026-12-18 「함께성장 일상토크의 음성만 그대로 가져와서」):
+//  ⑦ 인연 창 「🎙 목소리로 말 걸기」 또는 이야기 중 「🎙 목소리로」 → 상대가 「좋아요」 → 서로 목소리(client/voicecall.ts, 일상토크와 같은 Cloudflare 음성 중계)
+//  ⑧ 목소리 중에는 대화창이 한 줄로 접힌다(마이크 켜기/끄기 · 인사말 · 목소리 그만) · 말하는 사람 머리 위에 🔊
+//  ⑨ 가까이 있는 동안만: 멀어질수록 작게, 12m 넘으면 이야기와 함께 끝 · 녹음 없음 · 「인사말만 쓰기」(어린이 안전)이면 목소리 없음
 import * as THREE from 'three'
 import type { World } from './world'
 import type { Together } from './together'
@@ -17,6 +21,7 @@ import { serverOn, api } from './net'
 import { block } from './bonds'
 import { cleanTalk, TALK_MAX } from '../server/words'
 import { CHAR_HEIGHT } from './player'
+import { VoiceRoom } from './voicecall'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const TALK_ASK_M = 6       // 「말 걸기」가 되는 거리
@@ -60,6 +65,15 @@ export class Talk {
   kid = localStorage.getItem(KID_KEY) === '1'
   /** 마지막으로 대화가 끝난 까닭(시험용) */
   lastEnd: string | null = null
+  /** v40 목소리 연결(이야기 상대와) */
+  voice: VoiceRoom | null = null
+  /** 미리보기: 서버 없이 내 마이크만 켜 둔 흉내 목소리 */
+  private demoVoice: { stream: MediaStream | null; id: string } | null = null
+  /** 서버가 목소리 중계를 켜 두었나(미리보기는 늘 켜짐) */
+  voiceReady = !serverOn
+  private voiceAsked = 0
+  private speakT = 0
+  private speakSaid = new Map<string, number>()
 
   constructor(private o: TalkDeps) {
     const chips = $('talk-chips')
@@ -82,11 +96,23 @@ export class Talk {
     $('talk-log').addEventListener('pointerdown', () => { clearTimeout(pt); pt = window.setTimeout(() => { if (this.with) this.menu(this.with.id) }, 600) })
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('talk-log').addEventListener(ev, () => clearTimeout(pt))
     const kid = $<HTMLInputElement>('opt-kidtalk'); kid.checked = this.kid
-    kid.addEventListener('change', () => { this.kid = kid.checked; localStorage.setItem(KID_KEY, this.kid ? '1' : '0'); this.syncKid() })
+    kid.addEventListener('change', () => { this.kid = kid.checked; localStorage.setItem(KID_KEY, this.kid ? '1' : '0'); this.syncKid(); if (this.kid && this.voiceOn) this.voiceOff(true) })
     this.syncKid()
+    // v40 목소리
+    $('btn-talk-voice').addEventListener('click', () => void this.askVoice())
+    $('btn-tv-mic').addEventListener('click', () => this.toggleMic())
+    $('btn-tv-text').addEventListener('click', () => $('talk').classList.toggle('chips'))
+    $('btn-tv-off').addEventListener('click', () => this.voiceOff(true))
+    // 아이폰: 소리가 막혀 있으면 화면을 누를 때 다시 튼다
+    document.addEventListener('pointerdown', () => this.voice?.resume(), { passive: true })
+    if (serverOn) void api('GET', '/voice').then(r => { this.voiceReady = !!r?.ready; this.syncVoiceBtn() })
   }
+  /** 목소리 단추를 보일까(서버가 켜져 있고 어린이 안전이 꺼져 있고 마이크를 쓸 수 있는 기기) */
+  get voiceOk() { return this.voiceReady && !this.kid && !!navigator.mediaDevices?.getUserMedia && typeof RTCPeerConnection !== 'undefined' }
+  get voiceOn() { return !!this.voice || !!this.demoVoice }
+  private syncVoiceBtn() { $('btn-talk-voice').classList.toggle('hide', !this.voiceOk || !this.with) }
   private tg() { return this.o.together() }
-  private syncKid() { $('talk-form').classList.toggle('hide', this.kid); $('talk-kid').classList.toggle('hide', !this.kid) }
+  private syncKid() { $('talk-form').classList.toggle('hide', this.kid); $('talk-kid').classList.toggle('hide', !this.kid); this.syncVoiceBtn() }
   get open() { return !!this.with }
 
   // ── ② 말 걸기 ──
@@ -98,7 +124,8 @@ export class Talk {
     if (g > TALK_ASK_M) return { can: false, note: '조금 더 가까이 가면 말을 걸 수 있어요' }
     return { can: true, note: g < BOW_NEAR_M + 0.5 ? '바로 곁에 있어요' : '가까이 있어요' }
   }
-  async ask(id: string): Promise<string> {
+  async ask(id: string, voice = false): Promise<string> {
+    voice = voice && this.voiceOk
     const tg = this.tg(), w = tg?.who(id); if (!tg || !w) return '그 수행자가 숲을 떠났습니다'
     if (this.with) return `지금 ${this.with.name}과 이야기하고 있어요 · 먼저 「그만」을 눌러 주세요`
     const g = tg.gap(id) ?? 99
@@ -107,33 +134,59 @@ export class Talk {
     this.askedAt.set(id, Date.now())
     if (id.startsWith('demo') || !serverOn) {
       this.asking = { id, name: w.name, t: 0 }
-      setTimeout(() => { if (this.asking?.id === id) { this.asking = null; this.begin(id, w.name) } }, 1600)
+      setTimeout(() => { if (this.asking?.id === id) { this.asking = null; this.begin(id, w.name); if (voice) void this.voiceStart(id) } }, 1600)
     } else {
-      const r = await api('POST', '/social', { to: id, kind: 'talk_req' })
+      const r = await api('POST', '/social', { to: id, kind: 'talk_req', ...(voice ? { voice: true } : {}) })
       if (!r?.ok) return r?.error === 'far' ? '조금 더 가까이 가면 말을 걸 수 있어요' : r?.error === 'gone' ? '그 수행자가 숲을 떠났습니다' : '연결되지 않습니다. 잠시 뒤 다시 해 주세요'
       if (r.quiet) return `${w.name}에게 말을 걸었어요`
       this.asking = { id, name: w.name, t: 0 }
     }
     this.o.sound()?.chime()
     this.chip(`${w.name}의 대답을 기다려요…`)
-    return `${w.name}에게 말을 걸었어요 · 「좋아요」를 누르면 이야기가 열려요`
+    return voice ? `${w.name}에게 목소리로 말을 걸었어요 · 「좋아요」를 누르면 목소리로 이야기해요` : `${w.name}에게 말을 걸었어요 · 「좋아요」를 누르면 이야기가 열려요`
   }
   /** 받은 요청에 대답(인연 창의 받은 요청 칸에서) */
   async answer(m: Inbox, yes: boolean) {
     const name = m.name ?? '길벗'
     if (!yes) { if (serverOn && !m.from.startsWith('demo')) void api('POST', '/social', { to: m.from, kind: 'talk_no' }); return }
     if (this.with) this.end('mine')
+    const wantVoice = m.v === 'voice' && this.voiceOk
+    let voice = wantVoice
     if (serverOn && !m.from.startsWith('demo')) {
-      const r = await api('POST', '/social', { to: m.from, kind: 'talk_ok' })
+      const r = await api('POST', '/social', { to: m.from, kind: 'talk_ok', voice: wantVoice })
       if (!r?.ok) { this.o.toast(r?.error === 'far' ? '그새 멀어졌어요 · 다시 가까이 가서 말을 걸어 보세요' : '이야기를 열지 못했어요', 2800); return }
+      voice = !!r.voice
     }
     this.begin(m.from, name)
+    if (voice) void this.voiceStart(m.from)
+  }
+  /** v40 이야기 중에 받은 「목소리로」 요청에 대답 */
+  answerVoice(m: Inbox, yes: boolean) {
+    const demo = m.from.startsWith('demo') || !serverOn
+    if (!yes || !this.voiceOk || this.with?.id !== m.from) { if (!demo) void api('POST', '/social', { to: m.from, kind: 'voice_no' }); return }
+    if (demo) { void this.voiceStart(m.from); return }
+    void api('POST', '/social', { to: m.from, kind: 'voice_ok' }).then(r => {
+      if (r?.ok) void this.voiceStart(m.from); else this.o.toast('목소리를 잇지 못했어요 · 잠시 뒤 다시 해 주세요', 2600)
+    })
+  }
+  /** v40 이야기 중 「🎙 목소리로」: 상대가 좋다고 하면 목소리가 열린다 */
+  async askVoice() {
+    const w = this.with; if (!w || this.voiceOn || !this.voiceOk) return
+    if (Date.now() - this.voiceAsked < 15e3) { this.o.toast('목소리로 하자고 했어요 · 대답을 기다려요', 2200); return }
+    this.voiceAsked = Date.now()
+    if (w.id.startsWith('demo') || !serverOn) { this.o.toast(`${w.name}에게 목소리로 하자고 했어요`, 1800); setTimeout(() => { if (this.with?.id === w.id) void this.voiceStart(w.id) }, 1400); return }
+    const r = await api('POST', '/social', { to: w.id, kind: 'voice_req' })
+    if (r?.voice) { void this.voiceStart(w.id); return }
+    this.o.toast(r?.ok ? `${w.name}에게 목소리로 하자고 했어요 · 「좋아요」를 누르면 열려요` : r?.error === 'no_talk' ? '이야기가 끝났어요' : '목소리를 청하지 못했어요', 2600)
   }
 
   // ── 받은 소식 ──
   inbox(m: Inbox) {
     const name = m.name ?? '길벗'
-    if (m.kind === 'talk_ok') { if (this.asking?.id === m.from) { this.asking = null; this.begin(m.from, name) } return }
+    if (m.kind === 'talk_ok') { if (this.asking?.id === m.from) { this.asking = null; this.begin(m.from, name); if (m.v === 'voice' && this.voiceOk) void this.voiceStart(m.from) } return }
+    if (m.kind === 'voice_ok') { if (this.with?.id === m.from && !this.voiceOn) void this.voiceStart(m.from); return }
+    if (m.kind === 'voice_no') { if (this.with?.id === m.from) this.o.toast(`${name}은 지금은 글로 이야기하고 싶어 해요`, 2600); return }
+    if (m.kind === 'voice_end') { if (this.with?.id === m.from && this.voiceOn) { this.voiceOff(false); this.o.toast(`${name}이 목소리를 껐어요 · 인사말로 이어서 이야기할 수 있어요`, 2800) } return }
     if (m.kind === 'talk_no') { if (this.asking?.id === m.from) { this.asking = null; this.chip(null); this.o.toast(`${name}은 지금 조용히 걷고 싶어 해요`, 2600) } return }
     if (m.kind === 'talk_end') { if (this.with?.id === m.from) this.end('theirs'); return }
     if (m.kind === 'talk' && this.with?.id === m.from && m.v) this.heard(m.v)
@@ -146,7 +199,8 @@ export class Talk {
     $('talk-name').textContent = name
     $('talk-log').innerHTML = ''
     $('btn-talk-bond').classList.toggle('hide', this.o.bonded(id))
-    $('talk').classList.remove('hide', 'far'); $('talk').style.opacity = '1'
+    $('talk').classList.remove('hide', 'far', 'voice', 'chips'); $('talk').style.opacity = '1'
+    this.syncVoiceBtn()
     document.body.classList.add('talking')
     this.tg()?.botStay(id, true)
     this.o.sound()?.chime()
@@ -155,6 +209,7 @@ export class Talk {
   end(why: 'mine' | 'theirs' | 'far') {
     const w = this.with; if (!w) return
     this.with = null; this.lastEnd = why
+    if (this.voiceOn) this.voiceOff(false)
     $('talk').classList.add('hide'); document.body.classList.remove('talking'); $('my-say').classList.remove('show')
     this.tg()?.botStay(w.id, false)
     if (why !== 'theirs' && serverOn && !w.id.startsWith('demo')) void api('POST', '/social', { to: w.id, kind: 'talk_end' })
@@ -213,6 +268,85 @@ export class Talk {
     setTimeout(() => { if (this.with?.id === id) this.heard(`t:${reply}`) }, 1500)
   }
 
+  // ── v40 목소리 ──
+  /** 목소리 열기: 마이크 켜고 상대 목소리 받기 */
+  private async voiceStart(id: string) {
+    if (this.voiceOn || this.with?.id !== id) return
+    $('talk').classList.add('voice'); $('talk').classList.remove('chips')
+    $('talk-voice').classList.remove('hide', 'on', 'speak', 'muted', 'trouble')
+    $('tv-state').textContent = '목소리 잇는 중…'
+    $('btn-tv-mic').textContent = '🎙 마이크 켜짐'
+    this.o.sound()?.chime()
+    if (id.startsWith('demo') || !serverOn) {
+      // 미리보기: 서버가 없어 상대 목소리는 없다. 내 마이크만 켜서 화면을 보여 준다
+      this.demoVoice = { stream: null, id }
+      try { this.demoVoice.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }) } catch { /* 마이크 없음 */ }
+      if (!this.demoVoice) { this.demoVoice = null; return }
+      $('talk-voice').classList.add('on'); $('tv-state').textContent = `${this.with?.name ?? '길벗'}과 목소리로 이야기 중(미리보기: 상대 목소리 없음)`
+      return
+    }
+    const v = new VoiceRoom(async input => {
+      const r = await api('POST', '/voice', input)
+      if (!r) throw new Error('voice (0)')
+      if (r.status >= 400) throw new Error(`voice (${r.status})`)
+      return r
+    }, {
+      onPeer: (who, on) => {
+        if (this.voice !== v) return
+        $('talk-voice').classList.toggle('on', on)
+        $('tv-state').textContent = on ? `${this.tg()?.who(who)?.name ?? this.with?.name ?? '길벗'}과 목소리로 이야기 중` : '상대 목소리를 기다리는 중…'
+        if (on) this.o.toast('목소리가 이어졌어요 · 가까이 있는 동안 이야기해요(녹음하지 않아요)', 2600)
+      },
+      onTrouble: msg => { if (this.voice === v) { $('talk-voice').classList.add('trouble'); this.o.toast(msg, 2600) } },
+      onEnded: () => { if (this.voice === v) { this.voice = null; this.voiceUi(false) } },
+    })
+    this.voice = v
+    await v.start()
+    if (this.voice !== v) return
+    if (v.noMic) { this.micUi(false); this.o.toast('마이크를 쓸 수 없어 듣기만 해요 · 설정에서 마이크를 허락해 주세요', 3200) }
+    if (!v.peers.size) $('tv-state').textContent = '상대 목소리를 기다리는 중…'
+  }
+  /** 목소리 끄기(이야기는 인사말로 이어짐). tell = 상대에게 알림 */
+  voiceOff(tell: boolean) {
+    const w = this.with
+    const v = this.voice; this.voice = null
+    if (v) void v.stop()
+    if (this.demoVoice) { this.demoVoice.stream?.getTracks().forEach(t => t.stop()); this.demoVoice = null }
+    if (tell && w && serverOn && !w.id.startsWith('demo')) void api('POST', '/social', { to: w.id, kind: 'voice_end' })
+    this.voiceUi(false)
+    if (tell) this.o.toast('목소리를 껐어요 · 인사말로 이어서 이야기할 수 있어요', 2400)
+  }
+  private voiceUi(on: boolean) {
+    $('talk').classList.toggle('voice', on); $('talk').classList.remove('chips')
+    $('talk-voice').classList.toggle('hide', !on)
+    this.syncVoiceBtn()
+  }
+  private toggleMic() {
+    const on = !(this.voice ? this.voice.micOn : this.demoVoice?.stream?.getAudioTracks()[0]?.enabled ?? false)
+    if (this.voice) { if (this.voice.noMic) { this.o.toast('마이크를 쓸 수 없어요 · 설정에서 마이크를 허락해 주세요', 2600); return } this.voice.setMic(on) }
+    this.demoVoice?.stream?.getAudioTracks().forEach(t => { t.enabled = on })
+    this.micUi(on)
+  }
+  private micUi(on: boolean) {
+    $('talk-voice').classList.toggle('muted', !on)
+    $('btn-tv-mic').textContent = on ? '🎙 마이크 켜짐' : '🔇 마이크 꺼짐'
+  }
+  /** 매 장면: 멀어질수록 작게 · 말하는 사람 머리 위에 🔊 */
+  private voiceTick(dt: number, gap: number | null) {
+    const v = this.voice, w = this.with
+    if (!v || !w) return
+    if (gap != null) v.setVolume(w.id, gap <= TALK_FADE_M ? 1 : Math.max(0.25, 1 - (gap - TALK_FADE_M) / (TALK_END_M - TALK_FADE_M) * 0.75))
+    this.speakT += dt
+    if (this.speakT < 0.5) return
+    this.speakT = 0
+    void v.speaking().then(set => {
+      if (this.voice !== v) return
+      $('talk-voice').classList.toggle('speak', set.size > 0)
+      const t = Date.now()
+      for (const id of set) if (t - (this.speakSaid.get(id) ?? 0) > 1600) { this.speakSaid.set(id, t); this.tg()?.showSay(id, '🔊', 1500) }
+    })
+  }
+
   // ── 안전: 신고·차단 ──
   menu(id: string | null) {
     this.menuFor = id
@@ -266,6 +400,7 @@ export class Talk {
         $('talk-dist').textContent = g > TALK_FADE_M ? '멀어지고 있어요' : g < BOW_NEAR_M + 0.5 ? '바로 곁에 있어요' : '가까이 있어요'
         if (g > TALK_END_M) this.end('far')
       }
+      this.voiceTick(dt, g)
     }
     // 내 말풍선을 내 머리 위에
     if (this.myBubbleT > 0) {
