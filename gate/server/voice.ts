@@ -47,14 +47,23 @@ async function turnServers(env: VoiceEnv): Promise<Res> {
   return Array.isArray(iceServers) ? out({ iceServers }) : out({}, 502)
 }
 
-/** 이 수행자가 지금 들어갈 수 있는 음성 방(없으면 null) */
-export async function voiceRoomOf(db: D1Database, pid: number) {
-  const r = await db.prepare("SELECT a, b FROM talks WHERE (a = ?1 OR b = ?1) AND state = 'on' AND voice = 2 ORDER BY last_at DESC LIMIT 1").bind(pid).first() as { a: number; b: number } | null
-  return r ? `p${r.a}_${r.b}` : null
+/** 두 사람의 음성 방 이름 */
+export const pairRoom = (x: number, y: number) => `p${Math.min(x, y)}_${Math.max(x, y)}`
+/** 이 수행자가 지금 이 상대(partner)와 들어갈 수 있는 음성 방(없으면 null). 상대는 화면이 보낸 이야기 상대로만 정한다 */
+export async function voiceRoomOf(db: D1Database, pid: number, partner: number | null) {
+  if (!partner || partner === pid) return null
+  const a = Math.min(pid, partner), b = Math.max(pid, partner)
+  const r = await db.prepare("SELECT 1 FROM talks WHERE a = ? AND b = ? AND state = 'on' AND voice = 2").bind(a, b).first()
+  return r ? pairRoom(a, b) : null
 }
-/** 둘 사이 음성을 닫는다(대화가 끝나거나 목소리 그만) */
+/** 둘 사이 음성만 닫는다(대화가 끝나거나 목소리 그만). 두 사람이 다른 사람과 하는 음성은 그대로 */
 export async function voiceClose(db: D1Database, a: number, b: number) {
-  await db.prepare('DELETE FROM voice_members WHERE pid IN (?, ?)').bind(a, b).run()
+  await db.prepare('DELETE FROM voice_members WHERE pid IN (?, ?) AND room = ?').bind(a, b, pairRoom(a, b)).run()
+}
+/** 새 목소리 대화가 열리면, 두 사람이 다른 사람과 열어 둔 목소리는 닫는다(한 번에 한 사람과만) */
+export async function voiceOnly(db: D1Database, a: number, b: number) {
+  const [x, y] = [Math.min(a, b), Math.max(a, b)]
+  await db.prepare("UPDATE talks SET voice = 0, voice_asker = NULL WHERE voice = 2 AND (a IN (?1, ?2) OR b IN (?1, ?2)) AND NOT (a = ?1 AND b = ?2)").bind(x, y).run()
 }
 
 /**
@@ -62,7 +71,7 @@ export async function voiceClose(db: D1Database, a: number, b: number) {
  *  presence(2초마다: 방 사람·트랙 목록) · ice(TURN) · open(송신/수신 세션) · publish(마이크 offer) · announce(트랙 알리기)
  *  subscribe(상대 소리 받기) · answer(받기 answer) · close-tracks · leave
  */
-export async function handleVoice(env: VoiceEnv, db: D1Database, pid: number, body: any): Promise<Res> {
+export async function handleVoice(env: VoiceEnv, db: D1Database, pid: number, body: any, partner: number | null = null): Promise<Res> {
   if (!sfuReady(env)) return out({ ok: false, error: 'voice_off' }, 503)
   const op = typeof body?.op === 'string' ? body.op : ''
   const now = Date.now()
@@ -70,7 +79,7 @@ export async function handleVoice(env: VoiceEnv, db: D1Database, pid: number, bo
     await db.prepare('DELETE FROM voice_members WHERE pid = ?').bind(pid).run()
     return out({ ok: true })
   }
-  const room = await voiceRoomOf(db, pid)
+  const room = await voiceRoomOf(db, pid, partner)
   if (!room) {
     await db.prepare('DELETE FROM voice_members WHERE pid = ?').bind(pid).run()
     return out({ ok: false, error: 'no_voice', ended: true }, 403)
@@ -79,6 +88,7 @@ export async function handleVoice(env: VoiceEnv, db: D1Database, pid: number, bo
   const opening = op === 'open' && (body.direction === 'publish' || body.direction === 'subscribe') ? callSfu(env, '/sessions/new', 'POST').catch(() => null) : null
   const turning = op === 'ice' ? turnServers(env).catch(() => out({}, 502)) : null
   const PEERS = `SELECT v.pid, v.publisher, v.tracks, p.tag FROM voice_members v LEFT JOIN presence p ON p.player_id = v.pid WHERE v.room = ?1 AND v.seen_at > ?2 ORDER BY v.pid`
+  // 숲에 없는(임시 번호가 없는) 사람은 목록에 넣지 않는다(내부 번호를 보이지 않게)
   const batch = [
     db.prepare('SELECT * FROM voice_members WHERE pid = ?').bind(pid),
     // 다른 방에 있던 줄이면 새 방으로 옮기며 세션을 비운다 · 정원이 남았을 때만 새로 등록
@@ -100,8 +110,8 @@ export async function handleVoice(env: VoiceEnv, db: D1Database, pid: number, bo
   if (op === 'presence' || op === 'subscribe') {
     const results = (done[done.length - 1].results ?? []) as { pid: number; publisher: string | null; tracks: string; tag: string | null }[]
     if (op === 'presence') {
-      return out({ now, policy: { beat: 2000, max: VOICE_CAP }, peers: results.map(r => ({
-        id: r.pid === pid ? 'me' : (r.tag ?? 'p' + r.pid), tracks: JSON.parse(r.tracks).map(({ name, kind }: any) => ({ name, kind })),
+      return out({ now, policy: { beat: 2000, max: VOICE_CAP }, peers: results.filter(r => r.pid === pid || r.tag).map(r => ({
+        id: r.pid === pid ? 'me' : r.tag!, tracks: JSON.parse(r.tracks).map(({ name, kind }: any) => ({ name, kind })),
       })) })
     }
     if (!Array.isArray(body.names) || body.names.length > 32) return out({}, 400)

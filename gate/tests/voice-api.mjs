@@ -13,10 +13,12 @@ const get = async (path, token) => { const r = await fetch(API + '/api' + path, 
 const guest = async () => (await post('/guest')).j.token
 const ROOM = 'h' + Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0')
 const here = (t, d, x = 0) => post('/presence', { d, x, world: 2, room: ROOM, clip: 'walk', char: 'monk' }, t)
-const v = (t, body) => post('/voice', body, t)
+const P = new Map()   // 각자 화면이 보내는 이야기 상대(임시 번호)
+const v = (t, body) => post('/voice', { ...body, ...(P.get(t) ? { with: P.get(t) } : {}) }, t)
 const A = await guest(), B = await guest(), C = await guest()
 const tagA = (await here(A, 10)).j.you, tagB = (await here(B, 13)).j.you, tagC = (await here(C, 11)).j.you
 
+P.set(A, tagB); P.set(B, tagA); P.set(C, tagA)
 ok((await get('/voice', A)).j?.ready === true, '음성 중계가 켜져 있음(GET /voice ready)')
 ok((await v(A, { op: 'presence' })).status === 403, '이야기가 없으면 음성 방에 못 들어감(403)')
 // ① 처음부터 목소리로 말 걸기
@@ -58,6 +60,14 @@ ok((await here(B, 13)).j.inbox.some(m => m.kind === 'voice_req' && m.from === ta
 ok((await post('/social', { to: tagB, kind: 'voice_ok' }, A)).j.error === 'no_request', '청한 사람 스스로는 수락 못 함')
 ok((await post('/social', { to: tagA, kind: 'voice_ok' }, B)).j.voice === true, 'B 수락 → 목소리 다시 열림')
 ok((await v(B, { op: 'presence' })).status === 200, 'B 음성 방 들어감')
+ok((await v(A, { op: 'presence' })).status === 200, 'A 음성 방 들어감')
+// 다른 사람(C)이 A·B 목소리를 끊지 못함
+ok((await post('/social', { to: tagA, kind: 'voice_end' }, C)).j.ok && (await v(A, { op: 'presence' })).status === 200, 'C 가 A 에게 「목소리 그만」을 보내도 A·B 목소리는 그대로')
+await post('/social', { to: tagA, kind: 'talk_req' }, C); await post('/social', { to: tagC, kind: 'talk_no' }, A)
+const keep = await v(B, { op: 'presence' })
+ok(keep.status === 200 && keep.j.peers.some(p => p.id === tagA), 'A 가 C 의 말 걸기를 「다음에」 해도 A·B 음성 방은 그대로')
+ok((await post('/voice', { op: 'presence', with: tagC }, A)).status === 403, '상대를 C 로 바꿔 보내면 음성 방 없음(상대마다 방이 따로)')
+ok((await post('/voice', { op: 'presence' }, A)).status === 403, '상대를 안 보내면 음성 방 없음')
 // ⑥ 거절
 // ⑦ 대화 그만 → 음성도 닫힘
 ok((await post('/social', { to: tagB, kind: 'talk_end' }, A)).j.ok, 'A 대화 그만')
@@ -70,6 +80,7 @@ ok(kid.j.ok && kid.j.voice === false, '「인사말만」인 사람이 받으면
 ok((await v(C, { op: 'presence' })).status === 403, '그때는 음성 방 없음')
 // ⑨ 목소리 중 차단 → 음성 닫힘
 await post('/social', { to: tagC, kind: 'voice_req' }, A); await post('/social', { to: tagA, kind: 'voice_ok' }, C)
+P.set(A, tagC)
 ok((await v(A, { op: 'presence' })).status === 200, 'A·C 목소리 열림')
 await post('/block', { tag: tagA }, C)
 ok((await v(A, { op: 'presence' })).status === 403, 'C 가 차단하면 음성 닫힘')

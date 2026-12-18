@@ -56,7 +56,7 @@ const y3 = await here(Y, 30, { lane: 1 })
 ok(y3.j.lane === 1 && y3.j.why === 'wish' && !y3.j.full, `인연이 생기면 꽉 찬 연꽃길로 옮기기 됨 [${y3.j.lane} ${y3.j.why}]`)
 const y4 = await here(Y, 30, { lane: 2 })
 ok(y4.j.lane === 2 && y4.j.why === 'wish', `다시 솔바람길로 [${y4.j.lane}]`)
-ok((await here(Y, 30, { lane: 9 })).j.full === 9, '아직 없는 먼 길 번호(9)는 못 감')
+{ const y9 = (await here(Y, 30, { lane: 9 })).j; ok(y9.lane === 2 && !y9.full, `아직 없는 먼 길 번호(9)는 못 감 · 「꽉 찼어요」라고 하지 않음 [${y9.lane}]`) }
 
 // ⑧ 도반 모임
 ok((await post('/doban/join', { code: 'abc' }, Y)).status === 400, '잘못된 코드 → 400')
@@ -72,8 +72,11 @@ const S = await guest(), js = await post('/doban/join', { code: code.toLowerCase
 ok(js.j.ok && js.j.members.length === 2 && js.j.members.some(m => m.me), `코드(소문자도)로 들어가기 → 2명`)
 const s1 = await here(S, 50)
 ok(s1.j.lane === 3 && s1.j.why === 'doban', `들어올 때 도반(R)이 있는 대숲길로 — 덜 찬 솔바람길보다 먼저 [${s1.j.lane} ${s1.j.why}]`)
-const dv = await get('/doban', R)
-ok(dv.j.members.length === 2 && dv.j.members.every(m => m.world === W && m.lane === 3 && m.laneName === '대숲길'), '모임 보기: 두 사람 모두 지금 세계·대숲길')
+let dv = await get('/doban', R)
+ok(dv.j.members.length === 2 && dv.j.members.find(m => m.me).lane === 3 && dv.j.members.find(m => !m.me).lane === null, '모임 보기: 「길 위에 있음 보이기」를 안 켠 도반은 자리가 안 보임')
+await post('/share', { on: true }, S)
+dv = await get('/doban', R)
+ok(dv.j.members.every(m => m.world === W && m.lane === 3 && m.laneName === '대숲길'), '켜면 두 사람 모두 지금 세계·대숲길이 보임')
 // 6명까지
 const more = []; for (let i = 0; i < 4; i++) more.push(await guest())
 const jm = await Promise.all(more.map(t => post('/doban/join', { code }, t)))

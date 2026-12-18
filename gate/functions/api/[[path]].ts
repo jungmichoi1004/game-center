@@ -29,7 +29,7 @@ import { handle } from 'hono/cloudflare-pages'
 import { QUESTIONS, WORLD_FILES, typeOf, shownAnswer, type SQ } from '../../server/bank'
 import { cleanTalk } from '../../server/words'
 import { LANE_CAP, LANE_KEEP, DOBAN_MAX, laneName } from '../../server/lanes'
-import { handleVoice, sfuReady, voiceClose, type VoiceEnv } from '../../server/voice'
+import { handleVoice, sfuReady, voiceClose, voiceOnly, pairRoom, type VoiceEnv } from '../../server/voice'
 
 interface Bindings extends VoiceEnv { DB?: D1Database; GATE_TICKET_SECRET?: string; ADMIN_KEY?: string; /** v32 크레딧 연동(원브레인월드). 둘 다 있어야 켜짐 */ WORLD_CREDIT_URL?: string; WORLD_CREDIT_SECRET?: string }
 type Env = { Bindings: Bindings; Variables: { pid: number } }
@@ -736,9 +736,11 @@ async function chooseLane(db: D1Database, pid: number, room: string, t: number, 
   const ok = (l: number) => n(l) < LANE_CAP || (n(l) < LANE_CAP + LANE_KEEP && friendIn(l))
   let full: number | null = null
   if (wish) {
-    const maxLane = Math.max(0, ...counts.keys())
-    if (wish <= maxLane + 1 && ok(wish)) return { lane: wish, why: 'wish', full }
-    full = wish
+    // 내가 있는 길도 넣어 센다(GET /lanes 의 「새 길」과 같은 셈)
+    const maxLane = Math.max(0, cur, ...counts.keys())
+    const inRange = wish <= maxLane + 1
+    if (inRange && ok(wish)) return { lane: wish, why: 'wish', full }
+    if (inRange) full = wish
     if (cur >= 1) return { lane: cur, why: 'stay', full }
   }
   const best = (ids: number[]) => {
@@ -781,10 +783,11 @@ app.get('/lanes', async c => {
 async function dobanView(db: D1Database, pid: number, t: number) {
   const code = (await db.prepare('SELECT code FROM doban_members WHERE pid = ?').bind(pid).first<{ code: string }>())?.code
   if (!code) return { code: null, max: DOBAN_MAX, members: [] }
-  const r = (await db.prepare(`SELECT m.pid, p.world_sub, p.nickname, p.alias, p.char_id, d.leader, pr.room, pr.lane, pr.at AS here_at FROM doban_members m JOIN players p ON p.id = m.pid JOIN dobans d ON d.code = m.code
+  const r = (await db.prepare(`SELECT m.pid, p.world_sub, p.nickname, p.alias, p.char_id, p.share_online, d.leader, pr.room, pr.lane, pr.at AS here_at FROM doban_members m JOIN players p ON p.id = m.pid JOIN dobans d ON d.code = m.code
       LEFT JOIN presence pr ON pr.player_id = m.pid WHERE m.code = ? ORDER BY m.at`).bind(code).all<any>()).results ?? []
   return { code, max: DOBAN_MAX, members: r.map(m => {
-    const here = m.here_at && t - m.here_at < PRESENCE_LIVE_MS && String(m.room).startsWith('w')
+    // 어디 있는지는 「길 위에 있음 보이기」를 켠 사람만 보인다(인연 목록과 같은 약속)
+    const here = (m.pid === pid || !!m.share_online) && m.here_at && t - m.here_at < PRESENCE_LIVE_MS && String(m.room).startsWith('w')
     return { me: m.pid === pid, leader: m.leader === m.pid, name: displayName(m) ?? '길벗', char: m.char_id ?? 'monk',
       world: here ? +String(m.room).slice(1) : null, lane: here && m.lane ? m.lane : null, laneName: here && m.lane ? laneName(m.lane) : null }
   }) }
@@ -814,6 +817,10 @@ app.post('/doban/join', async c => {
   const code = typeof b?.code === 'string' ? b.code.trim().toUpperCase() : ''
   if (!codeOk(code)) return c.json({ ok: false, error: 'bad_code' }, 400)
   const db = c.env.DB!, pid = c.get('pid'), t = now()
+  // 코드 맞히기 막기: 10분에 10번까지
+  const tries = await db.prepare('SELECT COUNT(*) AS n FROM doban_tries WHERE pid = ? AND at > ?').bind(pid, t - 10 * 60e3).first<{ n: number }>().catch(() => null)
+  if ((tries?.n ?? 0) >= 10) return c.json({ ok: false, error: 'slow_down' }, 429)
+  await db.batch([db.prepare('INSERT INTO doban_tries (pid, at) VALUES (?, ?)').bind(pid, t), db.prepare('DELETE FROM doban_tries WHERE at < ?').bind(t - 3600e3)]).catch(() => {})
   if (!await db.prepare('SELECT 1 FROM dobans WHERE code = ?').bind(code).first()) return c.json({ ok: false, error: 'no_doban' }, 404)
   const mineNow = (await db.prepare('SELECT code FROM doban_members WHERE pid = ?').bind(pid).first<{ code: string }>())?.code
   if (mineNow !== code) {
@@ -910,6 +917,7 @@ app.post('/social', async c => {
     if (g === null || g > TALK_KEEP_M) return c.json({ ok: false, error: 'far' }, 409)
     // v40 목소리로 청한 것을 받으면(받는 쪽이 「글로만」을 고르지 않았으면) 목소리도 바로 열린다
     const voice = r.voice === 1 && b.voice !== false && sfuReady(c.env)
+    if (voice) await voiceOnly(db, a, bb)
     await db.batch([db.prepare("UPDATE talks SET state = 'on', last_at = ?, voice = ? WHERE a = ? AND b = ?").bind(t, voice ? 2 : 0, a, bb), send('talk_ok', voice ? 'voice' : null)])
     return c.json({ ok: true, voice })
   }
@@ -940,10 +948,14 @@ app.post('/social', async c => {
   if (kind === 'voice_ok') {
     const r = await db.prepare("SELECT voice, voice_asker FROM talks WHERE a = ? AND b = ? AND state = 'on'").bind(a, bb).first<{ voice: number; voice_asker: number | null }>()
     if (!r || r.voice !== 1 || r.voice_asker !== to) return c.json({ ok: false, error: 'no_request' }, 409)
+    await voiceOnly(db, a, bb)
     await db.batch([db.prepare('UPDATE talks SET voice = 2, last_at = ? WHERE a = ? AND b = ?').bind(t, a, bb), send('voice_ok')])
     return c.json({ ok: true, voice: true })
   }
   if (kind === 'voice_no' || kind === 'voice_end') {
+    // 둘 사이에 이야기가 없으면 아무것도 하지 않는다(남의 음성을 끊거나 소식함을 채우지 못하게)
+    const on = await db.prepare('SELECT 1 FROM talks WHERE a = ? AND b = ?').bind(a, bb).first()
+    if (!on) return c.json({ ok: true })
     await db.prepare('UPDATE talks SET voice = 0, voice_asker = NULL WHERE a = ? AND b = ?').bind(a, bb).run()
     await voiceClose(db, pid, to)
   }
@@ -1001,7 +1013,7 @@ app.post('/block', async c => {
     db.prepare('DELETE FROM bond_learns WHERE bond_id = ?').bind(bond?.id ?? 0),
     db.prepare('DELETE FROM social_msgs WHERE (from_pid = ? AND to_pid = ?) OR (from_pid = ? AND to_pid = ?)').bind(pid, other, other, pid),
     db.prepare('DELETE FROM talks WHERE a = ? AND b = ?').bind(a, bb),
-    db.prepare('DELETE FROM voice_members WHERE pid IN (?, ?)').bind(pid, other),
+    db.prepare('DELETE FROM voice_members WHERE pid IN (?, ?) AND room = ?').bind(pid, other, pairRoom(pid, other)),
   ])
   return c.json({ ok: true })
 })
@@ -1011,7 +1023,9 @@ app.get('/voice', c => c.json({ ok: true, ready: sfuReady(c.env) }))
 app.post('/voice', async c => {
   const b = await c.req.json().catch(() => null)
   try {
-    const r = await handleVoice(c.env, c.env.DB!, c.get('pid'), b)
+    // 화면이 보낸 이야기 상대(임시 번호)로 방을 정한다
+    const partner = b && typeof b === 'object' && 'with' in b ? await pidOfTag(c.env.DB!, (b as any).with, now()) : null
+    const r = await handleVoice(c.env, c.env.DB!, c.get('pid'), b, partner)
     return c.json(r.body, r.status as 200)
   } catch { return c.json({ ok: false, error: 'sfu' }, 502) }
 })

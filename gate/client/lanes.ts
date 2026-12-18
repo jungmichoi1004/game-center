@@ -46,6 +46,8 @@ export class Lanes {
     // 링크로 받은 도반 코드(?doban=ABCDE): 처음 열 때 모임에 들어간다
     const q = new URLSearchParams(location.search).get('doban')?.toUpperCase()
     if (q && codeOk(q)) localStorage.setItem(PENDING_KEY, q)
+    // 주소에서 지운다: 모임에서 나간 뒤 다시 열거나 홈 화면 바로가기로 열어도 저절로 다시 들어가지 않게
+    if (q) { try { const u = new URL(location.href); u.searchParams.delete('doban'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } catch { /* 무시 */ } }
   }
 
   /** 받은 링크의 모임에 들어가기(서버 준비 뒤 한 번) */

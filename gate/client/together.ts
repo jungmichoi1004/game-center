@@ -177,10 +177,12 @@ export class Together {
       if (this.source) { this.apply(this.source()); return }
       if (this.bots.length) { this.applyBots(); return }
       const say = this.sayToSend; this.sayToSend = null
+      const wish = this.laneWish
       const r = await presence({ ...m, d: +m.d.toFixed(2), x: +m.x.toFixed(2), ...(bow ? { bow: true } : {}), ...(this.learn ? { learn: this.learn } : {}),
-        ...(say !== null ? { say } : {}), ...(this.coop ? { coop: this.coop } : {}), ...(this.room ? { room: this.room } : {}), ...(this.laneWish ? { lane: this.laneWish } : {}) })
+        ...(say !== null ? { say } : {}), ...(this.coop ? { coop: this.coop } : {}), ...(this.room ? { room: this.room } : {}), ...(wish ? { lane: wish } : {}) })
       if (!r) { if (bow) this.bowToSend = true; if (say !== null) this.sayToSend = say; return }
-      this.laneWish = null
+      // 보낸 바람만 지운다(요청 중에 새로 고른 길은 다음 번에 보냄)
+      if (this.laneWish === wish) this.laneWish = null
       this.all = r.all ?? r.online; this.lanesN = r.lanes ?? 1
       if (typeof r.lane === 'number' && (r.lane !== this.lane || r.full)) this.setLane(r.lane, r.why ?? null, r.fullName ?? null)
       if (r.inbox.length) this.onInbox?.(r.inbox)

@@ -286,7 +286,7 @@ export class Talk {
       return
     }
     const v = new VoiceRoom(async input => {
-      const r = await api('POST', '/voice', input)
+      const r = await api('POST', '/voice', { ...input, with: id })
       if (!r) throw new Error('voice (0)')
       if (r.status >= 400) throw new Error(`voice (${r.status})`)
       return r
