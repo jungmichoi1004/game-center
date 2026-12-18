@@ -70,7 +70,7 @@
   </header>
   <div id="near-glow" aria-hidden="true"></div>
   <div id="walkers" aria-hidden="true"></div>
-  <div id="together-chip" class="glass hide" role="status"></div>
+  <button id="together-chip" class="glass hide" aria-label="함께 걷는 길 고르기"></button>
   <!-- v32 동행 · 함께 앉기 -->
   <div id="walk-chip" class="glass hide" role="status"><span>동행 · <b id="walk-name"></b></span><button id="btn-walk-end">그만</button></div>
   <div id="sit-chip" class="glass hide" role="status"><i aria-hidden="true"></i><span>숨 고르는 중 <b id="sit-left">30</b>초</span><button id="btn-sit-up">일어나기</button></div>
@@ -389,6 +389,30 @@
     <p id="person-msg" class="rmsg" role="status"></p>
     <div class="btns"><button id="btn-p-block" class="ghost warn">차단</button><button id="btn-p-close" class="ghost">닫기</button></div>
   </div>
+</section>
+<!-- v38 길 나누기 · 도반 모임 -->
+<section id="lanes" class="sheet-bg hide">
+  <div class="sheet lanes-sheet" role="dialog" aria-label="함께 걷는 길">
+    <h2>함께 걷는 길 <button id="btn-ln-close" data-icon="close" aria-label="닫기"></button></h2>
+    <p id="ln-now" class="help"></p>
+    <ul id="ln-list" class="ln-list"></ul>
+    <p class="help small">한 길에 40명까지 함께 걸어요. 꽉 찬 길에도 인연·도반은 들어갈 수 있어요.</p>
+    <h3 class="jh">도반 모임 <span>2~6명이 늘 같은 길로 함께 들어가요</span></h3>
+    <div id="db-none">
+      <button id="btn-db-make" class="gold wide">🤝 도반 모으기</button>
+      <div class="db-join"><input id="db-code" maxlength="5" placeholder="받은 코드 5자" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btn-db-join" class="ghost">들어가기</button></div>
+    </div>
+    <div id="db-has" class="hide">
+      <div class="db-code">모임 코드 <b id="db-codev"></b> <small id="db-count"></small></div>
+      <ul id="db-members" class="db-members"></ul>
+      <div class="btns"><button id="btn-db-share" class="gold">친구 부르기 (카톡·문자)</button><button id="btn-db-leave" class="ghost">모임 나가기</button></div>
+    </div>
+    <p id="ln-msg" class="rmsg" role="status"></p>
+  </div>
+</section>
+<section id="lane-ask" class="hide" role="dialog" aria-label="인연이 있는 길">
+  <p id="la-text"></p><small id="la-sub"></small>
+  <div class="lbtns"><button id="btn-la-go" class="gold">함께 걷기</button><button id="btn-la-stay" class="ghost">여기 있을게요</button></div>
 </section>
 <section id="social-ask" class="hide" role="dialog" aria-label="받은 요청">
   <p id="sa-text"></p><small id="sa-sub"></small>

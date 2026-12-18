@@ -817,3 +817,36 @@ body.talking #btn-hapjang, body.talking #btn-rest, body.talking #btn-people, bod
 #social-ask.talk { border-width:2px; border-color:#e2c27a; }
 .tm-card { display:flex; flex-direction:column; gap:8px; min-width:min(80vw, 300px); }
 .tm-card small { font-weight:400; opacity:.7; font-size:12px; }
+/* v38 길 나누기: 아래 칩을 누르면 길 고르기 · 도반 모임 */
+#together-chip { pointer-events:auto; border:1px solid rgba(255,226,150,.55); cursor:pointer; font-family:inherit; min-height:30px; white-space:nowrap; max-width:calc(100vw - 190px); overflow:hidden; text-overflow:ellipsis; }
+#together-chip::after { content:' ›'; opacity:.8; }
+.lanes-sheet { max-height:90vh; max-height:90dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.lanes-sheet .help { margin-top:0; }
+.lanes-sheet .help.small { font-size:12.5px; margin:8px 0 0; }
+.ln-list { list-style:none; margin:6px 0 0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.ln-list li { display:grid; grid-template-columns:1fr auto; grid-template-areas:'top btn' 'bar btn' 'tags tags'; gap:4px 12px; align-items:center; padding:10px 12px; border-radius:14px; background:rgba(255,255,255,.55); border:1px solid rgba(160,130,70,.25); }
+.ln-list li.empty { display:block; text-align:center; opacity:.7; font-size:14px; }
+.ln-list li.mine { border-color:var(--gold); background:rgba(255,236,190,.6); }
+.ln-list li.lit { box-shadow:0 0 0 2px rgba(255,170,60,.45), 0 0 14px rgba(255,170,60,.35); }
+.ln-top { grid-area:top; display:flex; gap:8px; align-items:baseline; }
+.ln-top b { font-size:16.5px; }
+.ln-cnt { font-size:13px; opacity:.7; }
+.ln-bar { grid-area:bar; display:block; height:6px; border-radius:3px; background:rgba(120,90,40,.15); overflow:hidden; }
+.ln-bar i { display:block; height:100%; background:linear-gradient(90deg, #e7c36d, #c98a2b); border-radius:3px; }
+.ln-tags { grid-area:tags; font-size:13px; color:#8a4b12; line-height:1.5; }
+.ln-list li button { grid-area:btn; min-width:92px; min-height:44px; border-radius:22px; font-weight:800; font-size:14.5px; }
+.db-join { display:flex; gap:8px; margin-top:8px; }
+.db-join input { flex:1; min-width:0; min-height:46px; border-radius:23px; border:1px solid var(--gold2); padding:0 16px; font-size:17px; letter-spacing:.2em; text-transform:uppercase; background:#fffdf6; font-family:inherit; }
+.db-join button { min-height:46px; border-radius:23px; padding:0 18px; font-weight:800; }
+.db-code { font-size:14px; display:flex; align-items:baseline; gap:8px; }
+.db-code b { font-size:24px; letter-spacing:.18em; color:#8a4b12; }
+.db-code small { opacity:.65; }
+.db-members { list-style:none; margin:6px 0 10px; padding:0; display:flex; flex-direction:column; gap:4px; }
+.db-members li { display:flex; justify-content:space-between; font-size:14.5px; padding:6px 10px; border-radius:10px; background:rgba(255,255,255,.5); }
+.db-members li span { opacity:.7; font-size:13px; }
+#lane-ask { position:fixed; z-index:25; left:12px; right:12px; top:calc(max(12px, env(safe-area-inset-top)) + 70px); margin:0 auto; max-width:420px; background:var(--paper);
+  border:2px solid #f0b45a; border-radius:18px; padding:14px 14px 12px; box-shadow:0 10px 30px rgba(0,0,0,.25), 0 0 24px rgba(255,170,60,.35); text-align:center; }
+#lane-ask p { margin:0 0 4px; font-size:17px; font-weight:800; }
+#lane-ask p::before { content:'🏮 '; }
+#lane-ask small { display:block; font-size:13px; opacity:.7; margin-bottom:10px; line-height:1.5; }
+body.racing #lane-ask { display:none !important; }

@@ -8,6 +8,7 @@ import keepersCfg from './keepers.json'
 import gateArtCfg from './gateart.json'
 import { assetUrl } from './assets'
 import { Together } from './together'
+import { Lanes } from './lanes'
 import { Voice } from './voice'
 import { Learn, fillLearnList } from './learn'
 import { teachingById } from './learnlog'
@@ -47,6 +48,8 @@ const QKEY = 'gow.quality', VKEY = 'gow.view2', BKEY = 'gow.bob'
 let loaded: Loaded | null = null
 let world: World | null = null
 let together: Together | null = null
+/** v38 길 나누기 · 도반 모임 */
+let lanesUi: Lanes | null = null
 let sound: Sound | null = null
 let gov: Governor | null = null
 let mode: QualityMode = (localStorage.getItem(QKEY) as QualityMode) || 'auto'
@@ -285,7 +288,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   together?.stop()
   together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
     () => ({ d: world!.d, x: world!.x, stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN }),
-    $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low')
+    $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low', tier === 'low' ? 18 : 36)
   // v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자(최대 7명)를 그린다
   if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
   const nearSaid = new Set<string>()
@@ -304,7 +307,10 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   together.onLongPress = id => { if (!race.on) talk.menu(id) }
   if (hiddenSeed) together.room = 'h' + hiddenSeed
   together.onWalkTogether = (_name, id) => { if (!race.on) void learn.meet(id, 'walk') }
-  together.onCount = n => { const c = $('together-chip'); c.textContent = `지금 함께 걷는 사람 ${n}명`; c.classList.toggle('hide', n < 2) }
+  // v38 아래 칩: 「연꽃길 · 함께 28명」(누르면 길 고르기·도반 모임) · 길이 정해지면 알림 · 동행·대화 상대는 늘 또렷하게
+  together.onCount = () => lanesUi?.syncChip()
+  together.onLane = l => lanesUi?.onLane(l)
+  together.pinned = () => [social.walk?.id, talk.with?.id]
   world.onLotus = n => {
     sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; bump($('lotus-chip'))
     // v30 경주 중에는 크레딧을 주지 않는다(같은 길을 여러 번 달려 크레딧을 모으지 않게)
@@ -363,7 +369,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   let wasAuto = false, lastRays = -1
   last = performance.now()
   const prevFps = gov?.fps ?? 0
-  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(race.on ? (world.tier === 'low' ? 4 : 7) : world.tier === 'low' ? 2 : 4, world.tier !== 'low'); resize(); syncQualityUi(); syncFx() })
+  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(race.on ? (world.tier === 'low' ? 4 : 7) : world.tier === 'low' ? 2 : 4, world.tier !== 'low', world.tier === 'low' ? 18 : 36); resize(); syncQualityUi(); syncFx() })
   gov.fps = prevFps   // v27 세계를 바꿔 장면을 새로 만들어도 마지막 측정값은 보여 준다
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
@@ -409,7 +415,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   }
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
-  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, track: { groundAt: _g, locate: _l, heightAt: _h } }
+  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, get lanes() { return lanesUi }, track: { groundAt: _g, locate: _l, heightAt: _h } }
   ;(window as unknown as { __applyWorld: unknown }).__applyWorld = (n: number) => { setWorld(n); return applyWorld(n) }   // 시험용
 }
 function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
@@ -612,6 +618,11 @@ const talk = new Talk({
   },
   askBond: id => social.askBondFor(id),
   bonded: id => social.bondedWith(id),
+})
+// v38 길 나누기 · 인연 따라 입장 · 도반 모으기
+lanesUi = new Lanes({
+  together: () => together, worldN: () => worldN, toast,
+  onBusy: b => { if (world) { world.walking = false; world.running = false } drag = null; setWalkUi(); if (b) hideHint() },
 })
 social.talk = talk
 ;(window as unknown as { __v32: unknown }).__v32 = { social, coop, daily, garden, tree, talk }
@@ -825,6 +836,7 @@ onMe(m => {
 })
 void initNet().then(async err => {
   if (serverOn) void loadBonds()
+  void lanesUi?.joinPending()
   // v29 관리자가 승인·뺀 문제 반영(서버가 있을 때)
   const rv = await fetchReview(); if (rv) applyReview(rv)
   if (err) toast(err === 'ticket_expired' ? '입장권 시간이 지났습니다. 트레이닝센터에서 다시 들어와 주세요' : '회원 확인을 못 했습니다. 손님으로 걷고, 기록은 이 기기에 둡니다', 3600)
