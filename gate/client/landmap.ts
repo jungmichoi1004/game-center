@@ -5,7 +5,7 @@ import type { Treasures } from './treasure'
 import { toWorld } from './track'
 
 export interface MapInput {
-  land: Land; tr: Treasures; me: { X: number; Z: number; H: number }; inRoom: string | null
+  land: Land; tr: Treasures; marks?: { X: number; Z: number; t: string }[]; me: { X: number; Z: number; H: number }; inRoom: string | null
   people: { name: string; d: number; x: number; bond: boolean }[]; roadD: [number, number]
 }
 let near = false
@@ -49,6 +49,12 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
     const [x, y] = P(t.X, t.Z)
     if (t.found) { g.fillStyle = '#2f7a3a'; g.font = '700 11px sans-serif'; g.fillText('✓', x, y) }
     else if (t.kind === 'gold' && m.tr.goldOpen) { g.fillStyle = '#e0a400'; g.font = '700 18px sans-serif'; g.fillText('★', x, y) }
+  }
+  // 마을 사람의 부탁(!) · 찾는 물건(?) · 귀한 손님(♪)
+  for (const q of m.marks ?? []) {
+    const [x, y] = P(q.X, q.Z)
+    g.fillStyle = q.t === '?' ? '#7a3fc4' : q.t === '♪' ? '#d0478a' : '#d96b00'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill()
+    g.fillStyle = '#fff'; g.font = '700 11px sans-serif'; g.fillText(q.t, x, y + 0.5)
   }
   // 곳 이름
   g.font = `600 ${near ? 12 : 10}px sans-serif`

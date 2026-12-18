@@ -18,6 +18,7 @@ import { Rides } from './rides'
 import { buildHanok, Mesher, meshOf } from './hanok'
 import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
 import { Treasures } from './treasure'
+import { Npcs } from './npc'
 import { buildLand, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
 import { setLandHook, locate, type LandSplat } from './track'
 import { Places } from './places'
@@ -660,6 +661,7 @@ export class World {
     this.kitTex = mkTex(img.hanok_kit, { aniso }); this.innerTex = mkTex(img.hanok_inner, { aniso })
     if (this.land.blds.length) this.scene.add(buildHanok(this.land.blds, this.kitTex, groundAt))
     this.treasures = new Treasures(this.scene, mkTex(img.treasure), this.land, PATH_N, groundAt)
+    this.npcs = new Npcs(this.scene, mkTex(img.npc), mkTex(img.lost), this.land, PATH_N, groundAt)
     // v41 함께 여는 돌문: 세계마다 동굴 하나는 큰 돌로 막혀 있다(두 사람 이상 함께 합장하면 열림)
     this.seal = this.land.blds.find(b => b.kind === 'cave') ?? null
     this.sealOpen = !this.seal || localStorage.getItem(`gow.seal.${PATH_N}`) === '1'
@@ -929,6 +931,7 @@ export class World {
   // v41 큰 건물 안
   room: Room | null = null
   treasures!: Treasures
+  npcs!: Npcs
   /** 넓은 땅에서 지금 있는 곳 이름 */
   landPlace = ''
   onLandPlace: ((name: string) => void) | null = null
@@ -1196,6 +1199,7 @@ export class World {
     // 걷기 영상은 2.2배까지만 빨리 돌린다(그 이상은 다리가 너무 바쁘게 보임). 달리기 전용 영상이 생기면 교체
     this.player.update(dt, ride ? 0 : Math.min(2.2, this.speed) * mul * wet, this.airborne)
     this.treasures?.update(dt, this.time, this.player.group.position, this.room?.b ?? null)
+    this.npcs?.update(this.time, this.player.group.position, this.room?.b ?? null)
     this.rides.update(dt, this.time, this.d, this.x, this.player.group, this.player.group.rotation.y)
     this.places.update(this.time, this.d, this.x, this.yaw, sideLimit(this.d), this.stage)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
@@ -1250,9 +1254,10 @@ export class World {
         while (bkF > 1.2 && bldAt(pw.X - sH * bkF, pw.Z + cH * bkF, 2.2)) bkF -= 0.4   // 처마까지
         const fX = pw.X - sH * bkF, fZ = pw.Z + cH * bkF
         const fY = Math.max(py + lerp(lerp(1.75, CAM3.y, bkF / back) + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k), groundAt(fX, fZ) + 0.9)   // 처마 밑으로 당기면 낮게
-        const aheadF = lerp(ahead * 2, ahead, k)   // 넓은 땅에서는 멀리(지평선·하늘이 화면 위 1/4 에 보이게)
+        const near = bkF / back   // 건물 때문에 카메라를 당겼으면 가까이·낮게 본다(수행자가 화면 아래로 빠지지 않게)
+        const aheadF = lerp(ahead * 2, ahead, k) * lerp(0.3, 1, near)   // 넓은 땅에서는 멀리(지평선·하늘이 화면 위 1/4 에 보이게)
         const aX = pw.X + sH * aheadF, aZ = pw.Z - cH * aheadF
-        const aY = lerp(py, groundAt(aX, aZ), 0.5) + lerp(CAM3.lookY + 0.9 + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob
+        const aY = lerp(py, groundAt(aX, aZ), 0.5) + lerp(lerp(0.6, CAM3.lookY + 0.9, near) + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob
         this.camera.position.set(lerp(cp.X, fX, off), lerp(camY, fY, off), lerp(cp.Z, fZ, off))
         this.camera.lookAt(lerp(lp.X, aX, off), lerp(lookY, aY, off), lerp(lp.Z, aZ, off))
       } else {

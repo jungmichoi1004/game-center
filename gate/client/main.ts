@@ -274,6 +274,9 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga, gt)
   guideSaid = false
   world.onPathNote = t => toast(t, 3200)
+  // v41 마을 사람의 말·부탁·선물
+  world.npcs.onSay = (who, text) => toast(`${who}: ${text}`, 4200)
+  world.npcs.onReward = (c, text) => { sound?.chime(); if (!race.on) addCredit(c); toast(text, 4000) }
   world.onLandPlace = name => { $('place').textContent = name; $('dist').textContent = '' }
   world.onSealed = () => toast(`「${world!.seal?.name}」 입구가 큰 돌로 막혀 있어요 · 친구와 함께 문 앞에서 합장하면 열려요`, 4000)
   // v41 보물찾기
@@ -784,7 +787,7 @@ function landMapNow() {
   if (!world) return
   const e = world.camera.matrixWorld.elements, P = world.player.group.position
   const me = world.room ? { X: world.room.b.X, Z: world.room.b.Z } : { X: P.x, Z: P.z }
-  drawLandMap($('lm-cv') as HTMLCanvasElement, { land: world.land, tr: world.treasures, me: { ...me, H: Math.atan2(-e[8], e[10]) }, inRoom: world.room?.b.name ?? null, people: together?.mapPeople() ?? [], roadD: [-8, 140] })
+  drawLandMap($('lm-cv') as HTMLCanvasElement, { land: world.land, tr: world.treasures, marks: world.npcs.marks(), me: { ...me, H: Math.atan2(-e[8], e[10]) }, inRoom: world.room?.b.name ?? null, people: together?.mapPeople() ?? [], roadD: [-8, 140] })
   const T = world.treasures
   $('lm-info').textContent = `보물 ${T.count}/${T.total} · 지도 조각 ${T.maps}/3${T.goldOpen ? ` · ★ 황금 보물상자: ${T.gold?.where}` : ''} · 노란 줄이 있는 건물과 회색 바위(동굴)는 들어갈 수 있어요`
 }
