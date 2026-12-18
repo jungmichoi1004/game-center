@@ -150,6 +150,7 @@ export function buildLand(n: number): Land {
     }
   }
   const ponds: Pond[] = pois.filter(p => p.kind === 'pond').map(p => ({ X: p.X, Z: p.Z, r: p.r * 0.75 }))
+  if (n > 1) for (const b of blds) if (b.kind === 'house') b.tiled = true   // 2세계부터 초가 대신 그 세계 지붕
   LAND = { n, pois, paths, blds, ponds, x0, z0, size, amp: T.amp }
   buildBase()
   return LAND
