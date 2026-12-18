@@ -26,7 +26,7 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'log', d: 65, x0: -2.4, x1: 2.4, depth: 0.5, h: 0.42, stage: 1 },        // 다리 건너 대숲 앞: 길을 가로지른 나무(뛰어넘기)
   { kind: 'bigtree', d: 82, x0: -2.6, x1: 2.6, depth: 1.2, h: 9, stage: 1 },       // 대나무 숲 안: 큰 쓰러진 나무(합장하면 열림)
   { kind: 'rock', d: 101.5, x0: -1.3, x1: 0.15, depth: 0.7, h: 0.55, stage: 1 },  // 쉼터 지나 왼쪽 바윗돌
-  { kind: 'log', d: 144, x0: -2.4, x1: 2.4, depth: 0.5, h: 0.42, stage: 2 },       // 경내 전나무 숲길
+  { kind: 'log', d: 139.5, x0: -2.4, x1: 2.4, depth: 0.5, h: 0.42, stage: 2 },     // 경내 전나무 숲길(v36: 144 → 139.5 · 단호스님 인사 자리 바로 앞이라 인사 뒤 길이 막힌 듯 보였음)
 ]
 
 const r = (s: number) => { let x = s; return () => ((x = (x * 16807) % 2147483647) / 2147483647) }

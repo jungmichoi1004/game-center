@@ -41,7 +41,7 @@ const choiceIds = n => FILES[n - 1].questions.filter(q => !q.type || q.type === 
 
 await start()
 ok(await page.evaluate(() => localStorage.getItem('gow.open') === null && document.body.dataset.world === '1'), '처음에는 제1세계만')
-for (let n = 1; n <= 10; n++) {
+for (let n = 1; n <= (+process.env.MAXW || 10); n++) {
   const ids = choiceIds(n)
   await page.waitForFunction(() => window.__gow?.world && !window.__gow.world.arrived, null, { timeout: 30000 })
   ok(await page.evaluate(n => document.body.dataset.world === String(n) && window.__gow.world.pathN === n, n), `제${n}세계 길에 섬`)
