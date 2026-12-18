@@ -54,6 +54,8 @@ const BOB_Y = 0.016, BOB_X = 0.012            // 1인칭 흔들림 크기(m)
 // v16: 첫 발이 닿는 위치는 player.contact(걷기 그림 장 수에 따라 다름)                      // 1인칭(다리가 안 보임)에서는 조금 더 경쾌하게
 const FOV = 55
 const SKY_IMG_ASPECT = 1080 / 1920, SKY_HORIZON_IMG = 0.62
+// v41 한낮 하늘 파노라마(ChatGPT, 2:1, 양 끝 이어짐): 고개·길 방향을 따라 하늘이 돈다. 산 아래끝(지평선)은 그림의 0.985
+const PANO_ASPECT = 2, PANO_HORIZON = 0.985
 // 안개: 흰색이 아니라 숲의 푸른 회색. 장소에 따라 색이 바뀐다(계곡은 물빛, 대나무 숲은 초록).
 const FOG = new THREE.Color('#c9d3d2')
 const FOG_STREAM = new THREE.Color('#b4c8c3')
@@ -95,7 +97,7 @@ function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.
   })
   return cv
 }
-const CAM3 = { y: 3.2, back: 5.4, lookY: 0, ahead: 3 }
+const CAM3 = { y: 2.7, back: 5.6, lookY: 2.2, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
 { const c = new URLSearchParams(location.search).get('cam'); if (c) { const [y, back, lookY, ahead] = c.split(',').map(Number); Object.assign(CAM3, { y, back, lookY, ahead }) } }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
@@ -430,7 +432,7 @@ export class World {
     this.scene.add(this.camera)
 
     // 하늘(카메라에 붙인 판 — 지평선 위치는 매 프레임 카메라 기울기에 맞춘다)
-    this.skyTex = mkTex(img.sky, { wrapS: THREE.MirroredRepeatWrapping })
+    this.skyTex = mkTex(img.sky_day, { wrapS: THREE.RepeatWrapping })
     this.sky = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.skyTex, depthTest: false, depthWrite: false, fog: false }))
     this.sky.renderOrder = -10
     this.camera.add(this.sky)
@@ -814,6 +816,17 @@ export class World {
 
   /** 그림 속 산 아래 안개선이 실제 지평선(카메라 기울기에 따라 달라짐)에 오도록 하늘 그림을 맞춘다 */
   private placeSky(pitch: number, yaw: number) {
+    {
+      // 파노라마: 화면 가로 = 그림 가로의 hfov/2π
+      const horizon = (1 - Math.tan(pitch) / Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / 2
+      // 그림 한 장이 화면 높이의 0.62배(먼 산이 화면의 1/8 쯤) → 그림 가로가 덮는 각도 A 만큼 돌면 다음 장으로 이어진다
+      const Wi = this.skyH * 0.62 * PANO_ASPECT, A = this.hfov * Wi / this.skyW
+      const hiFrac = (Wi / PANO_ASPECT) / this.skyH
+      const top = horizon - PANO_HORIZON * hiFrac
+      this.skyTex.repeat.set(this.skyW / Wi, 1 / hiFrac)
+      this.skyTex.offset.set(yaw / A - this.skyW / Wi / 2, 1 - (1 - top) / hiFrac)
+      return
+    }
     const horizon = (1 - Math.tan(pitch) / Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / 2
     const Wi = this.skyW * 1.1
     const hiFrac = (Wi / SKY_IMG_ASPECT) / this.skyH
@@ -1162,6 +1175,9 @@ export class World {
     const camNear = back > 0 ? bk / back : 1             // 카메라를 당겨 왔으면 시선도 가까이·낮게
     const ah = ahead * lerp(0.45, 1, camNear)
     const lp = toWorld(this.d + ah * cy, lerp(lerp(lerp(this.x * 0.7, this.x, k), this.x, side), this.x, off) + ah * sy + sway * cy)
+    { // v41 멀리 보면 굽이에서 수행자가 화면 밖으로 밀리므로, 몸이 향한 곧은 방향과 섞는다
+      const H0 = pw.f.th + this.yaw, sX = pw.X + Math.sin(H0) * ah, sZ = pw.Z - Math.cos(H0) * ah
+      lp.X = lerp(lp.X, sX, 0.6); lp.Z = lerp(lp.Z, sZ, 0.6) }
     const hy = py
     const camY = hy + lerp(lerp(1.95, CAM3.y, camNear) + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k)
     const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.3, 0.9, k)
@@ -1184,8 +1200,9 @@ export class World {
         while (bkF > 1.2 && bldAt(pw.X - sH * bkF, pw.Z + cH * bkF, 2.2)) bkF -= 0.4   // 처마까지
         const fX = pw.X - sH * bkF, fZ = pw.Z + cH * bkF
         const fY = Math.max(py + lerp(lerp(1.75, CAM3.y, bkF / back) + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k), groundAt(fX, fZ) + 0.9)   // 처마 밑으로 당기면 낮게
-        const aX = pw.X + sH * ahead, aZ = pw.Z - cH * ahead
-        const aY = lerp(py, groundAt(aX, aZ), 0.75) + lerp(CAM3.lookY + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob
+        const aheadF = lerp(ahead * 2, ahead, k)   // 넓은 땅에서는 멀리(지평선·하늘이 화면 위 1/4 에 보이게)
+        const aX = pw.X + sH * aheadF, aZ = pw.Z - cH * aheadF
+        const aY = lerp(py, groundAt(aX, aZ), 0.5) + lerp(CAM3.lookY + 0.9 + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob
         this.camera.position.set(lerp(cp.X, fX, off), lerp(camY, fY, off), lerp(cp.Z, fZ, off))
         this.camera.lookAt(lerp(lp.X, aX, off), lerp(lookY, aY, off), lerp(lp.Z, aZ, off))
       } else {
@@ -1213,7 +1230,8 @@ export class World {
     const mz = ZONES[Math.max(0, zoneIndex(this.d))].name
     this.mist.update(dt, this.d, this.tier === 'low' ? 0 : (MIST_DENS[mz] ?? 0.4) * 0.5, (this.scene.fog as THREE.Fog).color)   // 화질 낮음에서는 안개를 끈다(draw call 아끼기)
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
-    this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))
+    { const e = this.camera.matrixWorld.elements, fx = -e[8], fy = -e[9], fz = -e[10]   // 실제 카메라가 보는 쪽
+      this.placeSky(Math.atan2(-fy, Math.hypot(fx, fz)), Math.atan2(fx, -fz)) }
     this.keeper.update(dt, this.camera.position)
     this.bigmonk.group.visible = this.stage === 2
     if (this.stage === 2) this.bigmonk.update(dt, this.camera.position)

@@ -17,7 +17,7 @@ for (const s of shots) {
   await page.evaluate(d => { const w = window.__gow.world; w.d = d.d; w.x = w.targetX = d.x || 0; w.yaw = d.yaw || 0; if (d.d > 133) { w.stage = 2 } }, s)
   if (s.walk) await page.evaluate(() => { window.__gow.world.walking = true })
   await page.waitForTimeout(s.wait || 2500)
-  await page.evaluate(() => { document.getElementById('hint').classList.remove('show'); document.querySelectorAll('.toast,#toast').forEach(e => e.remove()) })
+  await page.evaluate(() => { document.getElementById('hint').classList.remove('show'); document.querySelectorAll('.toast,#toast').forEach(e => e.classList.remove('show')) })
   await page.screenshot({ path: `${OUT}/${s.name}.png` })
   const info = await page.evaluate(() => ({ d: +window.__gow.world.d.toFixed(2), y: +window.__gow.world.player.group.position.y.toFixed(2), clip: window.__gow.world.player.clip, ride: window.__gow.world.rides.riding }))
   console.log(s.name, JSON.stringify(info), errs.join(' | '))
