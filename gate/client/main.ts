@@ -23,6 +23,7 @@ import { setLearnTime } from './learnlog'
 import { skyFilter, skyClass, skyLabel, seasonIn, tod, todSetting, seasonSetting, setTod, setSeason, isNight, type Tod, type Season } from './sky'
 import { initNet, sendJourney, onMe, fetchReview, serverOn } from './net'
 import { Social } from './social'
+import { Talk } from './talk'
 import { setupTree } from './tree'
 import { setupGarden } from './garden'
 import { setupDaily } from './daily'
@@ -298,6 +299,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   // v32 이름표를 누르면 인연 창 · 받은 소식(인연·동행 요청 등)
   together.onPick = id => { if (!race.on) social.open(id) }
   together.onInbox = l => social.inbox(l)
+  together.onLongPress = id => { if (!race.on) talk.menu(id) }
   if (hiddenSeed) together.room = 'h' + hiddenSeed
   together.onWalkTogether = (_name, id) => { if (!race.on) void learn.meet(id, 'walk') }
   together.onCount = n => { const c = $('together-chip'); c.textContent = `지금 함께 걷는 사람 ${n}명`; c.classList.toggle('hide', n < 2) }
@@ -370,6 +372,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     together?.update(dt, window.innerWidth, window.innerHeight)
     learn.update(dt)
     social.update(dt)
+    talk.update(dt, window.innerWidth, window.innerHeight)
     coop.update(dt)
     // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
     const isAuto = world.autoTo >= 0
@@ -488,7 +491,8 @@ const endDrag = (e: PointerEvent) => {
   if (!drag || e.pointerId !== drag.id) return
   const tap = e.type === 'pointerup' && performance.now() - drag.t < 280 && drag.moved < 14
   drag = null; setWalkUi()
-  if (tap) tryJump()
+  // v35 다른 수행자를 톡 누르면 점프 대신 인연 창(「말 걸기」)
+  if (tap) { const hit = !race.on && world && gate.phase === 'idle' ? together?.hit(e.clientX, e.clientY) : null; if (hit) social.open(hit); else tryJump() }
   if (world) { world.walking = false; world.running = false }
 }
 stage.addEventListener('pointerup', endDrag)
@@ -594,9 +598,24 @@ $('m-box').addEventListener('click', () => void garden.open())
 $('btn-j-tree').addEventListener('click', () => { $('journal').classList.add('hide'); void tree.open() })
 $('btn-j-garden').addEventListener('click', () => { $('journal').classList.add('hide'); void garden.open() })
 $('btn-j-daily').addEventListener('click', () => { $('journal').classList.add('hide'); daily.open() })
-;(window as unknown as { __v32: unknown }).__v32 = { social, coop, daily, garden, tree }
+// v35 가까이서 합장하고 대화하기
+const talk = new Talk({
+  world: () => world, together: () => together, sound: () => sound, toast,
+  allowed: () => !race.on && !!world && canDrive() && !hiddenSeedGet(),
+  bowTo: o => {
+    if (!world || world.player.clip !== 'walk') return
+    world.faceTo(o.d, o.x); together?.bow()
+    bubble(`${o.name}${josa(o.name, '와', '과')} 마주 보고 합장합니다`, 2600)
+    void world.hapjang()
+  },
+  askBond: id => social.askBondFor(id),
+  bonded: id => social.bondedWith(id),
+})
+social.talk = talk
+;(window as unknown as { __v32: unknown }).__v32 = { social, coop, daily, garden, tree, talk }
 // ── 숨은 세계(연화장): 공동 지혜의 문을 함께 연 사람끼리 같은 방에서 걷는다. 끝에 닿으면 문지기는 묻지 않고 배웅한다 ──
 let hiddenSeed: string | null = null
+function hiddenSeedGet() { return hiddenSeed }
 const HIDDEN_ZONES: [string, string][] = [['연화장 입구', '금빛 안개가 낮게 깔린 길'], ['연꽃 들판', '끝없이 피어난 연꽃'], ['보배 나무 숲', '잎마다 맑은 방울 소리'], ['향기 연못', '연꽃 향이 바람에 실려 옴'],
   ['고요한 정자', '함께 앉아 쉬어 가는 곳'], ['빛의 계단', '문으로 이어지는 금빛 계단']]
 function enterHidden(seed: string) {

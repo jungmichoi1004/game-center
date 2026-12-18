@@ -772,3 +772,48 @@ body[data-hidden="1"] #fx { background:radial-gradient(ellipse at 50% 20%, rgba(
 @keyframes sfup { from { transform:translateY(100%); } to { transform:none; } }
 .sf-grip { display:block; width:44px; height:5px; border-radius:3px; background:#6e5f50; margin:0 auto 2px; }
 .sf-sheet-t { margin:0 0 2px; text-align:center; font-size:17px; font-weight:800; }
+
+/* ── v35 가까이서 합장하고 대화하기 ── */
+/* 아주 가까이 있으면 화면이 살짝 환해진다(--near-glow 0~1) */
+#near-glow { position:fixed; inset:0; pointer-events:none; z-index:5; opacity:calc(var(--near-glow, 0) * .85);
+  background:radial-gradient(ellipse at 55% 62%, rgba(255,244,205,.55), rgba(255,232,170,.22) 35%, rgba(255,230,170,0) 70%); mix-blend-mode:screen; }
+.walker-name.glow { background:rgba(150,110,30,.72); box-shadow:0 0 14px 3px rgba(255,226,150,.8); }
+.walker-say.txt, #my-say.txt { white-space:normal; width:max-content; max-width:min(62vw, 240px); text-align:center; line-height:1.4; word-break:keep-all; }
+#my-say { position:fixed; left:0; top:0; z-index:7; pointer-events:none; opacity:0; background:#eaf3ff; color:#1f3550; border:1.5px solid #a9c4e4; font-size:14px; font-weight:700;
+  padding:6px 11px; border-radius:13px; box-shadow:0 3px 12px rgba(0,0,0,.25); white-space:nowrap; transition:opacity .25s; }
+#my-say::after { content:''; position:absolute; left:50%; top:100%; margin-left:-6px; border:6px solid transparent; border-top-color:#eaf3ff; }
+#my-say.show { opacity:1; }
+.card button.talkbtn { margin:6px 0 2px; min-height:54px; font-size:19px; font-weight:800; border-radius:16px; }
+.card button.talkbtn[disabled] { opacity:.45; filter:grayscale(.6); }
+.talk-note { margin:0 0 8px; text-align:center; font-size:13.5px; color:#7a5d35; min-height:1em; }
+#talk { position:fixed; z-index:12; left:0; right:0; bottom:0; margin:0 auto; max-width:520px; background:rgba(251,245,232,.95); color:#3b2410;
+  border-radius:20px 20px 0 0; padding:10px 10px calc(10px + env(safe-area-inset-bottom)); box-shadow:0 -6px 20px rgba(0,0,0,.25); transition:opacity .4s; }
+#talk.far { box-shadow:0 -6px 20px rgba(160,60,40,.35); }
+#talk .th { display:flex; align-items:center; gap:6px; font-size:15px; }
+#talk .th b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:34%; }
+#talk .th em { font-style:normal; font-size:11.5px; font-weight:800; color:#3f7a3a; background:#e3f1d9; border-radius:9px; padding:2px 8px; white-space:nowrap; }
+#talk.far .th em { color:#a33; background:#f6dcd4; }
+#talk .tbtn { margin-left:auto; border:0; background:#efe3c8; color:#4a3520; font-weight:800; font-size:13px; border-radius:12px; padding:7px 10px; }
+#talk .tbtn + .tbtn { margin-left:0; }
+#talk-log { margin:6px 2px 4px; font-size:13.5px; line-height:1.35; max-height:58px; overflow:hidden; user-select:none; -webkit-user-select:none; }
+#talk-log:empty { display:none; }
+#talk-log p { margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#talk-log p.me { color:#2b4a72; text-align:right; } #talk-log p.you { color:#5a3a16; }
+#talk-chips { display:flex; flex-wrap:nowrap; gap:6px; overflow-x:auto; padding:4px 0 6px; scrollbar-width:none; }
+#talk-chips.all { flex-wrap:wrap; max-height:34vh; overflow-y:auto; }
+#talk-chips::-webkit-scrollbar { display:none; }
+#talk-chips .chip { flex:none; border:1.5px solid #d9c79c; background:#fffaf0; border-radius:15px; padding:7px 11px; font-size:14px; font-weight:700; color:#4a3520; }
+#talk-chips .chip:active { background:#f3e3b8; }
+#talk-chips .chip.tog { background:#efe3c8; }
+#talk-chips:not(.all) .chip.more { display:none; }
+#talk-form { display:flex; gap:6px; }
+#talk-form input { flex:1; min-width:0; border:1.5px solid #d9c79c; border-radius:14px; background:#fff; padding:10px 12px; font-size:16px; color:#3b2410; }
+#talk-form button { border-radius:14px; padding:0 14px; font-weight:800; font-size:15px; }
+#talk-kid { margin:2px 0 0; font-size:12.5px; text-align:center; color:#7a5d35; }
+body.talking #btn-hapjang, body.talking #btn-rest, body.talking #btn-people, body.talking #together-chip { visibility:hidden; }
+#talk-wait { position:fixed; z-index:9; left:50%; transform:translateX(-50%); top:calc(max(12px, env(safe-area-inset-top)) + 118px); display:flex; align-items:center; gap:8px;
+  background:rgba(40,32,22,.78); color:#fff8ea; padding:7px 14px; border-radius:16px; font-size:14px; font-weight:700; pointer-events:none; }
+#talk-wait i { width:10px; height:10px; border-radius:50%; background:#ffd27a; animation:breathe 1.6s ease-in-out infinite; }
+#social-ask.talk { border-width:2px; border-color:#e2c27a; }
+.tm-card { display:flex; flex-direction:column; gap:8px; min-width:min(80vw, 300px); }
+.tm-card small { font-weight:400; opacity:.7; font-size:12px; }

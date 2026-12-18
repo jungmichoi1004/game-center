@@ -6,12 +6,13 @@
 //  · 미리보기 주소(서버 없음)의 길벗은 「미리보기 길벗」으로 밝히고, 이 기기에만 기록한다
 import type { World } from './world'
 import type { Together } from './together'
-import { PHRASES } from './together'
+import { PHRASES, QUICK } from './together'
 import type { Sound } from './audio'
 import type { Inbox } from './net'
 import { serverOn, api, getMe } from './net'
 import { addDemoBond, demoBonded, block, bondEvent, myAlias, setAlias, cleanName, cachedBonds, loadBonds, localMode, demoGift } from './bonds'
 import { dayKey } from './learnlog'
+import type { Talk } from './talk'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const NEAR_M = 12          // 「인연」 버튼이 보이는 거리
@@ -37,6 +38,7 @@ export class Social {
   private pick: string | null = null
   private pending: Inbox[] = []
   private asking: Inbox | null = null
+  private askTimer = 0
   /** 동행 */
   walk: { id: string; name: string; lostT: number; acc: number } | null = null
   private walkReqTo = new Map<string, number>()
@@ -46,12 +48,20 @@ export class Social {
   private sitWith = new Set<string>()
   private demoGreeted = new Set<string>()
   private blockSure: { id: string; at: number } | null = null
+  /** v35 가까이 대화 */
+  talk: Talk | null = null
 
   constructor(private o: SocialDeps) {
     $('btn-p-close').addEventListener('click', () => this.close())
     $('person').addEventListener('click', e => { if (e.target === $('person')) this.close() })
     $('btn-p-bow').addEventListener('click', () => { this.close(); $('btn-hapjang').click() })
     $('btn-p-bond').addEventListener('click', () => void this.askBond())
+    // v35 말 걸기: 가까이(6m) 있을 때만 · 상대가 「좋아요」를 눌러야 대화가 열린다
+    $('btn-p-talk').addEventListener('click', async () => {
+      const id = this.pick; if (!id || !this.talk) return
+      const m = await this.talk.ask(id); this.msg(m)
+      if (/말을 걸었어요/.test(m)) setTimeout(() => { if (this.pick === id) this.close() }, 900)
+    })
     $('btn-p-walk').addEventListener('click', () => void (this.walk?.id === this.pick ? this.endWalk(true) : this.askWalk()))
     $('btn-p-sit').addEventListener('click', () => { this.close(); this.sit() })
     $('btn-p-gift').addEventListener('click', () => void this.gift())
@@ -62,7 +72,9 @@ export class Social {
     $('btn-sit-up').addEventListener('click', () => this.standUp())
     $('btn-people').addEventListener('click', () => { const n = this.nearest(); if (n) this.open(n) })
     const ph = $('p-phrases')
-    PHRASES.forEach((t, i) => {
+    // v35 인사말이 32개로 늘어 인연 창에는 자주 쓰는 12개만(나머지는 대화창 「더보기」)
+    QUICK.slice(0, 12).forEach(i => {
+      const t = PHRASES[i]
       const b = document.createElement('button'); b.textContent = t; b.className = 'phr'
       b.addEventListener('click', () => this.say(i)); ph.appendChild(b)
     })
@@ -88,6 +100,10 @@ export class Social {
     $('p-alias-row').classList.toggle('hide', member)
     $<HTMLInputElement>('p-alias').value = myAlias()
     $('person-msg').textContent = ''
+    // v35 말 걸기 단추: 가까울 때만 눌린다
+    const st = this.talk?.state(id) ?? { can: false, note: '' }
+    $('btn-p-talk').toggleAttribute('disabled', !st.can)
+    $('p-talk-note').textContent = st.note
     $('person').classList.remove('hide')
   }
   close() { this.pick = null; $('person').classList.add('hide') }
@@ -122,6 +138,13 @@ export class Social {
   }
 
   // ── 인연 맺기 ──
+  /** v35 대화창에서 인연 맺기: 인연 창과 같은 일을 하고, 보일 말을 돌려준다 */
+  async askBondFor(id: string) {
+    const keep = this.pick; this.pick = id; $('person-msg').textContent = ''
+    await this.askBond(); const m = $('person-msg').textContent ?? ''
+    this.pick = keep; return m
+  }
+  bondedWith(id: string) { return !!this.tg()?.who(id)?.bond || (id.startsWith('demo') && demoBonded(id)) }
   private async askBond() {
     const id = this.pick; if (!id) return
     const w = this.tg()?.who(id); if (!w) return
@@ -240,7 +263,8 @@ export class Social {
       if (m.kind === 'walk_ok') { if (!this.walk) this.startWalk(m.from, m.name ?? '길벗'); continue }
       if (m.kind === 'walk_no') { this.o.toast(`${m.name ?? '길벗'}은 지금 혼자 걷고 싶어 합니다`, 2600); continue }
       if (m.kind === 'walk_end') { if (this.walk?.id === m.from) void this.endWalk(false); continue }
-      if (m.kind === 'bond_req' || m.kind === 'walk_req') this.pending.push(m)
+      if (m.kind === 'bond_req' || m.kind === 'walk_req' || m.kind === 'talk_req') { if (!this.pending.some(p => p.from === m.from && p.kind === m.kind)) this.pending.push(m); continue }
+      if (m.kind.startsWith('talk')) this.talk?.inbox(m)
     }
     this.nextAsk()
   }
@@ -249,10 +273,15 @@ export class Social {
     const m = this.pending.shift()!
     this.asking = m
     const name = m.name ?? '길벗'
-    $('sa-text').textContent = m.kind === 'bond_req' ? `${name}이 인연을 맺자고 합니다` : `${name}이 함께 걷자고 합니다`
-    $('sa-sub').textContent = m.kind === 'bond_req' ? '인연을 맺으면 인연의 나무에 잎이 돋고, 함께한 일이 기록됩니다' : '함께 걸으면 빠르기가 서로 맞춰집니다 · 언제든 그만할 수 있어요'
-    $('btn-sa-yes').textContent = m.kind === 'bond_req' ? '인연 맺기' : '함께 걷기'
-    $('btn-sa-no').textContent = m.kind === 'bond_req' ? '다음에' : '혼자 걷기'
+    const talk = m.kind === 'talk_req'
+    $('sa-text').textContent = talk ? `${name}이 이야기하고 싶어해요` : m.kind === 'bond_req' ? `${name}이 인연을 맺자고 합니다` : `${name}이 함께 걷자고 합니다`
+    $('sa-sub').textContent = talk ? '「좋아요」를 누르면 가까이 있는 동안 말풍선으로 이야기할 수 있어요' : m.kind === 'bond_req' ? '인연을 맺으면 인연의 나무에 잎이 돋고, 함께한 일이 기록됩니다' : '함께 걸으면 빠르기가 서로 맞춰집니다 · 언제든 그만할 수 있어요'
+    $('btn-sa-yes').textContent = talk ? '좋아요' : m.kind === 'bond_req' ? '인연 맺기' : '함께 걷기'
+    $('btn-sa-no').textContent = talk ? '다음에' : m.kind === 'bond_req' ? '다음에' : '혼자 걷기'
+    $('social-ask').classList.toggle('talk', talk)
+    // v35 말 걸기 요청은 30초 안에 대답하지 않으면 저절로 「다음에」
+    clearTimeout(this.askTimer)
+    if (talk) this.askTimer = window.setTimeout(() => { if (this.asking === m) void this.answer(false) }, 30e3)
     $('social-ask').classList.remove('hide')
     this.o.sound()?.chime()
   }
@@ -260,6 +289,7 @@ export class Social {
     const m = this.asking; if (!m) return
     this.asking = null
     $('social-ask').classList.add('hide')
+    if (m.kind === 'talk_req') { await this.talk?.answer(m, yes); this.nextAsk(); return }
     const kind = m.kind === 'bond_req' ? (yes ? 'bond_ok' : 'bond_no') : (yes ? 'walk_ok' : 'walk_no')
     const r = await this.send(m.from, kind)
     if (yes) {
@@ -283,8 +313,8 @@ export class Social {
   }
 
   /** 미리보기 길벗이 먼저 인연을 청한다(시험·미리보기에서 받는 쪽 화면 보기) */
-  demoAsk(kind: 'bond_req' | 'walk_req') {
-    const near = this.tg()?.nearby(30).filter(w => w.id.startsWith('demo') && (kind === 'walk_req' || !demoBonded(w.id)))[0]
+  demoAsk(kind: 'bond_req' | 'walk_req' | 'talk_req') {
+    const near = this.tg()?.nearby(30).filter(w => w.id.startsWith('demo') && (kind !== 'bond_req' || !demoBonded(w.id)))[0]
     if (!near) return false
     this.inbox([{ id: Date.now(), from: near.id, name: near.name, kind, v: null, ago: 0 }]); return true
   }
