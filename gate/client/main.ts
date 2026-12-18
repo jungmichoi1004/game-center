@@ -1,6 +1,6 @@
 // 불사의 문 v5 — 타이틀 → 알아차림의 숲 1구간(약 114m, 6구역) → 일주문 문지기의 물음
 import { loadAll, loadTerrain, type Loaded } from './assets'
-import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h } from './track'
+import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h, frame as _f } from './track'
 import { PATHS } from './paths'
 import { Sound, type Channel } from './audio'
 import { World, KEEPER, GUIDE, type KeeperArt, type GateArt } from './world'
@@ -415,7 +415,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   }
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
-  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, get lanes() { return lanesUi }, track: { groundAt: _g, locate: _l, heightAt: _h } }
+  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, get lanes() { return lanesUi }, track: { groundAt: _g, locate: _l, heightAt: _h, frame: _f }, locate: _l, frame: _f }
   ;(window as unknown as { __applyWorld: unknown }).__applyWorld = (n: number) => { setWorld(n); return applyWorld(n) }   // 시험용
 }
 function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
