@@ -16,6 +16,7 @@ const SIZE: Record<TrKind, number> = { small: 0.85, big: 1.15, gold: 1.35, map: 
 export const TR_CREDIT: Record<TrKind, number> = { small: 1, big: 3, gold: 10, map: 0, gem: 1 }
 export const TR_NAME: Record<TrKind, string> = { small: '작은 보물상자', big: '큰 단청 보물상자', gold: '황금 보물상자', map: '옛 지도 조각', gem: '연꽃 보석' }
 
+function hashId(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) } return h >>> 0 }
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 } }
 
 export class Treasures {
@@ -118,10 +119,12 @@ export class Treasures {
     }
   }
   /** 가장 가까운 아직 못 찾은 보물까지 거리·방향(소리 나침반용) */
-  nearest(P: THREE.Vector3, room: Bld | null) {
+  nearest(P: THREE.Vector3, room: Bld | null, part?: { i: number; n: number }) {
     let best: Tr | null = null, bd = Infinity
     for (const t of this.list) {
       if (t.found || (t.kind === 'gold' && !this.goldOpen) || (t.room ? t.room !== room : !!room)) continue
+      // 함께 찾을 때는 보물을 사람 수만큼 나눠 쪽지를 준다(같은 보물로 몰리지 않게)
+      if (part && part.n > 1 && hashId(t.id) % part.n !== part.i) continue
       const d = Math.hypot(t.X - P.x, t.Z - P.z); if (d < bd) { bd = d; best = t }
     }
     return best ? { t: best, d: bd } : null

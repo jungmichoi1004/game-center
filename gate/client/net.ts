@@ -112,10 +112,12 @@ export function pendingCredit(credit: (j: JourneyOut) => number) { return load<J
 // ── v24 함께 걷기 ──
 export interface Other { id: string; d: number; x: number; stage: number; clip: string; moving: boolean; char: string; name: string | null; bowAgo: number | null; age: number; learn?: string | null
   /** v32 머리 위 정형 말(번호)과 지난 시간 · 공동 지혜의 문 상태 · 나와 인연인가 */
-  say?: number | null; sayAgo?: number | null; coop?: string | null; bond?: boolean }
+  say?: number | null; sayAgo?: number | null; coop?: string | null; bond?: boolean
+  /** v41 들어가 있는 건물(b12) · 방금 찾은 보물(종류:곳) */
+  inr?: string | null; tr?: string | null; trAgo?: number | null }
 /** v32 나에게 온 소식 */
 export interface Inbox { id: number; from: string; name: string | null; kind: string; v: string | null; ago: number }
-export interface PresenceOut { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; bow?: boolean; world?: number; learn?: string; say?: number; coop?: string; room?: string; lane?: number }
+export interface PresenceOut { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; bow?: boolean; world?: number; learn?: string; say?: number; coop?: string; room?: string; lane?: number; inr?: string; tr?: string }
 /** 내 자리를 알리고 가까운 수행자들을 받는다. 서버가 없거나 끊기면 null */
 export interface PresenceIn { online: number; others: Other[]; you?: string; inbox: Inbox[]
   /** v38 길 나누기: 내 길 번호·이름, 세계 전체 사람 수, 길 수, 길이 정해진 까닭, 꽉 차서 못 간 길 */

@@ -15,7 +15,7 @@ import atlas from './atlas.json'
 import sprites from './sprites.json'
 import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade, rideAt, walkBands, clampBands, branchCenter, metricAt } from './track'
 import { Rides } from './rides'
-import { buildHanok } from './hanok'
+import { buildHanok, Mesher, meshOf } from './hanok'
 import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
 import { Treasures } from './treasure'
 import { buildLand, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
@@ -660,6 +660,16 @@ export class World {
     this.kitTex = mkTex(img.hanok_kit, { aniso }); this.innerTex = mkTex(img.hanok_inner, { aniso })
     if (this.land.blds.length) this.scene.add(buildHanok(this.land.blds, this.kitTex, groundAt))
     this.treasures = new Treasures(this.scene, mkTex(img.treasure), this.land, PATH_N, groundAt)
+    // v41 함께 여는 돌문: 세계마다 동굴 하나는 큰 돌로 막혀 있다(두 사람 이상 함께 합장하면 열림)
+    this.seal = this.land.blds.find(b => b.kind === 'cave') ?? null
+    this.sealOpen = !this.seal || localStorage.getItem(`gow.seal.${PATH_N}`) === '1'
+    if (this.seal) {
+      const b = this.seal, m = new Mesher(4)
+      const o = new THREE.Matrix4().makeRotationY(-b.rot).premultiply(new THREE.Matrix4().makeTranslation(b.X, groundAt(b.X, b.Z), b.Z))
+      m.box(new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(0, -0.2, b.dp / 2 - 0.2)), 3.6, 3.4, 0.5, 13, 13, 1.6, [0.95, 0.95, 0.9])
+      m.box(new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(0, 1.2, b.dp / 2 + 0.07)), 1.3, 1.0, 0.06, 3, 3, 1.3)   // 단청 무늬 봉인
+      this.sealObj = meshOf(m, this.kitTex); this.sealObj.visible = !this.sealOpen; this.scene.add(this.sealObj)
+    }
     this.smallsList = course.smalls
     // 나무 발밑 그림자
     const sg = new THREE.PlaneGeometry(1, 0.6); sg.rotateX(-Math.PI / 2)
@@ -919,6 +929,25 @@ export class World {
   // v41 큰 건물 안
   room: Room | null = null
   treasures!: Treasures
+  /** 넓은 땅에서 지금 있는 곳 이름 */
+  landPlace = ''
+  onLandPlace: ((name: string) => void) | null = null
+  seal: Bld | null = null
+  sealOpen = true
+  private sealObj: THREE.Object3D | null = null
+  private sealSaid = -99
+  onSealed: (() => void) | null = null
+  /** 막힌 돌문 앞(5m 안)인가 */
+  nearSeal() {
+    if (!this.seal || this.sealOpen || this.room) return false
+    const p = toWorldXZ(this.seal, 0, this.seal.dp / 2 + 1), q = this.player.group.position
+    return Math.hypot(q.x - p.X, q.z - p.Z) < 5
+  }
+  openSeal() {
+    if (!this.seal || this.sealOpen) return
+    this.sealOpen = true; localStorage.setItem(`gow.seal.${PATH_N}`, '1')
+    if (this.sealObj) this.sealObj.visible = false
+  }
   roomX = 0; roomZ = 0; roomH = 0; private roomYaw0 = 0
   private rooms = new Map<Bld, Room>()
   private kitTex!: THREE.Texture
@@ -932,6 +961,17 @@ export class World {
       if (Math.abs(lx) < 1.5 && lz > b.dp / 2 - 0.3 && lz < b.dp / 2 + 0.7) return b
     }
     return null
+  }
+  /** v41 함께 걷기로 알릴 내 자리: 건물 안이면 방 안 자리와 건물 번호 */
+  presencePos() {
+    if (this.room) { const l = locate(this.roomX, this.roomZ); return { d: l.d, x: l.x, inr: 'b' + this.land.blds.indexOf(this.room.b) } }
+    return { d: this.d, x: this.x, inr: null as string | null }
+  }
+  /** v41 길벗이 서 있는 높이 */
+  standY(d: number, x: number, inr: string | null) {
+    if (inr && this.land) { const b = this.land.blds[+inr.slice(1)]; if (b) return groundAt(b.X, b.Z) + ROOM_DY }
+    if (Math.abs(x) <= sideLimit(d) + 0.05) return walkY(d)
+    const p = toWorld(d, x); return groundAt(p.X, p.Z)
   }
   /** 실제 좌표 (X, Z) 에 세우고 H 쪽을 보게 한다(큰길에서 먼 곳은 길 좌표가 어긋나므로 실제 좌표를 기준으로 둔다) */
   placeAt(X: number, Z: number, H: number) {
@@ -1085,6 +1125,7 @@ export class World {
         const nX = P0.X + mx, nZ = P0.Z + mz
         if (!this.walkable(nX, nZ, g0, Math.hypot(mx, mz))) {
           const db = mx === fx && mz === fz ? this.doorAt(nX, nZ) : null
+          if (db && db === this.seal && !this.sealOpen) { if (this.time - this.sealSaid > 5) { this.sealSaid = this.time; this.onSealed?.() } continue }
           if (db) { this.enterRoom(db); break }
           continue
         }
@@ -1255,14 +1296,25 @@ export class World {
     } else this.passage = 0
 
     // 구역
-    const zi = zoneIndex(this.d)
-    if (zi !== this.zone) { this.zone = zi; this.onZone?.(zi) }
-    if (!this.deer.shown && this.d > this.deer.d - 24) { this.deer.shown = true; this.onDeer?.() }
-    const ob = onBridge(this.d); if (ob && !this.wasOnBridge) this.onBridgeEnter?.(); this.wasOnBridge = ob
-    const cl = inClimb(this.d, 1.2); if (cl && !this.wasClimb && this.d < (PATH.climbs ?? []).find(c => this.d < c[1] + 1.2)![0]) this.onPathNote?.('앞에 절벽 · 위로 밀면 손발로 타고 오릅니다'); this.wasClimb = cl
-    const notes = PATH.notes ?? []
-    while (this.noteI < notes.length && this.d >= notes[this.noteI][0]) { if (this.d - notes[this.noteI][0] < 6) this.onPathNote?.(notes[this.noteI][1]); this.noteI++ }
-    if (this.stage === 1 && !this.keeperSeen && this.d > KEEPER.d - 16) { this.keeperSeen = true; this.onKeeperSeen?.() }
+    // v41 큰길 사건(사슴·다리·안내·문지기)은 큰길 가까이에서만. 넓은 땅에서는 가까운 곳(마을·연못…) 이름을 보여 준다
+    const onRoad = Math.abs(this.x) < sideLimit(this.d) + 6 && !this.room
+    if (onRoad) {
+      if (this.landPlace) { this.landPlace = ''; this.zone = -1 }
+      const zi = zoneIndex(this.d)
+      if (zi !== this.zone) { this.zone = zi; this.onZone?.(zi) }
+      if (!this.deer.shown && this.d > this.deer.d - 24) { this.deer.shown = true; this.onDeer?.() }
+      const ob = onBridge(this.d); if (ob && !this.wasOnBridge) this.onBridgeEnter?.(); this.wasOnBridge = ob
+      const cl = inClimb(this.d, 1.2); if (cl && !this.wasClimb && this.d < (PATH.climbs ?? []).find(c => this.d < c[1] + 1.2)![0]) this.onPathNote?.('앞에 절벽 · 위로 밀면 손발로 타고 오릅니다'); this.wasClimb = cl
+      const notes = PATH.notes ?? []
+      while (this.noteI < notes.length && this.d >= notes[this.noteI][0]) { if (this.d - notes[this.noteI][0] < 6) this.onPathNote?.(notes[this.noteI][1]); this.noteI++ }
+      if (this.stage === 1 && !this.keeperSeen && this.d > KEEPER.d - 16) { this.keeperSeen = true; this.onKeeperSeen?.() }
+    } else if (this.land && !this.room) {
+      const P = this.player.group.position
+      let best = '', bd = Infinity
+      for (const p of this.land.pois) { const q = Math.hypot(P.x - p.X, P.z - p.Z) - p.r; if (q < 14 && q < bd) { bd = q; best = p.name } }
+      const nm = best || '들판'
+      if (nm !== this.landPlace) { this.landPlace = nm; this.onLandPlace?.(nm) }
+    }
 
     // 계곡 물 흐름, 일주문 빛
     this.waterTex.offset.x = (this.waterTex.offset.x + dt * RIVER.flow) % 1          // 길을 가로질러 흐름
@@ -1313,7 +1365,7 @@ export class World {
     if (this.pendingHop) { this.pendingHop = false; this.jump() }
 
     // 꽃잎(카메라 주변 상자 안에서 순환, 구역마다 양이 다름)
-    const n = Math.min(MAX_PETALS, Math.round(this.cfg.petals * ZONES[Math.max(0, zi)].petals))
+    const n = Math.min(MAX_PETALS, Math.round(this.cfg.petals * ZONES[Math.max(0, zoneIndex(this.d))].petals))
     this.petals.geometry.setDrawRange(0, n)
     this.petals.visible = n > 0
     if (n > 0) {

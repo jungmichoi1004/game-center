@@ -185,3 +185,16 @@ export function buildHanok(blds: Bld[], kit: THREE.Texture, groundAt: (X: number
   mesh.renderOrder = 3
   return mesh
 }
+
+/** v41 돌문 같은 작은 덩어리: Mesher 로 짠 것을 같은 재질로 */
+export function meshOf(m: Mesher, kit: THREE.Texture) {
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2))
+  g.setAttribute('cell', new THREE.Float32BufferAttribute(m.cell, 4))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(m.col, 3))
+  g.setIndex(m.idx); g.computeBoundingSphere()
+  const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: null } }]), fog: true, side: THREE.DoubleSide })
+  mat.uniforms.map.value = kit
+  return new THREE.Mesh(g, mat)
+}

@@ -274,11 +274,14 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga, gt)
   guideSaid = false
   world.onPathNote = t => toast(t, 3200)
+  world.onLandPlace = name => { $('place').textContent = name; $('dist').textContent = '' }
+  world.onSealed = () => toast(`「${world!.seal?.name}」 입구가 큰 돌로 막혀 있어요 · 친구와 함께 문 앞에서 합장하면 열려요`, 4000)
   // v41 보물찾기
   const trSync = () => { const T = world!.treasures; $('tr-n').textContent = `${T.count}/${T.total}`; $('tr-chip').classList.toggle('hide', !T.total); $('map-chip').classList.toggle('hide', !world!.land?.n) }
   trSync()
   world.treasures.onFind = (t, s) => {
     sound?.lotus(); bump($('tr-chip')); trSync()
+    together?.announceTreasure(t.kind, t.where)
     const c = TR_CREDIT[t.kind]; if (c && !race.on) addCredit(c)
     if (t.kind === 'map') toast(s.map >= 3 ? `옛 지도 조각 3/3 · 황금 보물상자가 「${world!.treasures.gold?.where}」에 나타났어요!` : `옛 지도 조각 ${s.map}/3 · 세 조각을 모으면 황금 보물상자가 나타나요`, 4200)
     else toast(`${t.where}에서 ${TR_NAME[t.kind]}를 찾았어요${c ? ` · 크레딧 +${c}` : ''}`, 3200)
@@ -300,10 +303,13 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   // v24 함께 걷기
   together?.stop()
   together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
-    () => ({ d: world!.d, x: world!.x, stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN }),
+    () => ({ ...world!.presencePos(), stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN }),
     $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low', tier === 'low' ? 18 : 36)
   // v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자(최대 7명)를 그린다
   if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
+  together.yAt = (d, x, inr) => world!.standY(d, x, inr)
+  // v41 길벗이 보물을 찾으면: 인연이거나 가까우면 알려 준다
+  together.onTreasure = (name, k, where, bond) => { const nm = TR_NAME[k as keyof typeof TR_NAME]; if (nm) toast(`${bond ? '💗 ' : ''}${name}이 ${where}에서 ${nm}를 찾았어요!`, 3600) }
   const nearSaid = new Set<string>()
   together.onNear = name => { if (nearSaid.has(name) || nearSaid.size > 6) return; nearSaid.add(name); toast(`${name}이 곁에서 함께 걷습니다 · 합장으로 인사해 보세요`, 3400) }
   // v32.3 바로 옆 수행자가 나에게 합장하면: 가던 길을 멈추고 그쪽으로 돌아서서 마주 합장
@@ -410,7 +416,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     gov.sample(dt, mode === 'auto', world.tier)
     const inner = world.stage === 2
     const left = Math.max(0, Math.round((inner ? PAGODA_D : GATE_D) - world.d))
-    $('dist').textContent = world.arrived ? '도착' : `${left}m`
+    $('dist').textContent = world.arrived ? '도착' : world.landPlace || world.room ? '' : `${left}m`
     const prog = inner ? (world.d - STOP_D) / (STOP2_D - STOP_D) : world.d / STOP_D
     $('progress-bar').style.width = `${Math.max(0, Math.min(100, prog * 100))}%`
     $('passage').style.opacity = world.passage > 0.002 ? world.passage.toFixed(3) : '0'
@@ -458,7 +464,13 @@ $('btn-hapjang').addEventListener('click', async () => {
   bubble(nb ? `${nb.name}${josa(nb.name, '와', '과')} 마주 보고 합장합니다` : '합장합니다')
   together?.bow()
   const tree = !!world.nearTree()
+  const seal = world.nearSeal(), mates = together?.nearby(8).length ?? 0
   await world.hapjang()
+  // v41 함께 여는 돌문: 곁(8m 안)에 길벗이 있을 때 합장하면 열린다
+  if (seal) {
+    if (mates >= 1) { world.openSeal(); sound?.chime(); toast(`함께 합장하니 「${world.seal?.name}」 돌문이 열렸어요! 안에 큰 보물상자가 있어요`, 4200) }
+    else toast('이 돌문은 두 사람 이상이 곁에서 함께 합장해야 열려요 · 친구를 불러 보세요', 4000)
+  }
   // v10: 큰 쓰러진 나무 앞에서 합장하면 길이 열린다
   if (tree && world.openTree()) { sound?.chime(); toast('쓰러진 나무가 비켜나 길이 열렸습니다', 3000) }
   $('btn-hapjang').removeAttribute('disabled')
@@ -783,12 +795,14 @@ $('lm-zoom').addEventListener('click', () => { $('lm-zoom').textContent = toggle
 // v41 보물 칩: 가장 가까운 보물이 어느 쪽에 있는지 알려 준다(소리 나침반 대신 글로)
 $('tr-chip').addEventListener('click', () => {
   if (!world) return
-  const T = world.treasures, P = world.player.group.position, n = T.nearest(P, world.room?.b ?? null)
+  const T = world.treasures, P = world.player.group.position, party = together?.party(30) ?? { i: 0, n: 1, names: [] as string[] }
+  const n = T.nearest(P, world.room?.b ?? null, party) ?? T.nearest(P, world.room?.b ?? null)
   if (!n) { toast(world.room ? '이 방의 보물은 다 찾았어요 · 밖에도 더 있어요' : `이 세계 보물 ${T.count}/${T.total} · ${T.count >= T.total ? '모두 찾았어요!' : '건물 안도 살펴보세요'}`, 3200); return }
   const e = world.camera.matrixWorld.elements, H = Math.atan2(-e[8], e[10]), A = Math.atan2(n.t.X - P.x, -(n.t.Z - P.z))
   const r = Math.atan2(Math.sin(A - H), Math.cos(A - H)), deg = r * 180 / Math.PI
   const dir = Math.abs(deg) < 30 ? '앞쪽' : Math.abs(deg) > 150 ? '뒤쪽' : deg > 0 ? (deg < 80 ? '오른쪽 앞' : '오른쪽') : (deg > -80 ? '왼쪽 앞' : '왼쪽')
-  toast(`보물 ${T.count}/${T.total} · 가장 가까운 보물은 ${dir} ${Math.round(n.d)}m (${n.t.where})`, 3600)
+  if (party.n > 1) toast(`함께 찾기 ${party.n}명 · 내 쪽지: ${dir} ${Math.round(n.d)}m (${n.t.where}) · 친구들은 다른 보물 쪽지를 받았어요`, 4200)
+  else toast(`보물 ${T.count}/${T.total} · 가장 가까운 보물은 ${dir} ${Math.round(n.d)}m (${n.t.where})`, 3600)
 })
 $('btn-close-bag').addEventListener('click', () => $('bag').classList.add('hide'))
 let scrollN = 0

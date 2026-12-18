@@ -309,7 +309,7 @@ const CLIPS = new Set(['walk', 'hapjang', 'sit'])
 const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null
 app.post('/presence', async c => {
   const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
-  const d = num(b?.d, -50, 2000), x = num(b?.x, -20, 20), stage = b?.stage === 2 ? 2 : 1
+  const d = num(b?.d, -50, 2000), x = num(b?.x, -320, 320), stage = b?.stage === 2 ? 2 : 1   // v41 넓은 땅: 큰길에서 멀리(±320m)
   if (!b || d === null || x === null) return c.json({ ok: false, error: 'bad_input' }, 400)
   const clip = typeof b.clip === 'string' && CLIPS.has(b.clip) ? b.clip : 'walk'
   const charId = typeof b.char === 'string' && /^[a-z]{2,16}$/.test(b.char) ? b.char : 'monk'
@@ -320,6 +320,9 @@ app.post('/presence', async c => {
   const learn = typeof b.learn === 'string' && /^T\d{2,3}:(i|d|q|q:\d|l\d)$/.test(b.learn) ? b.learn : null
   const coop = typeof b.coop === 'string' && COOP_RE.test(b.coop) ? b.coop : null
   const say = int(b.say, 0, PHRASE_N - 1)
+  // v41 건물·동굴 안(b + 번호) · 방금 찾은 보물 소식(종류:곳 이름, 30자까지)
+  const inr = typeof b.inr === 'string' && /^b\d{1,3}$/.test(b.inr) ? b.inr : null
+  const tr = typeof b.tr === 'string' && /^(small|big|gold|map|gem):[^<>&"']{1,24}$/.test(b.tr) ? b.tr : null
   const db = c.env.DB!, pid = c.get('pid'), t = now(), room = typeof b.room === 'string' && /^h[0-9a-f]{8}$/.test(b.room) ? b.room : 'w' + world
   // v38 길 나누기: 처음 들어올 때·세계가 바뀔 때·길을 골라 옮길 때만 길을 새로 정한다(2초마다 부르므로 평소엔 그대로)
   const wish = int(b.lane, 1, 999)
@@ -334,16 +337,17 @@ app.post('/presence', async c => {
   const name = displayName(p)
   const tag = [...crypto.getRandomValues(new Uint8Array(6))].map(v => v.toString(16).padStart(2, '0')).join('')
   await db.batch([
-    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop, lane) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop, lane, inr, tr, tr_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(player_id) DO UPDATE SET room = excluded.room, lane = excluded.lane, d = excluded.d, x = excluded.x, stage = excluded.stage, clip = excluded.clip, moving = excluded.moving,
         char_id = excluded.char_id, name = excluded.name, bow_at = CASE WHEN ? THEN excluded.bow_at ELSE presence.bow_at END, at = excluded.at, learn = excluded.learn,
-        say = CASE WHEN ? THEN excluded.say ELSE presence.say END, say_at = CASE WHEN ? THEN excluded.say_at ELSE presence.say_at END, coop = excluded.coop`)
-      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, say, say !== null ? t : null, coop, lane, bow ? 1 : 0, say !== null ? 1 : 0, say !== null ? 1 : 0),
+        say = CASE WHEN ? THEN excluded.say ELSE presence.say END, say_at = CASE WHEN ? THEN excluded.say_at ELSE presence.say_at END, coop = excluded.coop, inr = excluded.inr,
+        tr = CASE WHEN ? THEN excluded.tr ELSE presence.tr END, tr_at = CASE WHEN ? THEN excluded.tr_at ELSE presence.tr_at END`)
+      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, say, say !== null ? t : null, coop, lane, inr, tr, tr ? t : null, bow ? 1 : 0, say !== null ? 1 : 0, say !== null ? 1 : 0, tr ? 1 : 0, tr ? 1 : 0),
     db.prepare('DELETE FROM presence WHERE at < ?').bind(t - PRESENCE_DROP_MS),
   ])
   const mine = await db.prepare('SELECT tag FROM presence WHERE player_id = ?').bind(pid).first<{ tag: string }>()
   // v32 차단한 사람·나를 차단한 사람은 서로 보이지 않는다
-  const rows = await db.prepare(`SELECT player_id, tag, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop FROM presence
+  const rows = await db.prepare(`SELECT player_id, tag, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop, inr, tr, tr_at FROM presence
       WHERE room = ? AND lane = ? AND at > ? AND player_id != ?
         AND player_id NOT IN (SELECT blocked FROM blocks WHERE pid = ?) AND player_id NOT IN (SELECT pid FROM blocks WHERE blocked = ?)
       ORDER BY ABS(d - ?) LIMIT ?`).bind(room, lane, t - PRESENCE_LIVE_MS, pid, pid, pid, d, PRESENCE_MAX).all<any>()
@@ -362,7 +366,8 @@ app.post('/presence', async c => {
     ok: true, now: t, online: cnt?.n ?? 1, you: mine?.tag ?? null,
     lane, laneName: lane ? laneName(lane) : null, all, lanes: lc.length, ...(why ? { why } : {}), ...(full ? { full, fullName: laneName(full) } : {}),
     others: (rows.results ?? []).map(r => ({ id: r.tag, d: r.d, x: r.x, stage: r.stage, clip: r.clip, moving: !!r.moving, char: r.char_id, name: r.name, bowAgo: r.bow_at ? t - r.bow_at : null, age: t - r.at, learn: r.learn ?? null,
-      say: r.say ?? null, sayAgo: r.say_at ? t - r.say_at : null, coop: r.coop ?? null, bond: mates.has(r.player_id) })),
+      say: r.say ?? null, sayAgo: r.say_at ? t - r.say_at : null, coop: r.coop ?? null, bond: mates.has(r.player_id),
+      inr: r.inr ?? null, tr: r.tr ?? null, trAgo: r.tr_at ? t - r.tr_at : null })),
     inbox: (inbox.results ?? []).map(m => ({ id: m.id, from: m.from_tag, name: m.from_name, kind: m.kind, v: m.v, ago: t - m.at })),
   })
 })
