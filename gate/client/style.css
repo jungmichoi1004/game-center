@@ -324,19 +324,10 @@ body[data-gate]:not([data-gate="idle"]) #walkers { opacity:.35; }
 .card button.wide + .btns { margin-top:10px; }
 .fx { position:fixed; inset:0; pointer-events:none; z-index:1; }
 .fx-none { display:none; }
-.fx-mist { background:linear-gradient(180deg, rgba(200,235,240,.12) 10%, rgba(210,240,245,.4) 50%, rgba(210,240,245,.08) 92%); }
-.fx-lake { background:linear-gradient(180deg, rgba(190,215,245,.25), rgba(190,215,245,0) 45%, rgba(170,205,235,.18)); }
-.fx-sand { background:radial-gradient(ellipse at 50% 18%, rgba(255,214,140,.35), rgba(255,214,140,0) 60%), repeating-linear-gradient(100deg, rgba(240,200,130,.0) 0 22px, rgba(240,200,130,.10) 22px 26px); background-size:100% 100%, 240px 240px; animation:fx-wind 2.2s linear infinite; }
-.fx-cave { background:radial-gradient(ellipse at 50% 62%, rgba(255,200,120,.22), rgba(40,20,70,0) 30%, rgba(14,8,30,.55) 78%); }
-.fx-cloud { background:linear-gradient(180deg, rgba(255,255,255,.42), rgba(255,255,255,0) 30%), linear-gradient(0deg, rgba(255,250,245,.3), rgba(255,255,255,0) 24%); }
-.fx-snow, .fx-petals, .fx-gold { background-repeat:repeat; animation:fx-fall 9s linear infinite; }
-.fx-snow { background-image:radial-gradient(circle, rgba(255,255,255,.95) 0 3px, transparent 3.6px), radial-gradient(circle, rgba(255,255,255,.8) 0 2px, transparent 2.6px), linear-gradient(180deg, rgba(205,222,250,.35), rgba(225,235,252,.12) 60%, rgba(240,246,255,.3));
-  background-size:140px 160px, 90px 110px, 100% 100%; background-position:0 0, 40px 30px, 0 0; }
-.fx-petals { background-color:rgba(255,190,215,.10); background-image:radial-gradient(ellipse 3px 2px, rgba(255,180,205,.9) 0 100%, transparent 110%), radial-gradient(ellipse 2.4px 1.6px, rgba(255,215,230,.85) 0 100%, transparent 110%);
-  background-size:190px 210px, 130px 150px; background-position:0 0, 70px 40px; animation-duration:14s; }
-.fx-gold { background-image:radial-gradient(circle, rgba(255,235,170,.9) 0 1.6px, transparent 2.4px), radial-gradient(ellipse at 50% 0%, rgba(255,226,150,.38), rgba(255,226,150,0) 60%), linear-gradient(0deg, rgba(255,250,235,.35), rgba(255,250,235,0) 25%);
-  background-size:170px 190px, 100% 100%, 100% 100%; animation-duration:16s; animation-direction:reverse; }
-.fx-warm { background:radial-gradient(ellipse at 50% 8%, rgba(255,190,120,.35), rgba(255,200,140,0) 60%), linear-gradient(0deg, rgba(60,30,10,.18), rgba(60,30,10,0) 30%); }
+/* v39 혜화 님: 2~10세계 화면이 흐리고 눈이 부시고 눈 오는 것 같다 → 하얗게 덮는 막·떨어지는 알갱이를 모두 없앰. 화면은 늘 밝고 맑게 */
+.fx-mist, .fx-lake, .fx-sand, .fx-cloud, .fx-snow, .fx-petals, .fx-gold { display:none; }
+.fx-cave { background:radial-gradient(ellipse at 50% 62%, rgba(255,214,150,.14), rgba(40,20,70,0) 40%, rgba(20,12,36,.22) 92%); }
+.fx-warm { background:radial-gradient(ellipse at 50% 6%, rgba(255,214,150,.16), rgba(255,214,150,0) 50%); }
 .fx-lite { animation:none !important; }
 @keyframes fx-fall { from { background-position:0 0, 40px 30px, 0 0; } to { background-position:-60px 640px, 0 470px, 0 0; } }
 @keyframes fx-wind { from { background-position:0 0, 0 0; } to { background-position:0 0, -240px 40px; } }
@@ -566,8 +557,7 @@ body.race-after #btn-ask { display:none !important; }
   background-size:150px 170px, 110px 85px; top:-340px; will-change:transform; animation:sky-fall 12s linear infinite; --fall:340px; }
 .sea-autumn::after { background-image:radial-gradient(ellipse 4px 2.6px, rgba(214,92,38,.92) 0 100%, transparent 110%), radial-gradient(ellipse 3.4px 2.2px, rgba(238,170,52,.9) 0 100%, transparent 110%), radial-gradient(ellipse 3px 2px, rgba(170,52,32,.85) 0 100%, transparent 110%);
   background-size:170px 190px, 130px 95px, 210px 190px; top:-380px; will-change:transform; animation:sky-fall 11s linear infinite; --fall:380px; }
-.sea-winter::after { background-image:radial-gradient(circle, rgba(255,255,255,.95) 0 2.4px, transparent 3px), radial-gradient(circle, rgba(255,255,255,.8) 0 1.6px, transparent 2.2px);
-  background-size:120px 140px, 80px 70px; top:-280px; will-change:transform; animation:sky-fall 10s linear infinite; --fall:280px; }
+/* v39 겨울에도 눈은 내리지 않는다(혜화 님) */
 .sea-summer::after { background:linear-gradient(0deg, rgba(40,90,40,.08), rgba(40,90,40,0) 40%); }
 .sky-lite::before, .sky-lite::after { animation:none !important; }
 /* v31.1 화면 전체 다시 칠하기(background-position) 대신 transform 으로만 움직임(휴대폰 부담 줄임). 무늬 높이의 배수만큼 내려가 이음매 없음 */
