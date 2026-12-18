@@ -42,6 +42,10 @@ svg { width:24px; height:24px; display:block; }
 #lotus-chip { border:0; cursor:pointer; font-family:inherit; display:flex; align-items:center; gap:4px; padding:0 12px; border-radius:16px; font-size:16px; font-weight:700; color:#ffe3ec; }
 #lotus-chip svg { width:22px; height:22px; color:#ffc4d6; }
 #lotus-chip.bump { animation:bump .5s ease; }
+/* v41 보물 찾기 칩(윗줄 아래 오른쪽) */
+#tr-chip { position:absolute; right:12px; top:calc(max(10px, env(safe-area-inset-top)) + 58px); height:36px; border:0; display:flex; align-items:center; gap:6px; padding:0 12px 0 8px; border-radius:14px; font:700 15px/1 inherit; font-family:inherit; color:#fff3cf; pointer-events:auto; }
+#tr-chip i { width:26px; height:26px; background:url(assets/treasure.webp) 0 0 / 104px 52px no-repeat; }
+#tr-chip.bump { animation:bump .5s ease; }
 @keyframes bump { 40% { transform:scale(1.14); } }
 .round { width:50px; border-radius:16px; display:flex; align-items:center; justify-content:center; color:#fff8ea; }
 

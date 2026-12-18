@@ -18,6 +18,7 @@ import { journeyQuiz, useWorldBank, WORLD1, applyReview, forceNext, setRaceDeck 
 import { createRace } from './race'
 import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa, raiseOpen, openCount } from './worlds'
 import { loadArt, hasArt } from './worldart'
+import { TR_CREDIT, TR_NAME } from './treasure'
 import { foundAt, addMonk } from './places'
 import { setupLibrary } from './library'
 import { setLearnTime } from './learnlog'
@@ -272,6 +273,15 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga, gt)
   guideSaid = false
   world.onPathNote = t => toast(t, 3200)
+  // v41 보물찾기
+  const trSync = () => { const T = world!.treasures; $('tr-n').textContent = `${T.count}/${T.total}`; $('tr-chip').classList.toggle('hide', !T.total) }
+  trSync()
+  world.treasures.onFind = (t, s) => {
+    sound?.lotus(); bump($('tr-chip')); trSync()
+    const c = TR_CREDIT[t.kind]; if (c && !race.on) addCredit(c)
+    if (t.kind === 'map') toast(s.map >= 3 ? `옛 지도 조각 3/3 · 황금 보물상자가 「${world!.treasures.gold?.where}」에 나타났어요!` : `옛 지도 조각 ${s.map}/3 · 세 조각을 모으면 황금 보물상자가 나타나요`, 4200)
+    else toast(`${t.where}에서 ${TR_NAME[t.kind]}를 찾았어요${c ? ` · 크레딧 +${c}` : ''}`, 3200)
+  }
   let placeWas = ''
   world.onRoom = name => { if (name) { placeWas = $('place').textContent ?? ''; toast(`${name} 안으로 들어왔어요 · 문 쪽으로 걸으면 밖으로`, 3200); $('place').textContent = name } else { toast('밖으로 나왔어요', 1800); $('place').textContent = placeWas } }
   syncSky()
@@ -756,6 +766,16 @@ function openBag() {
   $('bag').classList.remove('hide')
 }
 $('lotus-chip').addEventListener('click', openBag)
+// v41 보물 칩: 가장 가까운 보물이 어느 쪽에 있는지 알려 준다(소리 나침반 대신 글로)
+$('tr-chip').addEventListener('click', () => {
+  if (!world) return
+  const T = world.treasures, P = world.player.group.position, n = T.nearest(P, world.room?.b ?? null)
+  if (!n) { toast(world.room ? '이 방의 보물은 다 찾았어요 · 밖에도 더 있어요' : `이 세계 보물 ${T.count}/${T.total} · ${T.count >= T.total ? '모두 찾았어요!' : '건물 안도 살펴보세요'}`, 3200); return }
+  const e = world.camera.matrixWorld.elements, H = Math.atan2(-e[8], e[10]), A = Math.atan2(n.t.X - P.x, -(n.t.Z - P.z))
+  const r = Math.atan2(Math.sin(A - H), Math.cos(A - H)), deg = r * 180 / Math.PI
+  const dir = Math.abs(deg) < 30 ? '앞쪽' : Math.abs(deg) > 150 ? '뒤쪽' : deg > 0 ? (deg < 80 ? '오른쪽 앞' : '오른쪽') : (deg > -80 ? '왼쪽 앞' : '왼쪽')
+  toast(`보물 ${T.count}/${T.total} · 가장 가까운 보물은 ${dir} ${Math.round(n.d)}m (${n.t.where})`, 3600)
+})
 $('btn-close-bag').addEventListener('click', () => $('bag').classList.add('hide'))
 let scrollN = 0
 function openScroll() { $('scroll-text').textContent = TEACHINGS[scrollN++ % TEACHINGS.length]; $('scroll').classList.remove('hide'); voice.say($('scroll-text').textContent!) }

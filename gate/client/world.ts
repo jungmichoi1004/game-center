@@ -17,6 +17,7 @@ import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wall
 import { Rides } from './rides'
 import { buildHanok } from './hanok'
 import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
+import { Treasures } from './treasure'
 import { buildLand, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
 import { setLandHook, locate, type LandSplat } from './track'
 import { Places } from './places'
@@ -658,6 +659,7 @@ export class World {
     // v41 큰 건물(한옥) — 모두 한 덩어리
     this.kitTex = mkTex(img.hanok_kit, { aniso }); this.innerTex = mkTex(img.hanok_inner, { aniso })
     if (this.land.blds.length) this.scene.add(buildHanok(this.land.blds, this.kitTex, groundAt))
+    this.treasures = new Treasures(this.scene, mkTex(img.treasure), this.land, PATH_N, groundAt)
     this.smallsList = course.smalls
     // 나무 발밑 그림자
     const sg = new THREE.PlaneGeometry(1, 0.6); sg.rotateX(-Math.PI / 2)
@@ -916,6 +918,7 @@ export class World {
   camH = 0
   // v41 큰 건물 안
   room: Room | null = null
+  treasures!: Treasures
   roomX = 0; roomZ = 0; roomH = 0; private roomYaw0 = 0
   private rooms = new Map<Bld, Room>()
   private kitTex!: THREE.Texture
@@ -1146,6 +1149,7 @@ export class World {
     if (this.room) { this.player.group.position.set(this.roomX, this.room.y, this.roomZ); this.player.group.rotation.y = -this.roomH }
     // 걷기 영상은 2.2배까지만 빨리 돌린다(그 이상은 다리가 너무 바쁘게 보임). 달리기 전용 영상이 생기면 교체
     this.player.update(dt, ride ? 0 : Math.min(2.2, this.speed) * mul * wet, this.airborne)
+    this.treasures?.update(dt, this.time, this.player.group.position, this.room?.b ?? null)
     this.rides.update(dt, this.time, this.d, this.x, this.player.group, this.player.group.rotation.y)
     this.places.update(this.time, this.d, this.x, this.yaw, sideLimit(this.d), this.stage)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
