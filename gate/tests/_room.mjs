@@ -16,12 +16,10 @@ await page.waitForTimeout(1500)
 const fs = await import('fs'); fs.mkdirSync(OUT, { recursive: true })
 const shot = async n => { await page.evaluate(() => document.querySelectorAll('#hint,.toast,#toast').forEach(e => e.classList.remove('show'))); await page.screenshot({ path: `${OUT}/${n}.png` }); console.log(n, JSON.stringify(await page.evaluate(() => { const w = window.__gow.world; return { room: w.room?.b.name ?? null, d: +w.d.toFixed(1), x: +w.x.toFixed(1) } })), errs.join(' | ')) }
 const name = await page.evaluate(({ BN, BI }) => {
-  const w = window.__gow.world, bs = w.land.blds.filter(b => b.enter && (b.name === BN || BN === '*')), b = bs[BI]
+  const w = window.__gow.world, bs = w.land.blds.filter(b => b.enter && (b.name === BN || BN === '*' || b.kind === BN)), b = bs[BI]
   const c = Math.cos(b.rot), s = Math.sin(b.rot), lz = b.dp / 2 + 1.0
   const X = b.X - lz * s, Z = b.Z + lz * c
-  const l = window.__gow.locate(X, Z)
-  w.d = l.d; w.x = w.targetX = l.x
-  const H = b.rot; w.yaw = H - window.__gow.frame(l.d).th; w.camH = H
+  w.placeAt(X, Z, b.rot)
   return b.name + ' ' + b.kind + ' ' + b.w + 'x' + b.dp
 }, { BN, BI })
 console.log('bld', name)

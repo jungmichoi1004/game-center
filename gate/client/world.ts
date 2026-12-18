@@ -933,6 +933,13 @@ export class World {
     }
     return null
   }
+  /** 실제 좌표 (X, Z) 에 세우고 H 쪽을 보게 한다(큰길에서 먼 곳은 길 좌표가 어긋나므로 실제 좌표를 기준으로 둔다) */
+  placeAt(X: number, Z: number, H: number) {
+    const l = locate(X, Z)
+    this.d = l.d; this.x = this.targetX = l.x
+    this.rp = { X, Z, d: l.d, x: l.x }
+    const w = H - frame(l.d).th; this.yaw = Math.atan2(Math.sin(w), Math.cos(w)); this.camH = H
+  }
   enterRoom(b: Bld) {
     let r = this.rooms.get(b)
     if (!r) { r = buildRoom(b, groundAt(b.X, b.Z) + ROOM_DY, this.kitTex, this.innerTex); this.rooms.set(b, r); this.scene.add(r.obj) }
@@ -951,16 +958,14 @@ export class World {
     r.obj.visible = false
     this.room = null
     const p = toWorldXZ(b, 0, b.dp / 2 + 2.6)
-    const l = locate(p.X, p.Z)
-    this.d = l.d; this.x = this.targetX = l.x
-    const H = b.rot + Math.PI            // 문 밖으로(+z 쪽)
-    const w = H - frame(l.d).th; this.yaw = Math.atan2(Math.sin(w), Math.cos(w)); this.camH = H
+    this.placeAt(p.X, p.Z, b.rot + Math.PI)            // 문 밖으로(+z 쪽)
     this.onRoom?.(null)
   }
   private canRoam(ride: unknown) {
     if (!this.land || this.stage !== 1 || ride || this.hop || this.arrived || this.autoTo >= 0) return false
+    if (Math.abs(this.x) > sideLimit(this.d) + 3) return true   // 큰길에서 멀면 큰길의 다리·징검다리·길 끝과 상관없다
     if (onBridge(this.d) || inClimb(this.d, 1)) return false
-    if ((this.d < LAND_D0 || this.d > LAND_D1) && Math.abs(this.x) < sideLimit(this.d) + 3) return false   // 길 끝(일주문 쪽)에서는 길 옆으로 새지 않게
+    if (this.d < LAND_D0 || this.d > LAND_D1) return false   // 길 끝(일주문 쪽)에서는 길 옆으로 새지 않게
     if (onStones(this.d) && this.d > RIVER.d0 - 1 && this.d < RIVER.d1 + 1) return false
     return true
   }
@@ -999,7 +1004,7 @@ export class World {
     this.time += dt
     windTime.value += dt
     // v31 뗏목·학: 그 구간에서는 앉은 채 저절로 앞으로 건너간다(조작 없음)
-    const ride = rideAt(this.d)
+    const ride = Math.abs(this.x) < sideLimit(this.d) + 3 ? rideAt(this.d) : null   // 뗏목·학은 큰길 위에서만
     if (ride !== this.rideWas) { if (ride) this.player.sit(); else if (this.rideWas && this.player.clip === 'sit') void this.player.stand(); this.rideWas = ride }
     const busy = this.player.clip === 'hapjang' || (this.player.clip === 'sit' && !ride) || !!this.bowPending
     // v32.3 합장 상대 쪽으로 몸을 돌린다(다 돈 뒤에 합장 시작)

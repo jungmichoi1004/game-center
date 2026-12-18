@@ -72,9 +72,9 @@ export class Treasures {
     for (const b of holy) { if (mapB.size >= 3) break; if (![...mapB].some(m => m.poi === b.poi)) mapB.add(b) }
     for (const b of holy) { if (mapB.size >= 3) break; mapB.add(b) }
     inside.forEach((b, i) => {
-      const kind: TrKind = mapB.has(b) ? 'map' : i % 2 ? 'small' : 'gem'
+      const kind: TrKind = mapB.has(b) ? 'map' : b.kind === 'cave' ? 'big' : i % 2 ? 'small' : 'gem'   // 동굴 안에는 큰 상자
       const y = groundAt(b.X, b.Z) + ROOM_DY
-      const lx = (R() - 0.5) * (b.w - 3), lz = -(b.dp - 0.6) / 2 + 1.1   // 안쪽 벽 앞
+      const lx = b.kind === 'cave' ? 0 : (R() - 0.5) * (b.w - 3), lz = -(b.dp - 0.6) / 2 + (b.kind === 'cave' ? 2.4 : 1.1)   // 안쪽 벽 앞(동굴은 돌 자리 앞)
       const p = toWorldXZ(b, lx, lz)
       add(`in${i}`, kind, p.X, p.Z, y + 0.02, b, b.name || '집')
     })

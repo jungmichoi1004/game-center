@@ -25,8 +25,7 @@ check(by.map === 3 && by.gold === 1 && by.big === 3, 'map 3, gold 1, big 3')
 const place = async (id, back) => page.evaluate(({ id, back }) => {
   const w = window.__gow.world, t = w.treasures.list.find(t => t.id === id)
   const a = 0.7, X = t.X - Math.sin(a) * back, Z = t.Z + Math.cos(a) * back
-  const l = window.__gow.locate(X, Z); w.d = l.d; w.x = w.targetX = l.x
-  const H = Math.atan2(t.X - X, -(t.Z - Z)); w.yaw = H - window.__gow.frame(l.d).th; w.camH = H; w.walking = false
+  w.placeAt(X, Z, Math.atan2(t.X - X, -(t.Z - Z))); w.walking = false
 }, { id, back })
 const small = list.find(t => t[1] === 'small')[0], big = list.find(t => t[1] === 'big')[0]
 await place(small, 3.2); await page.waitForTimeout(2500)

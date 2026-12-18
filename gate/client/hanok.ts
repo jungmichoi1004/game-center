@@ -28,19 +28,21 @@ void main() {
   #include <fog_fragment>
 }`
 
-const COLS = 4, ROWS = 2, INSET = 0.035
+const COLS = 4, INSET = 0.035
 /** 칸 k 의 (u0, v0, du, dv) — 텍스처 v 는 아래가 0 */
-function cellOf(k: number) {
+function cellOf(k: number, ROWS: number) {
   const cx = k % COLS, cy = Math.floor(k / COLS)
   const du = 1 / COLS, dv = 1 / ROWS
   return [cx * du + du * INSET, 1 - (cy + 1) * dv + dv * INSET, du * (1 - 2 * INSET), dv * (1 - 2 * INSET)]
 }
 
 export class Mesher {
+  /** rows: 시트의 줄 수(한옥 재질 시트 4줄 = 칸 0~15, 실내 시트 2줄) */
+  constructor(public rows = 4) {}
   pos: number[] = []; uv: number[] = []; cell: number[] = []; col: number[] = []; idx: number[] = []
   /** 네 점 사각형(반시계) · 텍스처 반복 수(ru, rv) · 칸 · 밝기 */
   quad(p: THREE.Vector3[], ru: number, rv: number, k: number, shade: number, tint: [number, number, number] = [1, 1, 1]) {
-    const b = this.pos.length / 3, c = cellOf(k)
+    const b = this.pos.length / 3, c = cellOf(k, this.rows)
     const uvs = [[0, 0], [ru, 0], [ru, rv], [0, rv]]
     for (let i = 0; i < 4; i++) {
       this.pos.push(p[i].x, p[i].y, p[i].z); this.uv.push(uvs[i][0], uvs[i][1]); this.cell.push(...c)
@@ -59,7 +61,7 @@ export class Mesher {
     this.quad([P(-x, y0 + h, z), P(x, y0 + h, z), P(x, y0 + h, -z), P(-x, y0 + h, -z)], w / tile, d / tile, top, 1.0, tint)
   }
   /** 팔작지붕 비슷한 우진각 지붕: 처마 끝이 살짝 들리고, 아래는 단청 천장 */
-  roof(o: THREE.Matrix4, w: number, d: number, y: number, rise: number, over: number, tint?: [number, number, number]) {
+  roof(o: THREE.Matrix4, w: number, d: number, y: number, rise: number, over: number, tint?: [number, number, number], rc = 0, under = 6) {
     const P = (x: number, yy: number, z: number) => new THREE.Vector3(x, yy, z).applyMatrix4(o)
     const W = w / 2 + over, D = d / 2 + over, rx = Math.max(0.6, W - D * 0.9), up = Math.min(0.7, over * 0.35)
     // 네 모서리(들린 처마), 용마루 두 점
@@ -68,19 +70,19 @@ export class Mesher {
     const r0 = P(-rx, y + rise, 0), r1 = P(rx, y + rise, 0)
     const tile = 1.6
     // 앞·뒤 경사면(가운데가 처진 두 조각씩)
-    this.quad([c[0], mid[0], r0, r0], 1, 1, 0, 0.95, tint) // 왼쪽 앞 삼각(작음)
-    this.quad([mid[0], mid[1], r1, r0], (W * 1.1) / tile, (D + rise) / tile, 0, 0.95, tint)
-    this.quad([mid[1], c[1], r1, r1], 1, 1, 0, 0.95, tint)
-    this.quad([c[2], mid[2], r1, r1], 1, 1, 0, 0.7, tint)
-    this.quad([mid[2], mid[3], r0, r1], (W * 1.1) / tile, (D + rise) / tile, 0, 0.7, tint)
-    this.quad([mid[3], c[3], r0, r0], 1, 1, 0, 0.7, tint)
+    this.quad([c[0], mid[0], r0, r0], 1, 1, rc, 0.95, tint) // 왼쪽 앞 삼각(작음)
+    this.quad([mid[0], mid[1], r1, r0], (W * 1.1) / tile, (D + rise) / tile, rc, 0.95, tint)
+    this.quad([mid[1], c[1], r1, r1], 1, 1, rc, 0.95, tint)
+    this.quad([c[2], mid[2], r1, r1], 1, 1, rc, 0.7, tint)
+    this.quad([mid[2], mid[3], r0, r1], (W * 1.1) / tile, (D + rise) / tile, rc, 0.7, tint)
+    this.quad([mid[3], c[3], r0, r0], 1, 1, rc, 0.7, tint)
     // 옆 경사면(합각)
-    this.quad([c[1], c[2], r1, r1], (D * 2) / tile, rise / tile + 0.5, 0, 0.84, tint)
-    this.quad([c[3], c[0], r0, r0], (D * 2) / tile, rise / tile + 0.5, 0, 0.8, tint)
+    this.quad([c[1], c[2], r1, r1], (D * 2) / tile, rise / tile + 0.5, rc, 0.84, tint)
+    this.quad([c[3], c[0], r0, r0], (D * 2) / tile, rise / tile + 0.5, rc, 0.8, tint)
     // 용마루
     this.box(new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(0, y + rise - 0.05, 0)), rx * 2 + 0.4, 0.35, 0.45, 4, 4, 1.2, [0.55, 0.55, 0.6])
     // 처마 밑(단청 천장) — 아래에서 올려다볼 때
-    this.quad([c[3], c[2], c[1], c[0]], (W * 2) / 2.2, (D * 2) / 2.2, 6, 0.75)
+    this.quad([c[3], c[2], c[1], c[0]], (W * 2) / 2.2, (D * 2) / 2.2, under, 0.75)
   }
 }
 
@@ -102,6 +104,19 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number]) {
     m.box(T(0, yy, 0), 0.3, 1.2, 0.3, 4, 4, 1.0, [0.9, 0.8, 0.5])
     return
   }
+  if (b.kind === 'cave') {
+    // 동굴: 이끼 낀 바위 언덕(바위 재질 15·12) + 앞면 가운데 어두운 굴 입구
+    const g: [number, number, number] = [0.85, 0.88, 0.82]
+    m.box(T(0, -0.6, 0), b.w, b.h * 0.55 + 0.6, b.dp, 15, 15, 2.4, g)
+    m.box(T(-b.w * 0.18, b.h * 0.5, -b.dp * 0.1), b.w * 0.7, b.h * 0.3, b.dp * 0.75, 15, 15, 2.4, [0.8, 0.84, 0.78])
+    m.roof(T(0, 0, 0), b.w * 0.92, b.dp * 0.9, b.h * 0.55, b.h * 0.42, 0.2, [0.78, 0.8, 0.74], 15, 15)
+    const P = (x: number, yy: number, z: number) => new THREE.Vector3(x, yy, z).applyMatrix4(o)
+    const z = b.dp / 2 + 0.03, ew = 1.5, eh = Math.min(3, b.h * 0.5)
+    m.quad([P(-ew, 0, z), P(ew, 0, z), P(ew * 0.75, eh, z), P(-ew * 0.75, eh, z)], 1, 1, 12, 0.1)          // 굴 입구(어둠)
+    m.quad([P(-ew - 0.5, 0, z + 0.02), P(-ew, 0, z + 0.02), P(-ew * 0.75, eh + 0.3, z + 0.02), P(-ew - 0.3, eh, z + 0.02)], 1, 1, 13, 0.7)
+    m.quad([P(ew, 0, z + 0.02), P(ew + 0.5, 0, z + 0.02), P(ew + 0.3, eh, z + 0.02), P(ew * 0.75, eh + 0.3, z + 0.02)], 1, 1, 13, 0.7)
+    return
+  }
   // 기단
   m.box(o, b.w + 1.6, base, b.dp + 1.6, 4, 7, 1.4, undefined, -0.4)
   const wallH = b.kind === 'hall' ? b.h * 0.48 : b.kind === 'tower' ? b.h * 0.36 : b.h * 0.55
@@ -115,6 +130,8 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number]) {
     return
   }
   let wy = y1
+  // 마을 집·암자는 초가(짚 지붕 8, 흙벽 9) — 절 건물과 달라 보이게
+  const thatch = b.kind === 'house' && b.name !== '요사채', wc = thatch ? 9 : 1
   if (b.kind === 'tower') {
     // 아래층은 기둥, 위층은 벽(누각)
     const lh = b.h * 0.34
@@ -128,19 +145,19 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number]) {
   const P = (x: number, yy: number, z: number) => new THREE.Vector3(x, yy, z).applyMatrix4(o)
   for (let i = 0; i < bays; i++) {
     const x0 = -b.w / 2 + i * bw, x1 = x0 + bw, mid = i === Math.floor(bays / 2) || (bays >= 5 && Math.abs(i - (bays - 1) / 2) <= 1)
-    m.quad([P(x0, wy, b.dp / 2), P(x1, wy, b.dp / 2), P(x1, wy + wallH, b.dp / 2), P(x0, wy + wallH, b.dp / 2)], 1, mid ? 1 : wallH / 2.4, mid ? 2 : 1, 1.0)
-    m.quad([P(x1, wy, -b.dp / 2), P(x0, wy, -b.dp / 2), P(x0, wy + wallH, -b.dp / 2), P(x1, wy + wallH, -b.dp / 2)], 1, wallH / 2.4, 1, 0.72)
+    m.quad([P(x0, wy, b.dp / 2), P(x1, wy, b.dp / 2), P(x1, wy + wallH, b.dp / 2), P(x0, wy + wallH, b.dp / 2)], 1, mid ? 1 : wallH / 2.4, mid ? 2 : wc, 1.0)
+    m.quad([P(x1, wy, -b.dp / 2), P(x0, wy, -b.dp / 2), P(x0, wy + wallH, -b.dp / 2), P(x1, wy + wallH, -b.dp / 2)], 1, wallH / 2.4, wc, 0.72)
   }
   const sb = Math.max(1, Math.round(b.dp / 3)), sw = b.dp / sb
   for (let i = 0; i < sb; i++) {
     const z0 = -b.dp / 2 + i * sw, z1 = z0 + sw
-    m.quad([P(b.w / 2, wy, z1), P(b.w / 2, wy, z0), P(b.w / 2, wy + wallH, z0), P(b.w / 2, wy + wallH, z1)], 1, wallH / 2.4, 1, 0.86)
-    m.quad([P(-b.w / 2, wy, z0), P(-b.w / 2, wy, z1), P(-b.w / 2, wy + wallH, z1), P(-b.w / 2, wy + wallH, z0)], 1, wallH / 2.4, 1, 0.8)
+    m.quad([P(b.w / 2, wy, z1), P(b.w / 2, wy, z0), P(b.w / 2, wy + wallH, z0), P(b.w / 2, wy + wallH, z1)], 1, wallH / 2.4, wc, 0.86)
+    m.quad([P(-b.w / 2, wy, z0), P(-b.w / 2, wy, z1), P(-b.w / 2, wy + wallH, z1), P(-b.w / 2, wy + wallH, z0)], 1, wallH / 2.4, wc, 0.8)
   }
   // 처마 밑 단청 띠
-  m.box(T(0, wy + wallH, 0), b.w + 0.2, 0.7, b.dp + 0.2, 3, 6, 0.7)
+  m.box(T(0, wy + wallH, 0), b.w + 0.2, 0.7, b.dp + 0.2, thatch ? 5 : 3, thatch ? 5 : 6, 0.7)
   const rise = b.kind === 'hall' ? Math.max(2.4, b.h * 0.42) : b.kind === 'house' ? 1.8 : 2.4
-  m.roof(T(0, 0, 0), b.w, b.dp, wy + wallH + 0.7, rise, b.kind === 'hall' ? 1.9 : 1.3, tint)
+  m.roof(T(0, 0, 0), b.w, b.dp, wy + wallH + 0.7, thatch ? rise * 0.8 : rise, b.kind === 'hall' ? 1.9 : 1.3, tint, thatch ? 8 : 0, thatch ? 5 : 6)
 }
 
 /** 모든 건물을 한 덩어리로 */

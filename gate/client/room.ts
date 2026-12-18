@@ -24,8 +24,36 @@ export function buildRoom(b: Bld, y: number, kit: THREE.Texture, inner: THREE.Te
   const W = b.w - 0.6, D = b.dp - 0.6, H = Math.min(6.5, Math.max(3.6, b.h * 0.62))
   const o = new THREE.Matrix4().makeRotationY(-b.rot).premultiply(new THREE.Matrix4().makeTranslation(b.X, y, b.Z))
   const P = (x: number, yy: number, z: number) => new THREE.Vector3(x, yy, z).applyMatrix4(o)
-  const k = new Mesher(), n = new Mesher()
+  const k = new Mesher(4), n = new Mesher(2)
   const x = W / 2, z = D / 2
+  if (b.kind === 'cave') {
+    // 동굴 안: 보랏빛 바위벽(12), 바닥 돌(13), 이끼 바위(15) 종유석·돌기둥, 입구 쪽은 밝은 빛
+    const rk: [number, number, number] = [0.95, 0.9, 1.05]
+    k.quad([P(-x, 0, z), P(x, 0, z), P(x, 0, -z), P(-x, 0, -z)], W / 2.2, D / 2.2, 13, 0.5)
+    k.quad([P(-x, H, -z), P(x, H, -z), P(x, H, z), P(-x, H, z)], W / 3, D / 3, 12, 0.38, rk)
+    k.quad([P(x, 0, -z), P(-x, 0, -z), P(-x, H, -z), P(x, H, -z)], W / 3, H / 3, 12, 0.56, rk)
+    k.quad([P(-x, 0, -z), P(-x, 0, z), P(-x, H, z), P(-x, H, -z)], D / 3, H / 3, 12, 0.5, rk)
+    k.quad([P(x, 0, z), P(x, 0, -z), P(x, H, -z), P(x, H, z)], D / 3, H / 3, 12, 0.52, rk)
+    k.quad([P(-x, 0, z), P(-1.6, 0, z), P(-1.6, H, z), P(-x, H, z)], (x - 1.6) / 3, H / 3, 12, 0.52, rk)
+    k.quad([P(1.6, 0, z), P(x, 0, z), P(x, H, z), P(1.6, H, z)], (x - 1.6) / 3, H / 3, 12, 0.52, rk)
+    k.quad([P(-1.6, 2.6, z), P(1.6, 2.6, z), P(1.6, H, z), P(-1.6, H, z)], 1, 0.5, 12, 0.52, rk)
+    k.quad([P(-1.6, 0, z), P(1.6, 0, z), P(1.6, 2.6, z), P(-1.6, 2.6, z)], 1, 1, 7, 2.3, [1.0, 0.97, 0.85])   // 굴 밖 햇빛
+    // 돌기둥·종유석
+    const R = (i: number) => Math.abs(Math.sin(i * 12.9898 + b.X * 0.1) * 43758.5453) % 1
+    for (let i = 0; i < 7; i++) {
+      const px = (R(i) - 0.5) * (W - 2.5), pz = (R(i + 9) - 0.5) * (D - 3) - 0.6, hh = 0.6 + R(i + 3) * 1.6
+      if (Math.abs(px) < 1.2 && pz > 0) continue
+      const m = new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(px, 0, pz))
+      k.box(m, 0.5 + R(i + 5) * 0.6, hh, 0.5 + R(i + 7) * 0.6, 15, 15, 1.2, [0.85, 0.85, 0.95])
+      const m2 = new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(-px * 0.7, H - 0.9 - R(i + 2) * 0.8, pz * 0.6))
+      k.box(m2, 0.35, 0.9 + R(i + 2) * 0.8, 0.35, 12, 12, 1.0, [0.9, 0.8, 1.1])
+    }
+    // 수행자가 앉던 돌 자리와 등잔(단청 띠 3)
+    const sm = new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(0, 0, -z + 1.2))
+    k.box(sm, 1.6, 0.35, 1.2, 13, 13, 1.0, [0.9, 0.9, 0.9])
+    const g = new THREE.Group(); g.add(mesh(k, kit))
+    return { b, y, W, D, H, obj: g }
+  }
   const sacred = b.kind === 'hall' || b.kind === 'tower'
   // 마루·천장
   n.quad([P(-x, 0, z), P(x, 0, z), P(x, 0, -z), P(-x, 0, -z)], W / 2.4, D / 2.4, 4, 1.0)

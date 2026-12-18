@@ -22,10 +22,7 @@ for (const s of shots) {
     const ang = s.ang ?? (Math.atan2(p.X - L.x0 - L.size / 2, p.Z - L.z0 - L.size / 2) + Math.PI)
     const back = s.back ?? (p.r + 14)
     const X = p.X - Math.sin(ang) * back, Z = p.Z - Math.cos(ang) * back
-    const l = window.__gow.locate(X, Z)
-    w.d = l.d; w.x = w.targetX = l.x
-    const th = window.__gow.frame(l.d).th, H = Math.atan2(p.X - X, -(p.Z - Z))
-    w.yaw = H - th; w.camH = H; w.walking = false
+    w.placeAt(X, Z, Math.atan2(p.X - X, -(p.Z - Z))); w.walking = false
   }, s)
   await page.waitForTimeout(2600)
   await page.evaluate(() => { document.getElementById('hint')?.classList.remove('show'); document.querySelectorAll('.toast,#toast').forEach(e => e.classList.remove('show')) })

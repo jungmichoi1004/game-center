@@ -9,7 +9,7 @@ const STOP_D = 114, GATE_D = 133
 export type PoiKind = 'temple' | 'village' | 'pavilion' | 'hermit' | 'field' | 'pond' | 'market' | 'tower' | 'shrine' | 'grove'
 export interface Poi { id: number; kind: PoiKind; name: string; X: number; Z: number; r: number; d: number; x: number }
 export interface LandPath { pts: { X: number; Z: number }[]; w: number; kind: 'road' | 'trail' }
-export type BldKind = 'hall' | 'house' | 'pavilion' | 'gatehouse' | 'tower' | 'stall' | 'pagoda'
+export type BldKind = 'hall' | 'house' | 'pavilion' | 'gatehouse' | 'tower' | 'stall' | 'pagoda' | 'cave'
 export interface Bld { kind: BldKind; X: number; Z: number; rot: number; w: number; dp: number; h: number; enter: boolean; name: string; poi: number }
 export interface Pond { X: number; Z: number; r: number }
 export interface Land { n: number; pois: Poi[]; paths: LandPath[]; blds: Bld[]; ponds: Pond[]; x0: number; z0: number; size: number; amp: number }
@@ -106,6 +106,7 @@ export function buildLand(n: number): Land {
   }
   // 건물: 곳의 종류에 따라
   const blds: Bld[] = []
+  let caveN = 0
   const B = (poi: Poi, kind: BldKind, ox: number, oz: number, rot: number, w: number, dp: number, h: number, enter: boolean, name: string) => {
     const c = Math.cos(poi.d * 0.02), s = Math.sin(poi.d * 0.02)   // 곳마다 살짝 다른 방향
     blds.push({ kind, X: poi.X + ox * c - oz * s, Z: poi.Z + ox * s + oz * c, rot: rot + poi.d * 0.02, w, dp, h, enter, name, poi: poi.id })
@@ -133,7 +134,8 @@ export function buildLand(n: number): Land {
         break
       case 'pavilion': B(p, 'pavilion', 0, 0, r(0, 3), 6, 6, 6.5, false, p.name); break
       case 'tower': B(p, 'tower', 0, 0, r(0, 3), 9, 7, 11, true, p.name); break
-      case 'hermit': B(p, 'house', 0, 0, r(0, 3), 8, 5, 5, true, p.name); break
+      case 'hermit': B(p, 'house', 0, 0, r(0, 3), 8, 5, 5, true, p.name); B(p, 'cave', r(-4, 4), -15, r(-0.4, 0.4), 12, 9, 7, true, CAVE_NAMES[caveN++ % CAVE_NAMES.length]); break
+      case 'grove': if (R() < 0.6) B(p, 'cave', r(-6, 6), r(-6, 6), r(0, 6.3), 11, 8, 6.5, true, CAVE_NAMES[caveN++ % CAVE_NAMES.length]); break
       case 'shrine': B(p, 'hall', 0, 0, r(0, 3), 6, 5, 5.5, true, p.name); break
       default: break
     }
@@ -178,6 +180,8 @@ function baseAt(X: number, Z: number) {
 /** 큰길에서 먼 땅의 실제 높이(바탕 + 언덕) */
 export function landAbs(X: number, Z: number) { return baseAt(X, Z) + landRel(X, Z) }
 
+const CAVE_NAMES = ['박쥐 동굴', '수정 동굴', '용소 굴', '반딧불 굴', '바람 굴', '옛 수행 굴']
+
 /** 점에서 선분까지 거리 */
 function segDist(X: number, Z: number, a: { X: number; Z: number }, b: { X: number; Z: number }) {
   const vx = b.X - a.X, vz = b.Z - a.Z, L2 = vx * vx + vz * vz || 1
@@ -203,6 +207,11 @@ export function landRel(X: number, Z: number) {
   for (const p of LAND.pois) {
     const q = Math.hypot(X - p.X, Z - p.Z)
     if (q < p.r + 12) h *= sstep(p.r * 0.85, p.r + 12, q)
+  }
+  // 건물(동굴 포함) 둘레도 평평하게: 문 앞에서 비탈에 막히지 않게
+  for (const b of LAND.blds) {
+    const R = Math.max(b.w, b.dp) / 2 + 2, q = Math.hypot(X - b.X, Z - b.Z)
+    if (q < R + 8) h *= sstep(R, R + 8, q)
   }
   for (const p of LAND.ponds) { const q = Math.hypot(X - p.X, Z - p.Z); if (q < p.r + 2) h -= 1.4 * (1 - sstep(p.r - 3, p.r + 2, q)) }
   return h
