@@ -71,7 +71,7 @@ const toast = page => page.evaluate(() => document.getElementById('toast').textC
   ok(await page.evaluate(() => [...document.querySelectorAll('.walker-say.show')].some(e => e.textContent)), '말을 건네면 길벗이 머리 위 말풍선으로 답한다')
   await page.screenshot({ path: `${OUT}/3_say.png` })
   // 동행
-  const near = await page.evaluate(() => window.__gow.together.nearby(30)[0].id)
+  const near = await page.evaluate(() => window.__gow.together.nearby(30).sort((a, b) => b.d - a.d)[0].id)   // v38 앞서 걷는 길벗(가까운 순으로 그려서 차례가 바뀔 수 있음)
   await page.evaluate(id => window.__v32.social.open(id), near)
   await page.tap('#btn-p-walk')
   await page.waitForFunction(() => !document.getElementById('walk-chip').classList.contains('hide'), null, { timeout: 10000 }).catch(() => {})   // v35 인연 창이 길어져 느린 에뮬레이터에서 누르기가 늦을 수 있다
