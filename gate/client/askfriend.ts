@@ -1,13 +1,14 @@
 // v29 친구에게 묻기 — 지혜를 구합니다(원본 지시서 §38~40, §52)
-//  · 공유: 카카오톡(Kakao SDK 키가 있을 때) / 휴대폰 공유창(Web Share: 카카오톡·문자·SNS) / 문자 / 링크 복사 / 문제 그림 저장
+//  · 공유(v37): 이미지로 공유(문제 그림에 QR·주소·불사의 문 소개) / 링크로 공유(친구는 따로 열리는 답 페이지 /q/<key>) / 답 페이지 보기 / 문자 / 링크 복사 / 카카오톡(키가 있을 때)
 //  · 친구는 링크를 열어 로그인 없이 답을 보낸다(ask.html). 답은 서버를 거쳐 이 화면에 2초마다 모인다
 //  · 경과 시간은 서버 시각으로 잰다 → 카카오톡으로 넘어가 있어도 시간은 계속 흐른다
 //  · 친구 답을 자동으로 제출하지 않는다. 「다수 의견으로 도전」도 그 보기를 표시만 하고, 고르는 것은 수행자다
 //  · 서버가 없는 미리보기에서는 가상의 친구 몇 명이 답한다(화면에 「미리보기」라고 밝힌다)
 import { serverOn, askCreate, askTally, askClose, getMe } from './net'
-import { WORLD1, type Shown } from './quiz'
+import { type Shown } from './quiz'
 import { assetUrl } from './assets'
-import { josa } from './worlds'
+import { WORLDS } from './worlds'
+import { drawShareCard } from './sharecard'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const CIRCLED = ['①', '②', '③', '④', '⑤']
@@ -49,8 +50,10 @@ export function createAskFriend(d: AskDeps) {
   let card: HTMLCanvasElement | null = null
 
   const nick = () => getMe()?.nickname || '한 수행자'
-  const shareText = () => `당신의 지혜가 필요합니다.\n${nick()}님이 불사의 문 앞에서 기다리고 있습니다.\n문제를 풀어 친구가 다음 세계로 나아갈 수 있도록 도와주세요.`
-  const pageUrl = (k: string, extra = '') => new URL(`ask.html?k=${encodeURIComponent(k)}${extra}`, location.href).href
+  const gateName = () => (WORLDS[d.world() - 1] ?? WORLDS[0]).gate
+  const shareText = () => `[불사의 문] 당신의 지혜가 필요합니다.\n${nick()}님이 「${gateName()}」 앞에서 기다리고 있습니다.\n링크를 열어 답을 보내 주세요. 앱 설치·가입 없이 바로 답할 수 있어요.`
+  // v37 운영: 짧은 공유 페이지 주소 /q/<key> (서버가 문제 내용을 미리보기 글에 넣어 준다) · 미리보기: ask.html 에 문제를 담아서
+  const pageUrl = (k: string, extra = '') => new URL(extra ? `ask.html?k=${encodeURIComponent(k)}${extra}` : `q/${encodeURIComponent(k)}`, location.href).href
 
   // ── 만들기 ──
   async function create(sh: Shown): Promise<Cur | null> {
@@ -63,7 +66,7 @@ export function createAskFriend(d: AskDeps) {
     // 미리보기: 문제를 링크에 담아 친구 페이지가 그대로 보여 줄 수 있게(답은 이 기기의 가상 친구가 보냄)
     const key = 'demo' + Math.random().toString(36).slice(2, 12)
     const q = sh.q, ans = sh.type === 'multi' || sh.type === 'order' ? sh.answers : [sh.answer]
-    const payload = { text: q.q, type: sh.type, field: q.field, level: q.level, choices: sh.choices, nick: nick(), gate: WORLD1.gate, worldName: WORLD1.name,
+    const payload = { text: q.q, type: sh.type, field: q.field, level: q.level, choices: sh.choices, nick: nick(), gate: gateName(), worldName: (WORLDS[d.world() - 1] ?? WORLDS[0]).name,
       answer: ans, explain: q.explain, why: q.why ? sh.order.map(i => q.why![i] ?? '') : null, refs: q.refs.map(r => r.t) }
     const t = Date.now()
     try { localStorage.setItem('gow.demoask.' + key, JSON.stringify({ payload, answers: {} })) } catch { /* */ }
@@ -170,42 +173,10 @@ export function createAskFriend(d: AskDeps) {
     $('ask-wait-title').textContent = cur.n ? '친구들이 지혜를 보태고 있습니다' : '친구들의 지혜를 기다리고 있습니다'
   }
 
-  // ── 문제 그림(이미지 저장·이미지로 공유) ──
-  const img = (src: string) => new Promise<HTMLImageElement | null>(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src })
-  function wrap(g: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, lh: number, max = 6) {
-    const lines: string[] = []; let line = ''
-    for (const ch of text) { if (g.measureText(line + ch).width > w && line) { lines.push(line); line = '' } line += ch }
-    if (line) lines.push(line)
-    if (lines.length > max) { lines.length = max; lines[max - 1] = lines[max - 1].slice(0, -1) + '…' }
-    for (const l of lines) { g.fillText(l, x, y); y += lh }
-    return y
-  }
-  async function drawCard(sh: Shown): Promise<HTMLCanvasElement> {
-    const W = 720, cv = document.createElement('canvas'); cv.width = W; cv.height = 1000
-    const g = cv.getContext('2d')!
-    const font = (w: string, s: number) => `${w} ${s}px "Noto Serif KR", "Apple SD Gothic Neo", "Malgun Gothic", serif`
-    const grd = g.createLinearGradient(0, 0, 0, 1000); grd.addColorStop(0, '#fbf3e1'); grd.addColorStop(1, '#efe0bf')
-    g.fillStyle = grd; g.fillRect(0, 0, W, 1000)
-    const [gate, monk] = await Promise.all([img(assetUrl('gate.webp')), img(assetUrl('kbow_oldmonk.webp'))])
-    if (gate) g.drawImage(gate, 40, 40, 380, 380 * gate.height / gate.width)
-    if (monk) { const fw = monk.width / 4, fh = monk.height / 2; g.drawImage(monk, fw * 3, 0, fw, fh, 470, 30, 210 * fw / fh * 1.0, 210) }
-    g.fillStyle = '#7a4a1e'; g.font = font('800', 40); g.fillText('불사의 문', 470, 290)
-    g.font = font('500', 22); g.fillStyle = '#5a4630'; g.fillText('당신의 지혜가 필요합니다', 470, 324)
-    let y = 360
-    g.fillStyle = '#2f261c'; g.font = font('700', 25)
-    y = wrap(g, `${nick()}님이 ${WORLD1.gate} 앞에서 기다리고 있습니다.`, 40, y, W - 80, 36, 2) + 12
-    g.fillStyle = 'rgba(122,74,30,.12)'; g.fillRect(40, y, W - 80, 2); y += 40
-    g.fillStyle = '#2f261c'; g.font = font('700', 29)
-    y = wrap(g, sh.q.q, 40, y, W - 80, 42, 5) + 14
-    g.font = font('500', 25)
-    sh.choices.forEach((c, i) => { g.fillStyle = '#7a4a1e'; g.fillText(sh.type === 'ox' ? (i ? 'X' : 'O') : CIRCLED[i], 44, y); g.fillStyle = '#2f261c'; y = wrap(g, c, 84, y, W - 130, 34, 2) + 8 })
-    y += 26
-    g.fillStyle = '#9a7b4f'; g.font = font('500', 21)
-    g.fillText('링크를 열어 답을 보내 주세요 · 앱 설치·가입 없이', 40, y)
-    // 내용 높이만큼만 잘라 쓴다(빈 아래쪽 없이)
-    const out = document.createElement('canvas'); out.width = W; out.height = Math.min(1000, y + 34)
-    out.getContext('2d')!.drawImage(cv, 0, 0)
-    return out
+  // ── 문제 그림(v37: 불사의 문 홍보지 겸 문제 카드 — QR·주소·게임 소개가 함께 들어간다) ──
+  function drawCard(sh: Shown) {
+    const w = WORLDS[d.world() - 1] ?? WORLDS[0]
+    return drawShareCard({ nick: nick(), gate: w.gate, worldName: w.name, field: sh.q.field, q: sh.q.q, type: sh.type, choices: sh.choices, url: cur?.url ?? location.href })
   }
 
   // ── 열기·닫기 ──
@@ -216,7 +187,6 @@ export function createAskFriend(d: AskDeps) {
     openSheet()
     $('ask-kakao').classList.toggle('hide', !__KAKAO_KEY__)
     $('ask-share').classList.toggle('hide', !navigator.share)
-    $('ask-share-label').textContent = __KAKAO_KEY__ ? '다른 앱으로 보내기' : '카카오톡·SNS로 보내기'
     if (!cur || cur.qid !== sh.q.id || cur.ended) {
       $('ask-sheet').dataset.state = 'making'
       const c = await create(sh)
@@ -231,7 +201,7 @@ export function createAskFriend(d: AskDeps) {
     $('ask-link').textContent = cur.url.replace(/&d=.*$/, '&d=…')
     void kakao()
     paint(); tick()
-    if (!card) void drawCard(sh).then(cv => { card = cv; $<HTMLImageElement>('ask-card').src = cv.toDataURL('image/jpeg', 0.85) })
+    if (!card) void drawCard(sh).then(cv => { card = cv; $<HTMLImageElement>('ask-card').src = cv.toDataURL('image/jpeg', 0.88) })
   }
   /** 문제를 풀었거나(solved) 다른 물음으로 넘어가면 닫는다 → 친구 페이지에 정답·해설이 열린다 */
   function end(solved: boolean) {
@@ -259,27 +229,32 @@ export function createAskFriend(d: AskDeps) {
     const imageUrl = new URL(assetUrl('share_card.jpg'), location.href).href
     K.Share.sendDefault({
       objectType: 'feed',
-      content: { title: '당신의 지혜가 필요합니다', description: `${nick()}님이 ${WORLD1.gate} 앞에서 기다리고 있습니다. 「${sh.q.q.slice(0, 40)}${sh.q.q.length > 40 ? '…' : ''}」`, imageUrl, imageWidth: 800, imageHeight: 420,
+      content: { title: '당신의 지혜가 필요합니다', description: `${nick()}님이 ${gateName()} 앞에서 기다리고 있습니다. 「${sh.q.q.slice(0, 40)}${sh.q.q.length > 40 ? '…' : ''}」`, imageUrl, imageWidth: 800, imageHeight: 420,
         link: { mobileWebUrl: cur.url, webUrl: cur.url } },
       buttons: [{ title: '지혜 보태기', link: { mobileWebUrl: cur.url, webUrl: cur.url } }],
     })
   })
   $('ask-share').addEventListener('click', async () => {
     if (!cur) return
-    try { await navigator.share({ title: '불사의 문 · 친구에게 묻기', text: shareText(), url: cur.url }) } catch { /* 닫음 */ }
+    try { await navigator.share({ title: '불사의 문 · 지혜를 구합니다', text: shareText(), url: cur.url }) } catch { /* 닫음 */ }
   })
   $('ask-sms').addEventListener('click', () => { if (cur) location.href = `sms:?&body=${encodeURIComponent(shareText() + '\n' + cur.url)}` })
   $('ask-copy').addEventListener('click', async () => { if (cur && await copy(cur.url)) d.toast('링크를 복사했습니다. 카카오톡 단체방이나 문자에 붙여 넣어 주세요', 3000) })
-  $('ask-img').addEventListener('click', async () => {
+  /** 이미지로 공유: 문제 그림(QR·주소 포함) + 안내 글 + 답 페이지 링크를 한 번에. 공유창이 없으면 그림 저장 + 링크 복사 */
+  async function shareImage() {
     const sh = d.shown(); if (!sh || !cur) return
     card ??= await drawCard(sh)
-    const blob = await new Promise<Blob | null>(r => card!.toBlob(r, 'image/png'))
+    const blob = await new Promise<Blob | null>(r => card!.toBlob(r, 'image/jpeg', 0.9))
     if (!blob) return
-    const file = new File([blob], '불사의문-지혜를-구합니다.png', { type: 'image/png' })
-    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: shareText() + '\n' + cur.url }); return } catch { return } }
+    const file = new File([blob], '불사의문-지혜를-구합니다.jpg', { type: 'image/jpeg' })
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: '불사의 문 · 지혜를 구합니다', text: shareText() + '\n' + cur.url }); return } catch { return } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
-    d.toast('문제 그림을 저장했습니다. 링크와 함께 보내 주세요', 2800)
-  })
+    const copied = await copy(cur.url)
+    d.toast(copied ? '문제 그림을 저장하고 링크를 복사했습니다. 그림과 링크를 함께 보내 주세요' : '문제 그림을 저장했습니다. 그림 속 QR로도 답할 수 있어요', 3200)
+  }
+  $('ask-img').addEventListener('click', () => void shareImage())
+  $('ask-card').addEventListener('click', () => void shareImage())
+  $('ask-open').addEventListener('click', () => { if (cur) window.open(cur.url, '_blank', 'noopener') })
   $('ask-major').addEventListener('click', () => { const m = majority(); if (!m) return; closeSheet(); d.suggest(m); d.toast('다수 의견을 표시했습니다. 고르는 것은 수행자님의 몫입니다', 2800) })
   $('ask-more').addEventListener('click', () => { void poll(); d.toast('조금 더 기다립니다', 1400) })
   $('ask-self').addEventListener('click', closeSheet)
