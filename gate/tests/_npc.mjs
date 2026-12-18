@@ -20,14 +20,19 @@ check(list.length >= 5, 'at least 5 people'); check(list.filter(p => p[2] !== nu
 const credit0 = await page.evaluate(() => +(localStorage.getItem('gow.credits') || localStorage.getItem('gow.credit') || 0))
 const i = list.findIndex(p => p[2] !== null)
 // 사람 앞 3m 에서 사진, 그다음 바로 옆으로
-const face = (i, back) => page.evaluate(({ i, back }) => { const w = window.__gow.world, p = w.npcs.list[i], a = 0.4, X = p.X - Math.sin(a) * back, Z = p.Z + Math.cos(a) * back; w.placeAt(X, Z, Math.atan2(p.X - X, -(p.Z - Z))) }, { i, back })
+const face = (i, back) => page.evaluate(({ i, back }) => {
+  const w = window.__gow.world, p = w.npcs.list[i]
+  const inB = (X, Z, pad) => w.land.blds.some(b => { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = X - b.X, dz = Z - b.Z, lx = dx * c + dz * s, lz = -dx * s + dz * c; return Math.abs(lx) < b.w / 2 + pad && Math.abs(lz) < b.dp / 2 + pad })
+  let a = 0.4
+  for (let k = 0; k < 16; k++) { const t = 0.4 + k * 0.39; if (!inB(p.X - Math.sin(t) * back, p.Z + Math.cos(t) * back, 1) && !inB(p.X - Math.sin(t) * (back + 5.6), p.Z + Math.cos(t) * (back + 5.6), 1)) { a = t; break } }
+  const X = p.X - Math.sin(a) * back, Z = p.Z + Math.cos(a) * back; w.placeAt(X, Z, Math.atan2(p.X - X, -(p.Z - Z))) }, { i, back })
 await face(i, 4); await page.waitForTimeout(2500)
 await page.evaluate(() => document.querySelectorAll('#hint').forEach(e => e.classList.remove('show')))
 await page.screenshot({ path: `${OUT}/1_npc.png` })
 await face(i, 2.2); await page.waitForTimeout(1500)
 const t1 = await page.evaluate(() => document.getElementById('toast').textContent)
 console.log('ask:', t1)
-check(/찾아 주겠니/.test(t1), 'request heard'); check(await page.evaluate(i => window.__gow.world.npcs.list[i].state === 1, i), 'state 1')
+check(/찾아 (주겠니|줄래)/.test(t1), 'request heard'); check(await page.evaluate(i => window.__gow.world.npcs.list[i].state === 1, i), 'state 1')
 await page.tap('#map-chip'); await page.waitForTimeout(800); await page.screenshot({ path: `${OUT}/2_map.png` }); await page.tap('#lm-close')
 // 물건 자리로
 await page.evaluate(i => { const w = window.__gow.world, it = w.npcs.list[i].item; if (it.room) { w.enterRoom(it.room); w.roomX = it.X + 1.5; w.roomZ = it.Z } else w.placeAt(it.X + 2.5, it.Z, -Math.PI / 2) }, i)
@@ -39,6 +44,6 @@ console.log('found:', t2); check(/가져다드려요/.test(t2), 'item found')
 await page.evaluate(() => { const w = window.__gow.world; if (w.room) w.leaveRoom() })
 await face(i, 1.5); await page.waitForTimeout(1500)
 const t3 = await page.evaluate(() => document.getElementById('toast').textContent)
-console.log('reward:', t3); check(/고맙구나/.test(t3), 'thanks + credit')
+console.log('reward:', t3); check(/고마워/.test(t3), 'thanks + credit')
 console.log(`ok ${ok} fail ${fail}`, errs.join(' | '))
 await browser.close()

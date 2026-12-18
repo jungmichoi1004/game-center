@@ -481,7 +481,7 @@ export function landScatter(c: Course, L: Land) {
     const kind = inPoi ? poi!.kind : 'wild'
     const y = groundAt(X, Z)
     // 나무
-    const treeP = kind === 'grove' ? 0.75 : kind === 'wild' ? (pd < 4 ? 0.18 : 0.42) : kind === 'field' || kind === 'pond' ? 0.02 : 0.08
+    const treeP = kind === 'grove' ? 0.6 : kind === 'wild' ? (pd < 5 ? 0.1 : 0.26) : kind === 'field' || kind === 'pond' ? 0.02 : 0.06
     // 구역(곳 또는 70m 칸)마다 나무·바위 디자인 16가지 중 3가지만 쓴다 → 이웃 구역과 겹치지 않게 5칸씩 건너뛴다
     const reg = inPoi ? poi!.id : 40 + Math.floor((X - L.x0) / 70) * 7 + Math.floor((Z - L.z0) / 70) * 3
     const pick3 = (base: number) => (reg * 5 + base + Math.floor(R() * 3)) % 16

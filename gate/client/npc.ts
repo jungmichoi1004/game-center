@@ -135,10 +135,10 @@ export class Npcs {
         continue
       }
       if (p.ask === null) { if (time - last > 30) { this.said.set(p, time); this.onSay?.(p.who.name, p.who.greet) } continue }
-      if (p.state === 0) { p.state = 1; this.said.set(p, time); this.onSay?.(p.who.name, `${jo(ITEMS[p.ask], '을', '를')} 잃어버렸단다… 「${p.item?.where}」 ${p.item?.room ? '안' : '쪽'}에서 본 것 같은데, 찾아 주겠니?`) }
+      if (p.state === 0) { p.state = 1; this.said.set(p, time); const kid = p.who.h < 1.2; this.onSay?.(p.who.name, `${jo(ITEMS[p.ask], '을', '를')} ${kid ? '잃어버렸어…' : '잃어버렸단다…'} 「${p.item?.where}」 ${p.item?.room ? '안' : '쪽'}에서 본 것 같은데, ${kid ? '같이 찾아 줄래?' : '찾아 주겠니?'}`) }
       else if (p.state === 1 && time - last > 25) { this.said.set(p, time); this.onSay?.(p.who.name, `${jo(ITEMS[p.ask], '은', '는')} 「${p.item?.where}」 ${p.item?.room ? '안' : '쪽'}에 있을 거야`) }
-      else if (p.state === 2) { p.state = 3; this.save(); this.onReward?.(ASK_CREDIT, `${p.who.name}: 고맙구나! 정말 고마워 · 크레딧 +${ASK_CREDIT}`) }
-      else if (p.state === 3 && time - last > 40) { this.said.set(p, time); this.onSay?.(p.who.name, '지난번엔 고마웠단다') }
+      else if (p.state === 2) { p.state = 3; this.save(); this.onReward?.(ASK_CREDIT, `${p.who.name}: ${p.who.h < 1.2 ? '와, 찾았다! 정말 고마워!' : '고맙구나! 정말 고마워'} · 크레딧 +${ASK_CREDIT}`) }
+      else if (p.state === 3 && time - last > 40) { this.said.set(p, time); this.onSay?.(p.who.name, p.who.h < 1.2 ? '지난번엔 고마웠어!' : '지난번엔 고마웠단다') }
     }
   }
 }

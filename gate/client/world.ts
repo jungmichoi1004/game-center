@@ -735,7 +735,10 @@ export class World {
       const lt = mkTex(a.img, { aniso: 2 })
       if (T.length && Rk.length) bLand.restyle(lt, course.land.map(it => {
         const li = it.li ?? 0, rock = li >= 100, L = rock ? Rk : T, uv = L[(li % 100) % L.length]
-        let h = it.h; if (!rock) h = Math.min(h, 7 / uv[4]); else h = Math.min(h, 3.4 / uv[4])
+        // 시트 안에서 그려진 키(uv[5])를 따라: 떨기나무는 작게, 큰 나무는 크게
+        const rel = uv[5] ?? 0.72, j = 0.85 + ((it.x * 7.1 + it.z * 3.3) % 1 + 1) % 1 * 0.3
+        let h = rock ? 2.4 * (rel / 0.72) * j : 8.5 * Math.pow(rel / 0.72, 2) * j
+        h = Math.min(h, (rock ? 4.2 : 7.5) / uv[4])
         return { w: h * uv[4], h, uv }
       }))
       if (a.uv.char) this.npcs.setArt(lt, a.uv.char)
