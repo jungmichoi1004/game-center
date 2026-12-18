@@ -115,13 +115,18 @@ export interface Other { id: string; d: number; x: number; stage: number; clip: 
   say?: number | null; sayAgo?: number | null; coop?: string | null; bond?: boolean }
 /** v32 나에게 온 소식 */
 export interface Inbox { id: number; from: string; name: string | null; kind: string; v: string | null; ago: number }
-export interface PresenceOut { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; bow?: boolean; world?: number; learn?: string; say?: number; coop?: string; room?: string }
+export interface PresenceOut { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; bow?: boolean; world?: number; learn?: string; say?: number; coop?: string; room?: string; lane?: number }
 /** 내 자리를 알리고 가까운 수행자들을 받는다. 서버가 없거나 끊기면 null */
-export async function presence(p: PresenceOut): Promise<{ online: number; others: Other[]; you?: string; inbox: Inbox[] } | null> {
+export interface PresenceIn { online: number; others: Other[]; you?: string; inbox: Inbox[]
+  /** v38 길 나누기: 내 길 번호·이름, 세계 전체 사람 수, 길 수, 길이 정해진 까닭, 꽉 차서 못 간 길 */
+  lane?: number; laneName?: string | null; all?: number; lanes?: number; why?: string; full?: number; fullName?: string }
+export async function presence(p: PresenceOut): Promise<PresenceIn | null> {
   if (!serverOn) return null
   const tok = await token(); if (!tok) return null
   const r = await call('POST', '/presence', p, tok)
-  return r?.ok && Array.isArray(r.others) ? { online: +r.online || 1, others: r.others as Other[], you: typeof r.you === 'string' ? r.you : undefined, inbox: Array.isArray(r.inbox) ? r.inbox as Inbox[] : [] } : null
+  return r?.ok && Array.isArray(r.others) ? { online: +r.online || 1, others: r.others as Other[], you: typeof r.you === 'string' ? r.you : undefined, inbox: Array.isArray(r.inbox) ? r.inbox as Inbox[] : [],
+    lane: typeof r.lane === 'number' ? r.lane : undefined, laneName: r.laneName ?? null, all: +r.all || undefined, lanes: +r.lanes || undefined, why: typeof r.why === 'string' ? r.why : undefined,
+    full: typeof r.full === 'number' ? r.full : undefined, fullName: typeof r.fullName === 'string' ? r.fullName : undefined } : null
 }
 
 // ── v28 인연의 가르침 ──

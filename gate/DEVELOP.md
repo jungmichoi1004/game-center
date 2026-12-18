@@ -212,7 +212,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3100/
 
 1. DB 만들기: `cd gate && npx wrangler d1 create gate-of-wisdom-db` → 나온 `database_id` 를 `wrangler.jsonc` 에 넣는다:
    `"d1_databases": [{ "binding": "DB", "database_name": "gate-of-wisdom-db", "database_id": "<id>", "migrations_dir": "migrations" }]`
-2. 표 만들기: `npx wrangler d1 migrations apply gate-of-wisdom-db --remote` (v28 부터 `0003_learn.sql`, v29 `0004`, v30 `0005_race.sql`, v32 `0006_community.sql` 포함)
+2. 표 만들기: `npx wrangler d1 migrations apply gate-of-wisdom-db --remote` (v28 부터 `0003_learn.sql`, v29 `0004`, v30 `0005_race.sql`, v32 `0006_community.sql`, v38 `0009_lanes.sql`(길 나누기·도반 모임) 포함)
 3. (회원 입장) 입장권 서명 키: `npx wrangler pages secret put GATE_TICKET_SECRET --project-name gate-of-wisdom` (32자 이상, 트레이닝센터 쪽에도 같은 값). 키 값은 화면·파일에 남기지 않는다.
 4. (v29 관리자 페이지) 관리자 키: `npx wrangler pages secret put ADMIN_KEY --project-name gate-of-wisdom` (24자 이상). `/admin.html` 에서 이 키로 들어가 문제를 승인한다.
 5. (v29 카카오톡 공유 버튼) developers.kakao.com 에서 앱을 만들고 [플랫폼 > Web] 에 사이트 도메인(예: https://gate-of-wisdom.pages.dev) 등록 → JavaScript 키를 빌드 때 넣는다: `KAKAO_JS_KEY=<키> npm run deploy`. 키가 없으면 카카오톡 버튼만 숨고, 휴대폰 공유창(카카오톡 포함)·문자·링크 복사는 그대로 된다.
