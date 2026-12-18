@@ -14,9 +14,13 @@
  *          관리자 /api/admin/*(x-admin-key = ADMIN_KEY, 24자 이상)
  *  - v30 5단계 지혜 경주: POST /api/race(방 만들기) · /race/:code/join · /start(방장) · /tick(1.5초마다 자리·방 소식) · /finish(정답 확인 후 도착) · /cheer · /again(재경주) · /leave
  *  - v32 7단계: POST /api/social(인연·동행 요청, 합장 보상) · GET /api/bonds · /bonds/:id/end · /block · /unblock · /share · /bond/event,
+ *  - v38 길 나누기: /api/presence 가 길(lane)을 정해 준다(도반 → 인연 → 북적이는 길 먼저 채우기), GET /api/lanes(세계의 길·인연·도반이 있는 곳),
+ *          도반 모임 GET·POST /api/doban · /doban/join · /doban/leave (2~6명이 늘 같은 길로)
  *  - v35 가까이 대화: /api/social kind talk_req·talk_ok·talk_no·talk_end·talk(가까이 있을 때만, 나쁜 말은 🙏) · POST /api/talk/report(사람 신고)
  *          정원 GET·POST /api/garden · /garden/gift · /garden/claim · /garden/of/:bond, POST /api/daily, 기록 경주 /record/start · /record/finish · GET /records,
  *          공동 경주대회 GET /tour · POST /tour/join · GET /tour/board, 공동 지혜의 문 POST /coop, 크레딧 연동 POST /admin/world-sync(꺼져 있음)
+ *  - v40 목소리로 이야기하기: /api/social kind voice_req·voice_ok·voice_no·voice_end(이야기가 열린 둘만) · talk_req { voice: true }(처음부터 목소리로)
+ *          GET /api/voice(켜져 있나) · POST /api/voice { op }(함께성장 일상토크와 같은 Cloudflare Realtime SFU 음성 중계, server/voice.ts)
  *  - DB 바인딩(DB)이 없으면 모든 요청에 503 server_off → 게임은 기기 저장으로 그대로 돈다.
  * 키·토큰 값은 로그에 남기지 않는다.
  */
@@ -24,8 +28,10 @@ import { Hono } from 'hono'
 import { handle } from 'hono/cloudflare-pages'
 import { QUESTIONS, WORLD_FILES, typeOf, shownAnswer, type SQ } from '../../server/bank'
 import { cleanTalk } from '../../server/words'
+import { LANE_CAP, LANE_KEEP, DOBAN_MAX, laneName } from '../../server/lanes'
+import { handleVoice, sfuReady, voiceClose, voiceOnly, pairRoom, type VoiceEnv } from '../../server/voice'
 
-interface Bindings { DB?: D1Database; GATE_TICKET_SECRET?: string; ADMIN_KEY?: string; /** v32 크레딧 연동(원브레인월드). 둘 다 있어야 켜짐 */ WORLD_CREDIT_URL?: string; WORLD_CREDIT_SECRET?: string }
+interface Bindings extends VoiceEnv { DB?: D1Database; GATE_TICKET_SECRET?: string; ADMIN_KEY?: string; /** v32 크레딧 연동(원브레인월드). 둘 다 있어야 켜짐 */ WORLD_CREDIT_URL?: string; WORLD_CREDIT_SECRET?: string }
 type Env = { Bindings: Bindings; Variables: { pid: number } }
 
 export const TICKET_AUD = 'gate'
@@ -298,7 +304,7 @@ app.post('/report', async c => {
 // ── v24 함께 걷기 ──
 const PRESENCE_LIVE_MS = 9000          // 이보다 오래 소식이 없으면 숲을 떠난 것으로 본다
 const PRESENCE_DROP_MS = 60000         // 이보다 오래된 줄은 지운다
-const PRESENCE_MAX = 6                 // 한 번에 돌려주는 다른 수행자 수(가까운 순)
+const PRESENCE_MAX = 40                // v38 한 번에 돌려주는 다른 수행자 수(가까운 순 · 먼 사람은 화면이 작고 단순하게 그림)
 const CLIPS = new Set(['walk', 'hapjang', 'sit'])
 const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null
 app.post('/presence', async c => {
@@ -315,24 +321,35 @@ app.post('/presence', async c => {
   const coop = typeof b.coop === 'string' && COOP_RE.test(b.coop) ? b.coop : null
   const say = int(b.say, 0, PHRASE_N - 1)
   const db = c.env.DB!, pid = c.get('pid'), t = now(), room = typeof b.room === 'string' && /^h[0-9a-f]{8}$/.test(b.room) ? b.room : 'w' + world
+  // v38 길 나누기: 처음 들어올 때·세계가 바뀔 때·길을 골라 옮길 때만 길을 새로 정한다(2초마다 부르므로 평소엔 그대로)
+  const wish = int(b.lane, 1, 999)
+  const cur = await db.prepare('SELECT room, lane, at FROM presence WHERE player_id = ?').bind(pid).first<{ room: string; lane: number; at: number }>()
+  let lane = cur && cur.room === room && cur.at > t - PRESENCE_DROP_MS ? cur.lane : -1, why: string | null = null, full: number | null = null
+  if (!room.startsWith('w')) lane = 0
+  else if (lane < 1 || (wish && wish !== lane)) {
+    const ch = await chooseLane(db, pid, room, t, wish, lane)
+    lane = ch.lane; why = ch.why; full = ch.full
+  }
   const p = await db.prepare('SELECT world_sub, nickname, alias FROM players WHERE id = ?').bind(pid).first<{ world_sub: string | null; nickname: string | null; alias: string | null }>()
   const name = displayName(p)
   const tag = [...crypto.getRandomValues(new Uint8Array(6))].map(v => v.toString(16).padStart(2, '0')).join('')
   await db.batch([
-    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(player_id) DO UPDATE SET room = excluded.room, d = excluded.d, x = excluded.x, stage = excluded.stage, clip = excluded.clip, moving = excluded.moving,
+    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop, lane) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(player_id) DO UPDATE SET room = excluded.room, lane = excluded.lane, d = excluded.d, x = excluded.x, stage = excluded.stage, clip = excluded.clip, moving = excluded.moving,
         char_id = excluded.char_id, name = excluded.name, bow_at = CASE WHEN ? THEN excluded.bow_at ELSE presence.bow_at END, at = excluded.at, learn = excluded.learn,
         say = CASE WHEN ? THEN excluded.say ELSE presence.say END, say_at = CASE WHEN ? THEN excluded.say_at ELSE presence.say_at END, coop = excluded.coop`)
-      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, say, say !== null ? t : null, coop, bow ? 1 : 0, say !== null ? 1 : 0, say !== null ? 1 : 0),
+      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, say, say !== null ? t : null, coop, lane, bow ? 1 : 0, say !== null ? 1 : 0, say !== null ? 1 : 0),
     db.prepare('DELETE FROM presence WHERE at < ?').bind(t - PRESENCE_DROP_MS),
   ])
   const mine = await db.prepare('SELECT tag FROM presence WHERE player_id = ?').bind(pid).first<{ tag: string }>()
   // v32 차단한 사람·나를 차단한 사람은 서로 보이지 않는다
   const rows = await db.prepare(`SELECT player_id, tag, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop FROM presence
-      WHERE room = ? AND at > ? AND player_id != ?
+      WHERE room = ? AND lane = ? AND at > ? AND player_id != ?
         AND player_id NOT IN (SELECT blocked FROM blocks WHERE pid = ?) AND player_id NOT IN (SELECT pid FROM blocks WHERE blocked = ?)
-      ORDER BY ABS(d - ?) LIMIT ?`).bind(room, t - PRESENCE_LIVE_MS, pid, pid, pid, d, PRESENCE_MAX).all<any>()
-  const cnt = await db.prepare('SELECT COUNT(*) AS n FROM presence WHERE room = ? AND at > ?').bind(room, t - PRESENCE_LIVE_MS).first<{ n: number }>()
+      ORDER BY ABS(d - ?) LIMIT ?`).bind(room, lane, t - PRESENCE_LIVE_MS, pid, pid, pid, d, PRESENCE_MAX).all<any>()
+  // v38 길마다 사람 수(내 길 = online, 세계 전체 = all)
+  const lc = (await db.prepare('SELECT lane, COUNT(*) AS n FROM presence WHERE room = ? AND at > ? GROUP BY lane').bind(room, t - PRESENCE_LIVE_MS).all<{ lane: number; n: number }>()).results ?? []
+  const cnt = { n: lc.find(r => r.lane === lane)?.n ?? 1 }, all = lc.reduce((a, r) => a + r.n, 0)
   const mates = await bondMates(db, pid)
   // v32 나에게 온 소식(인연·동행 요청, 수락, 선물). 받으면 지운다(인연 요청은 수락 확인을 위해 10분 남겨 둠)
   const inbox = await db.prepare('SELECT id, from_tag, from_name, kind, v, at FROM social_msgs WHERE to_pid = ? AND kind != ? AND at > ? ORDER BY id LIMIT 10').bind(pid, 'bond_seen', t - 120e3).all<any>()
@@ -343,14 +360,15 @@ app.post('/presence', async c => {
   ])
   return c.json({
     ok: true, now: t, online: cnt?.n ?? 1, you: mine?.tag ?? null,
+    lane, laneName: lane ? laneName(lane) : null, all, lanes: lc.length, ...(why ? { why } : {}), ...(full ? { full, fullName: laneName(full) } : {}),
     others: (rows.results ?? []).map(r => ({ id: r.tag, d: r.d, x: r.x, stage: r.stage, clip: r.clip, moving: !!r.moving, char: r.char_id, name: r.name, bowAgo: r.bow_at ? t - r.bow_at : null, age: t - r.at, learn: r.learn ?? null,
       say: r.say ?? null, sayAgo: r.say_at ? t - r.say_at : null, coop: r.coop ?? null, bond: mates.has(r.player_id) })),
     inbox: (inbox.results ?? []).map(m => ({ id: m.id, from: m.from_tag, name: m.from_name, kind: m.kind, v: m.v, ago: t - m.at })),
   })
 })
 
-// ── v29 크레딧 쓰기(§37): 1단계 힌트 5 · 2단계 힌트 10 · 문제 바꾸기 15 · v33 기념사진 100. 남은 크레딧이 모자라면 409 ──
-export const SPEND_COST: Record<string, number> = { hint1: 5, hint2: 10, swap: 15, selfie: 100 }  // v33 기념사진(첫 장은 기기에서 무료)
+// ── v29 크레딧 쓰기(§37): 1단계 힌트 5 · 2단계 힌트 10 · 문제 바꾸기 15 · v33 기념사진 50(v37). 남은 크레딧이 모자라면 409 ──
+export const SPEND_COST: Record<string, number> = { hint1: 5, hint2: 10, swap: 15, selfie: 50 }  // v33 기념사진(첫 장은 기기에서 무료)
 app.post('/spend', async c => {
   const b = await c.req.json().catch(() => null) as { id?: unknown; kind?: unknown; cost?: unknown; qid?: unknown } | null
   if (!b || typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.id) || typeof b.kind !== 'string' || !(b.kind in SPEND_COST)) return c.json({ ok: false, error: 'bad_input' }, 400)
@@ -696,16 +714,137 @@ app.post('/race/:code/leave', async c => {
 
 // ══ v32 7단계 공동체와 장기 성장(원본 지시서 §16~18 보충, §42~45, §62) ══
 const authed = async (c: any, next: () => Promise<void>) => { const p = await playerOf(c, false); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() }
-for (const r of ['/social', '/talk/report', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop']) app.use(r, authed)
+for (const r of ['/social', '/talk/report', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop', '/lanes', '/doban', '/doban/*', '/voice']) app.use(r, authed)
+
+// ══ v38 길 나누기 · 도반 모임 ══
+/** 내 도반(같은 모임) 수행자 번호 */
+async function dobanOf(db: D1Database, pid: number) {
+  const r = await db.prepare('SELECT m.pid, d.code FROM doban_members m JOIN dobans d ON d.code = m.code WHERE m.code = (SELECT code FROM doban_members WHERE pid = ?) ').bind(pid).all<{ pid: number; code: string }>()
+  const list = r.results ?? []
+  return { code: list[0]?.code ?? null, mates: list.map(x => x.pid).filter(x => x !== pid) }
+}
+/** 어느 길로 들어갈까: 고른 길(꽉 차지 않았거나 인연·도반이 있으면) → 지금 길 → 도반이 많은 길 → 인연이 많은 길 → 가장 북적이는 덜 찬 길 → 새 길 */
+async function chooseLane(db: D1Database, pid: number, room: string, t: number, wish: number | null, cur: number): Promise<{ lane: number; why: string; full: number | null }> {
+  const counts = new Map<number, number>()
+  for (const r of (await db.prepare('SELECT lane, COUNT(*) AS n FROM presence WHERE room = ? AND at > ? AND player_id != ? AND lane > 0 GROUP BY lane').bind(room, t - PRESENCE_LIVE_MS, pid).all<{ lane: number; n: number }>()).results ?? []) counts.set(r.lane, r.n)
+  const dob = await dobanOf(db, pid), bonds = await bondMates(db, pid)
+  const friends = (await db.prepare(`SELECT player_id, lane FROM presence WHERE room = ? AND at > ? AND lane > 0 AND player_id != ?
+      AND player_id NOT IN (SELECT blocked FROM blocks WHERE pid = ?) AND player_id NOT IN (SELECT pid FROM blocks WHERE blocked = ?)`)
+    .bind(room, t - PRESENCE_LIVE_MS, pid, pid, pid).all<{ player_id: number; lane: number }>()).results?.filter(r => bonds.has(r.player_id) || dob.mates.includes(r.player_id)) ?? []
+  const friendIn = (l: number) => friends.some(f => f.lane === l)
+  const n = (l: number) => counts.get(l) ?? 0
+  const ok = (l: number) => n(l) < LANE_CAP || (n(l) < LANE_CAP + LANE_KEEP && friendIn(l))
+  let full: number | null = null
+  if (wish) {
+    // 내가 있는 길도 넣어 센다(GET /lanes 의 「새 길」과 같은 셈)
+    const maxLane = Math.max(0, cur, ...counts.keys())
+    const inRange = wish <= maxLane + 1
+    if (inRange && ok(wish)) return { lane: wish, why: 'wish', full }
+    if (inRange) full = wish
+    if (cur >= 1) return { lane: cur, why: 'stay', full }
+  }
+  const best = (ids: number[]) => {
+    const m = new Map<number, number>()
+    for (const f of friends) if (ids.includes(f.player_id)) m.set(f.lane, (m.get(f.lane) ?? 0) + 1)
+    return [...m.entries()].filter(([l]) => ok(l)).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null
+  }
+  const dl = best(dob.mates); if (dl) return { lane: dl, why: 'doban', full }
+  const bl = best([...bonds]); if (bl) return { lane: bl, why: 'bond', full }
+  const fill = [...counts.entries()].filter(([, c]) => c > 0 && c < LANE_CAP).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0]
+  if (fill) return { lane: fill, why: 'fill', full }
+  let l = 1; while (n(l) >= LANE_CAP) l++
+  return { lane: l, why: n(l) ? 'fill' : 'new', full }
+}
+/** 이 세계의 길들: 사람 수 · 인연(서로 「길 위에 있음 보이기」를 켰으면 이름, 아니면 수만) · 도반 */
+app.get('/lanes', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const world = int(+(c.req.query('world') ?? 1), 1, 10) ?? 1, room = 'w' + world
+  const rows = (await db.prepare(`SELECT pr.player_id, pr.lane, pr.name, p.share_online FROM presence pr JOIN players p ON p.id = pr.player_id WHERE pr.room = ? AND pr.at > ? AND pr.lane > 0`)
+    .bind(room, t - PRESENCE_LIVE_MS).all<{ player_id: number; lane: number; name: string | null; share_online: number }>()).results ?? []
+  const me = await db.prepare('SELECT share_online FROM players WHERE id = ?').bind(pid).first<{ share_online: number }>()
+  const bonds = await bondMates(db, pid), dob = await dobanOf(db, pid)
+  const blocked = new Set(((await db.prepare('SELECT blocked AS o FROM blocks WHERE pid = ?1 UNION SELECT pid AS o FROM blocks WHERE blocked = ?1').bind(pid).all<{ o: number }>()).results ?? []).map(r => r.o))
+  const lanes = new Map<number, { n: number; name: string; count: number; bonds: number; bondNames: string[]; doban: string[] }>()
+  const L = (l: number) => { let v = lanes.get(l); if (!v) { v = { n: l, name: laneName(l), count: 0, bonds: 0, bondNames: [], doban: [] }; lanes.set(l, v) } return v }
+  let mine: number | null = null
+  for (const r of rows) {
+    if (r.player_id === pid) { mine = r.lane; L(r.lane).count++; continue }
+    const v = L(r.lane); v.count++
+    if (blocked.has(r.player_id)) continue
+    if (dob.mates.includes(r.player_id)) v.doban.push(r.name ?? '길벗')
+    else if (bonds.has(r.player_id)) { v.bonds++; if (me?.share_online && r.share_online) v.bondNames.push(r.name ?? '길벗') }
+  }
+  const list = [...lanes.values()].sort((a, b) => a.n - b.n)
+  const next = Math.max(0, ...lanes.keys()) + 1
+  return c.json({ ok: true, world, mine, cap: LANE_CAP, keep: LANE_KEEP, lanes: list.map(v => ({ ...v, open: v.count < LANE_CAP || (v.count < LANE_CAP + LANE_KEEP && (v.bonds > 0 || v.doban.length > 0)) })),
+    next: { n: next, name: laneName(next) } })
+})
+/** 내 도반 모임: 코드 · 사람들 · 지금 어느 세계 어느 길에 있나 */
+async function dobanView(db: D1Database, pid: number, t: number) {
+  const code = (await db.prepare('SELECT code FROM doban_members WHERE pid = ?').bind(pid).first<{ code: string }>())?.code
+  if (!code) return { code: null, max: DOBAN_MAX, members: [] }
+  const r = (await db.prepare(`SELECT m.pid, p.world_sub, p.nickname, p.alias, p.char_id, p.share_online, d.leader, pr.room, pr.lane, pr.at AS here_at FROM doban_members m JOIN players p ON p.id = m.pid JOIN dobans d ON d.code = m.code
+      LEFT JOIN presence pr ON pr.player_id = m.pid WHERE m.code = ? ORDER BY m.at`).bind(code).all<any>()).results ?? []
+  return { code, max: DOBAN_MAX, members: r.map(m => {
+    // 어디 있는지는 「길 위에 있음 보이기」를 켠 사람만 보인다(인연 목록과 같은 약속)
+    const here = (m.pid === pid || !!m.share_online) && m.here_at && t - m.here_at < PRESENCE_LIVE_MS && String(m.room).startsWith('w')
+    return { me: m.pid === pid, leader: m.leader === m.pid, name: displayName(m) ?? '길벗', char: m.char_id ?? 'monk',
+      world: here ? +String(m.room).slice(1) : null, lane: here && m.lane ? m.lane : null, laneName: here && m.lane ? laneName(m.lane) : null }
+  }) }
+}
+async function leaveDoban(db: D1Database, pid: number) {
+  const code = (await db.prepare('SELECT code FROM doban_members WHERE pid = ?').bind(pid).first<{ code: string }>())?.code
+  if (!code) return
+  await db.prepare('DELETE FROM doban_members WHERE pid = ?').bind(pid).run()
+  const left = await db.prepare('SELECT pid FROM doban_members WHERE code = ? ORDER BY at LIMIT 1').bind(code).first<{ pid: number }>()
+  if (!left) await db.prepare('DELETE FROM dobans WHERE code = ?').bind(code).run()
+  else await db.prepare('UPDATE dobans SET leader = ? WHERE code = ? AND leader = ?').bind(left.pid, code, pid).run()
+}
+app.get('/doban', async c => c.json({ ok: true, ...(await dobanView(c.env.DB!, c.get('pid'), now())) }))
+/** 도반 모으기: 새 모임(이미 있으면 그 모임) */
+app.post('/doban', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const has = await db.prepare('SELECT code FROM doban_members WHERE pid = ?').bind(pid).first()
+  if (!has) {
+    let code = newCode()
+    for (let i = 0; i < 5 && await db.prepare('SELECT 1 FROM dobans WHERE code = ?').bind(code).first(); i++) code = newCode()
+    await db.batch([db.prepare('INSERT INTO dobans (code, leader, at) VALUES (?, ?, ?)').bind(code, pid, t), db.prepare('INSERT INTO doban_members (pid, code, at) VALUES (?, ?, ?)').bind(pid, code, t)])
+  }
+  return c.json({ ok: true, ...(await dobanView(db, pid, t)) })
+})
+app.post('/doban/join', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const code = typeof b?.code === 'string' ? b.code.trim().toUpperCase() : ''
+  if (!codeOk(code)) return c.json({ ok: false, error: 'bad_code' }, 400)
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  // 코드 맞히기 막기: 10분에 10번까지
+  const tries = await db.prepare('SELECT COUNT(*) AS n FROM doban_tries WHERE pid = ? AND at > ?').bind(pid, t - 10 * 60e3).first<{ n: number }>().catch(() => null)
+  if ((tries?.n ?? 0) >= 10) return c.json({ ok: false, error: 'slow_down' }, 429)
+  await db.batch([db.prepare('INSERT INTO doban_tries (pid, at) VALUES (?, ?)').bind(pid, t), db.prepare('DELETE FROM doban_tries WHERE at < ?').bind(t - 3600e3)]).catch(() => {})
+  if (!await db.prepare('SELECT 1 FROM dobans WHERE code = ?').bind(code).first()) return c.json({ ok: false, error: 'no_doban' }, 404)
+  const mineNow = (await db.prepare('SELECT code FROM doban_members WHERE pid = ?').bind(pid).first<{ code: string }>())?.code
+  if (mineNow !== code) {
+    const n = (await db.prepare('SELECT COUNT(*) AS n FROM doban_members WHERE code = ?').bind(code).first<{ n: number }>())?.n ?? 0
+    if (n >= DOBAN_MAX) return c.json({ ok: false, error: 'full' }, 409)
+    await leaveDoban(db, pid)
+    await db.prepare('INSERT INTO doban_members (pid, code, at) VALUES (?, ?, ?)').bind(pid, code, t).run()
+  }
+  return c.json({ ok: true, ...(await dobanView(db, pid, t)) })
+})
+app.post('/doban/leave', async c => {
+  const db = c.env.DB!, pid = c.get('pid')
+  await leaveDoban(db, pid)
+  return c.json({ ok: true, code: null, max: DOBAN_MAX, members: [] })
+})
 
 // ── 인연 맺기 · 함께 걷기(동행) · 합장 인사 보상(§16~18) ──
-const SOCIAL_KINDS = new Set(['bond_req', 'bond_ok', 'bond_no', 'walk_req', 'walk_ok', 'walk_no', 'walk_end', 'greet', 'talk_req', 'talk_ok', 'talk_no', 'talk_end', 'talk'])
+const SOCIAL_KINDS = new Set(['bond_req', 'bond_ok', 'bond_no', 'walk_req', 'walk_ok', 'walk_no', 'walk_end', 'greet', 'talk_req', 'talk_ok', 'talk_no', 'talk_end', 'talk', 'voice_req', 'voice_ok', 'voice_no', 'voice_end'])
 // v35 가까이 대화: 말 걸기는 이만큼(m) 안에서만, 대화는 이만큼 안에 있을 때만 오간다(화면은 8m부터 흐려지고 12m에서 닫힘)
 const TALK_ASK_M = 9, TALK_KEEP_M = 14, TALK_ASK_MS = 90e3
 /** 두 사람이 같은 방에서 지금 얼마나 떨어져 있나(m). 한 사람이라도 숲에 없으면 null */
 async function gapOf(db: D1Database, a: number, b: number, t: number) {
-  const r = (await db.prepare('SELECT player_id, d, x, room FROM presence WHERE player_id IN (?, ?) AND at > ?').bind(a, b, t - PRESENCE_LIVE_MS).all<{ player_id: number; d: number; x: number; room: string }>()).results ?? []
-  if (r.length < 2 || r[0].room !== r[1].room) return null
+  const r = (await db.prepare('SELECT player_id, d, x, room, lane FROM presence WHERE player_id IN (?, ?) AND at > ?').bind(a, b, t - PRESENCE_LIVE_MS).all<{ player_id: number; d: number; x: number; room: string; lane: number }>()).results ?? []
+  if (r.length < 2 || r[0].room !== r[1].room || r[0].lane !== r[1].lane) return null
   return Math.hypot(r[0].d - r[1].d, r[0].x - r[1].x)
 }
 const SOCIAL_PER_MIN = 30
@@ -761,21 +900,26 @@ app.post('/social', async c => {
   }
   // ── v35 가까이 대화 ──
   if (kind === 'talk_req') {
+    const wantVoice = b.voice === true && sfuReady(c.env)
     const g = await gapOf(db, pid, to, t)
     if (g === null || g > TALK_ASK_M) return c.json({ ok: false, error: 'far' }, 409)
     await db.batch([
-      db.prepare("INSERT OR REPLACE INTO talks (a, b, asker, state, at, last_at) VALUES (?, ?, ?, 'ask', ?, ?)").bind(a, bb, pid, t, t),
-      db.prepare("DELETE FROM social_msgs WHERE from_pid = ? AND to_pid = ? AND kind = 'talk_req'").bind(pid, to), send('talk_req'),
+      // v40 처음부터 목소리로 청하면 voice = 1(받는 쪽 「좋아요」로 목소리까지 열림)
+      db.prepare("INSERT OR REPLACE INTO talks (a, b, asker, state, at, last_at, voice, voice_asker) VALUES (?, ?, ?, 'ask', ?, ?, ?, ?)").bind(a, bb, pid, t, t, wantVoice ? 1 : 0, wantVoice ? pid : null),
+      db.prepare("DELETE FROM social_msgs WHERE from_pid = ? AND to_pid = ? AND kind = 'talk_req'").bind(pid, to), send('talk_req', wantVoice ? 'voice' : null),
     ])
-    return c.json({ ok: true })
+    return c.json({ ok: true, voice: wantVoice })
   }
   if (kind === 'talk_ok') {
-    const r = await db.prepare("SELECT asker, at FROM talks WHERE a = ? AND b = ? AND state = 'ask'").bind(a, bb).first<{ asker: number; at: number }>()
+    const r = await db.prepare("SELECT asker, at, voice FROM talks WHERE a = ? AND b = ? AND state = 'ask'").bind(a, bb).first<{ asker: number; at: number; voice: number }>()
     if (!r || r.asker !== to || t - r.at > TALK_ASK_MS) return c.json({ ok: false, error: 'no_request' }, 409)
     const g = await gapOf(db, pid, to, t)
     if (g === null || g > TALK_KEEP_M) return c.json({ ok: false, error: 'far' }, 409)
-    await db.batch([db.prepare("UPDATE talks SET state = 'on', last_at = ? WHERE a = ? AND b = ?").bind(t, a, bb), send('talk_ok')])
-    return c.json({ ok: true })
+    // v40 목소리로 청한 것을 받으면(받는 쪽이 「글로만」을 고르지 않았으면) 목소리도 바로 열린다
+    const voice = r.voice === 1 && b.voice !== false && sfuReady(c.env)
+    if (voice) await voiceOnly(db, a, bb)
+    await db.batch([db.prepare("UPDATE talks SET state = 'on', last_at = ?, voice = ? WHERE a = ? AND b = ?").bind(t, voice ? 2 : 0, a, bb), send('talk_ok', voice ? 'voice' : null)])
+    return c.json({ ok: true, voice })
   }
   if (kind === 'talk') {
     const on = await db.prepare("SELECT 1 FROM talks WHERE a = ? AND b = ? AND state = 'on'").bind(a, bb).first()
@@ -789,7 +933,33 @@ app.post('/social', async c => {
     await db.batch([db.prepare('UPDATE talks SET last_at = ? WHERE a = ? AND b = ?').bind(t, a, bb), send('talk', v)])
     return c.json({ ok: true, v })
   }
-  if (kind === 'talk_no' || kind === 'talk_end') await db.prepare('DELETE FROM talks WHERE a = ? AND b = ?').bind(a, bb).run()
+  // ── v40 목소리로 이야기하기(이야기가 열린 둘 사이에서만) ──
+  if (kind === 'voice_req') {
+    if (!sfuReady(c.env)) return c.json({ ok: false, error: 'voice_off' }, 503)
+    const on = await db.prepare("SELECT voice FROM talks WHERE a = ? AND b = ? AND state = 'on'").bind(a, bb).first<{ voice: number }>()
+    if (!on) return c.json({ ok: false, error: 'no_talk' }, 409)
+    if (on.voice === 2) return c.json({ ok: true, voice: true })
+    await db.batch([
+      db.prepare('UPDATE talks SET voice = 1, voice_asker = ?, last_at = ? WHERE a = ? AND b = ?').bind(pid, t, a, bb),
+      db.prepare("DELETE FROM social_msgs WHERE from_pid = ? AND to_pid = ? AND kind = 'voice_req'").bind(pid, to), send('voice_req'),
+    ])
+    return c.json({ ok: true })
+  }
+  if (kind === 'voice_ok') {
+    const r = await db.prepare("SELECT voice, voice_asker FROM talks WHERE a = ? AND b = ? AND state = 'on'").bind(a, bb).first<{ voice: number; voice_asker: number | null }>()
+    if (!r || r.voice !== 1 || r.voice_asker !== to) return c.json({ ok: false, error: 'no_request' }, 409)
+    await voiceOnly(db, a, bb)
+    await db.batch([db.prepare('UPDATE talks SET voice = 2, last_at = ? WHERE a = ? AND b = ?').bind(t, a, bb), send('voice_ok')])
+    return c.json({ ok: true, voice: true })
+  }
+  if (kind === 'voice_no' || kind === 'voice_end') {
+    // 둘 사이에 이야기가 없으면 아무것도 하지 않는다(남의 음성을 끊거나 소식함을 채우지 못하게)
+    const on = await db.prepare('SELECT 1 FROM talks WHERE a = ? AND b = ?').bind(a, bb).first()
+    if (!on) return c.json({ ok: true })
+    await db.prepare('UPDATE talks SET voice = 0, voice_asker = NULL WHERE a = ? AND b = ?').bind(a, bb).run()
+    await voiceClose(db, pid, to)
+  }
+  if (kind === 'talk_no' || kind === 'talk_end') { await db.prepare('DELETE FROM talks WHERE a = ? AND b = ?').bind(a, bb).run(); await voiceClose(db, pid, to) }
   if (kind === 'bond_no') await db.prepare("DELETE FROM social_msgs WHERE kind IN ('bond_req', 'bond_seen') AND from_pid = ? AND to_pid = ?").bind(to, pid).run()
   await send(kind).run()
   return c.json({ ok: true })
@@ -799,7 +969,8 @@ app.post('/social', async c => {
 app.get('/bonds', async c => {
   const db = c.env.DB!, pid = c.get('pid'), t = now()
   const rows = await db.prepare(`SELECT bo.*, p.world_sub, p.nickname, p.alias, p.char_id, p.share_online,
-        (SELECT at FROM presence pr WHERE pr.player_id = p.id) AS here_at, (SELECT room FROM presence pr WHERE pr.player_id = p.id) AS here_room
+        (SELECT at FROM presence pr WHERE pr.player_id = p.id) AS here_at, (SELECT room FROM presence pr WHERE pr.player_id = p.id) AS here_room,
+        (SELECT lane FROM presence pr WHERE pr.player_id = p.id) AS here_lane
       FROM bonds bo JOIN players p ON p.id = CASE WHEN bo.a = ?1 THEN bo.b ELSE bo.a END WHERE bo.a = ?1 OR bo.b = ?1 ORDER BY bo.last_at DESC LIMIT 200`).bind(pid).all<any>()
   const mine = await db.prepare('SELECT share_online, alias, world_sub FROM players WHERE id = ?').bind(pid).first<any>()
   const learns = await db.prepare(`SELECT bl.bond_id, bl.tid FROM bond_learns bl JOIN bonds bo ON bo.id = bl.bond_id WHERE bo.a = ?1 OR bo.b = ?1`).bind(pid).all<{ bond_id: number; tid: string }>()
@@ -812,7 +983,8 @@ app.get('/bonds', async c => {
     const online = !!mine?.share_online && !!r.share_online && r.here_at && t - r.here_at < PRESENCE_LIVE_MS
     return { id: r.id, name: displayName(r) ?? '길벗', char: r.char_id ?? 'monk', since: r.since, walkS: r.walk_s, learns: r.learns, meditates: r.meditates, helps: r.helps,
       giftsOut: iAmA ? r.gifts_ab : r.gifts_ba, giftsIn: iAmA ? r.gifts_ba : r.gifts_ab, tids: tids.get(r.id) ?? [],
-      online: online ? (String(r.here_room).startsWith('w') ? +String(r.here_room).slice(1) : 0) : null }
+      online: online ? (String(r.here_room).startsWith('w') ? +String(r.here_room).slice(1) : 0) : null,
+      lane: online && r.here_lane ? r.here_lane : null, laneName: online && r.here_lane ? laneName(r.here_lane) : null }
   })
   return c.json({ ok: true, share: !!mine?.share_online, alias: mine?.world_sub ? null : mine?.alias ?? null, bonds,
     blocked: (blocked.results ?? []).map(r => ({ id: r.blocked, name: r.name ?? '길벗', at: r.at })) })
@@ -841,10 +1013,23 @@ app.post('/block', async c => {
     db.prepare('DELETE FROM bond_learns WHERE bond_id = ?').bind(bond?.id ?? 0),
     db.prepare('DELETE FROM social_msgs WHERE (from_pid = ? AND to_pid = ?) OR (from_pid = ? AND to_pid = ?)').bind(pid, other, other, pid),
     db.prepare('DELETE FROM talks WHERE a = ? AND b = ?').bind(a, bb),
+    db.prepare('DELETE FROM voice_members WHERE pid IN (?, ?) AND room = ?').bind(pid, other, pairRoom(pid, other)),
   ])
   return c.json({ ok: true })
 })
 /** v35 신고: 길에서 보이던 사람(tag)과 그 사람이 한 말. 관리자가 살펴본다 */
+// ── v40 목소리 중계(함께성장 일상토크와 같은 Cloudflare Realtime SFU) ──
+app.get('/voice', c => c.json({ ok: true, ready: sfuReady(c.env) }))
+app.post('/voice', async c => {
+  const b = await c.req.json().catch(() => null)
+  try {
+    // 화면이 보낸 이야기 상대(임시 번호)로 방을 정한다
+    const partner = b && typeof b === 'object' && 'with' in b ? await pidOfTag(c.env.DB!, (b as any).with, now()) : null
+    const r = await handleVoice(c.env, c.env.DB!, c.get('pid'), b, partner)
+    return c.json(r.body, r.status as 200)
+  } catch { return c.json({ ok: false, error: 'sfu' }, 502) }
+})
+
 app.post('/talk/report', async c => {
   const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
   const db = c.env.DB!, pid = c.get('pid'), t = now()

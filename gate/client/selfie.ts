@@ -3,7 +3,7 @@
 // v33.1 (주인 휴대폰 의견): 보정 슬라이더 5개 → 얼굴 3장(원본·자연스럽게·화사하게) 중 고르기, 사진을 크게 놓고 주변 사람 지우기(누르기·문지르기·되돌리기), 큰 버튼
 // - 사진은 이 기기 안에서만 쓴다. 저장·전송 없음(받는 것은 MediaPipe 도구·모델 파일뿐).
 // - 내 모습 오리기 = MediaPipe 셀카 분리(selfie_segmenter), 얼굴 보정 = beautify.ts(WebGL).
-// - 첫 장은 무료, 그다음부터 완성할 때마다 게임 크레딧 100(credits.ts COST.selfie, 서버 SPEND_COST.selfie).
+// - 첫 장은 무료, 그다음부터 완성할 때마다 게임 크레딧 50(credits.ts COST.selfie, 서버 SPEND_COST.selfie).
 // - 배경은 BGS 목록에 그림만 더하면 늘어난다(지금은 천불암 하나).
 import { assetUrl } from './assets'
 import { CHARS } from './chars'
@@ -534,7 +534,7 @@ export function setupSelfie() {
   $('sf-back').addEventListener('click', () => go(3))
   $('sf-tidy-ok').addEventListener('click', () => { renderMe(); sel = items.find(i => i.kind === 'me') ?? null; go(4) })
 
-  // ── ⑤ 완성(첫 장 무료, 그다음 100 크레딧) ──
+  // ── ⑤ 완성(첫 장 무료, 그다음 50 크레딧) ──
   const freeLeft = () => !localStorage.getItem(FREE_KEY)
   const makeLabel = () => { $('sf-make').innerHTML = freeLeft() ? '완성하기<small>첫 장은 무료</small>' : `완성하기 · ${COST.selfie}<small>불사의 문 크레딧 ${totalCredit()}</small>` }
   let doneUrl = '', doneBlob: Blob | null = null

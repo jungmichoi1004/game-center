@@ -263,7 +263,7 @@ cd dist && npx wrangler pages deploy . --project-name gate-of-wisdom --branch ma
 ## v33 입장 전 아바타와 기념사진 (2026-12-17)
 - 처음 「여행 시작」을 누르면 한 번 권함(타이틀 「기념사진」 버튼으로 언제든). ① 배경 고르기(지금은 천불암 하나, `selfie.ts BGS` 에 그림 한 줄 더하면 늘어남) → ② 같이 찍을 친구(아이 12명 + 단호스님, 최대 2명) → ③ 찍기(앞 카메라 실시간 합성 · 앨범 · 3초 타이머) → ④ 자리 맞추기(끌기·두 손가락 크기·좌우 뒤집기·앞/뒤) + 얼굴 보정(피부 매끈·화사하게·얼굴 갸름·눈 크게·노을빛) → ⑤ 완성(액자·「불사의 문 · 천불암」 도장, 저장·보내기·들어가기).
 - 사진은 기기 안에서만: 내 모습 오리기 = MediaPipe 셀카 분리(selfie_segmenter, 처음 쓸 때 CDN 에서 받음), 얼굴 점 = MediaPipe 얼굴 점, 보정 = `client/beautify.ts`(WebGL, GPUPixel 방식 참고). 도구를 못 받으면 사진 액자로 넣음.
-- 크레딧: 첫 장 무료, 그다음부터 완성할 때마다 게임 크레딧 100(`COST.selfie`, 서버 `SPEND_COST.selfie`). 모자라면 완성되지 않고 안내.
+- 크레딧: 첫 장 무료, 그다음부터 완성할 때마다 게임 크레딧 50(`COST.selfie`, 서버 `SPEND_COST.selfie`). 모자라면 완성되지 않고 안내.
 - 그림: `assets-src/build_selfie.py` → `pose_{아이}.webp`·`pose_danho.webp`(정면 전신), `selfie_bg.webp`(천불암 배경). 시험 `tests/selfie.mjs`(에뮬레이터 30/30, 가짜 카메라 포함).
 
 ## v35 가까이서 합장하고 대화하기 (2026-12-18, 혜화 님 아이디어)

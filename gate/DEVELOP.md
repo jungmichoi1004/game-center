@@ -212,12 +212,16 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3100/
 
 1. DB 만들기: `cd gate && npx wrangler d1 create gate-of-wisdom-db` → 나온 `database_id` 를 `wrangler.jsonc` 에 넣는다:
    `"d1_databases": [{ "binding": "DB", "database_name": "gate-of-wisdom-db", "database_id": "<id>", "migrations_dir": "migrations" }]`
-2. 표 만들기: `npx wrangler d1 migrations apply gate-of-wisdom-db --remote` (v28 부터 `0003_learn.sql`, v29 `0004`, v30 `0005_race.sql`, v32 `0006_community.sql` 포함)
+2. 표 만들기: `npx wrangler d1 migrations apply gate-of-wisdom-db --remote` (v28 부터 `0003_learn.sql`, v29 `0004`, v30 `0005_race.sql`, v32 `0006_community.sql`, v38 `0009_lanes.sql`(길 나누기·도반 모임), v40 `0010_voice.sql`(목소리로 이야기하기), `0011_doban_tries.sql`(도반 코드 맞히기 막기) 포함)
 3. (회원 입장) 입장권 서명 키: `npx wrangler pages secret put GATE_TICKET_SECRET --project-name gate-of-wisdom` (32자 이상, 트레이닝센터 쪽에도 같은 값). 키 값은 화면·파일에 남기지 않는다.
 4. (v29 관리자 페이지) 관리자 키: `npx wrangler pages secret put ADMIN_KEY --project-name gate-of-wisdom` (24자 이상). `/admin.html` 에서 이 키로 들어가 문제를 승인한다.
 5. (v29 카카오톡 공유 버튼) developers.kakao.com 에서 앱을 만들고 [플랫폼 > Web] 에 사이트 도메인(예: https://gate-of-wisdom.pages.dev) 등록 → JavaScript 키를 빌드 때 넣는다: `KAKAO_JS_KEY=<키> npm run deploy`. 키가 없으면 카카오톡 버튼만 숨고, 휴대폰 공유창(카카오톡 포함)·문자·링크 복사는 그대로 된다.
 6. (v32 원브레인월드 크레딧 연동, 대표님·월드 합의 뒤에만) `WORLD_CREDIT_URL`(https, 월드가 정한 받는 주소)·`WORLD_CREDIT_SECRET`(32자 이상, 월드와 같은 값)을 `pages secret put` 으로 넣는다. 없으면 `/api/admin/world-sync` 는 503 `world_sync_off`. 보낼 때 본문 HMAC-SHA256 을 `x-gate-signature` 머리글에 붙이고, 한 사람 하루 50 까지.
-7. 배포는 지금처럼 대표님 승인 후 `npm run deploy`.
+7. (v40 목소리로 이야기하기) 함께성장 일상토크와 같은 Cloudflare Realtime 을 쓴다. Cloudflare 대시보드 [Realtime] 에서
+   SFU 앱과 TURN 키를 만든 뒤(함께성장 것을 같이 써도 되고, 불사의 문 것을 따로 만들어도 된다) 네 값을 `pages secret put` 으로 넣는다:
+   `SFU_APP_ID`·`SFU_APP_SECRET`(없으면 목소리 단추가 숨고 글·인사말 대화만), `SFU_TURN_KEY_ID`·`SFU_TURN_KEY_SECRET`(막힌 망에서도 잇기).
+   소리는 저장하지 않는다. 시험: `tests/voice-api.mjs`(가짜 SFU `tests/_fake-sfu.mjs`), 진짜 소리 `tests/voice-two.mjs`(werift SFU `tests/_werift-sfu.mjs`), 화면 `tests/voice.mjs`.
+8. 배포는 지금처럼 대표님 승인 후 `npm run deploy`.
 
 로컬 시험: `/tmp/gtest` 처럼 dist·functions·migrations 를 복사하고 가짜 id 로 wrangler.jsonc 를 만든 뒤
 `npx wrangler d1 migrations apply gate-of-wisdom-db --local` → `npx wrangler pages dev dist --port 3200` →

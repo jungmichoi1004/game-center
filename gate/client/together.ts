@@ -9,6 +9,8 @@ import { toWorld, walkY } from './track'
 import { loadChar, charCfg, CHARS, loadFront } from './chars'
 import { presence, serverOn, type Other, type Inbox } from './net'
 import { WALK_SPEED } from './world'
+import { Crowd } from './crowd'
+import { laneName } from '../server/lanes'
 
 type Clips = Record<'walk' | 'hapjang' | 'sit', HTMLImageElement>
 export interface Me { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; world?: number }
@@ -43,6 +45,8 @@ const GREET_WINDOW = 8000
 export const BOW_NEAR_M = 3
 const SHOW_M = 45          // 이보다 멀면 안 그림
 const qs = new URLSearchParams(location.search)
+/** v38 미리보기에서 북적이는 길(먼 길벗 여럿)도 보여 준다(시험 주소 ?together=demo 에서는 ?crowd=demo 일 때만) */
+export const crowdDemo = qs.get('crowd') === 'demo' || (qs.get('crowd') !== '0' && /claudeusercontent|claude\.ai|claude\.site/.test(location.hostname))
 export const demoOn = qs.get('together') === 'demo' || (!serverOn && qs.get('together') !== '0' && /claudeusercontent|claude\.ai|claude\.site/.test(location.hostname))
 
 export class Together {
@@ -73,7 +77,20 @@ export class Together {
   onNear?: (name: string) => void
   /** 숲에 있는 사람 수가 바뀔 때(나 포함) */
   onCount?: (n: number) => void
-  private bots: { id: string; char: string; name: string; d: number; x: number; v: number; bowAt: number; sit: number; wait?: number; learn?: string | null; say?: number; sayAt?: number; coop?: string | null; follow?: boolean }[] = []
+  private bots: { id: string; char: string; name: string; d: number; x: number; v: number; bowAt: number; sit: number; wait?: number; learn?: string | null; say?: number; sayAt?: number; coop?: string | null; follow?: boolean; crowd?: boolean; lamp?: boolean }[] = []
+  /** v38 먼 사람은 작고 단순하게(Crowd) · 가까운 max 명만 또렷하게 */
+  readonly crowd: Crowd
+  /** v38 늘 또렷하게 그릴 사람(동행·대화 상대) */
+  pinned?: () => (string | null | undefined)[]
+  /** v38 길 나누기: 지금 길 번호·이름 · 세계 전체 사람 수 · 다음 소식에 실어 보낼 「이 길로 옮기기」 */
+  lane = 0
+  laneName: string | null = null
+  all = 0
+  lanesN = 0
+  private laneWish: number | null = null
+  /** v38 길이 정해지거나 바뀌었을 때(why: new·fill·bond·doban·wish·stay, full: 꽉 차서 못 간 길) */
+  onLane?: (o: { lane: number; name: string; why: string | null; full: string | null }) => void
+
   /** v32 이름표를 눌렀을 때(인연 창) · 나에게 온 소식 · 보낼 말 · 공동 지혜의 문 상태 · 방(숨은 세계) · 인연인 미리보기 길벗 */
   onPick?: (id: string) => void
   onInbox?: (list: Inbox[]) => void
@@ -83,8 +100,9 @@ export class Together {
   demoBonds = new Set<string>()
 
   constructor(scene: THREE.Scene, private camera: THREE.Camera, private monk: Clips, private aniso: number,
-              private me: () => Me, private layer: HTMLElement, private max = 4, private shadow = true) {
+              private me: () => Me, private layer: HTMLElement, private max = 4, private shadow = true, crowdMax = 36) {
     scene.add(this.group)
+    this.crowd = new Crowd(scene, monk.walk, crowdMax)
   }
   /** v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자를 그린다 */
   source: (() => Other[]) | null = null
@@ -98,12 +116,44 @@ export class Together {
         { id: 'demo1', char: 'hanbok', name: '', d: m.d + 9, x: -0.7, v: 0.55, bowAt: 0, sit: 0 },
         { id: 'demo2', char: 'scholar', name: '', d: m.d - 5, x: 0.8, v: 0.95, bowAt: 0, sit: 0 },
       ]
+      if (crowdDemo) this.demoCrowd(this.demoLaneN(1))
+      this.setLane(1, 'new', null)
     }
     void this.tick()
     this.timer = window.setInterval(() => void this.tick(), SEND_MS)
   }
-  stop() { clearInterval(this.timer); for (const id of [...this.walkers.keys()]) this.drop(id) }
-  setLimits(max: number, shadow: boolean) { this.max = max; this.shadow = shadow }
+  stop() { clearInterval(this.timer); for (const id of [...this.walkers.keys()]) this.drop(id); this.crowd.clear() }
+  setLimits(max: number, shadow: boolean, crowdMax?: number) { this.max = max; this.shadow = shadow; if (crowdMax !== undefined) this.crowd.max = crowdMax }
+
+  // ── v38 길 나누기 ──
+  /** 「이 길로 옮기기」: 다음 소식에 실어 보내고, 서버가 정해 준 길로 바뀐다 */
+  switchLane(n: number) {
+    if (this.bots.length) {   // 미리보기: 길마다 다른 길벗들
+      const full = this.demoLaneN(n) >= 40 && n !== 1
+      if (full) { this.onLane?.({ lane: this.lane, name: this.laneName ?? '', why: 'stay', full: laneName(n) }); return }
+      this.bots = this.bots.filter(b => !b.crowd)
+      if (crowdDemo) this.demoCrowd(this.demoLaneN(n))
+      this.setLane(n, 'wish', null); this.applyBots(); return
+    }
+    this.laneWish = n; void this.tick()
+  }
+  private setLane(n: number, why: string | null, full: string | null) {
+    const changed = n !== this.lane
+    this.lane = n; this.laneName = n ? laneName(n) : null
+    if (changed || full) {
+      if (changed) { for (const id of [...this.walkers.keys()]) this.drop(id); this.crowd.clear() }
+      this.onLane?.({ lane: n, name: this.laneName ?? '', why, full })
+    }
+  }
+  /** 미리보기 길마다 사람 수(연꽃길은 북적, 다른 길은 조금) */
+  demoLaneN(n: number) { return [0, 28, 12, 41, 5][n] ?? 0 }
+  private demoCrowd(n: number) {
+    const m = this.me(), ids = CHARS.map(c => c.id)
+    for (let i = 0; i < Math.max(0, n - 3); i++) {
+      const r = (k: number) => { const v = Math.sin((i + 1) * 12.9898 * k + n * 7.1) * 43758.5453; return v - Math.floor(v) }
+      this.bots.push({ id: `c${n}_${i}`, char: ids[Math.floor(r(1) * ids.length)], name: '', d: Math.max(2, m.d - 25 + r(2) * 95), x: (r(3) - 0.5) * 2.4, v: 0.45 + r(4) * 0.7, bowAt: 0, sit: r(5) < 0.15 ? 6 + r(6) * 20 : 0, crowd: true, lamp: n === 28 && i < 2 })
+    }
+  }
 
   /** 내가 합장했을 때(합장 버튼) */
   bow() {
@@ -127,9 +177,14 @@ export class Together {
       if (this.source) { this.apply(this.source()); return }
       if (this.bots.length) { this.applyBots(); return }
       const say = this.sayToSend; this.sayToSend = null
+      const wish = this.laneWish
       const r = await presence({ ...m, d: +m.d.toFixed(2), x: +m.x.toFixed(2), ...(bow ? { bow: true } : {}), ...(this.learn ? { learn: this.learn } : {}),
-        ...(say !== null ? { say } : {}), ...(this.coop ? { coop: this.coop } : {}), ...(this.room ? { room: this.room } : {}) })
+        ...(say !== null ? { say } : {}), ...(this.coop ? { coop: this.coop } : {}), ...(this.room ? { room: this.room } : {}), ...(wish ? { lane: wish } : {}) })
       if (!r) { if (bow) this.bowToSend = true; if (say !== null) this.sayToSend = say; return }
+      // 보낸 바람만 지운다(요청 중에 새로 고른 길은 다음 번에 보냄)
+      if (this.laneWish === wish) this.laneWish = null
+      this.all = r.all ?? r.online; this.lanesN = r.lanes ?? 1
+      if (typeof r.lane === 'number' && (r.lane !== this.lane || r.full)) this.setLane(r.lane, r.why ?? null, r.fullName ?? null)
       if (r.inbox.length) this.onInbox?.(r.inbox)
       if (r.you) this.myTag = r.you
       if (r.online !== this.online) { this.online = r.online; this.onCount?.(r.online) }
@@ -140,15 +195,27 @@ export class Together {
   private applyBots() {
     const now = Date.now()
     const list: Other[] = this.bots.map(b => ({ id: b.id, d: b.d, x: b.x, stage: 1, clip: b.sit > 0 ? 'sit' : 'walk', moving: b.v > 0 && b.sit <= 0, char: b.char, name: null, bowAgo: b.bowAt ? now - b.bowAt : null, age: 0, learn: b.learn ?? null,
-      say: b.say ?? null, sayAgo: b.sayAt ? now - b.sayAt : null, coop: b.coop ?? null, bond: this.demoBonds.has(b.id) }))
-    if (this.online !== 3) { this.online = 3; this.onCount?.(3) }
+      say: b.say ?? null, sayAgo: b.sayAt ? now - b.sayAt : null, coop: b.coop ?? null, bond: this.demoBonds.has(b.id) || !!b.lamp }))
+    const n = this.bots.length + 1
+    this.all = n + 20; this.lanesN = 4
+    if (this.online !== n) { this.online = n; this.onCount?.(n) }
     this.apply(list)
   }
 
-  private apply(list: Other[]) {
+  private apply(all: Other[]) {
     const t = performance.now()
+    // v38 가까운 max 명만 또렷하게, 나머지는 작고 단순하게(Crowd). 이미 또렷한 사람은 조금 멀어져도 그대로(자주 바뀌지 않게)
+    const m0 = this.me(), dist = (o: Other) => Math.hypot(o.d - m0.d, o.x - m0.x)
+    const valid = all.filter(o => typeof o.id === 'string' && Number.isFinite(o.d) && Number.isFinite(o.x)).sort((a, b) => dist(a) - dist(b))
+    const pin = new Set((this.pinned?.() ?? []).filter(Boolean) as string[])
+    const near = new Set<string>()
+    for (const o of valid) if (pin.has(o.id) && near.size < this.max) near.add(o.id)
+    valid.forEach((o, i) => { if (near.size < this.max && this.walkers.has(o.id) && i < this.max + 2) near.add(o.id) })
+    for (const o of valid) { if (near.size >= this.max) break; near.add(o.id) }
+    for (const id of [...this.walkers.keys()]) if (!near.has(id) && valid.some(o => o.id === id)) this.drop(id)
+    this.crowd.set(valid.filter(o => !near.has(o.id)))
+    const list = valid.filter(o => near.has(o.id))
     for (const o of list) {
-      if (typeof o.id !== 'string' || !Number.isFinite(o.d) || !Number.isFinite(o.x)) continue
       let w: Walker | null | undefined = this.walkers.get(o.id)
       if (!w) w = this.add(o)
       if (!w) continue
@@ -239,6 +306,13 @@ export class Together {
   update(dt: number, w0: number, h0: number) {
     const m = this.me()
     for (const b of this.bots) {
+      // v38 미리보기의 먼 길벗들: 제 빠르기로 걷다가 길 끝에 닿으면 내 뒤에서 다시 걷는다
+      if (b.crowd) {
+        if (b.sit > 0) { b.sit -= dt; continue }
+        b.d += WALK_SPEED * b.v * dt
+        if (b.d > 118 || b.d < m.d - 40) { b.d = Math.max(2, m.d - 30 - Math.random() * 10); if (Math.random() < 0.2) b.sit = 8 + Math.random() * 12 }
+        continue
+      }
       // 미리보기 길벗: 내 앞뒤에서 천천히 걷고, 가끔 쉬어 앉는다
       if (b.sit > 0) { b.sit -= dt; continue }
       // v35 이야기하는 길벗은 내 곁(조금 앞)에서 함께 걷는다
@@ -250,6 +324,7 @@ export class Together {
       b.d = Math.min(118, b.d + sp * dt)
       if (b.d >= 118) b.v = 0
     }
+    this.crowd.update(dt, m.d)
     let i = 0
     const half = 0.5
     for (const w of this.walkers.values()) {
@@ -300,10 +375,10 @@ export class Together {
   private held = false
   botsSit(d: number) {
     this.held = true
-    this.bots.forEach((b, i) => { b.d = d + (i ? 0.5 : 0.8); b.x = i ? -0.8 : 0.8; b.sit = 1e6 })   // 뒷모습 화면(좁은 세로 화면) 안에 보이게 내 양옆 조금 앞
+    this.bots.filter(b => !b.crowd).forEach((b, i) => { b.d = d + (i ? 0.5 : 0.8); b.x = i ? -0.8 : 0.8; b.sit = 1e6 })   // 뒷모습 화면(좁은 세로 화면) 안에 보이게 내 양옆 조금 앞
     if (this.bots.length) this.applyBots()
   }
-  botsRelease() { this.held = false; this.bots.forEach(b => { b.sit = 0; b.learn = null }); if (this.bots.length) this.applyBots() }
+  botsRelease() { this.held = false; this.bots.filter(b => !b.crowd).forEach(b => { b.sit = 0; b.learn = null }); if (this.bots.length) this.applyBots() }
   botLearn(id: string, v: string | null) { const b = this.bots.find(x => x.id === id); if (b) { b.learn = v; this.applyBots() } }
   // ── v32 인연 ──
   /** 머리 위 정형 말 보내기(다음 소식에 실림) */
@@ -315,7 +390,7 @@ export class Together {
   botCoop(id: string, v: string | null) { const b = this.bots.find(x => x.id === id); if (b) { b.coop = v; this.applyBots() } }
   setDemoBond(id: string, on: boolean) { if (on) this.demoBonds.add(id); else this.demoBonds.delete(id); if (this.bots.length) this.applyBots() }
   /** 미리보기 길벗을 내 곁으로(공동 지혜의 문) */
-  botsNear(d: number) { this.bots.forEach((b, i) => { b.d = d + (i ? -1.2 : 1.6); b.sit = 0 }); if (this.bots.length) this.applyBots() }
+  botsNear(d: number) { this.bots.filter(b => !b.crowd).forEach((b, i) => { b.d = d + (i ? -1.2 : 1.6); b.sit = 0 }); if (this.bots.length) this.applyBots() }
   // ── v35 가까이 대화 ──
   /** 이름표·말풍선을 길게 눌렀을 때(신고·차단) */
   onLongPress?: (id: string) => void

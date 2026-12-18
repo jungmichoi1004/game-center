@@ -1,13 +1,13 @@
 // v29 크레딧 쓰기·지혜의 등불(원본 지시서 §37)
 //   직접 풀기 무료 · 1단계 힌트 5 · 2단계 힌트 10 · 친구에게 묻기 무료 · 문제 바꾸기 15 · 오답은 크레딧 대신 시간
-//   v33 아바타 기념사진: 첫 장 무료, 그다음부터 한 장에 100
+//   v33 아바타 기념사진: 첫 장 무료, 그다음부터 한 장에 50 (v37: 100 → 50)
 //   지혜의 등불이 있으면 힌트 하나를 크레딧 없이 본다. 처음에 2개, 여정을 마칠 때마다 1개(최대 5개).
 //   크레딧이 없어도 친구에게 묻거나, 앉아 숨 고른 뒤 보충 학습으로 새 물음을 받아 계속 갈 수 있다.
 // 쓴 기록은 기기에 먼저 담고(net.ts 가 서버로 보냄), 서버는 남은 크레딧을 다시 확인해 장부에 적는다.
 import { getMe, pendingCredit, sendSpend, pendingSpend } from './net'
 import { ITEM_INFO } from './items'
 
-export const COST = { hint1: 5, hint2: 10, swap: 15, selfie: 100 } as const
+export const COST = { hint1: 5, hint2: 10, swap: 15, selfie: 50 } as const
 export type SpendKind = keyof typeof COST
 const CKEY = 'gow.credits', SPENT = 'gow.spent', LAMPS = 'gow.lamps'
 const MAX_LAMPS = 5, START_LAMPS = 2

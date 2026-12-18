@@ -1,4 +1,4 @@
-// v33 아바타 기념사진 점검(에뮬레이터): 6단계 화면, 앨범 사진 오리기·얼굴 점·얼굴 고르기, 사람 지우기(누르기·붓·되돌리기), 첫 장 무료·100 크레딧, 카메라(가짜 장치), 도구 없이도 동작
+// v33 아바타 기념사진 점검(에뮬레이터): 6단계 화면, 앨범 사진 오리기·얼굴 점·얼굴 고르기, 사람 지우기(누르기·붓·되돌리기), 첫 장 무료·50 크레딧, 카메라(가짜 장치), 도구 없이도 동작
 //   TWO=두 사람이 떨어져 찍힌 사진(있으면 사람 지우기 점검)
 // 쓰는 법: dist 를 띄운 뒤 BASE=http://localhost:3101/ CHROME=... MP_DIR=/tmp/mp PHOTO=/tmp/person.jpg VIDEO=/tmp/person.y4m node tests/selfie.mjs
 //   MP_DIR: @mediapipe/tasks-vision@0.10.14 패키지(package/) + models/(selfie_segmenter.tflite, face_landmarker.task). 없으면 CDN 을 그대로 쓴다.
@@ -119,13 +119,13 @@ async function album(page, file = PHOTO) {
     await album(page)
     await click(page, '#sf-tidy-ok'); await page.waitForFunction(() => window.__selfie.step === 4)
     const lab = await page.textContent('#sf-make')
-    ok(lab.includes('100') && lab.includes('불사의 문 크레딧 0'), `두 번째부터 「100 · 불사의 문 크레딧 N」 표시 (${lab})`)
+    ok(lab.includes('50') && lab.includes('불사의 문 크레딧 0'), `두 번째부터 「50 · 불사의 문 크레딧 N」 표시 (${lab})`)
     await click(page, '#sf-make'); await page.waitForTimeout(400)
     ok((await st(page)).step === 4 && (await page.textContent('#sf-msg')).includes('모자라') && (await page.textContent('#sf-msg')).includes('트레이닝센터'), '크레딧이 모자라면 완성되지 않고 「트레이닝센터 크레딧과는 따로」 안내')
     await page.screenshot({ path: `${SHOTS}/5b-모자람.png` })
-    await page.evaluate(() => localStorage.setItem('gow.credits', '150'))
+    await page.evaluate(() => localStorage.setItem('gow.credits', '80'))
     await click(page, '#sf-make'); await page.waitForFunction(() => window.__selfie.step === 5, null, { timeout: 10000 })
-    ok(await page.evaluate(() => localStorage.getItem('gow.spent')) === '100', '크레딧 150 → 100 쓰고 완성')
+    ok(await page.evaluate(() => localStorage.getItem('gow.spent')) === '50', '크레딧 80 → 50 쓰고 완성')
     await click(page, '#sf-enter')
     await page.waitForFunction(() => document.getElementById('title').classList.contains('hide'), null, { timeout: 30000 })
     ok(true, '「불사의 문 들어가기」 → 여행 시작')

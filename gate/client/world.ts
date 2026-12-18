@@ -728,7 +728,7 @@ export class World {
     this.tier = t; this.cfg = TIERS[t]
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.cfg.pr))
     for (const b of this.batches) { b.setDensity(this.cfg.density); b.setFar(this.cfg.far); b.setSoft(t !== 'low') }
-    const fog = this.scene.fog as THREE.Fog; fog.near = this.cfg.far * 0.3; fog.far = this.cfg.far + 12
+    const fog = this.scene.fog as THREE.Fog; fog.near = this.cfg.far * 0.5; fog.far = this.cfg.far + 12   // v39 혜화 님 「흐릿하다」: 안개는 먼 곳에서만(0.3 → 0.5)
   }
 
   resize(w: number, h: number) {
@@ -1004,7 +1004,7 @@ export class World {
     this.life.update(dt, this.time, this.d, this.camera)   // 카메라가 자리 잡은 뒤(학이 시선 앞에 나타나도록)
     // v19 안개: 계곡·대숲·전나무 숲·연못에서 짙게, 꽃길·마당은 엷게
     const mz = ZONES[Math.max(0, zoneIndex(this.d))].name
-    this.mist.update(dt, this.d, this.tier === 'low' ? 0 : MIST_DENS[mz] ?? 0.4, (this.scene.fog as THREE.Fog).color)   // 화질 낮음에서는 안개를 끈다(draw call 아끼기)
+    this.mist.update(dt, this.d, this.tier === 'low' ? 0 : (MIST_DENS[mz] ?? 0.4) * 0.5, (this.scene.fog as THREE.Fog).color)   // 화질 낮음에서는 안개를 끈다(draw call 아끼기)
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
     this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))
     this.keeper.update(dt, this.camera.position)
