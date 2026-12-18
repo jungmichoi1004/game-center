@@ -2,7 +2,7 @@
 import { chromium, devices } from '../../node_modules/playwright/index.mjs'
 const BASE = process.env.BASE || 'http://localhost:3101/'
 const OUT = process.env.OUT || '/tmp/room'
-const W = +(process.env.W || 1), BN = process.env.B || '대웅전', BI = +(process.env.BI || 0)
+const W = +(process.env.W || 1), BN = process.env.B || 'hall', BI = +(process.env.BI || 0)
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 const ctx = await browser.newContext({ ...devices['iPhone 13'] })
 await ctx.addInitScript(w => { localStorage.setItem('gow.open', '10'); localStorage.setItem('gow.world', String(w)); window.__noAutoFp = true }, W)

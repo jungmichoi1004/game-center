@@ -63,6 +63,9 @@ const showFps = new URLSearchParams(location.search).has('fps')
 // 아이콘 채우기
 for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) el.insertAdjacentHTML('afterbegin', ICON[el.dataset.icon as keyof typeof ICON])
 
+let toastHold = 0
+/** 동물·풍경 알림: 사람 말이나 중요한 알림이 떠 있으면 덮지 않는다 */
+function soft(text: string, ms = 2400) { if (performance.now() < toastHold) return; toast(text, ms) }
 function toast(text: string, ms = 2400) {
   const el = $('toast'); el.textContent = text; el.classList.add('show')
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => el.classList.remove('show'), ms)
@@ -275,7 +278,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   guideSaid = false
   world.onPathNote = t => toast(t, 3200)
   // v41 마을 사람의 말·부탁·선물
-  world.npcs.onSay = (who, text) => toast(`${who}: ${text}`, 4200)
+  world.npcs.onSay = (who, text) => { toast(`${who}: ${text}`, 4200); toastHold = performance.now() + 4200 }
   world.npcs.onReward = (c, text) => { sound?.chime(); if (!race.on) addCredit(c); toast(text, 4000) }
   world.onLandPlace = name => { $('place').textContent = name; $('dist').textContent = '' }
   world.onSealed = () => toast(`「${world!.seal?.name}」 입구가 큰 돌로 막혀 있어요 · 친구와 함께 문 앞에서 합장하면 열려요`, 4000)
@@ -346,13 +349,13 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     if (k === 'scroll' && !race.on) openScroll()
   }
   world.onShield = () => toast('마음의 방패가 장애물을 넘게 도와주었습니다', 2600)
-  world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
+  world.onDeer = () => soft('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
   world.life.onFlock = () => sound?.chirp(2 + Math.floor(Math.random() * 3))
   world.squirrels.onRun = () => sound?.chirp(1)
-  world.hares.onRun = () => toast('산토끼 한 마리가 숲으로 깡충 뛰어갑니다', 2400)
-  world.pheasants.onRun = () => toast('꿩 한 마리가 푸드득 날아오릅니다', 2400)
-  world.raccoons.onRun = () => toast('너구리 한 마리가 종종걸음으로 숲에 숨습니다', 2400)
-  world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
+  world.hares.onRun = () => soft('산토끼 한 마리가 숲으로 깡충 뛰어갑니다', 2400)
+  world.pheasants.onRun = () => soft('꿩 한 마리가 푸드득 날아오릅니다', 2400)
+  world.raccoons.onRun = () => soft('너구리 한 마리가 종종걸음으로 숲에 숨습니다', 2400)
+  world.life.onCrane = () => { sound?.crane(); soft('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
   world.onArrive = () => { sound?.bell(); setWalkUi(); if (hiddenSeed) { finishHidden(); return } void gate.arrive() }
   world.onLost = () => { saveCp(); cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
