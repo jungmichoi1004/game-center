@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import type { Bld } from './land'
 
-const VS = /* glsl */`
+export const VS = /* glsl */`
 attribute vec4 cell; attribute vec3 color;
 varying vec2 vUv; varying vec4 vCell; varying vec3 vCol;
 #include <fog_pars_vertex>
@@ -14,7 +14,7 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`
-const FS = /* glsl */`
+export const FS = /* glsl */`
 uniform sampler2D map;
 varying vec2 vUv; varying vec4 vCell; varying vec3 vCol;
 #include <fog_pars_fragment>
@@ -36,7 +36,7 @@ function cellOf(k: number) {
   return [cx * du + du * INSET, 1 - (cy + 1) * dv + dv * INSET, du * (1 - 2 * INSET), dv * (1 - 2 * INSET)]
 }
 
-class Mesher {
+export class Mesher {
   pos: number[] = []; uv: number[] = []; cell: number[] = []; col: number[] = []; idx: number[] = []
   /** 네 점 사각형(반시계) · 텍스처 반복 수(ru, rv) · 칸 · 밝기 */
   quad(p: THREE.Vector3[], ru: number, rv: number, k: number, shade: number, tint: [number, number, number] = [1, 1, 1]) {
@@ -123,7 +123,8 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number]) {
     wy += lh + 0.3
   }
   // 벽: 앞면 가운데 칸은 창살문, 나머지는 회벽(문은 건물 앞쪽 +z)
-  const bays = Math.max(1, Math.round(b.w / 3)), bw = b.w / bays
+  let bays = Math.max(1, Math.round(b.w / 3)); if (bays % 2 === 0) bays++   // 홀수 칸: 문이 앞면 한가운데
+  const bw = b.w / bays
   const P = (x: number, yy: number, z: number) => new THREE.Vector3(x, yy, z).applyMatrix4(o)
   for (let i = 0; i < bays; i++) {
     const x0 = -b.w / 2 + i * bw, x1 = x0 + bw, mid = i === Math.floor(bays / 2) || (bays >= 5 && Math.abs(i - (bays - 1) / 2) <= 1)

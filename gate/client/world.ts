@@ -16,7 +16,8 @@ import sprites from './sprites.json'
 import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade, rideAt, walkBands, clampBands, branchCenter, metricAt } from './track'
 import { Rides } from './rides'
 import { buildHanok } from './hanok'
-import { buildLand, landRel, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land } from './land'
+import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
+import { buildLand, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
 import { setLandHook, locate, type LandSplat } from './track'
 import { Places } from './places'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -440,7 +441,7 @@ export class World {
     const groundTex = terr?.ground ? mkTex(terr.ground, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
       : mkTex(img.grass_l, { wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, aniso })
     // v41 넓은 땅(1구간 바깥 길 둘레 약 500m): 곳·길 그물·건물 자리를 정하고, 땅 높이에 언덕을 건다
-    const land = buildLand(PATH_N); setLandHook(landRel); this.land = land
+    const land = buildLand(PATH_N); setLandHook(landAbs); this.land = land
     const splat: LandSplat = { x0: land.x0, z0: land.z0, size: land.size, mask: mkTex(landMaskCanvas(land)), tex: mkTex(surfaceCanvas(themeOf(PATH_N).surface), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso }), tile: 3.2 }
     splat.mask.colorSpace = THREE.NoColorSpace
     this.scene.add(buildTerrain(groundTex, 2.5, 62, rockTex, terr?.ground ? terr.tile : undefined, splat))
@@ -653,7 +654,8 @@ export class World {
     })
     landScatter(course, this.land)
     // v41 큰 건물(한옥) — 모두 한 덩어리
-    if (this.land.blds.length) this.scene.add(buildHanok(this.land.blds, mkTex(img.hanok_kit, { aniso }), groundAt))
+    this.kitTex = mkTex(img.hanok_kit, { aniso }); this.innerTex = mkTex(img.hanok_inner, { aniso })
+    if (this.land.blds.length) this.scene.add(buildHanok(this.land.blds, this.kitTex, groundAt))
     this.smallsList = course.smalls
     // 나무 발밑 그림자
     const sg = new THREE.PlaneGeometry(1, 0.6); sg.rotateX(-Math.PI / 2)
@@ -896,10 +898,53 @@ export class World {
   }
   /** v41 지금 길 밖으로 나가 걸을 수 있나 */
   roaming = false
+  // 길 밖에서는 실제 좌표가 기준(길 좌표로 되돌리면 굽은 길 안쪽에서 어긋남). d·x 가 그대로일 때만 쓴다
+  private rp: { X: number; Z: number; d: number; x: number } | null = null
   camH = 0
+  // v41 큰 건물 안
+  room: Room | null = null
+  roomX = 0; roomZ = 0; roomH = 0; private roomYaw0 = 0
+  private rooms = new Map<Bld, Room>()
+  private kitTex!: THREE.Texture
+  private innerTex!: THREE.Texture
+  onRoom: ((name: string | null) => void) | null = null
+  /** 들어갈 수 있는 건물의 문 앞(앞쪽 가운데)인가 */
+  private doorAt(X: number, Z: number): Bld | null {
+    for (const b of this.land.blds) {
+      if (!b.enter) continue
+      const { lx, lz } = toLocal(b, X, Z)
+      if (Math.abs(lx) < 1.5 && lz > b.dp / 2 - 0.3 && lz < b.dp / 2 + 0.7) return b
+    }
+    return null
+  }
+  enterRoom(b: Bld) {
+    let r = this.rooms.get(b)
+    if (!r) { r = buildRoom(b, groundAt(b.X, b.Z) + ROOM_DY, this.kitTex, this.innerTex); this.rooms.set(b, r); this.scene.add(r.obj) }
+    r.obj.visible = true
+    this.room = r
+    const p = toWorldXZ(b, 0, Math.max(0, r.D / 2 - 3.2))
+    this.roomX = p.X; this.roomZ = p.Z
+    this.roomH = b.rot              // 문에서 안쪽(-z)을 바라본다(걷는 방향 hd: X+=sin, Z-=cos)
+    this.roomYaw0 = this.yaw
+    this.camH = this.roomH
+    this.onRoom?.(b.name || '집')
+  }
+  leaveRoom() {
+    const r = this.room; if (!r) return
+    const b = r.b
+    r.obj.visible = false
+    this.room = null
+    const p = toWorldXZ(b, 0, b.dp / 2 + 2.6)
+    const l = locate(p.X, p.Z)
+    this.d = l.d; this.x = this.targetX = l.x
+    const H = b.rot + Math.PI            // 문 밖으로(+z 쪽)
+    const w = H - frame(l.d).th; this.yaw = Math.atan2(Math.sin(w), Math.cos(w)); this.camH = H
+    this.onRoom?.(null)
+  }
   private canRoam(ride: unknown) {
     if (!this.land || this.stage !== 1 || ride || this.hop || this.arrived || this.autoTo >= 0) return false
-    if (this.d < LAND_D0 || this.d > LAND_D1 || onBridge(this.d) || inClimb(this.d, 1)) return false
+    if (onBridge(this.d) || inClimb(this.d, 1)) return false
+    if ((this.d < LAND_D0 || this.d > LAND_D1) && Math.abs(this.x) < sideLimit(this.d) + 3) return false   // 길 끝(일주문 쪽)에서는 길 옆으로 새지 않게
     if (onStones(this.d) && this.d > RIVER.d0 - 1 && this.d < RIVER.d1 + 1) return false
     return true
   }
@@ -909,7 +954,7 @@ export class World {
     if (X < L.x0 + m || X > L.x0 + L.size - m || Z < L.z0 + m || Z > L.z0 + L.size - m) return false
     if (inPond(X, Z) || bldAt(X, Z)) return false
     const l = locate(X, Z)
-    if (Math.abs(l.x) > sideLimit(l.d) && (l.d > LAND_D1 || l.d < LAND_D0 - 30)) return false
+    if (Math.abs(l.x) > sideLimit(l.d) && Math.abs(l.x) < 30 && (l.d > LAND_D1 || l.d < LAND_D0 - 30)) return false
     if (l.d > RIVER.d0 - 1.2 && l.d < RIVER.d1 + 1.2 && Math.abs(l.x) < RIVER.half - 1 && PATH.crossing !== 'ice') return false
     const g1 = groundAt(X, Z)
     if (g1 - g0 > len * 0.85 + 0.03 || g0 - g1 > len * 1.6 + 0.05) return false
@@ -919,6 +964,7 @@ export class World {
   get stopD() { return this.stage === 1 ? STOP_D : STOP2_D }
 
   restart() {
+    if (this.room) { this.room.obj.visible = false; this.room = null }
     this.items.reset(); this.boostT = 0; this.shields = 0; this.places.reset()
     this.life.reset(); this.mist.reset(); this.squirrels.reset(); this.hares.reset(); this.pheasants.reset(); this.raccoons.reset()
     this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
@@ -995,20 +1041,39 @@ export class World {
     const lim0 = sideLimit(this.d)
     const roam = this.canRoam(ride) && (Math.abs(this.x) > lim0 + 0.02 || Math.abs(this.x + step * sy) > lim0)
     this.roaming = roam
-    if (roam && step > 0) {
-      const P0 = toWorld(this.d, this.x), hd = P0.f.th + this.yaw
+    if (this.room) {
+      // 방 안: 실제 좌표로 걷고 벽에서 멈춘다. 앞벽 가운데(문)로 걸어 나가면 밖으로
+      const r = this.room, b = r.b
+      this.roomH += this.yaw - this.roomYaw0; this.roomYaw0 = this.yaw
+      if (step > 0) {
+        const nX = this.roomX + Math.sin(this.roomH) * step, nZ = this.roomZ - Math.cos(this.roomH) * step
+        const { lx, lz } = toLocal(b, nX, nZ)
+        if (lz > r.D / 2 - 0.5 && Math.abs(lx) < 1.5) { this.leaveRoom() }
+        else {
+          const q = toWorldXZ(b, Math.max(-r.W / 2 + 0.5, Math.min(r.W / 2 - 0.5, lx)), Math.max(-r.D / 2 + 0.5, Math.min(r.D / 2 - 0.5, lz)))
+          this.roomX = q.X; this.roomZ = q.Z
+        }
+      }
+    } else if (roam && step > 0) {
+      const rp = this.rp && this.rp.d === this.d && this.rp.x === this.x ? this.rp : null
+      const T0 = toWorld(this.d, this.x), P0 = rp ? { X: rp.X, Z: rp.Z } : T0, hd = T0.f.th + this.yaw
       const fx = Math.sin(hd) * step, fz = -Math.cos(hd) * step
       const g0 = groundAt(P0.X, P0.Z)
       // 막히면 벽을 따라 미끄러지듯(앞뒤·옆 한쪽만) 움직여 본다
       for (const [mx, mz] of [[fx, fz], [fx, 0], [0, fz]] as const) {
         const nX = P0.X + mx, nZ = P0.Z + mz
-        if (!this.walkable(nX, nZ, g0, Math.hypot(mx, mz))) continue
+        if (!this.walkable(nX, nZ, g0, Math.hypot(mx, mz))) {
+          const db = mx === fx && mz === fz ? this.doorAt(nX, nZ) : null
+          if (db) { this.enterRoom(db); break }
+          continue
+        }
         const l = locate(nX, nZ)
         this.d = l.d; this.x = l.x; this.targetX = l.x
+        this.rp = { X: nX, Z: nZ, d: l.d, x: l.x }
         const w = hd - frame(l.d).th; this.yaw = Math.atan2(Math.sin(w), Math.cos(w))   // 실제 방향은 그대로(길이 굽어도 몸이 돌지 않게)
         break
       }
-    } else
+    } else if (!roam)   // 길 밖에서 서 있을 때는 길 좌표로 되돌리지 않는다
     {
       // v10 장애물: 넘을 높이보다 낮게 있으면 들어가지 못하고 그 자리에 멈춘다(옆으로는 움직일 수 있음)
       let nd = Math.max(this.minD, Math.min(this.stopD, this.d + step * cy / metricAt(this.d, this.x)))   // v41 갈림길·들판(길 옆 멀리)에서도 실제 걸음 빠르기가 같게
@@ -1046,7 +1111,7 @@ export class World {
         if (o.openT >= 1) o.obj.visible = false
       }
     }
-    if (!roam) {
+    if (!roam && !this.room) {
       const lim = sideLimit(this.d)
       this.x += step * sy
       // v41 갈림길·들판: 걸을 수 있는 띠 안으로(가장 가까운 띠)
@@ -1059,11 +1124,13 @@ export class World {
       if (this.stage === 1) this.onArrive?.(); else this.onCourtyard?.()
     }
     const pw = toWorld(this.d, this.x)
+    if (this.rp && this.rp.d === this.d && this.rp.x === this.x) { pw.X = this.rp.X; pw.Z = this.rp.Z }
     const py = Math.abs(this.x) <= sideLimit(this.d) + 0.05 ? walkY(this.d) : groundAt(pw.X, pw.Z)
     this.player.group.position.set(pw.X, py, pw.Z)
     this.player.setAir(this.jumpY)
     this.player.setClimb(inClimb(this.d, 0) && !this.arrived)
     this.player.group.rotation.y = -pw.f.th - this.yaw
+    if (this.room) { this.player.group.position.set(this.roomX, this.room.y, this.roomZ); this.player.group.rotation.y = -this.roomH }
     // 걷기 영상은 2.2배까지만 빨리 돌린다(그 이상은 다리가 너무 바쁘게 보임). 달리기 전용 영상이 생기면 교체
     this.player.update(dt, ride ? 0 : Math.min(2.2, this.speed) * mul * wet, this.airborne)
     this.rides.update(dt, this.time, this.d, this.x, this.player.group, this.player.group.rotation.y)
@@ -1113,8 +1180,10 @@ export class World {
       const dh = Math.atan2(Math.sin(H - this.camH), Math.cos(H - this.camH)); this.camH += dh * Math.min(1, dt * 3.2)
       if (off > 0.001) {
         const sH = Math.sin(this.camH), cH = Math.cos(this.camH)
-        const fX = pw.X - sH * back, fZ = pw.Z + cH * back
-        const fY = Math.max(py + lerp(CAM3.y + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k), groundAt(fX, fZ) + 0.9)
+        let bkF = back   // 카메라가 건물 벽 안으로 들어가면 수행자 쪽으로 당긴다
+        while (bkF > 1.2 && bldAt(pw.X - sH * bkF, pw.Z + cH * bkF, 2.2)) bkF -= 0.4   // 처마까지
+        const fX = pw.X - sH * bkF, fZ = pw.Z + cH * bkF
+        const fY = Math.max(py + lerp(lerp(1.75, CAM3.y, bkF / back) + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k), groundAt(fX, fZ) + 0.9)   // 처마 밑으로 당기면 낮게
         const aX = pw.X + sH * ahead, aZ = pw.Z - cH * ahead
         const aY = lerp(py, groundAt(aX, aZ), 0.75) + lerp(CAM3.lookY + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob
         this.camera.position.set(lerp(cp.X, fX, off), lerp(camY, fY, off), lerp(cp.Z, fZ, off))
@@ -1123,6 +1192,16 @@ export class World {
         this.camera.position.set(cp.X, camY, cp.Z)
         this.camera.lookAt(lp.X, lookY, lp.Z)
       }
+    }
+    if (this.room) {
+      // 방 안 카메라: 수행자 뒤 위에서, 벽 밖으로 나가지 않게
+      const r = this.room, b = r.b
+      const dh = Math.atan2(Math.sin(this.roomH - this.camH), Math.cos(this.roomH - this.camH)); this.camH += dh * Math.min(1, dt * 4)
+      const sH = Math.sin(this.camH), cH = Math.cos(this.camH), bkR = lerp(3.4, 0.01, k)
+      const c = toLocal(b, this.roomX - sH * bkR, this.roomZ + cH * bkR)
+      const q = toWorldXZ(b, Math.max(-r.W / 2 + 0.25, Math.min(r.W / 2 - 0.25, c.lx)), Math.max(-r.D / 2 + 0.25, Math.min(r.D / 2 - 0.25, c.lz)))
+      this.camera.position.set(q.X, r.y + lerp(Math.min(2.4, r.H - 0.4), 1.25, k), q.Z)
+      this.camera.lookAt(this.roomX + sH * 4, r.y + lerp(1.3, 1.25, k), this.roomZ - cH * 4)
     }
     this.camera.updateMatrixWorld()
     this.squirrels.update(dt, this.d, this.camera)

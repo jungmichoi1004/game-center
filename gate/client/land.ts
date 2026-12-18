@@ -140,8 +140,43 @@ export function buildLand(n: number): Land {
   }
   const ponds: Pond[] = pois.filter(p => p.kind === 'pond').map(p => ({ X: p.X, Z: p.Z, r: p.r * 0.75 }))
   LAND = { n, pois, paths, blds, ponds, x0, z0, size, amp: T.amp }
+  buildBase()
   return LAND
 }
+
+// 넓은 땅의 바탕 높이: 가장 가까운 큰길 자리의 높이는 큰길이 굽은 안쪽 경계에서 갑자기 바뀌므로(작은 벼랑),
+// 8m 칸 격자에 담아 여러 번 흐리게 한 값을 쓴다
+const BC = 8
+let BASE: { n: number; v: Float32Array } = { n: 0, v: new Float32Array(0) }
+function buildBase() {
+  const n = Math.ceil(LAND.size / BC) + 3, v = new Float32Array(n * n), t = new Float32Array(n * n)
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const X = LAND.x0 + (i - 1) * BC, Z = LAND.z0 + (j - 1) * BC
+    v[j * n + i] = heightAt(locate(X, Z).d)
+  }
+  for (let pass = 0; pass < 10; pass++) {
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      let sum = 0, c = 0
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const a = i + di, b = j + dj
+        if (a < 0 || b < 0 || a >= n || b >= n) continue
+        sum += v[b * n + a]; c++
+      }
+      t[j * n + i] = sum / c
+    }
+    v.set(t)
+  }
+  BASE = { n, v }
+}
+function baseAt(X: number, Z: number) {
+  const { n, v } = BASE
+  const fx = Math.max(0, Math.min(n - 1.001, (X - LAND.x0) / BC + 1)), fz = Math.max(0, Math.min(n - 1.001, (Z - LAND.z0) / BC + 1))
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, w = fz - j
+  const a = v[j * n + i], b = v[j * n + i + 1], c = v[(j + 1) * n + i], d = v[(j + 1) * n + i + 1]
+  return (a * (1 - u) + b * u) * (1 - w) + (c * (1 - u) + d * u) * w
+}
+/** 큰길에서 먼 땅의 실제 높이(바탕 + 언덕) */
+export function landAbs(X: number, Z: number) { return baseAt(X, Z) + landRel(X, Z) }
 
 /** 점에서 선분까지 거리 */
 function segDist(X: number, Z: number, a: { X: number; Z: number }, b: { X: number; Z: number }) {

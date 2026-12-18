@@ -272,6 +272,8 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga, gt)
   guideSaid = false
   world.onPathNote = t => toast(t, 3200)
+  let placeWas = ''
+  world.onRoom = name => { if (name) { placeWas = $('place').textContent ?? ''; toast(`${name} 안으로 들어왔어요 · 문 쪽으로 걸으면 밖으로`, 3200); $('place').textContent = name } else { toast('밖으로 나왔어요', 1800); $('place').textContent = placeWas } }
   syncSky()
   // v31 숨겨진 암자: 다가가면 흰 사슴·풍경 소리로 귀띔, 길 가장자리에서 그쪽을 바라보면 발견
   world.places.onHint = p => { if (!foundAt(worldN)) toast(`${p.side < 0 ? '왼쪽' : '오른쪽'} 숲 사이로 희미한 풍경 소리 · 길 가장자리에서 그쪽을 바라보세요`, 3400) }

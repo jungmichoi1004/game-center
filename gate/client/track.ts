@@ -232,7 +232,7 @@ function groundFrom(d: number, x: number, X: number, Z: number) {
   // v41 넓은 땅: 큰길 옆 비탈 바깥은 세계 땅(언덕·곳)의 높이로 부드럽게 이어진다
   if (landHook) {
     const R0 = flatW(d, x) + steepW(d, x), w = sstep(R0 + 2, R0 + 20, Math.abs(x)) * (d < D_MIN + 10 ? sstep(D_MIN - 30, D_MIN + 10, d) : 1)
-    if (w > 0) base += (hy + landHook(X, Z) - base) * w
+    if (w > 0) base += (landHook(X, Z) - base) * w   // 넓은 땅의 실제 높이(매끈한 바탕 + 언덕)
   }
   const m = riverMask(d) * (1 - sstep(RIVER.half - 6, RIVER.half, Math.abs(x)))
   const g = m > 0 ? base + (Math.min(base, hy - RIVER.depth + bp * 0.12) - base) * m : base   // v27 강은 땅을 파기만 한다(낭떠러지를 메우지 않음)
