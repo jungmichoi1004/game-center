@@ -14,6 +14,7 @@
  *          관리자 /api/admin/*(x-admin-key = ADMIN_KEY, 24자 이상)
  *  - v30 5단계 지혜 경주: POST /api/race(방 만들기) · /race/:code/join · /start(방장) · /tick(1.5초마다 자리·방 소식) · /finish(정답 확인 후 도착) · /cheer · /again(재경주) · /leave
  *  - v32 7단계: POST /api/social(인연·동행 요청, 합장 보상) · GET /api/bonds · /bonds/:id/end · /block · /unblock · /share · /bond/event,
+ *  - v35 가까이 대화: /api/social kind talk_req·talk_ok·talk_no·talk_end·talk(가까이 있을 때만, 나쁜 말은 🙏) · POST /api/talk/report(사람 신고)
  *          정원 GET·POST /api/garden · /garden/gift · /garden/claim · /garden/of/:bond, POST /api/daily, 기록 경주 /record/start · /record/finish · GET /records,
  *          공동 경주대회 GET /tour · POST /tour/join · GET /tour/board, 공동 지혜의 문 POST /coop, 크레딧 연동 POST /admin/world-sync(꺼져 있음)
  *  - DB 바인딩(DB)이 없으면 모든 요청에 503 server_off → 게임은 기기 저장으로 그대로 돈다.
@@ -22,6 +23,7 @@
 import { Hono } from 'hono'
 import { handle } from 'hono/cloudflare-pages'
 import { QUESTIONS, WORLD_FILES, typeOf, shownAnswer, type SQ } from '../../server/bank'
+import { cleanTalk } from '../../server/words'
 
 interface Bindings { DB?: D1Database; GATE_TICKET_SECRET?: string; ADMIN_KEY?: string; /** v32 크레딧 연동(원브레인월드). 둘 다 있어야 켜짐 */ WORLD_CREDIT_URL?: string; WORLD_CREDIT_SECRET?: string }
 type Env = { Bindings: Bindings; Variables: { pid: number } }
@@ -108,7 +110,7 @@ async function me(db: D1Database, pid: number) {
 
 // ── v32 7단계 공통 ──
 /** 정형 말 개수(client/social.ts PHRASES 와 같게) */
-export const PHRASE_N = 16
+export const PHRASE_N = 32
 const COOP_RE = /^C[0-9a-f]{8}:(i|q|ok|d)$/
 /** 다른 사람에게 보일 이름: 회원 별명 → 손님이 정한 이름 → 없음('길벗') */
 function displayName(p: { world_sub: string | null; nickname: string | null; alias?: string | null } | null) {
@@ -694,10 +696,18 @@ app.post('/race/:code/leave', async c => {
 
 // ══ v32 7단계 공동체와 장기 성장(원본 지시서 §16~18 보충, §42~45, §62) ══
 const authed = async (c: any, next: () => Promise<void>) => { const p = await playerOf(c, false); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() }
-for (const r of ['/social', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop']) app.use(r, authed)
+for (const r of ['/social', '/talk/report', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop']) app.use(r, authed)
 
 // ── 인연 맺기 · 함께 걷기(동행) · 합장 인사 보상(§16~18) ──
-const SOCIAL_KINDS = new Set(['bond_req', 'bond_ok', 'bond_no', 'walk_req', 'walk_ok', 'walk_no', 'walk_end', 'greet'])
+const SOCIAL_KINDS = new Set(['bond_req', 'bond_ok', 'bond_no', 'walk_req', 'walk_ok', 'walk_no', 'walk_end', 'greet', 'talk_req', 'talk_ok', 'talk_no', 'talk_end', 'talk'])
+// v35 가까이 대화: 말 걸기는 이만큼(m) 안에서만, 대화는 이만큼 안에 있을 때만 오간다(화면은 8m부터 흐려지고 12m에서 닫힘)
+const TALK_ASK_M = 9, TALK_KEEP_M = 14, TALK_ASK_MS = 90e3
+/** 두 사람이 같은 방에서 지금 얼마나 떨어져 있나(m). 한 사람이라도 숲에 없으면 null */
+async function gapOf(db: D1Database, a: number, b: number, t: number) {
+  const r = (await db.prepare('SELECT player_id, d, x, room FROM presence WHERE player_id IN (?, ?) AND at > ?').bind(a, b, t - PRESENCE_LIVE_MS).all<{ player_id: number; d: number; x: number; room: string }>()).results ?? []
+  if (r.length < 2 || r[0].room !== r[1].room) return null
+  return Math.hypot(r[0].d - r[1].d, r[0].x - r[1].x)
+}
 const SOCIAL_PER_MIN = 30
 const GREET_CREDIT_PER_DAY = 5
 app.post('/social', async c => {
@@ -749,6 +759,37 @@ app.post('/social', async c => {
     const bond = await db.prepare('SELECT id FROM bonds WHERE a = ? AND b = ?').bind(a, bb).first<{ id: number }>()
     return c.json({ ok: true, bond: bond?.id ?? null })
   }
+  // ── v35 가까이 대화 ──
+  if (kind === 'talk_req') {
+    const g = await gapOf(db, pid, to, t)
+    if (g === null || g > TALK_ASK_M) return c.json({ ok: false, error: 'far' }, 409)
+    await db.batch([
+      db.prepare("INSERT OR REPLACE INTO talks (a, b, asker, state, at, last_at) VALUES (?, ?, ?, 'ask', ?, ?)").bind(a, bb, pid, t, t),
+      db.prepare("DELETE FROM social_msgs WHERE from_pid = ? AND to_pid = ? AND kind = 'talk_req'").bind(pid, to), send('talk_req'),
+    ])
+    return c.json({ ok: true })
+  }
+  if (kind === 'talk_ok') {
+    const r = await db.prepare("SELECT asker, at FROM talks WHERE a = ? AND b = ? AND state = 'ask'").bind(a, bb).first<{ asker: number; at: number }>()
+    if (!r || r.asker !== to || t - r.at > TALK_ASK_MS) return c.json({ ok: false, error: 'no_request' }, 409)
+    const g = await gapOf(db, pid, to, t)
+    if (g === null || g > TALK_KEEP_M) return c.json({ ok: false, error: 'far' }, 409)
+    await db.batch([db.prepare("UPDATE talks SET state = 'on', last_at = ? WHERE a = ? AND b = ?").bind(t, a, bb), send('talk_ok')])
+    return c.json({ ok: true })
+  }
+  if (kind === 'talk') {
+    const on = await db.prepare("SELECT 1 FROM talks WHERE a = ? AND b = ? AND state = 'on'").bind(a, bb).first()
+    if (!on) return c.json({ ok: false, error: 'no_talk' }, 409)
+    const g = await gapOf(db, pid, to, t)
+    if (g === null || g > TALK_KEEP_M) return c.json({ ok: false, error: 'far' }, 409)
+    // 정형 말(번호) 또는 직접 쓴 말(나쁜 말·개인 정보는 🙏)
+    const ph = int(b.phrase, 0, PHRASE_N - 1)
+    const v = ph !== null ? `p:${ph}` : (() => { const ct = cleanTalk(b.text); return ct.text ? `t:${ct.text}` : null })()
+    if (!v) return c.json({ ok: false, error: 'bad_input' }, 400)
+    await db.batch([db.prepare('UPDATE talks SET last_at = ? WHERE a = ? AND b = ?').bind(t, a, bb), send('talk', v)])
+    return c.json({ ok: true, v })
+  }
+  if (kind === 'talk_no' || kind === 'talk_end') await db.prepare('DELETE FROM talks WHERE a = ? AND b = ?').bind(a, bb).run()
   if (kind === 'bond_no') await db.prepare("DELETE FROM social_msgs WHERE kind IN ('bond_req', 'bond_seen') AND from_pid = ? AND to_pid = ?").bind(to, pid).run()
   await send(kind).run()
   return c.json({ ok: true })
@@ -799,7 +840,20 @@ app.post('/block', async c => {
     db.prepare('DELETE FROM bonds WHERE a = ? AND b = ?').bind(a, bb),
     db.prepare('DELETE FROM bond_learns WHERE bond_id = ?').bind(bond?.id ?? 0),
     db.prepare('DELETE FROM social_msgs WHERE (from_pid = ? AND to_pid = ?) OR (from_pid = ? AND to_pid = ?)').bind(pid, other, other, pid),
+    db.prepare('DELETE FROM talks WHERE a = ? AND b = ?').bind(a, bb),
   ])
+  return c.json({ ok: true })
+})
+/** v35 신고: 길에서 보이던 사람(tag)과 그 사람이 한 말. 관리자가 살펴본다 */
+app.post('/talk/report', async c => {
+  const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const other = await pidOfTag(db, b?.tag, t)
+  if (!other || other === pid) return c.json({ ok: false, error: 'gone' }, 404)
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM talk_reports WHERE pid = ? AND at > ?').bind(pid, t - 3600e3).first<{ n: number }>()
+  if ((n?.n ?? 0) >= 10) return c.json({ ok: false, error: 'slow_down' }, 429)
+  const text = typeof b?.text === 'string' ? b.text.normalize('NFC').slice(0, 120) : null
+  await db.prepare('INSERT INTO talk_reports (pid, other, text, at) VALUES (?, ?, ?, ?)').bind(pid, other, text, t).run()
   return c.json({ ok: true })
 })
 app.post('/unblock', async c => {

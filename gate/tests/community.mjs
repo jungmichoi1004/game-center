@@ -55,7 +55,7 @@ const toast = page => page.evaluate(() => document.getElementById('toast').textC
   ok(await vis(page, 'person'), '「인연」 버튼 → 인연 창')
   const kind = await page.textContent('#person-kind')
   ok(/미리보기 길벗/.test(kind), `미리보기 길벗은 실제 사람이 아니라고 밝힌다 (${kind})`)
-  ok((await page.$$('#p-phrases .phr')).length === 16, '정형 말 16개(§17 예시 11개 + 이모티콘)')
+  ok((await page.$$('#p-phrases .phr')).length === 12, '정형 말: 인연 창에는 자주 쓰는 12개(v35, 전체 32개는 대화창)')
   await page.screenshot({ path: `${OUT}/2_person.png` })
   // 인연 맺기
   await page.fill('#p-alias', '연꽃')
@@ -74,7 +74,7 @@ const toast = page => page.evaluate(() => document.getElementById('toast').textC
   const near = await page.evaluate(() => window.__gow.together.nearby(30)[0].id)
   await page.evaluate(id => window.__v32.social.open(id), near)
   await page.tap('#btn-p-walk')
-  await page.waitForTimeout(2000)
+  await page.waitForFunction(() => !document.getElementById('walk-chip').classList.contains('hide'), null, { timeout: 10000 }).catch(() => {})   // v35 인연 창이 길어져 느린 에뮬레이터에서 누르기가 늦을 수 있다
   ok(await vis(page, 'walk-chip'), `동행 시작 → 「동행 · 이름 · 그만」 칩`)
   ok(await page.evaluate(() => !!window.__v32.social.walk), '동행 상태')
   await page.evaluate(() => { const w = window.__gow.world; w.d = 2 })   // 길벗이 앞서면 빠르기를 올림
