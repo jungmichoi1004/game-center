@@ -24,7 +24,7 @@ const result = await build({
   ` },
   bundle:true, format:'esm', platform:'neutral', write:false
 })
-let status, calls, active
+let status, calls, active, failOnce=false
 const runtime = new Miniflare(convertV4MiniflareOptions({
   compatibilityDate:config.compatibility_date, compatibilityFlags:config.compatibility_flags,
   modules:true, script:result.outputFiles[0].text,
@@ -36,6 +36,7 @@ const runtime = new Miniflare(convertV4MiniflareOptions({
       const {createHmac}=await import('node:crypto')
       const expected=createHmac('sha256','x'.repeat(36)).update('training-check:v1:'+sub+':'+session+':'+time).digest('hex')
       if(expected!==signature)return Response.json({ok:false},{status:403})
+      if(failOnce){failOnce=false;return new Response(null,{status:503})}
       return Response.json({active},{status})
     }
     return Response.json({sub:null},{status})
@@ -58,7 +59,14 @@ try {
     calls=[];status=code;active=flag
     const response=await runtime.dispatchFetch('http://localhost/session')
     assert.equal((await response.json()).state,expected)
-    assert.deepEqual(calls,[['POST','https://haa-mail.danhobeats.workers.dev/internal/training/session']])
+    // "could not check" is asked once more before giving up; clear answers are not repeated
+    const call=['POST','https://haa-mail.danhobeats.workers.dev/internal/training/session']
+    assert.deepEqual(calls,expected==='unavailable'?[call,call]:[call])
     console.log('PASS session',code,expected)
   }
+  // one failed World call followed by a good one still counts as signed in
+  calls=[];status=200;active=true;failOnce=true
+  assert.equal((await (await runtime.dispatchFetch('http://localhost/session')).json()).state,'active')
+  assert.equal(calls.length,2)
+  console.log('PASS session retry after one failure')
 } finally { await runtime.dispose() }

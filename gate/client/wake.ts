@@ -1,0 +1,46 @@
+// v36 혜화 님: 「플레이하다 보면 화면이 어두워지면서 꺼진다」 — 걷는 동안에는 휴대폰 화면이 꺼지지 않게 한다.
+//   1) Screen Wake Lock(아이폰 Safari 16.4+, 안드로이드 Chrome) 2) 안 되면 소리 없는 아주 작은 영상을 반복 재생(옛 아이폰·인앱 브라우저)
+//   화면이 다시 보이면(다른 앱 갔다 오기·잠금 해제) 다시 요청한다. 반드시 터치 안에서 처음 켠다.
+type Sentinel = { released: boolean; release: () => Promise<void>; addEventListener: (t: 'release', f: () => void) => void }
+let want = false, lock: Sentinel | null = null, video: HTMLVideoElement | null = null, url = ''
+
+async function lockOn(): Promise<boolean> {
+  const wl = (navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<Sentinel> } }).wakeLock
+  if (!wl) return false
+  try {
+    lock = await wl.request('screen')
+    lock.addEventListener('release', () => { lock = null })
+    return true
+  } catch { return false }
+}
+function videoOn() {
+  if (!url) return
+  if (!video) {
+    video = document.createElement('video')
+    video.setAttribute('playsinline', ''); video.setAttribute('muted', ''); video.muted = true; video.loop = true
+    video.setAttribute('aria-hidden', 'true')
+    video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none;z-index:-1'
+    video.src = url
+    document.body.appendChild(video)
+  }
+  void video.play().catch(() => {})
+}
+async function apply() {
+  if (!want || document.hidden) return
+  if (lock && !lock.released) return
+  if (!(await lockOn())) videoOn()
+}
+/** 걷기 시작(터치 안에서 부르기) */
+export function keepAwake(videoUrl: string) {
+  url = videoUrl; want = true
+  void apply()
+}
+export function letSleep() {
+  want = false
+  void lock?.release().catch(() => {}); lock = null
+  video?.pause()
+}
+export const awake = () => want && (!!(lock && !lock.released) || !!(video && !video.paused))
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void apply() })
+// 아이폰은 화면을 다시 만질 때에만 영상 재생이 허용되기도 한다
+addEventListener('pointerdown', () => { if (want && !awake()) void apply() }, { passive: true })

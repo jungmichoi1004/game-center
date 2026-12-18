@@ -328,7 +328,7 @@ input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 
   * { animation-duration: .01ms !important; }
 }
 /* during gameplay toasts appear at the top so they never cover the tray */
-#app.in-game .toast { top: calc(var(--safe-t) + 70px); bottom: auto; transform: translate(-50%, -12px); }
+#app.in-game .toast { top: calc(var(--safe-t) + 92px); bottom: auto; transform: translate(-50%, -12px); }
 #app.in-game .toast.show { transform: translate(-50%, 0); }
 /* stage progress underline under the mode label */
 .hud-mode { position: relative; white-space: nowrap; letter-spacing: .14em; }
@@ -435,3 +435,25 @@ html.big-text .result-compare-sub { font-size: 15px; }
 .home-top .profile-name, .home-top .profile-level { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .home-top .profile-chip .xp-bar { width: 100%; max-width: 140px; }
 .home-top .credit-chip { flex: none; }
+
+/* HUD 2줄 배치 (2026-12-16): 좁은 폰에서 최고점수·점수·콤보가 겹치지 않게
+   1줄: 나가기 · 되돌리기 | 모드·점수 | 소리   2줄: 최고점수 | 콤보 */
+.hud, #app.practice .hud {
+  grid-template-columns: 58px 44px minmax(0,1fr) 44px 48px;
+  grid-template-areas: "home undo score . sound" "best best . combo combo";
+  row-gap: 2px; column-gap: 4px; min-height: 0;
+}
+#app:not(.practice) .hud { grid-template-areas: "home . score . sound" "best best . combo combo"; }
+.hud > .hud-score { justify-self: center; }
+.hud > .hud-best { display: flex; padding-left: 6px; font-size: 15px; }
+.hud > .hud-combo { flex-direction: row; align-items: center; gap: 6px; padding-right: 6px; }
+.hud > .hud-best, .hud > .hud-combo { min-height: 22px; }
+.hud > .hud-combo, .hud > .hud-combo.show { transform: none; } /* fade only: never slides into the row above */
+@media (max-width: 350px) {
+  /* very narrow phones: no spacer column, so a 5-digit score still fits beside the buttons */
+  .hud, #app.practice .hud { grid-template-columns: 52px 44px minmax(0,1fr) 44px; column-gap: 3px; }
+  #app.practice .hud { grid-template-areas: "home undo score sound" "best best combo combo"; }
+  #app:not(.practice) .hud { grid-template-areas: "home . score sound" "best best combo combo"; }
+  #app.practice .hud-best { display: flex; }
+  #hud-score { font-size: 30px; }
+}

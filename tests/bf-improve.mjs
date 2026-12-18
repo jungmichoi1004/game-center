@@ -112,8 +112,9 @@ async function realDrag(p, ctx, slot) {
   check(await p.evaluate(() => document.getElementById('btn-undo').disabled), '④ still disabled after the next move')
   // HUD layout with undo at 320 (combo forced visible to test the worst case)
   const hud = await p.evaluate(() => { const cb = document.getElementById('hud-combo'); cb.classList.add('show'); document.getElementById('hud-combo-n').textContent = 'COMBO 12'
-    const rs = [...document.querySelectorAll('#hud > *')].filter((e) => !e.hidden && getComputedStyle(e).display !== 'none').map((e) => { const r = e.getBoundingClientRect(); return { id: e.id || e.className, l: r.left, r: r.right } })
-    let overlap = false; for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) if (rs[i].l < rs[j].r - 1 && rs[j].l < rs[i].r - 1 ) overlap = true
+    const rs = [...document.querySelectorAll('#hud > *')].filter((e) => !e.hidden && getComputedStyle(e).display !== 'none').map((e) => { const r = e.getBoundingClientRect(); return { id: e.id || e.className, l: r.left, r: r.right, t: r.top, b: r.bottom } })
+    // the HUD has two rows: items overlap only if their boxes meet on both axes
+    let overlap = false; for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) if (rs[i].l < rs[j].r - 1 && rs[j].l < rs[i].r - 1 && rs[i].t < rs[j].b - 1 && rs[j].t < rs[i].b - 1) overlap = true
     return { overlap, maxR: Math.max(...rs.map((x) => x.r)), w: document.getElementById('hud').getBoundingClientRect().right } })
   check(!hud.overlap && hud.maxR <= hud.w + 1, '④ 320px: HUD items do not overlap with undo button', JSON.stringify(hud))
   // ranked modes have no undo

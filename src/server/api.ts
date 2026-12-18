@@ -20,7 +20,9 @@ import { rewardDay } from './credits'
 import { awardForSubmission,rewardPreview } from './rewards'
 import { checkWorldSession } from './world-session'
 import { discover } from './discovery'
+import { logClientEvent } from './events'
 import { linkMember, ticketKind, verifyTicket } from './member-link'
+import { signGateTicket, gateUrl } from './gate-ticket'
 import { checkStatuses, flushGrants, purgeDue, membersOnly, scheduleJobs, worldApiOn, worldBalance, worldSubOf, NOT_HIDDEN_S } from './world'
 import { cleanNickname, randomToken, randomU32, rateLimit, safeEqual, sha256Hex } from './util'
 import { ENGINE_VERSION, replay, type Move } from '../engine/game'
@@ -108,6 +110,19 @@ api.route('/meditation', meditationApi)
 
 /* ------------------------------------------------------------------ health */
 api.get('/health', (c) => c.json({ ok: true, engineVersion: ENGINE_VERSION, supported: SUPPORTED_ENGINE_VERSIONS, time: Date.now() }))
+
+/* ------------------------------------------------------------- 불사의 문 */
+// 원브레인월드 회원만: 짧은 입장권을 서명해 불사의 문 주소를 돌려준다
+api.post('/gate/ticket', async (c) => {
+  const u = requireUser(c)
+  if (!u) return err(c, 401, 'unauthorized')
+  const sub = worldSubOf(u)
+  if (!sub || !/^[a-z][0-9a-f]{16,64}$/.test(sub)) return err(c, 403, 'world_member_only')
+  const secret = c.env.GATE_TICKET_SECRET
+  if (!secret || secret.length < 32) return err(c, 503, 'gate_off')
+  const ticket = await signGateTicket(secret, sub, u.nickname || '')
+  return c.json({ url: gateUrl(c.env.GATE_URL, ticket) })
+})
 
 /* ------------------------------------------------------------ access info */
 api.get('/access', (c) => c.json({ membersOnly: membersOnly(c.env), worldLogin: 'https://world.ilovebrain.kr/hub', worldWallet: worldApiOn(c.env) }))
@@ -616,6 +631,12 @@ api.post('/rewards/weekly/claim', async (c) => {
 })
 
 /* ------------------------------------------------------------------- stats */
+api.post('/events', async (c) => {
+  const u = requireUser(c)
+  if (!u) return err(c, 401, 'unauthorized')
+  return logClientEvent(c, u)
+})
+
 api.get('/stats', async (c) => {
   const u = requireUser(c)
   if (!u) return err(c, 401, 'unauthorized')

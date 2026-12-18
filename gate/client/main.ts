@@ -1,22 +1,61 @@
 // 불사의 문 v5 — 타이틀 → 알아차림의 숲 1구간(약 114m, 6구역) → 일주문 문지기의 물음
-import { loadAll, type Loaded } from './assets'
+import { loadAll, loadTerrain, type Loaded } from './assets'
+import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h } from './track'
+import { PATHS } from './paths'
 import { Sound, type Channel } from './audio'
-import { World, LANE } from './world'
-import { ZONES, STOP_D, GATE_D } from './course'
+import { World, KEEPER, GUIDE, type KeeperArt, type GateArt } from './world'
+import keepersCfg from './keepers.json'
+import gateArtCfg from './gateart.json'
+import { assetUrl } from './assets'
+import { Together } from './together'
+import { Lanes } from './lanes'
+import { Voice } from './voice'
+import { Learn, fillLearnList } from './learn'
+import { teachingById } from './learnlog'
+import { setupHome, addJournal } from './home'
+import { setupCharPick, loadChar, charCfg } from './chars'
+import { journeyQuiz, useWorldBank, WORLD1, applyReview, forceNext, setRaceDeck } from './quiz'
+import { createRace } from './race'
+import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa, raiseOpen, openCount } from './worlds'
+import { loadArt, hasArt } from './worldart'
+import { foundAt, addMonk } from './places'
+import { setupLibrary } from './library'
+import { setLearnTime } from './learnlog'
+import { skyFilter, skyClass, skyLabel, seasonIn, tod, todSetting, seasonSetting, setTod, setSeason, isNight, type Tod, type Season } from './sky'
+import { initNet, sendJourney, onMe, fetchReview, serverOn } from './net'
+import { Social } from './social'
+import { Talk } from './talk'
+import { keepAwake } from './wake'
+import { setupTree } from './tree'
+import { setupGarden } from './garden'
+import { setupDaily } from './daily'
+import { Coop } from './coop'
+import { bondEvent, loadBonds } from './bonds'
+import { addCredit, totalCredit, giftLamp } from './credits'
+import type { PlayerChar } from './player'
+import { ITEM_INFO, TEACHINGS, iconCanvas, type ItemKind } from './items'
+import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from './course'
+/** 구역별 햇살 세기(숲길 입구·벚꽃길·계곡·대숲·쉼터·일주문 길·전나무·연못·돌계단·석탑 마당) */
+const ZONES_SUN = [0.55, 0.4, 0.25, 0.5, 0.3, 0.45, 0.6, 0.25, 0.3, 0.25]
 import { ICON } from './icons'
+import { setupSelfie, shouldOffer as shouldOfferSelfie } from './selfie'
 import { createGateUi, type Phase } from './gateui'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const QKEY = 'gow.quality', VKEY = 'gow.view', BKEY = 'gow.bob'
+const QKEY = 'gow.quality', VKEY = 'gow.view2', BKEY = 'gow.bob'
 
 let loaded: Loaded | null = null
 let world: World | null = null
+let together: Together | null = null
+/** v38 길 나누기 · 도반 모임 */
+let lanesUi: Lanes | null = null
 let sound: Sound | null = null
 let gov: Governor | null = null
 let mode: QualityMode = (localStorage.getItem(QKEY) as QualityMode) || 'auto'
-let viewPref: 'first' | 'third' = (localStorage.getItem(VKEY) as 'first' | 'third') || 'first'
+let viewPref: 'first' | 'third' = (localStorage.getItem(VKEY) as 'first' | 'third') || 'third'   // v21: 캐릭터가 보이는 뒷모습이 기본, 1인칭은 고르면
 let last = 0, raf = 0, toastTimer = 0, msgTimer = 0, zoneTimer = 0
+let journeyStart = 0
 const showFps = new URLSearchParams(location.search).has('fps')
 
 // 아이콘 채우기
@@ -27,9 +66,106 @@ function toast(text: string, ms = 2400) {
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => el.classList.remove('show'), ms)
 }
 function bubble(text: string, ms = 2600) {
-  const el = $('bubble'); el.textContent = text; el.classList.add('show')
+  const el = $('bubble'); el.textContent = text; el.classList.toggle('long', text.length > 34); el.classList.add('show')
   clearTimeout(msgTimer); msgTimer = window.setTimeout(() => el.classList.remove('show'), ms)
 }
+// ── v26 열 개의 세계: 세계마다 색·날씨·구역 이름·문지기·물음을 바꾼다(길은 제1세계 것을 함께 씀) ──
+const ZONES0 = ZONES.map(z => [z.name, z.sub] as [string, string])
+let worldN = 1
+let lastPc: PlayerChar | undefined
+/** v27.1 세계 n 의 문지기 그림(없거나 못 받으면 undefined → 도인) */
+const keeperCache = new Map<string, Promise<HTMLImageElement>>()
+async function loadKeeper(n: number): Promise<KeeperArt | undefined> {
+  return loadKeeperArt(KEEPERS[n - 1])
+}
+/** v32.2 제1세계: 첫 관문(천불암)을 지나면 단호스님이 맞아 준다 */
+const GUIDE_LINE = '허허, 불사의 문에 들어가 보겠다고 여기까지 왔느냐? 잘 왔다. 한번 도전해 보거라. 도전만으로도 참 의미 있는 여정이 될 테니까...'
+const loadGuide = (n: number) => n === 1 ? loadKeeperArt(KEEPERS.find(k => k.id === 'danho')) : Promise.resolve(undefined)
+async function loadKeeperArt(k: (typeof KEEPERS)[number] | undefined): Promise<KeeperArt | undefined> {
+  const cfg = k && (keepersCfg as Record<string, unknown>)[k.id]
+  if (!k || !cfg) return undefined
+  let p = keeperCache.get(k.id)
+  if (!p) { const im = new Image(); im.src = assetUrl(`kbow_${k.id}.webp`); p = im.decode().then(() => im); p.catch(() => keeperCache.delete(k.id)); keeperCache.set(k.id, p) }
+  try { return { img: await p, cfg, h: k.h } } catch { return undefined }
+}
+/** v34 세계마다 다른 첫 관문 그림(그림이 없는 세계·제1세계는 원래 일주문) */
+const gateCache = new Map<number, Promise<GateArt | undefined>>()
+function loadGate(n: number): Promise<GateArt | undefined> {
+  const m = (gateArtCfg as Record<string, { plaque: number[]; plaqueOpen: number[]; w?: number; inner?: { pagoda?: boolean; w2?: number } }>)[String(n)]
+  if (!m) return Promise.resolve(undefined)
+  let p = gateCache.get(n)
+  if (!p) {
+    const one = (f: string) => { const im = new Image(); im.src = assetUrl(f); return im.decode().then(() => im) }
+    const inner = m.inner ? Promise.all([one(`wcheon${n}.webp`), one(`wcheon${n}_open.webp`), m.inner.pagoda ? one(`wpagoda${n}.webp`) : Promise.resolve(undefined)])
+      .then(([cheon, cheonOpen, pagoda]) => ({ cheon, cheonOpen, pagoda, w2: m.inner!.w2 })).catch(() => undefined) : Promise.resolve(undefined)
+    p = Promise.all([one(`wgate${n}.webp`), one(`wgate${n}_open.webp`), inner]).then(([gate, open, inn]) => ({ gate, open, plaque: m.plaque, plaqueOpen: m.plaqueOpen, w: m.w, inner: inn })).catch(() => { gateCache.delete(n); return undefined })
+    gateCache.set(n, p)
+  }
+  return p
+}
+let rebuilding: Promise<void> | null = null
+/** v27 세계마다 길 모양이 달라서, 다른 세계로 가면 장면을 새로 만든다 */
+async function rebuildWorld() {
+  if (!world || !loaded) return
+  cancelAnimationFrame(raf)
+  learn.reset()
+  together?.stop()
+  const old = world; world = null
+  old.dispose()
+  const [terr, ka, ga, gt] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN), loadGuide(worldN), loadGate(worldN)])
+  try { startWorld(loaded, lastPc, terr, ka, ga, gt) } catch (e) { console.error(e); $('lost').classList.remove('hide'); throw e }
+}
+function applyWorld(n: number): Promise<void> {
+  worldN = n
+  if (PATH_N !== n) setPath(n)
+  const w = WORLDS[n - 1]
+  useWorldBank(n)
+  WORLD1.keeper = KEEPERS[n - 1]?.short ?? '도인'
+  ZONES.forEach((z, i) => { const t = w.zones[i] ?? ZONES0[i]; z.name = t[0]; z.sub = t[1] })
+  syncSky()
+  syncArt()
+  $('scene').setAttribute('aria-label', `${w.name} 여행 화면`)
+  document.body.dataset.world = String(n)
+  syncFx()
+  $('title-world').textContent = `제${n}세계 · ${w.name} · ${skyLabel(n)}`
+  sound?.setWorld(n, assetUrl)
+  if (world && world.pathN !== n) rebuilding = rebuildWorld().finally(() => { rebuilding = null })
+  return rebuilding ?? Promise.resolve()
+}
+/** v26 세계 그림: 세계에 들어갈 때 받아서 나무·풀꽃·먼 배경을 그 세계 그림으로 바꾼다(못 받으면 임시 색 그대로) */
+function syncArt() {
+  const n = worldN, w = world
+  if (!w) return
+  if (n === 1 || !hasArt(n)) { w.setArt(n, null); return }
+  void loadArt(n).then(a => { if (world === w && worldN === n) w.setArt(n, a) })
+}
+function syncFx() {
+  const w = WORLDS[worldN - 1]
+  $('fx').className = world?.tier === 'low' ? `fx fx-${w.fx} fx-lite` : `fx fx-${w.fx}`
+  $('sky-fx').className = skyClass(worldN, world?.tier === 'low')
+}
+/** v31 사계절·시간대: 세계 색 뒤에 시간·계절 색을 이어 입히고 덮개를 바꾼다(시계가 바뀌면 1분마다 따라감) */
+function syncSky() {
+  const n = worldN, w = WORLDS[n - 1]
+  $('scene').style.filter = [hasArt(n) ? w.artFilter ?? w.filter : w.filter, skyFilter(n)].filter(Boolean).join(' ')
+  $('sky-fx').className = skyClass(n, world?.tier === 'low')
+  document.body.dataset.tod = tod()
+  setLearnTime(tod(), seasonIn(n))
+  if (world) world.rides.night = isNight()
+}
+let skyKey = ''
+const HIDDEN_CREDIT = 5
+/** ?special=1 이면 길가의 특별한 스님이 꼭 나온다(시험·미리보기) */
+const SPECIAL_FORCE = new URLSearchParams(location.search).get('special') === '1'
+/** v31 발견 카드(숨겨진 암자·특별한 만남) */
+function showFind(title: string, text: string) {
+  $('find-title').textContent = title; $('find-text').textContent = text
+  $('find').classList.remove('hide'); void voice.say(text.replace(/ · 크레딧 \+\d+/, ''))
+}
+$('btn-find-close').addEventListener('click', () => $('find').classList.add('hide'))
+const RAY_MUL: Record<Tod, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0 }
+setInterval(() => { const k = skyLabel(worldN); if (k !== skyKey) { skyKey = k; syncSky(); $('title-world').textContent = `제${worldN}세계 · ${WORLDS[worldN - 1].name} · ${k}` } }, 60000)
+const enterLine = () => { const w = WORLDS[worldN - 1]; return `${w.name}${josa(w.name, '로', '으로')} 들어갑니다` }
 function zoneCard(i: number) {
   const z = ZONES[i]
   $('zone-name').textContent = z.name; $('zone-sub').textContent = z.sub
@@ -52,59 +188,224 @@ loadAll(p => { $('load-bar').style.width = `${Math.round(p * 100)}%` }).then(l =
   $('btn-start').dataset.retry = '1'
 })
 
-$('btn-start').addEventListener('click', async () => {
+$('btn-start').addEventListener('click', () => {
   if ($('btn-start').dataset.retry) { location.reload(); return }
   if (!loaded) return
+  unlockSound()
+  // v33 처음 들어갈 때 한 번: 아바타와 기념사진을 권한다(건너뛰기 = 닫기 ✕ → 다시 「여행 시작」)
+  if (shouldOfferSelfie()) { selfie.open({ enter: () => void beginJourney(), char: pickedChar().id }); return }
+  void beginJourney()
+})
+// v33 아바타 기념사진(타이틀의 「기념사진」에서 언제든)
+const selfie = setupSelfie()
+$('btn-selfie').addEventListener('click', () => { unlockSound(); selfie.open({ enter: () => { if (loaded) void beginJourney() }, char: pickedChar().id }) })
+let unlocking: Promise<unknown> | null = null
+/** 터치 이벤트 안에서 바로 호출(아이폰 소리·음성 허용) */
+function unlockSound() {
+  if (!loaded || unlocking) return
+  sound ??= new Sound(loaded.sounds)
+  voice.unlock()
+  unlocking = sound.unlock()
+}
+/** 여행 화면 열기. raceWorld 가 있으면 v30 지혜 경주(그 세계, 경기방이 출발시킴) */
+async function beginJourney(raceWorld?: number) {
+  if (!loaded || world) return
+  keepAwake(assetUrl('keepawake.mp4'))   // v36 걷는 동안 휴대폰 화면이 꺼지지 않게
   $('btn-start').setAttribute('disabled', '')
-  sound = new Sound(loaded.sounds)
-  const unlocking = sound.unlock()        // 터치 이벤트 안에서 바로 호출(아이폰 소리 허용)
-  startWorld(loaded)
-  await unlocking.catch(() => {})
-  sound.startLoops()
+  unlockSound()
+  // v17: 고른 아이의 그림(대개 타이틀에서 미리 받아 둠). 못 받으면 동자승으로 간다.
+  const ch = pickedChar(); let pc: PlayerChar | undefined
+  const pl = loadChar(ch.id)
+  if (pl) { try { pc = { images: await pl, cfgs: charCfg(ch.id), h: ch.h } } catch { toast('그림을 받지 못해 동자승으로 떠납니다') } }
+  void applyWorld(raceWorld ?? currentWorld())
+  lastPc = pc
+  const [terr0, ka0, ga0, gt0] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN), loadGuide(worldN), loadGate(worldN)])
+  startWorld(loaded, pc, terr0, ka0, ga0, gt0)
+  await unlocking?.catch(() => {})
+  sound?.startLoops(); sound?.setWorld(worldN, assetUrl)
   syncSoundUi()
   $('title').classList.add('hide')
   $('hud').classList.remove('hide')
+  together?.start()
+  learn.newJourney(); coop.newJourney()
+  journeyStart = performance.now(); journeyQuiz.length = 0
+  if (!race.on) resumeCp()
+  if (race.on) { setTimeout(() => { sound?.chime(); bubble(`${WORLDS[worldN - 1].name} · 지혜 경주 출발 줄에 섰습니다`, 2600) }, 700); return }
   // 뒷모습으로 출발 → 잠시 뒤 수행자의 눈으로(1인칭) 넘어간다
-  setTimeout(() => { sound?.chime(); bubble('알아차림의 숲으로 들어갑니다') }, 900)
+  setTimeout(() => { sound?.chime(); bubble(enterLine()) }, 900)
+  // v31 시간대 인사: 저녁에는 멀리서 범종, 밤에는 손에 등불
+  { const t = tod(); if (t !== 'day') setTimeout(() => { if (t === 'dusk') sound?.bell(); toast(t === 'dawn' ? '이른 아침 · 안개 사이로 새소리가 들립니다' : t === 'dusk' ? '노을 지는 저녁 · 멀리서 범종 소리가 울립니다' : '달빛 내린 밤 · 등불을 들고 걷습니다', 3200) }, 4200) }
   setTimeout(() => { if (world && viewPref === 'first' && !(window as unknown as { __noAutoFp?: boolean }).__noAutoFp) { world.view = 'first'; syncViewUi() } }, 5200)
-})
+}
 
-function startWorld(l: Loaded) {
+// ── v34 걷던 자리 기억: 휴대폰이 화면을 새로 불러와도(메모리 부족·전화·다른 앱) 처음부터가 아니라 걷던 자리에서 이어 걷는다 ──
+const CP = 'gow.cp', CP_MAX_AGE = 6 * 3600e3
+interface Cp { w: number; stage: 1 | 2; d: number; at: number }
+function saveCp() {
+  const w = world
+  if (!w || race.on || hiddenSeed || w.d < 3 || document.body.dataset.gate === 'finish') return
+  try { localStorage.setItem(CP, JSON.stringify({ w: worldN, stage: w.stage, d: Math.round(w.d * 10) / 10, at: Date.now() } satisfies Cp)) } catch { /* */ }
+}
+function clearCp() { try { localStorage.removeItem(CP) } catch { /* */ } }
+function readCp(): Cp | null {
+  try { const c = JSON.parse(localStorage.getItem(CP) || 'null') as Cp | null; return c && c.w === worldN && Date.now() - c.at < CP_MAX_AGE && c.d > 3 ? c : null } catch { return null }
+}
+setInterval(saveCp, 3000)
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveCp() })
+addEventListener('pagehide', saveCp)
+/** 여정을 시작할 때 걷던 자리가 있으면 그 자리로(관문을 지났으면 열린 문 안쪽에서) */
+function resumeCp() {
+  const c = readCp(), w = world
+  if (!c || !w) return false
+  if (c.stage === 2) { w.openGate(); w.enterGate(); w.autoTo = -1; w.d = Math.max(w.d, Math.min(c.d, STOP2_D - 4)) }
+  else w.d = Math.min(c.d, STOP_D - 6)
+  w.targetX = w.x = 0
+  setTimeout(() => toast(c.stage === 2 ? '지난번에 걷던 경내에서 이어 걷습니다' : '지난번에 걷던 자리에서 이어 걷습니다', 3000), 1400)
+  return true
+}
+
+let resizeOn = false
+/** v32.2 단호스님 인사를 이번 여정에 했는지 · 인사가 끝나는 시각 */
+let guideSaid = false, guideUntil = 0
+function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt, ga?: KeeperArt, gt?: GateArt) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
-  world = new World($<HTMLCanvasElement>('scene'), l, tier)
-  world.onLotus = n => { sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; toast('작은 연꽃을 발견했습니다'); bump($('lotus-chip')) }
+  world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga, gt)
+  guideSaid = false
+  world.onPathNote = t => toast(t, 3200)
+  syncSky()
+  // v31 숨겨진 암자: 다가가면 흰 사슴·풍경 소리로 귀띔, 길 가장자리에서 그쪽을 바라보면 발견
+  world.places.onHint = p => { if (!foundAt(worldN)) toast(`${p.side < 0 ? '왼쪽' : '오른쪽'} 숲 사이로 희미한 풍경 소리 · 길 가장자리에서 그쪽을 바라보세요`, 3400) }
+  world.places.onFound = (p, first) => {
+    sound?.chime()
+    const credit = first && !race.on
+    if (credit) { addCredit(HIDDEN_CREDIT); world!.places.awarded = true }
+    showFind(p.name, p.line + (credit ? ` · 크레딧 +${HIDDEN_CREDIT}` : first ? '' : ' · 다시 찾아온 곳입니다'))
+  }
+  world.rides.onBoard = k => { sound?.chime(); if (k === 'crane') sound?.crane() }
+  world.rides.onLand = k => toast(k === 'raft' ? '뗏목에서 내려 호숫가를 걷습니다' : '학이 내려 주고 하늘로 날아갑니다', 2600)
+  syncArt()
+  // v24 함께 걷기
+  together?.stop()
+  together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
+    () => ({ d: world!.d, x: world!.x, stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN }),
+    $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low', tier === 'low' ? 18 : 36)
+  // v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자(최대 7명)를 그린다
+  if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
+  const nearSaid = new Set<string>()
+  together.onNear = name => { if (nearSaid.has(name) || nearSaid.size > 6) return; nearSaid.add(name); toast(`${name}이 곁에서 함께 걷습니다 · 합장으로 인사해 보세요`, 3400) }
+  // v32.3 바로 옆 수행자가 나에게 합장하면: 가던 길을 멈추고 그쪽으로 돌아서서 마주 합장
+  together.onBowNear = o => {
+    if (!world || !canDrive() || world.player.clip === 'hapjang' || world.player.clip === 'sit') return
+    world.faceTo(o.d, o.x); together?.bow()
+    bubble(`${o.name}${josa(o.name, '와', '과')} 마주 보고 합장합니다`, 2600)
+    void world.hapjang()
+  }
+  together.onGreet = (name, id) => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800); if (!race.on) { void social.greeted(id); setTimeout(() => void learn.meet(id, 'greet'), 2200) } }
+  // v32 이름표를 누르면 인연 창 · 받은 소식(인연·동행 요청 등)
+  together.onPick = id => { if (!race.on) social.open(id) }
+  together.onInbox = l => social.inbox(l)
+  together.onLongPress = id => { if (!race.on) talk.menu(id) }
+  if (hiddenSeed) together.room = 'h' + hiddenSeed
+  together.onWalkTogether = (_name, id) => { if (!race.on) void learn.meet(id, 'walk') }
+  // v38 아래 칩: 「연꽃길 · 함께 28명」(누르면 길 고르기·도반 모임) · 길이 정해지면 알림 · 동행·대화 상대는 늘 또렷하게
+  together.onCount = () => lanesUi?.syncChip()
+  together.onLane = l => lanesUi?.onLane(l)
+  together.pinned = () => [social.walk?.id, talk.with?.id]
+  world.onLotus = n => {
+    sound?.lotus(); $('lotus-n').textContent = `${n}/${world!.lotusTotal}`; bump($('lotus-chip'))
+    // v30 경주 중에는 크레딧을 주지 않는다(같은 길을 여러 번 달려 크레딧을 모으지 않게)
+    if (race.on) { toast('작은 연꽃을 발견했습니다', 1600); return }
+    toast('작은 연꽃을 발견했습니다 · 크레딧 +1'); addCredit(1); daily.did('lotus')
+  }
+  // v13 아이템
+  world.onItem = k => {
+    sound?.lotus(); if (k !== 'scroll') toast(ITEM_INFO[k].text, 3200); bump($('lotus-chip')); if (!race.on) addCredit(ITEM_INFO[k].credit)
+    if (k === 'golden' || k === 'gem') sound?.chime()
+    if (k === 'scroll' && !race.on) openScroll()
+  }
+  world.onShield = () => toast('마음의 방패가 장애물을 넘게 도와주었습니다', 2600)
   world.onDeer = () => toast('오른쪽 숲가에 흰 사슴이 서 있습니다', 3200)
+  world.life.onFlock = () => sound?.chirp(2 + Math.floor(Math.random() * 3))
+  world.squirrels.onRun = () => sound?.chirp(1)
+  world.hares.onRun = () => toast('산토끼 한 마리가 숲으로 깡충 뛰어갑니다', 2400)
+  world.pheasants.onRun = () => toast('꿩 한 마리가 푸드득 날아오릅니다', 2400)
+  world.raccoons.onRun = () => toast('너구리 한 마리가 종종걸음으로 숲에 숨습니다', 2400)
+  world.life.onCrane = () => { sound?.crane(); toast('학 한 마리가 계곡 위를 천천히 날아갑니다', 3400) }
   world.onAmb = (f, s, b) => sound?.setAmbience(f, s, b)
-  world.onArrive = () => { sound?.bell(); setWalkUi(); void gate.arrive() }
-  world.onLost = () => { cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
+  world.onArrive = () => { sound?.bell(); setWalkUi(); if (hiddenSeed) { finishHidden(); return } void gate.arrive() }
+  world.onLost = () => { saveCp(); cancelAnimationFrame(raf); $('lost').classList.remove('hide') }
   world.player.onStep = () => {
     if (!world || (world.fp >= 0.9 && world.speed <= 0.3)) return
     if (world.onBridge) sound?.stepWood(); else sound?.step()
   }
   let bridgeSaid = false
-  world.onZone = i => { zoneCard(i); if (i === 4 || i === 5) sound?.chime(); if (i === 0) bridgeSaid = false }
-  world.onBridgeEnter = () => { if (!bridgeSaid) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
-  world.onKeeperSeen = () => toast('일주문 앞에 도인이 서 있습니다', 3000)
+  world.onZone = i => {
+    zoneCard(i); if (i === 4 || i === 5 || i >= INNER_ZONE) sound?.chime(); if (i === 0) bridgeSaid = false
+    if (i === 4 && !race.on) setTimeout(() => learn.restArea(), 2600)
+    // v31 길가의 특별한 스님·도인: 대숲 구역에 들어서면 여정마다 한 번(열에 여섯 번꼴), 시간대·계절에 맞는 가르침
+    if (i === 3 && !race.on && (SPECIAL_FORCE || Math.random() < 0.6)) setTimeout(() => learn.roadside(tod(), seasonIn(worldN)), 2600)   // v28 쉼터: 혼자 걷고 있으면 스님이 가르침을 권한다
+    if (i === INNER_ZONE) toast(`${WORLD1.gate}${josa(WORLD1.gate, '를', '을')} 지나 경내로 들어섭니다`, 3000)
+  }
+  world.onCourtyard = () => { void courtyard() }
+  world.onBridgeEnter = () => { if (!bridgeSaid && worldN === 1) { bridgeSaid = true; toast('나무다리를 건너 강을 지납니다', 2800) } }
+  world.onKeeperSeen = () => toast(`${WORLD1.gate} 앞에 ${WORLD1.keeper}${josa(WORLD1.keeper, '가', '이')} 서 있습니다`, 3000)
+  // v10 장애물 안내(꾸짖지 않고, 어떻게 하면 되는지만)
+  const OB_NEAR = { rock: '앞에 바윗돌 · 화면을 톡 치면 뛰어넘습니다', log: '길을 가로지른 나무 · 톡 쳐서 뛰어넘으세요', puddle: '물웅덩이 · 톡 쳐서 뛰어넘으면 젖지 않아요', bigtree: '큰 나무가 쓰러져 길을 막았습니다 · 합장해 보세요' }
+  world.onObstacleNear = o => toast(OB_NEAR[o.kind], 3200)
+  world.onBlocked = o => bubble(o.kind === 'bigtree' ? '너무 높아 넘을 수 없습니다 · 합장해 보세요' : '톡 쳐서 뛰어넘거나 옆으로 돌아가세요', 2400)
+  world.onPuddle = () => { sound?.step(); bubble('철벅! 발이 조금 젖었습니다', 1800) }
+  world.onLand = () => sound?.step()
   world.keeper.onDeepest = () => sound?.chime()
   world.player.onBow = () => sound?.chime()
   world.bobScale = localStorage.getItem(BKEY) === '0' ? 0 : 1
   $('lotus-n').textContent = `0/${world.lotusTotal}`
   const resize = () => world?.resize(window.innerWidth, window.innerHeight)
-  window.addEventListener('resize', resize); resize()
+  if (!resizeOn) { resizeOn = true; window.addEventListener('resize', resize) }
+  resize()
   world.warmup()
-  world.walking = true
+  world.walking = false
   setWalkUi(); syncViewUi()
+  setTimeout(() => showHint(), 1600)
+  let wasAuto = false, lastRays = -1
   last = performance.now()
-  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); resize(); syncQualityUi() })
+  const prevFps = gov?.fps ?? 0
+  gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(race.on ? (world.tier === 'low' ? 4 : 7) : world.tier === 'low' ? 2 : 4, world.tier !== 'low', world.tier === 'low' ? 18 : 36); resize(); syncQualityUi(); syncFx() })
+  gov.fps = prevFps   // v27 세계를 바꿔 장면을 새로 만들어도 마지막 측정값은 보여 준다
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop)
     const dt = Math.min(0.05, (now - last) / 1000); last = now
     if (document.hidden || !world || !gov) return
+    keyDrive(dt)
     world.update(dt)
+    together?.update(dt, window.innerWidth, window.innerHeight)
+    learn.update(dt)
+    social.update(dt)
+    talk.update(dt, window.innerWidth, window.innerHeight)
+    coop.update(dt)
+    // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
+    const isAuto = world.autoTo >= 0
+    if (wasAuto && !isAuto) { const wait = Math.max(0, guideUntil - Date.now()); setTimeout(() => { if (Date.now() >= guideUntil) bubble('손가락으로 밀어 경내를 걸어 보세요', 3200) }, wait) }
+    wasAuto = isAuto
+    // v32.2 첫 관문(천불암)을 지나 문 안으로 들어서면 단호스님이 합장하며 맞아 준다(여정마다 한 번)
+    if (world.guide && !guideSaid && world.stage === 2 && world.d >= GUIDE.d - 5.5 && world.d <= GUIDE.d + 1 && world.passage < 0.08 && !race.on && !document.body.dataset.hidden) {
+      guideSaid = true
+      void world.bowFirst(world.guide, GUIDE.d, GUIDE.x); sound?.chime()
+      const ms = 11000; guideUntil = Date.now() + ms
+      bubble(`단호스님 · 「${GUIDE_LINE}」`, ms)
+      void voice.say(GUIDE_LINE)
+    }
     gov.sample(dt, mode === 'auto', world.tier)
-    const left = Math.max(0, Math.round(GATE_D - world.d))
+    const inner = world.stage === 2
+    const left = Math.max(0, Math.round((inner ? PAGODA_D : GATE_D) - world.d))
     $('dist').textContent = world.arrived ? '도착' : `${left}m`
-    $('progress-bar').style.width = `${Math.min(100, world.d / STOP_D * 100)}%`
+    const prog = inner ? (world.d - STOP_D) / (STOP2_D - STOP_D) : world.d / STOP_D
+    $('progress-bar').style.width = `${Math.max(0, Math.min(100, prog * 100))}%`
+    $('passage').style.opacity = world.passage > 0.002 ? world.passage.toFixed(3) : '0'
+    // v11 햇살: 해(앞쪽)를 바라볼 때, 나무가 많은 구간에서 더 진하게. 낮은 화질에서는 끈다
+    const zi = ZONES_SUN[Math.min(ZONES_SUN.length - 1, zoneIndex(world.d))]
+    const face = Math.max(0, Math.cos(world.yaw))
+    const rays = world.tier === 'low' ? 0 : zi * face * face * (world.arrived ? 0.5 : 1) * RAY_MUL[tod()]   // v31 밤에는 햇살 없음, 저녁·아침은 엷게
+    if (Math.abs(rays - lastRays) > 0.02) { $('rays').style.opacity = rays.toFixed(2); lastRays = rays }
     if (gov.fps) {
       const s = world.stats()
       const txt = `${Math.round(gov.fps)} fps · ${TIER_LABEL[s.tier]} · ${s.w}×${s.h}`
@@ -114,25 +415,22 @@ function startWorld(l: Loaded) {
   }
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
-  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov } }
+  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, get lanes() { return lanesUi }, track: { groundAt: _g, locate: _l, heightAt: _h } }
+  ;(window as unknown as { __applyWorld: unknown }).__applyWorld = (n: number) => { setWorld(n); return applyWorld(n) }   // 시험용
 }
 function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 
-// ── 조작 ──
-function setWalkUi() {
-  const w = !!world?.walking
-  const b = $('btn-walk')
-  b.innerHTML = (w ? ICON.pause : ICON.play) + `<span>${w ? '멈추기' : '걷기'}</span>`
-  b.setAttribute('aria-pressed', w ? 'true' : 'false')
-  b.classList.toggle('on', w)
-}
+// ── 조작(v9): 화면 아무 곳에 손가락을 대고 끌기 ──
+// · 위로 밀면 걷기, 더 밀면 달리기, 손을 떼면 멈춤
+// · 옆으로 끌면 끈 만큼 몸이 돈다(스크롤하듯, 계속 끌면 한 바퀴 돌아 뒤도 봄)
+// · 대각선 = 돌면서 걷기. 누른 자리에 반투명 원이 나타나 지금 상태(걷기·달리기)를 보여 준다
+function setWalkUi() { $('stick').classList.toggle('show', !!drag && !drag.turnOnly) }
 function syncViewUi() {
   const fpv = world?.view === 'first'
   const b = $('btn-view')
   b.innerHTML = (fpv ? ICON.person : ICON.eye) + `<span>${fpv ? '뒷모습' : '내 눈으로'}</span>`
   b.setAttribute('aria-label', fpv ? '뒷모습 보기' : '1인칭 시점')
 }
-$('btn-walk').addEventListener('click', () => { if (!world || world.arrived) return; world.walking = !world.walking; setWalkUi() })
 $('btn-view').addEventListener('click', () => {
   if (!world) return
   world.view = world.view === 'first' ? 'third' : 'first'
@@ -141,56 +439,325 @@ $('btn-view').addEventListener('click', () => {
 $('btn-hapjang').addEventListener('click', async () => {
   if (!world || world.player.clip === 'hapjang') return
   $('btn-hapjang').setAttribute('disabled', '')
-  bubble('합장합니다')
+  // v32.3 바로 옆 수행자가 있으면 그쪽으로 돌아서서 마주 합장
+  const nb = together?.closest() ?? null
+  if (nb) world.faceTo(nb.d, nb.x)
+  bubble(nb ? `${nb.name}${josa(nb.name, '와', '과')} 마주 보고 합장합니다` : '합장합니다')
+  together?.bow()
+  const tree = !!world.nearTree()
   await world.hapjang()
+  // v10: 큰 쓰러진 나무 앞에서 합장하면 길이 열린다
+  if (tree && world.openTree()) { sound?.chime(); toast('쓰러진 나무가 비켜나 길이 열렸습니다', 3000) }
   $('btn-hapjang').removeAttribute('disabled')
 })
-const nudge = (dir: number) => { if (world) world.targetX = Math.max(-LANE, Math.min(LANE, world.targetX + dir * LANE)) }
-$('btn-left').addEventListener('click', () => nudge(-1))
-$('btn-right').addEventListener('click', () => nudge(1))
-// 화면 밀기(스와이프): 좌우 = 길 안에서 옮겨 걷기, 위 = 걷기, 아래 = 멈추기
-let sx = 0, sy = 0, st = 0
+const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): 화면 폭(약 390px)을 끌면 약 235°
+const WALK_PX = 22, RUN_PX = 70, KNOB_MAX = 40   // v10.1: 달리기를 더 쉽게(95→70px) · v21 원이 작아져 손잡이 이동 62→40
+// v21: 걷기 원은 화면 아래쪽(STICK_ZONE 아래)에서만 생긴다 → 엄지가 캐릭터를 덜 가림. 위쪽을 끌면 몸만 돈다
+const STICK_ZONE = 0.55
+// v25: 위로 밀 때 엄지가 저절로 조금 옆으로 휘어도 몸이 돌지 않게, 누른 자리에서 옆으로 TURN_DEAD px 까지는 돌지 않는다.
+//       그 안에서 걷는 동안에는 몸이 길 방향으로 살며시 돌아온다(작게 틀어진 경우만)
+const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
+let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean; f: number } | null = null
+const deadTurn = (kx: number) => Math.sign(kx) * Math.max(0, Math.abs(kx) - TURN_DEAD)
+let hintTimer = 0
+const canDrive = () => !!world && !race.locked && !learn.busy && !social.busy && !coop.busy && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
+function showHint(ms = 7000) {
+  const el = $('hint'); el.classList.add('show')
+  clearTimeout(hintTimer); hintTimer = window.setTimeout(() => el.classList.remove('show'), ms)
+}
+function hideHint() { clearTimeout(hintTimer); $('hint').classList.remove('show') }
 const stage = $('scene')
-stage.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = performance.now() })
-stage.addEventListener('pointerup', e => {
-  const dx = e.clientX - sx, dy = e.clientY - sy
-  if (performance.now() - st > 700 || Math.hypot(dx, dy) < 36 || !world || world.arrived) return
-  if (Math.abs(dx) > Math.abs(dy)) nudge(dx > 0 ? 1 : -1)
-  else { world.walking = dy < 0; setWalkUi() }
+// v10 점프: 화면을 톡 치면(짧게 눌렀다 떼기) 점프. 한 손가락으로 걷는 중에는 다른 손가락으로 톡
+const tryJump = () => { if (world && canDrive()) world.jump() }
+stage.addEventListener('pointerdown', e => {
+  if (!world) return
+  if (drag) { if (e.pointerId !== drag.id) tryJump(); return }
+  const turnOnly = e.clientY < window.innerHeight * STICK_ZONE
+  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX, t: performance.now(), moved: 0, turnOnly, f: 0 }
+  try { stage.setPointerCapture(e.pointerId) } catch {}
+  const st = $('stick'); st.style.left = `${e.clientX}px`; st.style.top = `${e.clientY}px`
+  $('stick-knob').style.transform = ''; st.classList.remove('walk', 'run'); setWalkUi()
+  hideHint()
 })
+stage.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id || !world) return
+  drag.lx = e.clientX
+  drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.ox, e.clientY - drag.oy))
+  const ok = canDrive()
+  const f = deadTurn(e.clientX - drag.ox)
+  if (ok) { world.yaw += (f - drag.f) * TURN; if (f !== drag.f) world.steered = true }
+  drag.f = f
+  const up = drag.turnOnly ? 0 : drag.oy - e.clientY
+  world.walking = ok && up > WALK_PX
+  world.running = world.walking && up > RUN_PX
+  let kx = e.clientX - drag.ox, ky = e.clientY - drag.oy; const r = Math.hypot(kx, ky)
+  if (r > KNOB_MAX) { kx *= KNOB_MAX / r; ky *= KNOB_MAX / r }
+  $('stick-knob').style.transform = `translate(${kx}px, ${ky}px)`
+  $('stick').classList.toggle('walk', world.walking && !world.running); $('stick').classList.toggle('run', world.running)
+})
+const endDrag = (e: PointerEvent) => {
+  if (!drag || e.pointerId !== drag.id) return
+  const tap = e.type === 'pointerup' && performance.now() - drag.t < 280 && drag.moved < 14
+  drag = null; setWalkUi()
+  // v35 다른 수행자를 톡 누르면 점프 대신 인연 창(「말 걸기」)
+  if (tap) { const hit = !race.on && world && gate.phase === 'idle' ? together?.hit(e.clientX, e.clientY) : null; if (hit) social.open(hit); else tryJump() }
+  if (world) { world.walking = false; world.running = false }
+}
+stage.addEventListener('pointerup', endDrag)
+stage.addEventListener('pointercancel', endDrag)
+// 키보드(컴퓨터): ↑ 걷기, Shift+↑ 달리기, ←→ 몸 돌리기, h 합장, v 시점
+const keys = new Set<string>()
 window.addEventListener('keydown', e => {
-  if (!world || gate.phase !== 'idle') return
-  if (e.key === 'ArrowLeft') nudge(-1)
-  else if (e.key === 'ArrowRight') nudge(1)
-  else if (e.key === ' ') { $('btn-walk').click(); e.preventDefault() }
-  else if (e.key === 'h') $('btn-hapjang').click()
+  if (!world) return
+  if (e.key === 'h' && gate.phase === 'idle' && !learn.busy) $('btn-hapjang').click()
+  else if (e.key === ' ') { tryJump(); e.preventDefault() }
   else if (e.key === 'v') $('btn-view').click()
+  else if (/^Arrow/.test(e.key) || e.key === 'Shift') { keys.add(e.key); e.preventDefault() }
 })
+let keyWalk = false
+window.addEventListener('keyup', e => { keys.delete(e.key) })
+function keyDrive(dt: number) {
+  // v25 곧게 걷기 도움: 손가락이 옆으로 거의 안 움직였고 걷는 중이면, 조금 틀어진 몸을 길 방향으로 되돌린다
+  if (world && drag && !drag.turnOnly && drag.f === 0 && world.walking && Math.abs(world.yaw) < ALIGN_MAX) world.yaw -= world.yaw * Math.min(1, dt * ALIGN_RATE)
+  if (!world || drag) return
+  const ok = canDrive()
+  if (ok && (keys.has('ArrowRight') || keys.has('ArrowLeft'))) { world.yaw += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * 1.8 * dt; world.steered = true }
+  // ↑ 를 누르고 있는 동안만 걷기(키를 떼면 멈춤). 키를 쓰지 않을 때는 걷기 상태를 건드리지 않는다
+  const up = ok && keys.has('ArrowUp')
+  if (up || keyWalk) { world.walking = up; world.running = up && keys.has('Shift'); keyWalk = up }
+}
 // ── 제1관문(일주문) ──
+// v12 도인 목소리
+const voice = new Voice()
+voice.onSpeaking = on => sound?.duck(on)
+$('btn-listen').classList.toggle('hide', !voice.available)
+$<HTMLInputElement>('opt-voice').checked = voice.on
+$<HTMLInputElement>('opt-voice').addEventListener('change', e => voice.setOn((e.target as HTMLInputElement).checked))
+;(window as unknown as { __voice: Voice }).__voice = voice
+;(window as unknown as { __quiz: unknown }).__quiz = { forceNext }
 const gate = createGateUi({
   world: () => world,
+  worldN: () => worldN,
   sound: () => sound,
+  voice: () => voice,
   toast,
   onPhase: syncAsk,
-  onAgain: () => {
+  onFinish: showFinish,
+  race: () => race.on,
+  onCorrect: (sh, pick) => { if (race.on) void race.finish(sh, pick) },
+  onMiss: () => { if (race.on) race.countMiss() },
+  onHint: () => { if (race.on) race.countHint() },
+  onAsk: () => { if (race.on) race.countAsk() },
+  onEnter: () => {
     if (!world) return
-    gate.reset(); world.restart(); world.walking = true
-    if (viewPref === 'first') setTimeout(() => { if (world && !world.arrived) { world.view = 'first'; syncViewUi() } }, 2500)
-    else world.view = 'third'
-    setWalkUi(); syncViewUi()
+    if (race.on) { syncAsk(gate.phase); race.afterGate(); return }
+    // 도인이 다시 합장하며 배웅하고, 수행자는 열린 문 안으로 걸어 들어간다
+    gate.reset()
+    world.keeper.reset(); void world.bowFirst(world.keeper, KEEPER.d, KEEPER.x)
+    bubble(`${WORLD1.keeper}${josa(WORLD1.keeper, '가', '이')} 합장하며 배웅합니다`, 2600)
+    world.enterGate(); setWalkUi()
   },
 })
+// ── v30 지혜 경주(5단계): 경기방 · 동시 출발 · 순위 · 관전·응원 · 재경주 · 끊김 복구 ──
+const race = createRace({
+  world: () => world, together: () => together, sound: () => sound, toast, bubble,
+  char: () => pickedChar().id,
+  ready: () => !!loaded,
+  unlock: unlockSound,
+  begin: async n => { if (world) return; await beginJourney(n) },
+  restart: () => {
+    if (!world) return
+    gate.reset(); world.restart(); world.view = 'third'; syncViewUi(); setWalkUi()
+    $('finish').classList.add('hide'); $('btn-journey').classList.add('hide')
+    journeyStart = performance.now(); journeyQuiz.length = 0
+  },
+  exit: () => { const u = new URL(location.href); u.searchParams.delete('race'); location.href = u.pathname + u.search },
+  did: k => daily.did(k),
+})
+setRaceDeck(() => race.on ? race.nextQuestion() : null)
+;(window as unknown as { __race: unknown }).__race = race
+// ── v28 인연의 가르침(3단계): 만나면 스님·도인이 나타나 함께 배운다 ──
+const learn = new Learn({
+  world: () => world, together: () => together, voice, sound: () => sound, toast, bubble, addCredit,
+  worldN: () => worldN, keeperId: () => KEEPERS[worldN - 1]?.id,
+  place: () => world ? (world.stage === 1 ? ZONES[zoneIndex(world.d)].name : ZONES[INNER_ZONE].name) : '',
+  dosaImg: () => loaded?.images.keeper_bow ?? null,
+  onBusy: b => { if (world) { world.walking = false; world.running = false } drag = null; setWalkUi(); if (b) hideHint() },
+})
+;(window as unknown as { __learn: Learn }).__learn = learn
+// ══ v32 7단계 공동체와 장기 성장 ══
+const daily = setupDaily({ toast, chime: () => sound?.chime(), addCredit })
+const garden = setupGarden({ toast, chime: () => sound?.chime(), did: k => daily.did(k) })
+const tree = setupTree({ toast, garden })
+const social = new Social({
+  world: () => world, together: () => together, sound: () => sound, toast, bubble, addCredit, did: k => daily.did(k),
+  onBusy: b => { if (world) { world.walking = false; world.running = false } drag = null; setWalkUi(); if (b) hideHint() },
+})
+const coop = new Coop({
+  world: () => world, together: () => together, sound: () => sound, toast, bubble, addCredit, worldN: () => worldN,
+  blocked: () => race.on || learn.state !== 'idle' || social.busy || gate.phase !== 'idle' || !!hiddenSeed,
+  onBusy: b => { if (world) { world.walking = false; world.running = false } drag = null; setWalkUi(); if (b) hideHint() },
+  enterHidden: seed => enterHidden(seed),
+})
+learn.onLearned = (tid, ids) => { daily.did('learn'); for (const id of ids) bondEvent(id, 'learn', { t: tid }) }
+$('btn-rest').addEventListener('click', () => { if (canDrive() || social.busy) social.sit() })
+$('m-friends').addEventListener('click', () => void tree.open())
+$('m-box').addEventListener('click', () => void garden.open())
+$('btn-j-tree').addEventListener('click', () => { $('journal').classList.add('hide'); void tree.open() })
+$('btn-j-garden').addEventListener('click', () => { $('journal').classList.add('hide'); void garden.open() })
+$('btn-j-daily').addEventListener('click', () => { $('journal').classList.add('hide'); daily.open() })
+// v35 가까이서 합장하고 대화하기
+const talk = new Talk({
+  world: () => world, together: () => together, sound: () => sound, toast,
+  allowed: () => !race.on && !!world && canDrive() && !hiddenSeedGet(),
+  bowTo: o => {
+    if (!world || world.player.clip !== 'walk') return
+    world.faceTo(o.d, o.x); together?.bow()
+    bubble(`${o.name}${josa(o.name, '와', '과')} 마주 보고 합장합니다`, 2600)
+    void world.hapjang()
+  },
+  askBond: id => social.askBondFor(id),
+  bonded: id => social.bondedWith(id),
+})
+// v38 길 나누기 · 인연 따라 입장 · 도반 모으기
+lanesUi = new Lanes({
+  together: () => together, worldN: () => worldN, toast,
+  onBusy: b => { if (world) { world.walking = false; world.running = false } drag = null; setWalkUi(); if (b) hideHint() },
+})
+social.talk = talk
+;(window as unknown as { __v32: unknown }).__v32 = { social, coop, daily, garden, tree, talk }
+// ── 숨은 세계(연화장): 공동 지혜의 문을 함께 연 사람끼리 같은 방에서 걷는다. 끝에 닿으면 문지기는 묻지 않고 배웅한다 ──
+let hiddenSeed: string | null = null
+function hiddenSeedGet() { return hiddenSeed }
+const HIDDEN_ZONES: [string, string][] = [['연화장 입구', '금빛 안개가 낮게 깔린 길'], ['연꽃 들판', '끝없이 피어난 연꽃'], ['보배 나무 숲', '잎마다 맑은 방울 소리'], ['향기 연못', '연꽃 향이 바람에 실려 옴'],
+  ['고요한 정자', '함께 앉아 쉬어 가는 곳'], ['빛의 계단', '문으로 이어지는 금빛 계단']]
+function enterHidden(seed: string) {
+  if (!world) return
+  hiddenSeed = seed
+  document.body.dataset.hidden = '1'
+  if (together) together.room = 'h' + seed
+  walkAgain()
+  ZONES.forEach((z, i) => { const t = HIDDEN_ZONES[i]; if (t && i < INNER_ZONE) { z.name = t[0]; z.sub = t[1] } })
+  zoneCard(0); sound?.chime(); sound?.bell()
+  bubble('공동 지혜의 문을 지나 숨은 세계 「연화장」에 들어섰습니다', 3400)
+  $('title-world').textContent = `숨은 세계 · 연화장`
+  const tg = together; if (tg?.demo) tg.botsNear(world.d)
+}
+function finishHidden() {
+  if (!world) return
+  showFind('숨은 세계 · 연화장', '함께 문을 연 길벗들과 연꽃 가득한 숨은 세계를 끝까지 걸었습니다. 문지기 스님이 합장하며 배웅합니다.')
+  world.keeper.reset(); void world.bowFirst(world.keeper, KEEPER.d, KEEPER.x)
+  try { localStorage.setItem('gow.hidden', String(+(localStorage.getItem('gow.hidden') || 0) + 1)) } catch { /* */ }
+  hiddenSeed = null
+  delete document.body.dataset.hidden
+  if (together) together.room = null
+  // 원래 세계로 돌아가 다시 걷기(구역 이름·색을 되돌림)
+  setTimeout(() => { void applyWorld(worldN).then(() => { walkAgain(); zoneCard(0) }) }, 600)
+}
+;(window as unknown as { __teach: unknown }).__teach = teachingById
+function walkAgain() {
+  if (!world) return
+  clearCp()
+  guideSaid = false
+  learn.newJourney(); coop.newJourney()
+  gate.reset(); world.restart()
+  setTimeout(() => showHint(5000), 1200)
+  journeyStart = performance.now(); journeyQuiz.length = 0
+  $('finish').classList.add('hide'); $('btn-journey').classList.add('hide')
+  if (viewPref === 'first') setTimeout(() => { if (world && !world.arrived) { world.view = 'first'; syncViewUi() } }, 2500)
+  else world.view = 'third'
+  setWalkUi(); syncViewUi()
+}
+// ── v8: 경내 석탑 마당 도착 → 석탑 앞 합장 → 여정 마침 ──
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+async function courtyard() {
+  if (!world) return
+  sound?.bell(); setWalkUi()
+  document.body.dataset.gate = 'finish'
+  await sleep(900)
+  bubble('천왕문 앞 큰스님께 두 손 모아 예를 올립니다', 2800)
+  await world.hapjang()
+  await sleep(600)
+  if (!world || world.stage !== 2 || !world.arrived) return
+  // v14 제2관문: 석탑에 새겨진 물음 → 풀면 여정 마침 카드
+  void gate.arrive2()
+}
+function showFinish() {
+  if (!world) return
+  document.body.dataset.gate = 'finish'
+  const sec = Math.round((performance.now() - journeyStart) / 1000)
+  $('finish-lotus').textContent = `${world.lotusCount} / ${world.lotusTotal}송이`
+  $('finish-credit').textContent = `+${journeyCredit()}`
+  $('finish-time').textContent = sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`
+  // v26 다음 세계 열기
+  const w = WORLDS[worldN - 1], nx = WORLDS[worldN]
+  const fresh = unlockAfter(worldN)
+  // v34 혜화 님: 「1세계를 마쳤는데 처음으로 돌아간다」 — 새 세계가 열렸으면 다음에 들어올 때 그 세계에서 시작한다
+  if (fresh && !race.on) setWorld(worldN + 1)
+  clearCp()
+  $('finish-kicker').textContent = `제${worldN}세계 · ${w.name}`
+  $('finish-text').innerHTML = `${w.name}${josa(w.name, '를', '을')} 걸어 ${WORLD1.gate}${josa(WORLD1.gate, '를', '을')} 지나<br>천왕문을 열고 여정을 마쳤습니다.`
+  $('finish-next').textContent = nx ? `${fresh ? '새로 열린 세계' : '다음 세계'} · 제${worldN + 1}세계 ${nx.name}` : '열 개의 세계를 모두 지났습니다. 새로운 세계가 열립니다'
+  $('btn-finish-next').classList.toggle('hide', !nx)
+  $('finish').classList.remove('hide')
+  addJournal({ at: new Date().toISOString(), sec, lotus: world.lotusCount, credit: journeyCredit(), w: worldN })
+  // v20 서버에 여정 저장(끊겨 있으면 기기에 두었다가 다음에)
+  sendJourney({ sec, lotus: world.lotusCount, items: { ...world.items.got, ...(world.places.foundNow && !race.on ? { hermit: 1 } : {}) }, w: worldN, char: pickedChar().id, ver: __VER__, quiz: journeyQuiz.slice(0, 4) })
+  giftLamp()   // v29 여정마다 지혜의 등불 하나(최대 5)
+  daily.did('journey')
+}
+$('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
+$('btn-finish-again').addEventListener('click', walkAgain)
+$('btn-finish-next').addEventListener('click', async () => {
+  if (worldN >= WORLD_N) return
+  const next = worldN + 1
+  unlockAfter(worldN); setWorld(next); clearCp()
+  $('finish').classList.add('hide')
+  // v36 다음 세계로 장면을 새로 만들다 실패하면(휴대폰 메모리 등) 그 세계에서 새로 연다
+  try { await applyWorld(next) } catch { location.reload(); return }
+  if (!world || worldN !== next) { location.reload(); return }
+  walkAgain(); zoneCard(0); sound?.chime(); setTimeout(() => bubble(enterLine()), 700)
+})
+$('btn-journey').addEventListener('click', () => { $('btn-journey').classList.add('hide'); $('finish').classList.remove('hide') })
 function syncAsk(p: Phase) {
   const b = $('btn-ask')
   const show = (p === 'asking' || p === 'done') && !gate.sheetOpen
   b.classList.toggle('hide', !show)
-  b.textContent = p === 'done' ? '풀이 보기 · 다시 걷기' : '물음 다시 보기'
+  b.textContent = p === 'done' ? (gate.mode === 1 ? '풀이 보기 · 문 안으로' : '풀이 보기 · 여정 마치기') : '물음 다시 보기'
 }
 $('btn-ask').addEventListener('click', () => { gate.reopen(); syncAsk(gate.phase) })
 
 // ── 설정(소리·화질) ──
 $('btn-settings').addEventListener('click', () => { syncSoundUi(); syncQualityUi(); $('perf-now').textContent = '지금: 측정 중…'; $('settings').classList.remove('hide') })
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hide'))
+// ── v13 수행 주머니 · 크레딧(지금은 이 기기에만 저장. 서버 연결은 나중에) ──
+const journeyCredit = () => world ? world.lotusCount + world.items.credits + (world.places.awarded ? HIDDEN_CREDIT : 0) : 0
+const BAG: ItemKind[] = ['golden', 'gem', 'shield', 'wind', 'scroll']
+const iconUrl = {} as Record<ItemKind, string>
+function openBag() {
+  if (!world) return
+  const ul = $('bag-list'); ul.innerHTML = ''
+  const row = (img: string, name: string, sub: string, has: boolean) => {
+    const li = document.createElement('li'); if (!has) li.className = 'none'
+    li.innerHTML = `${img}<div><span></span><b></b></div>`
+    li.querySelector('span')!.textContent = name; li.querySelector('b')!.textContent = sub; ul.appendChild(li)
+  }
+  row(`<span class="bag-lotus">${ICON.lotus}</span>`, '작은 연꽃', `${world.lotusCount} / ${world.lotusTotal}송이`, world.lotusCount > 0)
+  for (const k of BAG) {
+    iconUrl[k] ??= iconCanvas(k).toDataURL()
+    const n = world.items.got[k]
+    const sub = k === 'shield' ? (n ? `남은 방패 ${world.shields}` : '아직 못 찾음') : k === 'wind' ? (world.boostT > 0 ? `${Math.ceil(world.boostT)}초 남음` : n ? '지나간 바람' : '아직 못 찾음') : n ? `${n}개` : '아직 못 찾음'
+    row(`<img src="${iconUrl[k]}" alt="">`, ITEM_INFO[k].name, sub, n > 0)
+  }
+  $('bag-credit').textContent = `+${journeyCredit()}`
+  $('bag-credit-all').textContent = `(남은 크레딧 ${totalCredit()})`
+  $('bag').classList.remove('hide')
+}
+$('lotus-chip').addEventListener('click', openBag)
+$('btn-close-bag').addEventListener('click', () => $('bag').classList.add('hide'))
+let scrollN = 0
+function openScroll() { $('scroll-text').textContent = TEACHINGS[scrollN++ % TEACHINGS.length]; $('scroll').classList.remove('hide'); voice.say($('scroll-text').textContent!) }
+$('btn-scroll-close').addEventListener('click', () => $('scroll').classList.add('hide'))
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').classList.add('hide') })
 for (const c of ['music', 'nature', 'sfx'] as Channel[]) {
   $<HTMLInputElement>(`vol-${c}`).addEventListener('input', e => sound?.setVol(c, +(e.target as HTMLInputElement).value / 100))
@@ -216,4 +783,62 @@ $<HTMLInputElement>('opt-bob').addEventListener('change', e => {
   const on = (e.target as HTMLInputElement).checked
   localStorage.setItem(BKEY, on ? '1' : '0'); if (world) world.bobScale = on ? 1 : 0
 })
-$('btn-reload').addEventListener('click', () => location.reload())
+// v34 다시 열어도 걷던 자리·세계에서 이어 간다(전에는 제1세계 처음으로 돌아갔다)
+$('btn-reload').addEventListener('click', () => { saveCp(); location.reload() })
+// v31 설정: 시간·계절(자동 = 한국 시각·날짜를 따름)
+function syncSkyUi() {
+  const t = todSetting(), se = seasonSetting()
+  document.querySelectorAll<HTMLButtonElement>('#pick-tod button').forEach(b => b.classList.toggle('on', b.dataset.v === t))
+  document.querySelectorAll<HTMLButtonElement>('#pick-season button').forEach(b => b.classList.toggle('on', b.dataset.v === se))
+}
+document.querySelectorAll<HTMLButtonElement>('#pick-tod button').forEach(b => b.addEventListener('click', () => { setTod(b.dataset.v as Tod | 'auto'); syncSkyUi(); applySkyNow() }))
+document.querySelectorAll<HTMLButtonElement>('#pick-season button').forEach(b => b.addEventListener('click', () => { setSeason(b.dataset.v as Season | 'auto'); syncSkyUi(); applySkyNow() }))
+function applySkyNow() { syncSky(); skyKey = skyLabel(worldN); $('title-world').textContent = `제${worldN}세계 · ${WORLDS[worldN - 1].name} · ${skyKey}` }
+syncSkyUi()
+
+// v15 첫 화면 메뉴(세계지도·수행일지·보관함·설정 등)
+const pickedChar = setupCharPick($('char-pick'))
+const openJournal = setupHome({ start: () => $('btn-start').click(), settings: () => $('btn-settings').click(), credits: totalCredit, pick: n => { setWorld(n); return applyWorld(n) }, race: () => race.openEntry(),
+  onJournal: () => fillLearnList($('learn-list'), $('learn-count'), tid => { $('journal').classList.add('hide'); learn.replayLesson(tid) }) })
+learn.onJournal = openJournal
+learn.onMeet = name => addMonk(worldN, name)
+// v31 지혜의 도서관 · 틀렸던 물음 다시 공부
+const lib = setupLibrary(voice, k => daily.did(k))
+$('btn-library').addEventListener('click', lib.openLibrary)
+$('btn-j-library').addEventListener('click', () => { $('journal').classList.add('hide'); lib.openLibrary() })
+$('btn-j-review').addEventListener('click', () => { $('journal').classList.add('hide'); lib.openReview() })
+applyWorld(currentWorld())
+// v30 경기방 링크(?race=번호)로 들어왔으면 지혜 경주 창을 연다 · 하던 경주가 있으면 돌아가기 버튼
+{
+  const rc = new URLSearchParams(location.search).get('race')
+  if (rc && /^[A-Za-z0-9]{5}$/.test(rc)) race.openEntry(rc.toUpperCase())
+  else if (race.resumable()) { $('btn-race').classList.add('glow'); $('title-note').textContent = '하던 지혜 경주가 있습니다 · 「지혜 경주」를 눌러 돌아가세요' }
+}
+
+// ── v20 서버 연결: 회원 표시 · 밀린 기록 보내기 ──
+onMe(m => {
+  const el = $('member-line')
+  el.classList.toggle('hide', !m)
+  if (m) el.textContent = m.member ? `${m.nickname ? m.nickname + ' 님 · ' : ''}원브레인월드 회원 · 불사의 문 크레딧 ${totalCredit()}` : `손님으로 걷는 중 · 불사의 문 크레딧 ${totalCredit()}`
+  // v32 크레딧 연동: 원브레인월드로 보낼 크레딧(연동을 켜기 전까지는 「준비 중」)
+  const jw = $('j-world'); jw.classList.toggle('hide', !m?.member)
+  if (m?.member) jw.textContent = `지금까지 번 불사의 문 크레딧 ${m.worldPending ?? 0} · 원브레인월드(트레이닝센터) 크레딧과는 아직 따로예요. 협의 후 연동됩니다`
+  // v34 다른 기기·브라우저에서 연 세계도 이어서(첫 화면이면 가장 앞선 세계로 옮겨 둔다)
+  if (m && raiseOpen(m.worldOpen) && !race.on && !hiddenSeedGet()) {
+    const n = openCount()
+    if (!world) { setWorld(n); void applyWorld(n) }
+    // v36 회원 확인이 늦게 와서 이미 제1세계 들머리를 걷기 시작했으면, 막 출발한 때에 한해 열린 세계로 옮긴다
+    else if (world.stage === 1 && world.d < 12 && worldN < n && !world.arrived) {
+      setWorld(n); clearCp()
+      void applyWorld(n).then(() => { if (!world) return; walkAgain(); zoneCard(0); toast(`지난번에 연 제${n}세계에서 이어 걷습니다`, 3200) })
+    }
+  }
+})
+void initNet().then(async err => {
+  if (serverOn) void loadBonds()
+  void lanesUi?.joinPending()
+  // v29 관리자가 승인·뺀 문제 반영(서버가 있을 때)
+  const rv = await fetchReview(); if (rv) applyReview(rv)
+  if (err) toast(err === 'ticket_expired' ? '입장권 시간이 지났습니다. 트레이닝센터에서 다시 들어와 주세요' : '회원 확인을 못 했습니다. 손님으로 걷고, 기록은 이 기기에 둡니다', 3600)
+})
+
