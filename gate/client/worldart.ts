@@ -22,3 +22,26 @@ export function loadArt(n: number) {
   }
   return p
 }
+
+// v41.2 넓은 땅 그림(세계마다 다른 나무 16 · 바위 16 · 사람 8, ChatGPT → landN.webp · landart.json)
+import landMeta from './landart.json'
+export interface LandArt { tree?: number[][]; treeb?: number[][]; char?: number[][]; rock?: number[][]; rockb?: number[][] }
+const LMETA = landMeta as unknown as Record<string, LandArt>
+const lcache = new Map<number, Promise<{ img: HTMLImageElement; uv: LandArt } | null>>()
+export function loadLand(n: number) {
+  const uv = LMETA[String(n)]
+  if (!uv) return Promise.resolve(null)
+  let p = lcache.get(n)
+  if (!p) { p = img(`land${n}.webp`).then(im => ({ img: im, uv })).catch(() => { lcache.delete(n); return null }); lcache.set(n, p) }
+  return p
+}
+/** v41.2 세계마다 다른 하늘(sky2~10.webp). 없으면 null → 기본 하늘(sky_day) */
+export function loadSky(n: number): Promise<HTMLImageElement | null> {
+  const has = (landMeta as unknown as { skies?: number[] }).skies ?? []
+  return has.includes(n) ? img(`sky${n}.webp`).catch(() => null) : Promise.resolve(null)
+}
+/** v41.2 세계마다 다른 한옥 재질(hanok_kit2~10.webp) */
+export function loadKit(n: number): Promise<HTMLImageElement | null> {
+  const has = (landMeta as unknown as { kits?: number[] }).kits ?? []
+  return has.includes(n) ? img(`hanok_kit${n}.webp`).catch(() => null) : Promise.resolve(null)
+}

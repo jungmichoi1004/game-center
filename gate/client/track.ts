@@ -264,7 +264,7 @@ export function groundAt(X: number, Z: number) {
 }
 
 /** 지형 격자(길 주변 전체). 풀 그림은 실제 좌표 기준으로 반복해서 굽이에서도 늘어나지 않게 한다 */
-export interface LandSplat { x0: number; z0: number; size: number; mask: THREE.Texture; tex: THREE.Texture; tile: number }
+export interface LandSplat { x0: number; z0: number; size: number; mask: THREE.Texture; tex: THREE.Texture; tile: number; /** v41.2 길마다 다른 바닥 2~4번째(mask G 채널로 고른다) */ tex2?: THREE.Texture[] }
 export function buildTerrain(tex: THREE.Texture, cell = 3, margin = 62, rockTex?: THREE.Texture, tile?: number, splat?: LandSplat) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
   for (let i = 0; i < N; i += 8) { x0 = Math.min(x0, TX[i]); x1 = Math.max(x1, TX[i]); z0 = Math.min(z0, TZ[i]); z1 = Math.max(z1, TZ[i]) }
@@ -307,10 +307,11 @@ export function buildTerrain(tex: THREE.Texture, cell = 3, margin = 62, rockTex?
       sh.uniforms.rockMap = { value: rockTex }
       // v41 땅 길 그물: 길 자리 그림(mask)에 따라 길 바닥 그림을 섞는다
       sh.uniforms.pathMask = { value: sp?.mask ?? null }; sh.uniforms.pathTex = { value: sp?.tex ?? null }
+      for (let k = 0; k < 3; k++) sh.uniforms['pathTex' + (k + 1)] = { value: sp?.tex2?.[k] ?? sp?.tex ?? null }
       sh.uniforms.landBox = { value: new THREE.Vector4(sp?.x0 ?? 0, sp?.z0 ?? 0, sp?.size ?? 1, sp?.tile ?? 3) }
       sh.vertexShader = 'attribute float rock;\nattribute vec2 ruv;\nvarying float vRock;\nvarying vec2 vRuv;\nvarying vec2 vXZ;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vRock = rock; vRuv = ruv; vXZ = position.xz;')
-      sh.fragmentShader = 'uniform sampler2D rockMap;\nuniform sampler2D pathMask;\nuniform sampler2D pathTex;\nuniform vec4 landBox;\nvarying float vRock;\nvarying vec2 vRuv;\nvarying vec2 vXZ;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(rockMap, vRuv).rgb, vRock);' +
-        (sp ? '\n { vec2 lu = (vXZ - landBox.xy) / landBox.z; float pm = texture2D(pathMask, vec2(lu.x, 1.0 - lu.y)).r; diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(pathTex, vXZ / landBox.w).rgb, pm * (1.0 - vRock)); }' : ''))
+      sh.fragmentShader = 'uniform sampler2D rockMap;\nuniform sampler2D pathMask;\nuniform sampler2D pathTex;\nuniform sampler2D pathTex1;\nuniform sampler2D pathTex2;\nuniform sampler2D pathTex3;\nuniform vec4 landBox;\nvarying float vRock;\nvarying vec2 vRuv;\nvarying vec2 vXZ;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(rockMap, vRuv).rgb, vRock);' +
+        (sp ? '\n { vec2 lu = (vXZ - landBox.xy) / landBox.z; vec4 mk = texture2D(pathMask, vec2(lu.x, 1.0 - lu.y)); float pm = mk.r; vec2 pu = vXZ / landBox.w; vec3 pc = mk.g < 0.17 ? texture2D(pathTex, pu).rgb : mk.g < 0.5 ? texture2D(pathTex1, pu).rgb : mk.g < 0.83 ? texture2D(pathTex2, pu).rgb : texture2D(pathTex3, pu).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, pc, pm * (1.0 - vRock)); }' : ''))
     }
     mat.customProgramCacheKey = () => sp ? 'terrain-rock-land' : 'terrain-rock'
   }

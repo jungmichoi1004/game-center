@@ -10,7 +10,7 @@ export type PoiKind = 'temple' | 'village' | 'pavilion' | 'hermit' | 'field' | '
 export interface Poi { id: number; kind: PoiKind; name: string; X: number; Z: number; r: number; d: number; x: number }
 export interface LandPath { pts: { X: number; Z: number }[]; w: number; kind: 'road' | 'trail' }
 export type BldKind = 'hall' | 'house' | 'pavilion' | 'gatehouse' | 'tower' | 'stall' | 'pagoda' | 'cave'
-export interface Bld { kind: BldKind; X: number; Z: number; rot: number; w: number; dp: number; h: number; enter: boolean; name: string; poi: number }
+export interface Bld { kind: BldKind; X: number; Z: number; rot: number; w: number; dp: number; h: number; enter: boolean; name: string; poi: number; tiled?: boolean }
 export interface Pond { X: number; Z: number; r: number }
 export interface Land { n: number; pois: Poi[]; paths: LandPath[]; blds: Bld[]; ponds: Pond[]; x0: number; z0: number; size: number; amp: number }
 
@@ -58,7 +58,7 @@ export function buildLand(n: number): Land {
   }
   const pois: Poi[] = []
   for (const [kind, name] of T.names) {
-    const rad = kind === 'temple' ? 26 : kind === 'village' ? 24 : kind === 'field' ? 22 : kind === 'market' ? 16 : kind === 'pond' ? 12 : kind === 'grove' ? 18 : 10
+    const rad = kind === 'temple' ? 30 : kind === 'village' ? 27 : kind === 'field' ? 22 : kind === 'market' ? 16 : kind === 'pond' ? 12 : kind === 'grove' ? 18 : kind === 'hermit' ? 25 : kind === 'tower' || kind === 'shrine' ? 13 : 10
     for (let tries = 0; tries < 400; tries++) {
       // 큰길을 따라 고르게: 길 위치 d 하나를 고르고 옆으로 15~200m
       const d = r(-10, STOP_D - 6), side = R() < 0.5 ? -1 : 1, x = side * r(rad + 14, 200)
@@ -111,21 +111,30 @@ export function buildLand(n: number): Land {
     const c = Math.cos(poi.d * 0.02), s = Math.sin(poi.d * 0.02)   // 곳마다 살짝 다른 방향
     blds.push({ kind, X: poi.X + ox * c - oz * s, Z: poi.Z + ox * s + oz * c, rot: rot + poi.d * 0.02, w, dp, h, enter, name, poi: poi.id })
   }
+  // v41.2 들어가는 건물은 모두 안이 16×12m 이상(아바타 30명 이상), 이름은 세계마다 다르게
+  const NM = ROOM_NAMES[Math.max(0, Math.min(9, n - 1))]
+  const pick = (k: keyof typeof NM, i: number) => { const a = NM[k]; return (i >= a.length ? '깊은 ' : '') + a[i % a.length] }
+  const used = { hall: 0, hall2: 0, lodge: 0, cave: 0, house: 0 }
+  const BIG = (p: Poi, kind: BldKind, ox: number, oz: number, rot: number, name: string, w = 17, dp = 13, h = 6.5) => B(p, kind, ox, oz, rot, w, dp, h, true, name)
   for (const p of pois) {
     switch (p.kind) {
       case 'temple':
-        B(p, 'hall', 0, -12, 0, 16, 10, 9, true, '대웅전')
-        B(p, 'hall', -14, 2, Math.PI / 2, 10, 7, 6.5, true, '명부전')
-        B(p, 'house', 14, 2, -Math.PI / 2, 12, 6, 5.5, true, '요사채')
-        B(p, 'pavilion', 9, 14, 0, 5, 5, 6, false, '범종각')
-        B(p, 'pagoda', 0, 2, 0, 3, 3, 7, false, '석탑')
-        B(p, 'gatehouse', 0, 22, 0, 8, 4, 6, false, '사천왕문')
+        BIG(p, 'hall', 0, -12, 0, pick('hall', used.hall++), 22, 15, 10)
+        BIG(p, 'hall', -15, 5, Math.PI / 2, pick('hall2', used.hall2++), 17, 13, 7)
+        BIG(p, 'house', 15, 5, -Math.PI / 2, pick('lodge', used.lodge++), 18, 13, 6); blds[blds.length - 1].tiled = true
+        B(p, 'pavilion', -8, 17, 0, 5, 5, 6, false, '범종각')
+        B(p, 'pagoda', 0, 3, 0, 3, 3, 7, false, '석탑')
+        B(p, 'gatehouse', 0, 24, 0, 8, 4, 6, false, '사천왕문')
         break
       case 'village': {
-        const n = 6 + Math.floor(R() * 4)
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2 + r(-0.2, 0.2), rr = r(9, 17)
-          B(p, 'house', Math.cos(a) * rr, Math.sin(a) * rr, -a - Math.PI / 2, r(7, 10), r(4.5, 6), r(4.2, 5.2), i % 3 === 0, i % 3 === 0 ? '초가집' : '')
+        // 마을 가운데 뒤쪽에 큰 집 하나(들어감) + 둘레에 작은 초가(구경만)
+        BIG(p, 'house', 0, -13, 0, pick('house', used.house++), 17, 13, 6)
+        const n2 = 5 + Math.floor(R() * 3)
+        for (let i = 0; i < n2; i++) {
+          const a = Math.PI * 0.15 + (i / (n2 - 1)) * Math.PI * 1.7 + r(-0.12, 0.12), rr = r(13, 19)
+          const X = Math.sin(a) * rr, Z = Math.cos(a) * rr
+          if (Z < -4 && Math.abs(X) < 13) continue
+          B(p, 'house', X, Z, Math.atan2(-X, -Z), r(6, 8.5), r(4.5, 5.5), r(4.2, 5), false, '')
         }
         break
       }
@@ -133,10 +142,10 @@ export function buildLand(n: number): Land {
         for (let i = 0; i < 6; i++) B(p, 'stall', (i % 3 - 1) * 6, i < 3 ? -4 : 4, i < 3 ? 0 : Math.PI, 4, 3, 3, false, '')
         break
       case 'pavilion': B(p, 'pavilion', 0, 0, r(0, 3), 6, 6, 6.5, false, p.name); break
-      case 'tower': B(p, 'tower', 0, 0, r(0, 3), 9, 7, 11, true, p.name); break
-      case 'hermit': B(p, 'house', 0, 0, r(0, 3), 8, 5, 5, true, p.name); B(p, 'cave', r(-4, 4), -15, r(-0.4, 0.4), 12, 9, 7, true, CAVE_NAMES[caveN++ % CAVE_NAMES.length]); break
-      case 'grove': if (R() < 0.6) B(p, 'cave', r(-6, 6), r(-6, 6), r(0, 6.3), 11, 8, 6.5, true, CAVE_NAMES[caveN++ % CAVE_NAMES.length]); break
-      case 'shrine': B(p, 'hall', 0, 0, r(0, 3), 6, 5, 5.5, true, p.name); break
+      case 'tower': BIG(p, 'tower', 0, 0, r(0, 3), p.name, 17, 13, 12); break
+      case 'hermit': BIG(p, 'house', 0, 0, r(0, 3), p.name, 17, 13, 6); BIG(p, 'cave', r(-3, 3), -16, r(-0.3, 0.3), pick('cave', used.cave++), 18, 14, 7.5); break
+      case 'grove': if (R() < 0.6) BIG(p, 'cave', r(-3, 3), r(-3, 3), r(0, 6.3), pick('cave', used.cave++), 18, 14, 7.5); break
+      case 'shrine': BIG(p, 'hall', 0, 0, r(0, 3), p.name, 17, 13, 7); break
       default: break
     }
   }
@@ -180,7 +189,19 @@ function baseAt(X: number, Z: number) {
 /** 큰길에서 먼 땅의 실제 높이(바탕 + 언덕) */
 export function landAbs(X: number, Z: number) { return baseAt(X, Z) + landRel(X, Z) }
 
-const CAVE_NAMES = ['박쥐 동굴', '수정 동굴', '용소 굴', '반딧불 굴', '바람 굴', '옛 수행 굴']
+/** 세계마다 다른 건물·동굴 이름 */
+const ROOM_NAMES: { hall: string[]; hall2: string[]; lodge: string[]; cave: string[]; house: string[] }[] = [
+  { hall: ['대웅전', '극락전'], hall2: ['명부전', '응진전'], lodge: ['요사채', '심검당'], cave: ['다람쥐 굴', '솔방울 굴', '이끼 동굴'], house: ['숲 사랑채', '찻집 큰집'] },
+  { hall: ['관음전', '원통전'], hall2: ['나한전', '용화전'], lodge: ['수월당', '청류당'], cave: ['폭포 뒤 굴', '물방울 동굴', '수달 굴'], house: ['물레방앗간', '뱃사공 큰집'] },
+  { hall: ['극락보전', '무량수전'], hall2: ['연화당', '수월관'], lodge: ['물가 요사', '백련당'], cave: ['호숫가 굴', '거북 바위 굴', '진주 동굴'], house: ['호숫가 큰집', '그물 창고'] },
+  { hall: ['석굴 대전', '천불 석굴'], hall2: ['벽화 석실', '경전 석실'], lodge: ['대상 숙소', '모래 요사'], cave: ['모래 바람 굴', '붉은 바위 굴', '별 보는 굴'], house: ['오아시스 객잔', '대상 창고'] },
+  { hall: ['동굴 대웅전', '수정 법당'], hall2: ['등불 법당', '마애 석실'], lodge: ['등불 요사', '촛불 방'], cave: ['종유 동굴', '박쥐 동굴', '빛 이끼 굴'], house: ['등불 공방', '버섯 창고'] },
+  { hall: ['적멸보궁', '팔상전'], hall2: ['산신 대전', '구름 법당'], lodge: ['단풍 요사', '선방'], cave: ['단풍 굴', '매 둥지 굴', '약초 굴'], house: ['약초 건조장', '봉화 막사'] },
+  { hall: ['설산 선원', '눈꽃 법당'], hall2: ['고요당', '백설전'], lodge: ['온돌 요사', '화롯가 방'], cave: ['얼음 동굴', '고드름 굴', '눈토끼 굴'], house: ['겨울 사랑채', '썰매 창고'] },
+  { hall: ['원통보전', '자비전'], hall2: ['약사전', '꽃 법당'], lodge: ['정원 요사', '향기 방'], cave: ['꽃 그늘 굴', '나비 굴', '등나무 굴'], house: ['온실 큰집', '꿀벌 집'] },
+  { hall: ['대적광전', '비로전'], hall2: ['장경판전', '화엄전'], lodge: ['서원 강당', '선비 요사'], cave: ['경판 굴', '먹물 굴', '활터 굴'], house: ['서당', '한지 공방'] },
+  { hall: ['하늘 대웅전', '광명전'], hall2: ['구름 법당', '별빛 법당'], lodge: ['선인 요사', '학의 방'], cave: ['구름 굴', '무지개 굴', '빛 동굴'], house: ['선인 큰집', '하늘 찻집'] },
+]
 
 /** 점에서 선분까지 거리 */
 function segDist(X: number, Z: number, a: { X: number; Z: number }, b: { X: number; Z: number }) {

@@ -131,7 +131,7 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number]) {
   }
   let wy = y1
   // 마을 집·암자는 초가(짚 지붕 8, 흙벽 9) — 절 건물과 달라 보이게
-  const thatch = b.kind === 'house' && b.name !== '요사채', wc = thatch ? 9 : 1
+  const thatch = b.kind === 'house' && !b.tiled, wc = thatch ? 9 : 1
   if (b.kind === 'tower') {
     // 아래층은 기둥, 위층은 벽(누각)
     const lh = b.h * 0.34

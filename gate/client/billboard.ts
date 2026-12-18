@@ -6,17 +6,17 @@ import * as THREE from 'three'
 
 /** r(v26) = 세계별 그림으로 바꿀 때의 종류: tree 나무 · big 큰 바위/덤불 · small 풀꽃 · fac 길가 작은 시설 · facw 길에서 먼 큰 시설 · far 먼 배경 */
 export type Role = 'tree' | 'big' | 'small' | 'fac' | 'facw' | 'far'
-export interface BB { x: number; z: number; w: number; h: number; uv: number[]; lod: number; tint: number; y?: number; r?: Role }
+export interface BB { x: number; z: number; w: number; h: number; uv: number[]; lod: number; tint: number; y?: number; r?: Role; /** v41.2 넓은 땅 그림 칸(나무 0~15 · 바위 100~115) */ li?: number }
 
 const VS = /* glsl */`
 attribute vec3 iPos; attribute vec2 iSize; attribute vec4 iUv; attribute vec2 iMisc;
 uniform float uDensity; uniform float uFar; uniform float uTime; uniform float uSway;
-varying vec2 vUv; varying vec2 vLoc; varying float vTint;
+varying vec2 vUv; varying vec2 vLoc; varying float vTint; varying float vNear;
 #include <fog_pars_vertex>
 void main() {
   float dist = length(cameraPosition.xz - iPos.xz);
   float behind = (viewMatrix * vec4(iPos, 1.0)).z;          // 카메라 뒤쪽(+z) 14m 넘으면 그리지 않음
-  if (iMisc.x > uDensity || dist > uFar || behind > 14.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vUv = vec2(0.0); vTint = 0.0; return; }
+  if (iMisc.x > uDensity || dist > uFar || behind > 14.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vUv = vec2(0.0); vTint = 0.0; vNear = 1.0; return; }
   vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 right = normalize(vec3(r.x, 0.0, r.z) + vec3(1e-5, 0.0, 0.0));
   vec3 wp = iPos + right * (position.x * iSize.x) + vec3(0.0, position.y * iSize.y, 0.0);
@@ -28,13 +28,16 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   vUv = mix(iUv.xy, iUv.zw, uv); vLoc = uv;
   vTint = iMisc.y;
+  // v41.2 카메라와 아이 사이에 들어온 나무·바위는 점점 비친다(카메라가 나무 속에 들어가 화면을 가리지 않게)
+  vNear = step(3.4, -behind);
   #include <fog_vertex>
 }`
 const FS = /* glsl */`
 uniform sampler2D map; uniform float uPass; uniform vec2 uFeather;
-varying vec2 vUv; varying vec2 vLoc; varying float vTint;
+varying vec2 vUv; varying vec2 vLoc; varying float vTint; varying float vNear;
 #include <fog_pars_fragment>
 void main() {
+  if (vNear < 0.5) discard;
   vec4 c = texture2D(map, vUv);
   // 판 가장자리 흐리게(좌우 uFeather.x, 위 uFeather.y) — 먼 숲 그림의 안개가 판 끝에서 사각형으로 잘려 보이지 않게
   if (uFeather.x > 0.0) c.a *= smoothstep(0.0, uFeather.x, vLoc.x) * smoothstep(0.0, uFeather.x, 1.0 - vLoc.x) * smoothstep(0.0, uFeather.y, 1.0 - vLoc.y);
