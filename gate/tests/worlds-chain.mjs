@@ -23,7 +23,7 @@ const start = async () => {
 }
 /** 보기 4개짜리 물음만 나오게 하고 정답을 누른다 */
 async function answer(n) {
-  await pump(`() => document.querySelector('#gate-quiz.show')`, 90000)
+  await pump(`() => document.querySelector('#gate-quiz.show')`, 300000)
   await page.waitForTimeout(400)
   const s = await page.evaluate(() => ({ text: document.getElementById('q-text').textContent, choices: [...document.querySelectorAll('.qchoice span')].map(e => e.textContent) }))
   const q = ALL.find(x => x.q === s.text)
@@ -36,7 +36,7 @@ async function answer(n) {
   return true
 }
 /** 소프트웨어 그래픽은 무거운 세계에서 아주 느려서, 기다리는 동안 장면 시간을 손으로 흘려 보낸다 */
-const pump = (cond, timeout = 60000) => (console.log('    … ' + cond.slice(6, 70)), page.waitForFunction(`(() => { const w = window.__gow?.world; if (w) for (let i = 0; i < 8; i++) w.update(0.05); return (${cond})() })()`, null, { timeout, polling: 150 }))
+const pump = (cond, timeout = 240000) => (console.log('    … ' + cond.slice(6, 70)), page.waitForFunction(`(() => { const w = window.__gow?.world; if (w) for (let i = 0; i < 8; i++) w.update(0.05); return (${cond})() })()`, null, { timeout, polling: 150 }))
 const choiceIds = n => FILES[n - 1].questions.filter(q => !q.type || q.type === 'choice').map(q => q.id)
 
 await start()
