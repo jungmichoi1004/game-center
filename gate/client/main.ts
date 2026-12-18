@@ -19,6 +19,7 @@ import { createRace } from './race'
 import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa, raiseOpen, openCount } from './worlds'
 import { loadArt, hasArt } from './worldart'
 import { TR_CREDIT, TR_NAME } from './treasure'
+import { drawLandMap, toggleNear } from './landmap'
 import { foundAt, addMonk } from './places'
 import { setupLibrary } from './library'
 import { setLearnTime } from './learnlog'
@@ -274,7 +275,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   guideSaid = false
   world.onPathNote = t => toast(t, 3200)
   // v41 보물찾기
-  const trSync = () => { const T = world!.treasures; $('tr-n').textContent = `${T.count}/${T.total}`; $('tr-chip').classList.toggle('hide', !T.total) }
+  const trSync = () => { const T = world!.treasures; $('tr-n').textContent = `${T.count}/${T.total}`; $('tr-chip').classList.toggle('hide', !T.total); $('map-chip').classList.toggle('hide', !world!.land?.n) }
   trSync()
   world.treasures.onFind = (t, s) => {
     sound?.lotus(); bump($('tr-chip')); trSync()
@@ -766,6 +767,19 @@ function openBag() {
   $('bag').classList.remove('hide')
 }
 $('lotus-chip').addEventListener('click', openBag)
+// v41 이 땅 지도
+function landMapNow() {
+  if (!world) return
+  const e = world.camera.matrixWorld.elements, P = world.player.group.position
+  const me = world.room ? { X: world.room.b.X, Z: world.room.b.Z } : { X: P.x, Z: P.z }
+  drawLandMap($('lm-cv') as HTMLCanvasElement, { land: world.land, tr: world.treasures, me: { ...me, H: Math.atan2(-e[8], e[10]) }, inRoom: world.room?.b.name ?? null, people: together?.mapPeople() ?? [], roadD: [-8, 140] })
+  const T = world.treasures
+  $('lm-info').textContent = `보물 ${T.count}/${T.total} · 지도 조각 ${T.maps}/3${T.goldOpen ? ` · ★ 황금 보물상자: ${T.gold?.where}` : ''} · 노란 줄이 있는 건물과 회색 바위(동굴)는 들어갈 수 있어요`
+}
+let lmTimer = 0
+$('map-chip').addEventListener('click', () => { $('lm-title').textContent = `제${worldN}세계 · 이 땅 지도`; $('landmap').classList.remove('hide'); landMapNow(); clearInterval(lmTimer); lmTimer = window.setInterval(landMapNow, 1000) })
+$('lm-close').addEventListener('click', () => { $('landmap').classList.add('hide'); clearInterval(lmTimer) })
+$('lm-zoom').addEventListener('click', () => { $('lm-zoom').textContent = toggleNear() ? '전체' : '가까이'; landMapNow() })
 // v41 보물 칩: 가장 가까운 보물이 어느 쪽에 있는지 알려 준다(소리 나침반 대신 글로)
 $('tr-chip').addEventListener('click', () => {
   if (!world) return

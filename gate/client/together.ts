@@ -52,6 +52,8 @@ export const demoOn = qs.get('together') === 'demo' || (!serverOn && qs.get('tog
 export class Together {
   readonly group = new THREE.Group()
   private walkers = new Map<string, Walker>()
+  /** v41 땅 지도에 그릴 길벗들(이름·길 좌표·인연인가) */
+  mapPeople() { return [...this.walkers.values()].map(w => ({ name: w.name, d: w.d, x: w.x, bond: w.bond })) }
   online = 0
   private myBowAt = -1e9
   private bowToSend = false
