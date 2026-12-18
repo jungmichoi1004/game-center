@@ -3,7 +3,7 @@
 // 좌표: 길은 x=0 을 따라 앞으로(-z) 뻗고, d = 출발점에서 걸어온 거리(= -z).
 import atlas from './atlas.json'
 import type { BB, Role } from './billboard'
-import { toWorld, groundAt, locate, heightAt, RIVER, BRIDGE, POND, STAIRS, PLAZA } from './track'
+import { toWorld, groundAt, locate, heightAt, RIVER, BRIDGE, POND, STAIRS, PLAZA, inExtra, PATH } from './track'
 
 /** 일주문 앞에 멈추는 곳 / 일주문 자리(멈춘 곳에서 19m 앞에 보임) */
 export const STOP_D = 114
@@ -163,11 +163,41 @@ export function buildCourse(): Course {
   inner(c)
   variety(c)
   richer(c, (d, x) => blocked(d, x) || riverOpen(d, x) || (inBamboo(d) && Math.abs(x) < 6.2))
+  clearings(c)
   // 굽은 산길로 옮기기
   c.trees = place(c.trees); c.trees2 = place(c.trees2); c.smalls = place(c.smalls); c.bamboo = place(c.bamboo)
   c.forest = place(c.forest); c.rocks = place(c.rocks); c.lanterns = place(c.lanterns); c.pondLotus = place(c.pondLotus)
   c.shadows = c.shadows.flatMap(sh => { const q = place([{ x: sh.x, z: sh.z, w: sh.w, h: 1, uv: [], lod: 0, tint: 1 }]); return q.map(b => ({ x: b.x, z: b.z, y: b.y, w: sh.w })) })
   return c
+}
+
+/** v41 갈림길·들판 자리는 나무·바위를 비우고(꽃·풀은 낮은 것만), 들판에는 큰 나무 한 그루와 앉을 돌·꽃무더기를 둔다 */
+function clearings(c: Course) {
+  const out = (b: BB) => !inExtra(-b.z, b.x)
+  c.trees = c.trees.filter(out); c.trees2 = c.trees2.filter(b => out(b) || b.h < 0.6); c.rocks = c.rocks.filter(out)
+  c.bamboo = c.bamboo.filter(out); c.forest = c.forest.filter(out); c.lanterns = c.lanterns.filter(out)
+  c.smalls = c.smalls.filter(b => out(b) || b.h < 0.7); c.shadows = c.shadows.filter(b => !inExtra(-b.z, b.x))
+  const R = mulberry(20261219), r = (a: number, b: number) => a + R() * (b - a)
+  for (const f of PATH.fields ?? []) {
+    const side = f.R >= f.L ? 1 : -1, far = side > 0 ? f.R : f.L
+    // 큰 그늘나무(들판 안쪽 끝) + 그 밑 앉을 돌
+    const dm = (f.d0 + f.d1) / 2, xt = side * Math.max(4, far * 0.62)
+    const u = atlas.trees.tree_zelkova, h = 12.5
+    c.trees.push({ x: xt, z: -dm, w: h * u[4], h, uv: u, lod: 0, tint: 1, r: 'tree' }); c.shadows.push({ x: xt, z: -dm, w: h * u[4] * 0.7 })
+    const sl = atlas.props2.slab, hs = 0.55
+    c.trees2.push({ x: xt - side * 2.2, z: -(dm - 1.6), w: hs * sl[4], h: hs, uv: sl, lod: 0, tint: 1, r: 'big' })
+    // 들판 꽃무더기
+    for (let k = 0; k < 26; k++) {
+      const d = r(f.d0 + 2, f.d1 - 2), x = side * r(2.6, far - 0.5)
+      const kk = (['azalea', 'whiteflower', 'violet', 'dandelion', 'clover'] as SmallKind[])[Math.floor(R() * 5)], u2 = atlas.smalls[kk], [a, b] = SMALL_H[kk]
+      for (let j = 0; j < 4; j++) { const hh = r(a, b); c.smalls.push({ x: x + r(-0.7, 0.7), z: -(d + r(-0.7, 0.7)), w: hh * u2[4], h: hh, uv: u2, lod: R() * 0.5, tint: r(0.9, 1.05), r: 'small' }) }
+    }
+    // 들판 가장자리를 두르는 나무(벽처럼 막지 않게 듬성듬성)
+    for (let d = f.d0; d < f.d1; d += r(3.5, 5.5)) {
+      const x = side * (far + r(1.5, 4)); const u3 = atlas.trees[R() < 0.5 ? 'tree_cherry' : 'tree_pine'], hh = r(6, 9)
+      c.trees.push({ x, z: -d, w: hh * u3[4], h: hh, uv: u3, lod: R() * 0.4, tint: r(0.88, 1.03), r: 'tree' })
+    }
+  }
 }
 
 /** v8 일주문 안(경내) 배치: 전나무 숲길 → 연못가 → 돌계단 → 석탑 마당.

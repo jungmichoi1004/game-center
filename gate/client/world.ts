@@ -13,7 +13,7 @@ import { Items, type ItemKind } from './items'
 import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D, GATE2_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
-import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade, rideAt } from './track'
+import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade, rideAt, walkBands, clampBands, branchCenter, metricAt } from './track'
 import { Rides } from './rides'
 import { Places } from './places'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -91,7 +91,8 @@ function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.
   })
   return cv
 }
-const CAM3 = { y: 3.2, back: 5.4, lookY: 0, ahead: 3 }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
+const CAM3 = { y: 3.2, back: 5.4, lookY: 0, ahead: 3 }
+{ const c = new URLSearchParams(location.search).get('cam'); if (c) { const [y, back, lookY, ahead] = c.split(',').map(Number); Object.assign(CAM3, { y, back, lookY, ahead }) } }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }
@@ -424,6 +425,17 @@ export class World {
         map: t, color: PATH.roadTint ?? '#ffffff', transparent: true, alphaMap: roadMask, depthWrite: false, opacity: PATH.road ?? 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
       road.renderOrder = 0
       this.scene.add(road)
+      // v41 갈림길 흙길(험한 길·숨은 오솔길): 갈라졌다가 다시 만나는 띠
+      if (PATH.branches?.length) {
+        const bg = PATH.branches.map(b => {
+          const e = b.dead ? b.d1 : b.d1, c = (d: number) => branchCenter(b, d), hw = b.w + 0.35
+          const g = ribbon(b.d0 + 2, e, d => c(d) - hw, d => c(d) + hw, 0.025, 0.5, tileL)
+          const uv = g.attributes.uv as THREE.BufferAttribute
+          for (let i = 0; i < uv.count; i++) { uv.setY(i, uv.getY(i) + (b.d0 - pd0) / tileL); if (rt) uv.setX(i, uv.getX(i) * hw * 2 / rt[1]) }
+          return g
+        })
+        const br = new THREE.Mesh(mergeGeometries(bg), road.material); br.renderOrder = 0; this.scene.add(br)
+      }
     }
     // v27.1 절벽 오르기: 바위 벽 판 + 가운데 밧줄(정점 색으로 한 묶음)
     if (PATH.climbs?.length) {
@@ -903,7 +915,7 @@ export class World {
     const step = this.speed * WALK_SPEED * mul * (ride ? 1 : wet) * dt, cy = ride ? 1 : Math.cos(this.yaw), sy = ride ? 0 : Math.sin(this.yaw)
     {
       // v10 장애물: 넘을 높이보다 낮게 있으면 들어가지 못하고 그 자리에 멈춘다(옆으로는 움직일 수 있음)
-      let nd = Math.max(this.minD, Math.min(this.stopD, this.d + step * cy))
+      let nd = Math.max(this.minD, Math.min(this.stopD, this.d + step * cy / metricAt(this.d, this.x)))   // v41 갈림길·들판(길 옆 멀리)에서도 실제 걸음 빠르기가 같게
       const nx = this.x + step * sy
       this.obBlockT -= dt
       if (this.hop) {   // 건너뛰기: 공중에 있는 동안(약 0.8초) 장애물 너머 자리로 옮겨 간다
@@ -920,6 +932,8 @@ export class World {
           else if (this.obBlockT <= 0 && this.speed > 0.2) { this.obBlockT = 2.5; this.onBlocked?.(o) }
         }
       }
+      // v41 막다른 오솔길 끝에서는 더 나아가지 않는다
+      for (const b of PATH.branches ?? []) if (b.dead && nd > b.d1 - 0.6 && this.d <= b.d1 && Math.abs(this.x - b.off) < b.w + 0.6) nd = Math.min(nd, b.d1 - 0.6)
       this.d = nd
       for (const o of this.obstacles) {
         const ahead = o.d - this.d
@@ -939,7 +953,9 @@ export class World {
     {
       const lim = sideLimit(this.d)
       this.x += step * sy
-      if (Math.abs(this.x) > lim) this.x -= Math.sign(this.x) * Math.min(Math.abs(this.x) - lim, Math.max(step, dt * 3))
+      // v41 갈림길·들판: 걸을 수 있는 띠 안으로(가장 가까운 띠)
+      const cx = clampBands(this.d, this.x, lim)
+      if (cx !== this.x) this.x += Math.sign(cx - this.x) * Math.min(Math.abs(cx - this.x), Math.max(step, dt * 3))
       this.targetX = this.x
     }
     if (this.d >= this.stopD && !this.arrived) {
@@ -973,13 +989,16 @@ export class World {
     // 옆이나 뒤를 볼 때 카메라가 길 밖 숲(나무 둥치) 속으로 들어가지 않게 길 폭 안으로 붙잡는다
     // (카메라를 수행자 바로 뒤 같은 선 위에서 당겨 온다 → 수행자는 항상 화면 가운데)
     const side = Math.min(1, Math.abs(sy) * 2)        // 옆·뒤를 볼수록 카메라가 수행자와 같은 선에 선다
-    const camL = sideLimit(this.d) + 0.8, cx0 = lerp(lerp(this.x * 0.55, this.x, k), this.x, side)
+    const band = walkBands(this.d, sideLimit(this.d)).find(b => this.x >= b.a - 0.05 && this.x <= b.b + 0.05)
+    const camL = sideLimit(this.d) + 0.8
+    const off = smooth((Math.abs(this.x) - sideLimit(this.d)) / 2)   // v41 큰길 밖(갈림길·들판)에서는 카메라가 수행자를 바로 뒤에서 따른다
+    const cx0 = lerp(lerp(lerp(this.x * 0.55, this.x, k), this.x, side), this.x, off)
     let bk = back
-    if (Math.abs(sy) > 1e-3 && back > 0) { const edge = sy > 0 ? -camL : camL; const fit = (cx0 - edge) / sy; if (fit < bk) bk = Math.max(Math.min(back, 2.2), fit) }
+    if (Math.abs(sy) > 1e-3 && back > 0) { const edge = sy > 0 ? (band?.a ?? -camL + 0.8) - 0.8 : (band?.b ?? camL - 0.8) + 0.8; const fit = (cx0 - edge) / sy; if (fit < bk) bk = Math.max(Math.min(back, 2.2), fit) }
     const cp = toWorld(this.d - bk * cy, cx0 - bk * sy + sway * cy)
     const camNear = back > 0 ? bk / back : 1             // 카메라를 당겨 왔으면 시선도 가까이·낮게
     const ah = ahead * lerp(0.45, 1, camNear)
-    const lp = toWorld(this.d + ah * cy, lerp(lerp(this.x * 0.7, this.x, k), this.x, side) + ah * sy + sway * cy)
+    const lp = toWorld(this.d + ah * cy, lerp(lerp(lerp(this.x * 0.7, this.x, k), this.x, side), this.x, off) + ah * sy + sway * cy)
     const hy = py
     const camY = hy + lerp(lerp(1.95, CAM3.y, camNear) + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k)
     const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.3, 0.9, k)
@@ -1015,7 +1034,7 @@ export class World {
     // v8: 일주문 통과 — 카메라가 문에 닿기 전부터 빛이 차오르고, 문을 지나면 걷히며 경내가 보인다
     if (this.stage === 2) {
       const camD = this.d - back * cy, g0 = GATE_D - 0.6
-      this.passage = camD < g0 ? smooth((camD - (g0 - 5.5)) / 5.5) : 1 - smooth((camD - g0) / 4.5)
+      this.passage = 0.55 * (camD < g0 ? smooth((camD - (g0 - 2.5)) / 2.5) : 1 - smooth((camD - g0) / 1.6))   // v41 혜화 님: 문 지나고 하얀 빛에 경내가 안 보임 → 짧고 옅게(전: 앞 5.5m·뒤 4.5m, 진하기 1)
       const past = camD > GATE_D - 0.4
       for (const o of this.gateParts) o.visible = !past
     } else this.passage = 0
