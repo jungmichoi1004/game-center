@@ -105,9 +105,9 @@ export class Npcs {
   update(time: number, P: THREE.Vector3, room: Bld | null) {
     for (const p of this.list) {
       const near = Math.hypot(p.X - P.x, p.Z - P.z)
-      p.sp.visible = !room && near < 70
+      p.sp.visible = !room && near < 45
       if (p.item) {
-        const it = p.item, here = it.room ? it.room === room : !room && Math.hypot(it.X - P.x, it.Z - P.z) < 60
+        const it = p.item, here = it.room ? it.room === room : !room && Math.hypot(it.X - P.x, it.Z - P.z) < 35
         it.sp.visible = p.state === 1 && here
         if (it.sp.visible) {
           it.sp.position.y = it.y + 0.2 + Math.sin(time * 2.4) * 0.1

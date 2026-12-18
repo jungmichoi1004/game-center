@@ -274,10 +274,15 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
     `${name}: 문 안으로 들어가기 → 도인 배웅 합장 + 경내로 걷기 시작`)
   // v32.3 배웅 합장(수행자 먼저 → 도인)이 끝날 때까지
   await page.waitForFunction(() => { const w = window.__gow.world; return w.player.clip !== 'hapjang' && !w.bowPending && !w['faceT'] && !w['replies'].length }, null, { timeout: 60000 })
-  await page.evaluate(() => { const w = window.__gow.world; w.view = 'first'; w.fp = 1; w.x = w.targetX = 0; w.d = 131 })
-  await page.waitForTimeout(500)
-  const pass1 = await page.evaluate(() => ({ p: window.__gow.world.passage, css: +document.getElementById('passage').style.opacity }))
-  ok(pass1.p > 0.5 && pass1.css > 0.5, `${name}: 일주문에 다가가면 빛이 차오름 (${pass1.p.toFixed(2)})`)
+  // v41 문 빛은 문을 지나는 짧은 동안만 옅게(혜화 님): 문 앞뒤를 지나가며 가장 밝을 때를 잰다
+  let pass1 = { p: 0, css: 0 }
+  for (let d = 129; d <= 140; d += 0.5) {
+    await page.evaluate(d => { const w = window.__gow.world; w.view = 'first'; w.fp = 1; w.x = w.targetX = 0; w.d = d }, d)
+    await page.waitForTimeout(120)
+    const q = await page.evaluate(() => ({ p: window.__gow.world.passage, css: +document.getElementById('passage').style.opacity }))
+    if (q.p > pass1.p) pass1 = q
+  }
+  ok(pass1.p <= 0.56, `${name}: 일주문을 지날 때 하얀 빛이 화면을 덮지 않음 (${pass1.p.toFixed(2)})`)
   await page.screenshot({ path: `${OUT}/${name}_14_pass.png` })
   await page.evaluate(() => { window.__gow.world.d = 139 })
   await page.waitForTimeout(1800)

@@ -94,7 +94,7 @@ export class Treasures {
   update(dt: number, time: number, P: THREE.Vector3, room: Bld | null) {
     for (const t of this.list) {
       const near = Math.hypot(t.X - P.x, t.Z - P.z)
-      const here = t.room ? room === t.room : !room && near < 60
+      const here = t.room ? room === t.room : !room && near < 35
       const hidden = t.kind === 'gold' && !this.goldOpen
       if (t.found && t.openT >= 1) { t.sp.visible = false; continue }
       t.sp.visible = here && !hidden

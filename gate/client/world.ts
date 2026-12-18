@@ -448,7 +448,7 @@ export class World {
     const land = buildLand(PATH_N); setLandHook(landAbs); this.land = land
     const splat: LandSplat = { x0: land.x0, z0: land.z0, size: land.size, mask: mkTex(landMaskCanvas(land)), tex: mkTex(surfaceCanvas(themeOf(PATH_N).surface), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso }), tile: 3.2 }
     splat.mask.colorSpace = THREE.NoColorSpace
-    this.scene.add(buildTerrain(groundTex, 2.5, 62, rockTex, terr?.ground ? terr.tile : undefined, splat))
+    this.scene.add(buildTerrain(groundTex, this.land.n ? 3.4 : 2.5, 62, rockTex, terr?.ground ? terr.tile : undefined, splat))
     this.pathN = PATH_N; this.fogMul = PATH.fog ?? 1
     // 흙길: 다리 구간은 비우고 앞뒤 두 토막(무늬가 이어지도록 v 오프셋 맞춤)
     const pd0 = D_MIN, pd1 = PLAZA.d0 + 1
