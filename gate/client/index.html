@@ -267,13 +267,14 @@
     <p class="ask-making">링크를 만들고 있습니다…</p>
     <p class="ask-error">지금은 링크를 만들지 못했습니다. 연결을 확인해 주세요. <button id="ask-retry" class="ghost">다시 해 보기</button></p>
     <div class="ask-ready">
-      <img id="ask-card" alt="공유할 문제 그림">
+      <img id="ask-card" alt="공유할 문제 그림(누르면 이미지로 공유)">
       <div class="askshare">
+        <button id="ask-img" class="pri"><b>이미지로 공유하기</b><small>문제 그림 + 답 페이지 링크 · 불사의 문 소개가 함께 갑니다</small></button>
+        <button id="ask-share" class="wide"><b id="ask-share-label">링크로 공유하기</b><small>친구는 따로 열리는 답 페이지에서 답합니다</small></button>
+        <button id="ask-open"><b>답 페이지 보기</b><small>새 창</small></button>
         <button id="ask-kakao" class="kakao hide"><b>카카오톡</b><small>친구·단체방</small></button>
-        <button id="ask-share"><b id="ask-share-label">카카오톡·SNS로 보내기</b><small>휴대폰 공유</small></button>
         <button id="ask-sms"><b>문자</b><small>SMS</small></button>
         <button id="ask-copy"><b>링크 복사</b><small>붙여 넣기</small></button>
-        <button id="ask-img"><b>문제 그림</b><small>저장·공유</small></button>
       </div>
       <p id="ask-link" class="asklink"></p>
       <p id="ask-demo" class="askdemo hide">미리보기: 서버가 없어 가상의 친구 몇 명이 답합니다. 실제 친구의 답은 운영 서버에서 모입니다.</p>

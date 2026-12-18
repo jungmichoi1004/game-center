@@ -5,7 +5,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const CIRCLED = ['①', '②', '③', '④', '⑤']
 const LEVEL = ['', '입문', '초급', '중급', '고급', '심화']
 const qs = new URLSearchParams(location.search)
-const key = qs.get('k') || ''
+// v37 운영 공유 주소는 /q/<key>, 미리보기·예전 링크는 ask.html?k=<key>
+const key = qs.get('k') || decodeURIComponent(location.pathname.match(/\/q\/([^/?#]+)/)?.[1] ?? '')
 const VKEY = 'gow.voter'
 const voter = (() => { let v = localStorage.getItem(VKEY); if (!v || !/^[a-f0-9]{32}$/.test(v)) { v = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(VKEY, v) } return v })()
 
@@ -130,7 +131,7 @@ function check() {
 }
 function showSent() {
   $('sent').classList.remove('hide')
-  $('sent').textContent = '지혜를 보냈습니다. 수행자가 답을 고르면 정답과 풀이가 이 페이지에 열립니다. 답은 언제든 바꿔 보낼 수 있어요.'
+  $('sent').textContent = '지혜를 보냈습니다. 수행자가 답을 고르면 정답과 풀이가 이 페이지에 열립니다. 답은 언제든 바꿔 보낼 수 있어요. 기다리는 동안 아래에서 불사의 문을 걸어 보세요.'
 }
 $('send').addEventListener('click', async () => {
   if (!v || !picks.length) return
@@ -153,3 +154,11 @@ setInterval(() => { if (v?.state === 'open') void refresh() }, 5000)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refresh() })
 if (!key || !/^[A-Za-z0-9_-]{8,40}$/.test(key)) { $('qbox').classList.add('hide'); $('err').classList.remove('hide'); $('err').textContent = '링크가 올바르지 않습니다.' }
 else void refresh()
+
+// v37 홍보: 이 페이지를 받은 친구가 다른 친구에게도 넘길 수 있게(문제가 퍼질수록 불사의 문도 알려진다)
+$('pass').addEventListener('click', async () => {
+  const url = location.href
+  const text = `[불사의 문] 친구가 문 앞에서 지혜를 구하고 있어요.\n함께 답해 주세요. 앱 설치·가입 없이 바로 답할 수 있어요.`
+  try { if (navigator.share) { await navigator.share({ title: '불사의 문 · 지혜를 구합니다', text, url }); return } } catch { return }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); $('pass').textContent = '링크를 복사했어요. 붙여 넣어 보내 주세요' } catch { $('pass').textContent = url }
+})
