@@ -791,7 +791,7 @@ body[data-hidden="1"] #fx { background:radial-gradient(ellipse at 50% 20%, rgba(
 
 /* ── v35 가까이서 합장하고 대화하기 ── */
 /* 아주 가까이 있으면 화면이 살짝 환해진다(--near-glow 0~1) */
-#near-glow { position:fixed; inset:0; pointer-events:none; z-index:5; opacity:calc(var(--near-glow, 0) * .85);
+#near-glow { position:fixed; inset:0; pointer-events:none; z-index:5; opacity:calc(var(--near-glow, 0) * .3);
   background:radial-gradient(ellipse at 55% 62%, rgba(255,244,205,.55), rgba(255,232,170,.22) 35%, rgba(255,230,170,0) 70%); mix-blend-mode:screen; }
 .walker-name.glow { background:rgba(150,110,30,.72); box-shadow:0 0 14px 3px rgba(255,226,150,.8); }
 .walker-say.txt, #my-say.txt { white-space:normal; width:max-content; max-width:min(62vw, 240px); text-align:center; line-height:1.4; word-break:keep-all; }

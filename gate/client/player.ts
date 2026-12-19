@@ -66,7 +66,7 @@ export class Player {
       const w = h * cfg.fw / cfg.fh
       const geo = new THREE.PlaneGeometry(w, h)
       geo.translate(w * (0.5 - cfg.anchorX), h * (0.5 - cfg.feetY), 0)
-      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, fog: false })
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, fog: false, depthTest: !this.onTop })
       this.mats.push(mat)
       const mesh = new THREE.Mesh(geo, mat)
       mesh.renderOrder = 10
@@ -76,6 +76,9 @@ export class Player {
     }
   }
 
+  /** v45 내 아바타는 나무·풀·정자 바닥에 가려 잘리지 않게 늘 맨 앞에 그린다 */
+  private onTop = false
+  setOnTop(on: boolean) { this.onTop = on; for (const m of this.mats) { m.depthTest = !on; m.needsUpdate = true } }
   get clip() { return this.cur }
   /** 걷기 1주기 안의 위치(0~1) — 1인칭 머리 흔들림을 발걸음에 맞추는 데 사용 */
   /** 걷기 1주기 안에서 첫 발이 닿는 위치(0~1) */

@@ -65,6 +65,24 @@ export interface VoiceEvents {
   onEnded?: () => void
 }
 
+/** 말소리용 마이크(울림·잡음 줄이기·음량 고르게, 일상토크 'clean' 과 같음) */
+function getMic(): Promise<MediaStream> {
+  const voice = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } as MediaTrackConstraints
+  if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error('no_media'))
+  return navigator.mediaDevices.getUserMedia({ audio: voice, video: false })
+}
+let primed: { p: Promise<MediaStream>; at: number } | null = null
+/** v45 「목소리로」·「좋아요」를 누른 그 순간 마이크를 미리 묻는다(허락 창이 손길 안에서 뜨게). 2분 안에 목소리가 열리면 그대로 쓴다 */
+export function primeMic() {
+  if (primed && Date.now() - primed.at < 120e3) return
+  const p = getMic(); p.catch(() => {})
+  primed = { p, at: Date.now() }
+  setTimeout(() => { if (primed?.p === p) { primed = null; void p.then(s => s.getTracks().forEach(t => t.stop()), () => {}) } }, 120e3)
+}
+/** 상대가 싫다고 하면 미리 받은 마이크를 끈다 */
+export function dropPrimed() { const p = takePrimed(); void p?.then(s => s.getTracks().forEach(t => t.stop()), () => {}) }
+function takePrimed() { const p = primed?.p; primed = null; return p }
+
 export class VoiceRoom {
   private mic?: MediaStreamTrack
   private rawStream?: MediaStream
@@ -110,8 +128,8 @@ export class VoiceRoom {
   /** 마이크를 켜고 방에 들어간다(누른 손길 안에서 부르면 아이폰도 바로 소리가 난다) */
   async start() {
     // 마이크: 울림·잡음 줄이기·음량 고르게(일상토크 'clean' 과 같음)
-    const voice = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: { ideal: 48000 }, voiceIsolation: true } as MediaTrackConstraints
-    const capture = navigator.mediaDevices?.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: voice, video: false }) : Promise.reject(new Error('no_media'))
+    // v45 누른 손길에서 미리 받아 둔 마이크가 있으면 그것을 쓴다(아이폰은 소식을 받고 나서 물으면 막힐 수 있음)
+    const capture = takePrimed() ?? getMic()
     this.timer = window.setInterval(() => { if (Date.now() - this.lastPoll >= this.beat - 300) void this.poll() }, 1000)
     void this.ice(); void this.openRx().catch(() => {})
     let stream: MediaStream
@@ -123,16 +141,30 @@ export class VoiceRoom {
       void this.poll(); return
     }
     if (this.closed) { stream.getTracks().forEach(t => t.stop()); return }
+    this.useStream(stream)
+    window.addEventListener('online', this.wake)
+    document.addEventListener('visibilitychange', this.wake)
+    await this.queue(() => this.publish()).catch(() => { /* poll 이 다시 보낸다 */ })
+    void this.poll()
+  }
+  private useStream(stream: MediaStream) {
     this.rawStream = stream
     const track = stream.getAudioTracks()[0]
     try { track.contentHint = 'speech' } catch { /* 무시 */ }
     track.enabled = this.micOn
     this.mic = track
     track.addEventListener('ended', () => { if (!this.closed && this.mic === track) this.ev.onTrouble?.('마이크가 꺼졌어요') }, { once: true })
-    window.addEventListener('online', this.wake)
-    document.addEventListener('visibilitychange', this.wake)
-    await this.queue(() => this.publish()).catch(() => { /* poll 이 다시 보낸다 */ })
-    void this.poll()
+  }
+  /** v45 마이크를 못 쓰던 중 「마이크」 단추를 누르면(손길 안) 다시 물어보고 이어서 보낸다. 'denied' = 기기·브라우저가 막음 */
+  async retryMic(): Promise<'ok' | 'denied' | 'none'> {
+    this.resume()
+    let stream: MediaStream
+    try { stream = await getMic() } catch (e) { return (e as Error)?.name === 'NotAllowedError' ? 'denied' : 'none' }
+    if (this.closed) { stream.getTracks().forEach(t => t.stop()); return 'none' }
+    this.noMic = false; this.micOn = true
+    this.useStream(stream)
+    await this.queue(() => this.publish()).catch(() => {})
+    return 'ok'
   }
 
   setMic(on: boolean) { this.micOn = on; if (this.mic) this.mic.enabled = on }

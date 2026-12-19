@@ -21,7 +21,7 @@ import { serverOn, api } from './net'
 import { block } from './bonds'
 import { cleanTalk, TALK_MAX } from '../server/words'
 import { CHAR_HEIGHT } from './player'
-import { VoiceRoom } from './voicecall'
+import { VoiceRoom, primeMic, dropPrimed } from './voicecall'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const TALK_ASK_M = 6       // 「말 걸기」가 되는 거리
@@ -136,6 +136,7 @@ export class Talk {
       this.asking = { id, name: w.name, t: 0 }
       setTimeout(() => { if (this.asking?.id === id) { this.asking = null; this.begin(id, w.name); if (voice) void this.voiceStart(id) } }, 1600)
     } else {
+      if (voice && this.voiceOk) primeMic()
       const r = await api('POST', '/social', { to: id, kind: 'talk_req', ...(voice ? { voice: true } : {}) })
       if (!r?.ok) return r?.error === 'far' ? '조금 더 가까이 가면 말을 걸 수 있어요' : r?.error === 'gone' ? '그 수행자가 숲을 떠났습니다' : '연결되지 않습니다. 잠시 뒤 다시 해 주세요'
       if (r.quiet) return `${w.name}에게 말을 걸었어요`
@@ -151,6 +152,7 @@ export class Talk {
     if (!yes) { if (serverOn && !m.from.startsWith('demo')) void api('POST', '/social', { to: m.from, kind: 'talk_no' }); return }
     if (this.with) this.end('mine')
     const wantVoice = m.v === 'voice' && this.voiceOk
+    if (wantVoice) primeMic()
     let voice = wantVoice
     if (serverOn && !m.from.startsWith('demo')) {
       const r = await api('POST', '/social', { to: m.from, kind: 'talk_ok', voice: wantVoice })
@@ -164,6 +166,7 @@ export class Talk {
   answerVoice(m: Inbox, yes: boolean) {
     const demo = m.from.startsWith('demo') || !serverOn
     if (!yes || !this.voiceOk || this.with?.id !== m.from) { if (!demo) void api('POST', '/social', { to: m.from, kind: 'voice_no' }); return }
+    primeMic()
     if (demo) { void this.voiceStart(m.from); return }
     void api('POST', '/social', { to: m.from, kind: 'voice_ok' }).then(r => {
       if (r?.ok) void this.voiceStart(m.from); else this.o.toast('목소리를 잇지 못했어요 · 잠시 뒤 다시 해 주세요', 2600)
@@ -174,6 +177,7 @@ export class Talk {
     const w = this.with; if (!w || this.voiceOn || !this.voiceOk) return
     if (Date.now() - this.voiceAsked < 15e3) { this.o.toast('목소리로 하자고 했어요 · 대답을 기다려요', 2200); return }
     this.voiceAsked = Date.now()
+    primeMic()
     if (w.id.startsWith('demo') || !serverOn) { this.o.toast(`${w.name}에게 목소리로 하자고 했어요`, 1800); setTimeout(() => { if (this.with?.id === w.id) void this.voiceStart(w.id) }, 1400); return }
     const r = await api('POST', '/social', { to: w.id, kind: 'voice_req' })
     if (r?.voice) { void this.voiceStart(w.id); return }
@@ -185,9 +189,9 @@ export class Talk {
     const name = m.name ?? '길벗'
     if (m.kind === 'talk_ok') { if (this.asking?.id === m.from) { this.asking = null; this.begin(m.from, name); if (m.v === 'voice' && this.voiceOk) void this.voiceStart(m.from) } return }
     if (m.kind === 'voice_ok') { if (this.with?.id === m.from && !this.voiceOn) void this.voiceStart(m.from); return }
-    if (m.kind === 'voice_no') { if (this.with?.id === m.from) this.o.toast(`${name}은 지금은 글로 이야기하고 싶어 해요`, 2600); return }
+    if (m.kind === 'voice_no') { dropPrimed(); if (this.with?.id === m.from) this.o.toast(`${name}은 지금은 글로 이야기하고 싶어 해요`, 2600); return }
     if (m.kind === 'voice_end') { if (this.with?.id === m.from && this.voiceOn) { this.voiceOff(false); this.o.toast(`${name}이 목소리를 껐어요 · 인사말로 이어서 이야기할 수 있어요`, 2800) } return }
-    if (m.kind === 'talk_no') { if (this.asking?.id === m.from) { this.asking = null; this.chip(null); this.o.toast(`${name}은 지금 조용히 걷고 싶어 해요`, 2600) } return }
+    if (m.kind === 'talk_no') { dropPrimed(); if (this.asking?.id === m.from) { this.asking = null; this.chip(null); this.o.toast(`${name}은 지금 조용히 걷고 싶어 해요`, 2600) } return }
     if (m.kind === 'talk_end') { if (this.with?.id === m.from) this.end('theirs'); return }
     if (m.kind === 'talk' && this.with?.id === m.from && m.v) this.heard(m.v)
   }
@@ -303,7 +307,7 @@ export class Talk {
     this.voice = v
     await v.start()
     if (this.voice !== v) return
-    if (v.noMic) { this.micUi(false); this.o.toast('마이크를 쓸 수 없어 듣기만 해요 · 설정에서 마이크를 허락해 주세요', 3200) }
+    if (v.noMic) { this.micUi(false); $('btn-tv-mic').textContent = '🎙 눌러서 마이크 켜기'; this.o.toast('「마이크 켜기」를 눌러 주세요', 2600) }
     if (!v.peers.size) $('tv-state').textContent = '상대 목소리를 기다리는 중…'
   }
   /** 목소리 끄기(이야기는 인사말로 이어짐). tell = 상대에게 알림 */
@@ -323,7 +327,19 @@ export class Talk {
   }
   private toggleMic() {
     const on = !(this.voice ? this.voice.micOn : this.demoVoice?.stream?.getAudioTracks()[0]?.enabled ?? false)
-    if (this.voice) { if (this.voice.noMic) { this.o.toast('마이크를 쓸 수 없어요 · 설정에서 마이크를 허락해 주세요', 2600); return } this.voice.setMic(on) }
+    if (this.voice) {
+      this.voice.resume()
+      if (this.voice.noMic) {
+        const v = this.voice
+        void v.retryMic().then(r => {
+          if (this.voice !== v) return
+          if (r === 'ok') { this.micUi(true); this.o.toast('마이크가 켜졌어요 · 이제 말해 보세요', 2000) }
+          else this.o.toast(r === 'denied' ? '마이크가 막혀 있어요 · 주소창의 aA(또는 자물쇠) → 마이크 「허용」 뒤 다시 눌러 주세요' : '이 기기에서는 마이크를 쓸 수 없어 듣기만 해요', 3600)
+        })
+        return
+      }
+      this.voice.setMic(on)
+    }
     this.demoVoice?.stream?.getAudioTracks().forEach(t => { t.enabled = on })
     this.micUi(on)
   }
@@ -433,12 +449,13 @@ export class Talk {
     if (near) { this.lastNear.copy(near) }
     const px = (me.x + this.lastNear.x) / 2, pz = (me.z + this.lastNear.z) / 2
     const y = Math.min(me.y, this.lastNear.y) + 0.06
-    const s = 3.2 + g * 1.6
+    // v45 빛이 너무 커서 오류처럼 보였다 → 작고 은은하게
+    const s = 1.8 + g * 0.8
     this.glowMesh.visible = this.glowSprite!.visible = true
     this.glowMesh.position.set(px, y, pz); this.glowMesh.scale.set(s, s, 1)
-    ;(this.glowMesh.material as THREE.MeshBasicMaterial).opacity = g * 0.9
-    this.glowSprite!.position.set(px, y + 1.0, pz); this.glowSprite!.scale.set(s * 0.9, 2.6, 1)
-    ;(this.glowSprite!.material as THREE.SpriteMaterial).opacity = g * 0.45
+    ;(this.glowMesh.material as THREE.MeshBasicMaterial).opacity = g * 0.35
+    this.glowSprite!.position.set(px, y + 1.0, pz); this.glowSprite!.scale.set(s * 0.7, 1.8, 1)
+    ;(this.glowSprite!.material as THREE.SpriteMaterial).opacity = g * 0.15
   }
   private lastNear = new THREE.Vector3()
   private nearPos() {

@@ -281,6 +281,7 @@ let guideSaid = false, guideUntil = 0
 function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt, ga?: KeeperArt, gt?: GateArt) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga, gt)
+  world.turnMul = turnMul
   { const w0 = world, big = sage(worldN, 0); if (big) void sageImg(worldN).then(img => { if (world === w0 && w0.stage !== 2) w0.setBig({ img, cfg: big.cfg, h: big.h }) }).catch(() => {}) }
   guideSaid = false
   world.onPathNote = t => toast(t, 3200)
@@ -486,6 +487,8 @@ $('btn-hapjang').addEventListener('click', async () => {
   if (tree && world.openTree()) { sound?.chime(); toast('쓰러진 나무가 비켜나 길이 열렸습니다', 3000) }
   $('btn-hapjang').removeAttribute('disabled')
 })
+// v45 혜화 님 「좀만 움직여도 팍팍 돌아요」 → 설정 「몸 돌리는 빠르기」(기본 천천히 0.65)를 곱한다
+let turnMul = Math.max(0.3, Math.min(1.6, +(localStorage.getItem('gow.turn') ?? '0.65') || 0.65))
 const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): 화면 폭(약 390px)을 끌면 약 235°
 // v42 혜화 님 「위아래로 밀며 걸으니 엄지가 화면을 많이 가린다」 → 다른 게임처럼 왼쪽 아래 조이스틱 + 오른쪽 단추
 // · 왼쪽 아래(JOY_ZONE)를 누르면 조이스틱: 늘 보이는 원 가까이면 원이 그 자리에, 아니면 누른 자리로 원이 옮겨 온다
@@ -554,7 +557,7 @@ stage.addEventListener('pointermove', e => {
     look.moved = Math.max(look.moved, Math.hypot(e.clientX - look.sx, e.clientY - look.sy))
     if (look.moved > 10) world.stopGoal()
     const f = deadTurn(e.clientX - look.ox)
-    if (canDrive()) { world.yaw += (f - look.f) * TURN; if (f !== look.f) world.steered = true }
+    if (canDrive()) { world.yaw += (f - look.f) * TURN * turnMul; if (f !== look.f) world.steered = true }
     look.f = f
   }
 })
@@ -613,7 +616,7 @@ function padDrive(dt: number) {
       const s0 = Math.min(1, (Math.abs(a) - JOY_STRAIGHT) / (Math.PI / 2 - JOY_STRAIGHT))
       const amt = Math.min(1, (r - JOY_DEAD) / (KNOB_MAX - JOY_DEAD))   // 살짝 밀면 살살 돈다
       const s = back ? 1.45 : s0 * (0.45 + 0.55 * amt)   // 아래로 당기면 뒤돌기는 시원하게(약 2.3라디안/초)
-      world.yaw += Math.sign(a) * s * JOY_TURN * dt; world.steered = true
+      world.yaw += Math.sign(a) * s * JOY_TURN * (back ? 1 : turnMul) * dt; world.steered = true
     } else straight = true
     const st = $('stick'); st.classList.toggle('walk', world.walking && !world.running); st.classList.toggle('run', world.running)
   } else if (autoWalk) { world.walking = ok; world.running = false }
@@ -967,6 +970,14 @@ $<HTMLInputElement>('opt-bob').addEventListener('change', e => {
   const on = (e.target as HTMLInputElement).checked
   localStorage.setItem(BKEY, on ? '1' : '0'); if (world) world.bobScale = on ? 1 : 0
 })
+// v45 몸 돌리는 빠르기
+function syncTurnUi() { for (const b of document.querySelectorAll<HTMLButtonElement>('#pick-turn button')) b.classList.toggle('on', Math.abs(+b.dataset.v! - turnMul) < 0.01) }
+for (const b of document.querySelectorAll<HTMLButtonElement>('#pick-turn button')) b.addEventListener('click', () => {
+  turnMul = +b.dataset.v!; try { localStorage.setItem('gow.turn', String(turnMul)) } catch { /* */ }
+  if (world) world.turnMul = turnMul
+  syncTurnUi()
+})
+syncTurnUi()
 // v42 자동 걷기 단추(설정에서 켜면 왼쪽 조이스틱 위에 생긴다)
 const AKEY = 'gow.autowalk'
 function syncAutoUi() { const on = localStorage.getItem(AKEY) !== '0'; $('btn-auto').classList.toggle('hide', !on); if (!on) setAuto(false) }

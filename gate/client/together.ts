@@ -377,7 +377,8 @@ export class Together {
       const pw = { X: w.wx, Z: w.wz }
       w.p.group.position.set(pw.X, wy, pw.Z)
       // 걷는 쪽을 본다(서 있으면 길 방향)
-      w.p.group.rotation.y = w.v > 0.2 ? -Math.atan2(w.vx, -w.vz) : -toWorld(w.d, w.x).f.th
+      // v45 그림(납작한 판)은 늘 내 카메라를 본다(옆으로 걸을 때 얇아지며 사라지던 문제)
+      w.p.group.rotation.y = Math.atan2(this.camera.position.x - pw.X, this.camera.position.z - pw.Z)
       w.p.update(dt, Math.min(2.2, sp))
       const dist = this.far(w.d, w.x, m.d, m.x)
       const o = 1 - Math.max(0, Math.min(1, (dist - (SHOW_M - 10)) / 10))

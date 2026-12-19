@@ -59,7 +59,7 @@ const terrCache = new Map<string, Promise<HTMLImageElement>>()
 const timg = (n: string) => { let p = terrCache.get(n); if (!p) { p = loadImage(`t_${n}.webp`); p.catch(() => terrCache.delete(n)); terrCache.set(n, p) } return p }
 export async function loadTerrain(p: { ground?: [string, number]; rock?: string; roadTex?: [string, number] }): Promise<TerrainImgs | undefined> {
   try {
-    const rd = p.roadTex && p.roadTex[0] !== 'paving' ? p.roadTex[0] : undefined
+    const rd = p.roadTex && p.roadTex[0] !== 'paving' && !p.roadTex[0].startsWith('g_') ? p.roadTex[0] : undefined
     const [ground, rock, stone, road] = await Promise.all([p.ground ? timg(p.ground[0]) : Promise.resolve(undefined), timg(p.rock ?? 'cliff_rock'), timg('stone'), rd ? timg(rd) : Promise.resolve(undefined)])
     return { ground, tile: p.ground?.[1], rock, stone, road }
   } catch { return undefined }   // 못 받으면 캔버스 바위·풀밭 그대로
