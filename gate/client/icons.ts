@@ -18,6 +18,8 @@ export const ICON = {
   race: svg('<path d="M5 20l4-7 3 3 3-6 4 10"/><circle cx="15" cy="5.5" r="2"/>'),
   box: svg('<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/>'),
   camera: svg('<path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13.3" r="3.4"/>'),
+  jump: svg('<path d="M12 19V6"/><path d="M6.5 11.5L12 6l5.5 5.5"/><path d="M7 21h10"/>'),
+  walk: svg('<circle cx="13" cy="4.5" r="2"/><path d="M11 21l2-6-2.5-2.5 1-4.5 4 3 3 .5"/><path d="M10.5 8.5L7 10.5 6 14"/><path d="M12.5 15l3 2 1 4"/>'),
   check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   sound: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/>'),

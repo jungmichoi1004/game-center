@@ -87,7 +87,7 @@ svg { width:24px; height:24px; display:block; }
 
 /* 하단 조작: 가운데 큰 원 + 양옆 작은 원, 아래에 글씨 */
 #controls { position:absolute; left:0; right:0; bottom:0; padding:28px 22px max(18px, env(safe-area-inset-bottom));
-  display:flex; justify-content:space-between; align-items:flex-end; gap:30px;
+  display:flex; justify-content:flex-end; align-items:flex-end; gap:18px;
   background:linear-gradient(180deg, rgba(20,16,10,0), rgba(20,16,10,.38)); pointer-events:none; }
 .cbtn { position:relative; width:64px; height:64px; border-radius:50%; border:1px solid var(--line); background:var(--glass);
   backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); color:#fff8ea; display:flex; align-items:center; justify-content:center;
@@ -253,16 +253,20 @@ body[data-gate="finish"] #controls, body[data-gate="finish"] .lane { display:non
 
 /* ── v9: 한 손가락 조작 ── */
 #controls .cbtn { pointer-events:auto; }
-#stick { position:fixed; z-index:9; left:0; top:0; width:92px; height:92px; margin:-46px 0 0 -46px; border-radius:50%; pointer-events:none;
-  border:1.5px solid rgba(255,246,225,.4); background:rgba(255,246,225,.06); opacity:0; transform:scale(.8);
-  transition:opacity .15s, transform .15s; }
-#stick.show { opacity:1; transform:none; }
-#stick-knob { position:absolute; left:50%; top:50%; width:38px; height:38px; margin:-19px 0 0 -19px; border-radius:50%; opacity:.8;
+/* v42 왼쪽 아래 조이스틱: 늘 그 자리에 작게 보이고, 왼쪽 아래 다른 곳을 누르면 그 자리로 옮겨 온다 */
+#stick { position:fixed; z-index:9; left:max(20px, env(safe-area-inset-left)); bottom:calc(max(18px, env(safe-area-inset-bottom)) + 34px);
+  width:112px; height:112px; border-radius:50%; pointer-events:none;
+  border:1.5px solid rgba(255,246,225,.5); background:rgba(255,246,225,.08); box-shadow:0 0 0 1px rgba(40,28,10,.12) inset; opacity:.55; transition:opacity .15s; }
+#stick.float { bottom:auto; margin:-56px 0 0 -56px; }
+#stick.show { opacity:1; }
+#stick-knob { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; opacity:.85;
   background:radial-gradient(circle at 50% 35%, rgba(255,244,215,.95), rgba(214,170,88,.9)); box-shadow:0 4px 16px rgba(60,40,10,.35); }
-#stick b { display:none; position:absolute; left:50%; transform:translateX(-50%); font-size:13px; font-weight:800; color:#fff8ea; text-shadow:0 1px 5px rgba(0,0,0,.6); opacity:.45; white-space:nowrap; }
-#stick .mid { top:-24px; } #stick .up { top:-50px; }
-#stick.walk .mid, #stick.run .up { opacity:1; }
 #stick.run #stick-knob { background:radial-gradient(circle at 50% 35%, #fff4d7, #e39a3c); }
+#btn-auto { position:fixed; z-index:9; left:max(51px, calc(env(safe-area-inset-left) + 31px)); bottom:calc(max(18px, env(safe-area-inset-bottom)) + 176px); width:50px; height:50px; margin:0; }
+#btn-auto svg { width:22px; height:22px; }
+#btn-auto span { font-size:12px; margin-top:4px; }
+#btn-auto.on { border-color:rgba(255,226,150,.95); background:radial-gradient(circle at 50% 35%, rgba(255,240,205,.95), rgba(214,170,88,.95)); color:#3b2410; }
+body[data-gate]:not([data-gate="idle"]) #btn-auto, body[data-learn] #btn-auto, body[data-learn-invite] #btn-auto, body.talking #btn-auto { display:none; }
 #hint { position:fixed; z-index:8; left:50%; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 120px); transform:translate(-50%, 10px); width:min(86vw, 360px);
   padding:14px 18px 12px; border-radius:18px; background:rgba(28,24,18,.62); color:#fff8ea; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
   pointer-events:none; opacity:0; transition:all .35s; text-align:center; }
@@ -621,8 +625,11 @@ body.race-after #btn-ask { display:none !important; }
 #controls .cbtn.mini { position:absolute; right:29px; width:50px; height:50px; margin:0; }
 #controls .cbtn.mini svg { width:22px; height:22px; }
 #controls .cbtn.mini span { font-size:12px; margin-top:4px; }
-#btn-rest { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 118px); }
-#btn-people { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 192px); border-color:rgba(255,226,150,.9); }
+/* v42 오른쪽 한 줄: 아래부터 점프 · 합장 · 쉬기 · 시점 · 인연 (가운데 수행자를 가리지 않게 오른쪽 끝에 모은다) */
+#controls #btn-hapjang { position:absolute; right:22px; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 122px); margin:0; }
+#btn-rest { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 218px); }
+#controls #btn-view { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 288px); }
+#btn-people { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 358px); border-color:rgba(255,226,150,.9); }
 body.racing #btn-rest, body.racing #btn-people { display:none; }
 /* 이름표: 누르면 인연 창 · 인연이면 잎 표시 · 말풍선 */
 .walker-name { pointer-events:auto; cursor:pointer; }
