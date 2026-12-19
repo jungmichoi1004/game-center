@@ -52,3 +52,17 @@ export function loadFlow(n: number): Promise<{ img: HTMLImageElement; uv: number
   if (!uv) return Promise.resolve(null)
   return img(`flow${n}.webp`).then(im => ({ img: im, uv })).catch(() => null)
 }
+/** v47.5 세계마다 다른 길막이(obN.webp · obart.json) */
+import obMeta from './obart.json'
+export function loadOb(n: number): Promise<{ img: HTMLImageElement; uv: Record<string, number[]> } | null> {
+  const uv = (obMeta as unknown as Record<string, Record<string, number[]>>)[String(n)]
+  if (!uv) return Promise.resolve(null)
+  return img(`ob${n}.webp`).then(im => ({ img: im, uv })).catch(() => null)
+}
+/** v47.5 세계마다 다른 소품 8가지(propN.webp · propart.json) */
+import propMeta from './propart.json'
+export function loadProps(n: number): Promise<{ img: HTMLImageElement; uv: number[][] } | null> {
+  const uv = (propMeta as unknown as Record<string, number[][]>)[String(n)]
+  if (!uv) return Promise.resolve(null)
+  return img(`prop${n}.webp`).then(im => ({ img: im, uv })).catch(() => null)
+}

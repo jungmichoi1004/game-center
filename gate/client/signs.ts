@@ -108,7 +108,9 @@ export function findSigns(L: Land, roadD: [number, number]): Sign[] {
     const yards = L.pois.filter(p => p.kind !== 'field' && p.kind !== 'grove' && p.kind !== 'pond').map(p => ({ X: p.X, Z: p.Z, r: p.kind === 'temple' ? p.r * 0.85 : p.kind === 'village' ? p.r * 0.45 : Math.min(7, p.r * 0.6) }))
     let strict = true
     const inYard = (q: P) => strict && yards.some(y => Math.hypot(q.X - y.X, q.Z - y.Z) < y.r + 0.5)
-    const ok = (q: P) => offRoad(q) && !inYard(q) && !bldAt(q.X, q.Z, 0.6) && !inPond(q.X, q.Z) && Math.abs(q.X - (L.x0 + L.size / 2)) < L.size / 2 - 8 && Math.abs(q.Z - (L.z0 + L.size / 2)) < L.size / 2 - 8
+    // v47.5 건물 문 앞(문 너비 양옆 2.4m · 앞으로 7m)은 비운다: 이정표 기둥이 열린 문을 가리던 일
+    const doorFront = (q: P) => L.blds.some(b => { if (!b.enter) return false; const dx = q.X - b.X, dz = q.Z - b.Z, c = Math.cos(-b.rot), sn = Math.sin(-b.rot), lx = dx * c - dz * sn, lz = dx * sn + dz * c; return Math.abs(lx) < 2.4 + Math.min(1.3, b.w * 0.1) && lz > b.dp / 2 - 0.5 && lz < b.dp / 2 + 7 })
+    const ok = (q: P) => offRoad(q) && !inYard(q) && !doorFront(q) && !bldAt(q.X, q.Z, 0.6) && !inPond(q.X, q.Z) && Math.abs(q.X - (L.x0 + L.size / 2)) < L.size / 2 - 8 && Math.abs(q.Z - (L.z0 + L.size / 2)) < L.size / 2 - 8
     for (const st of [true, false]) {
       strict = st
       for (const off of [2.6, 3.4, 2.0, 4.4, 5.5, 7, 9, 11]) for (const g of gaps) for (const dm of [0, 0.35, -0.35, 0.7, -0.7]) {

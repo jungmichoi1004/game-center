@@ -23,6 +23,7 @@ void main() {
   vec2 a = vCell.xy + f * vCell.zw;
   vec2 g = vUv * vCell.zw;   // 칸 안에서 반복해도 경계에서 흐림 단계가 튀지 않게
   vec4 c = textureGrad(map, a, dFdx(g), dFdy(g));
+  if (c.a < 0.4) discard;   // v47.5 장식(열린 문·현판·등)은 투명한 바탕
   gl_FragColor = vec4(c.rgb * vCol, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -87,10 +88,22 @@ export class Mesher {
 }
 
 /** 건물 하나를 짓는다(실제 좌표, 땅 높이 y) */
-function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number]) {
+function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number], dm?: Mesher) {
   const o = new THREE.Matrix4().makeRotationY(-b.rot).premultiply(new THREE.Matrix4().makeTranslation(b.X, y, b.Z))
   const T = (x: number, yy: number, z: number) => new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(x, yy, z))
   const base = b.kind === 'stall' ? 0.25 : b.kind === 'house' ? 0.5 : 0.8
+  const hsh = Math.abs(Math.sin(b.X * 12.9898 + b.Z * 78.233) * 43758.5453) % 1
+  if (b.kind === 'pagoda' && dm) {
+    // v47.5 석탑: ChatGPT 그림(삼층·오층 두 가지)을 십자로 세운다 + 낮은 돌 받침
+    const five = hsh < 0.5, asp = five ? 0.4 : 0.6, H = Math.max(5.5, b.w * (five ? 2.9 : 2.3)), W = H * asp
+    const P = (x: number, yy: number, z: number) => new THREE.Vector3(x, yy, z).applyMatrix4(o)
+    m.box(o, W * 1.15, 0.25, W * 1.15, 4, 4, 1.2, undefined, -0.3)
+    for (const a of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+      const c = Math.cos(a) * W / 2, sn = Math.sin(a) * W / 2
+      dm.quad([P(-c, -0.1, -sn), P(c, -0.1, sn), P(c, H, sn), P(-c, H, -sn)], 1, 1, five ? DET.pagoda5 : DET.pagoda3, a === 0 ? 1 : 0.9)
+    }
+    return
+  }
   if (b.kind === 'pagoda') {
     let w = b.w, yy = 0
     m.box(o, w + 0.8, 0.7, w + 0.8, 4, 4, 1.2)
@@ -102,6 +115,17 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number]) {
       w *= 0.86
     }
     m.box(T(0, yy, 0), 0.3, 1.2, 0.3, 4, 4, 1.0, [0.9, 0.8, 0.5])
+    return
+  }
+  if (b.kind === 'cave' && dm) {
+    // v47.5 동굴: 바위 언덕 + 앞면에 나무 틀·등불 달린 굴 입구 그림(ChatGPT) — 들어갈 수 있는 곳임이 보이게
+    const g: [number, number, number] = [0.85, 0.88, 0.82]
+    m.box(T(0, -0.6, 0), b.w, b.h * 0.55 + 0.6, b.dp, 15, 15, 2.4, g)
+    m.box(T(-b.w * 0.18, b.h * 0.5, -b.dp * 0.1), b.w * 0.7, b.h * 0.3, b.dp * 0.75, 15, 15, 2.4, [0.8, 0.84, 0.78])
+    m.roof(T(0, 0, 0), b.w * 0.92, b.dp * 0.9, b.h * 0.55, b.h * 0.42, 0.2, [0.78, 0.8, 0.74], 15, 15)
+    const P = (x: number, yy: number, z: number) => new THREE.Vector3(x, yy, z).applyMatrix4(o)
+    const z = b.dp / 2 + 0.08, ew = Math.min(b.w * 0.8, 7.5), eh = ew / 1.06
+    dm.quad([P(-ew / 2, -0.25, z), P(ew / 2, -0.25, z), P(ew / 2, eh - 0.25, z), P(-ew / 2, eh - 0.25, z)], 1, 1, DET.cave, 1)
     return
   }
   if (b.kind === 'cave') {
@@ -127,6 +151,21 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number]) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(T(sx * (b.w / 2 - 0.3), y1, sz * (b.dp / 2 - 0.3)), 0.35, wallH, 0.35, 1, 5, 2, [1.0, 0.55, 0.45])
     m.box(T(0, y1 + wallH - 0.5, 0), b.w, 0.5, b.dp, 3, 6, 1.0)
     m.roof(T(0, 0, 0), b.w, b.dp, y1 + wallH, b.kind === 'stall' ? 1.2 : 2.2, b.kind === 'stall' ? 0.6 : 1.5, b.kind === 'stall' ? [0.85, 0.72, 0.5] : undefined)
+    if (dm) {
+      const P = (x: number, yy: number, z: number) => new THREE.Vector3(x, yy, z).applyMatrix4(o)
+      const y0 = y1 + 0.25, W = b.w / 2 - 0.3, D = b.dp / 2 - 0.3
+      if (b.kind === 'pavilion') {
+        // 정자 난간: 네 면(앞 가운데는 오르는 자리로 비움)
+        const rh = 0.75
+        const rail = (a: THREE.Vector3, c: THREE.Vector3, sh: number) => dm.quad([a, c, c.clone().setY(c.y + rh), a.clone().setY(a.y + rh)], Math.max(1, Math.round(a.distanceTo(c) / 2.2)), 1, DET.railing, sh)
+        rail(P(-W, y0, -D), P(W, y0, -D), 0.75); rail(P(W, y0, -D), P(W, y0, D), 0.85); rail(P(-W, y0, D), P(-W, y0, -D), 0.8)
+        rail(P(-W, y0, D), P(-0.8, y0, D), 1); rail(P(0.8, y0, D), P(W, y0, D), 1)
+      } else {
+        // 장터 가게: 과일·떡·항아리 놓인 판매대
+        const cw = Math.min(b.w - 0.4, 3.4), ch = cw * 0.62
+        dm.quad([P(-cw / 2, -0.1, D + 0.35), P(cw / 2, -0.1, D + 0.35), P(cw / 2, ch - 0.1, D + 0.35), P(-cw / 2, ch - 0.1, D + 0.35)], 1, 1, DET.stall, 1)
+      }
+    }
     return
   }
   let wy = y1
@@ -154,15 +193,77 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number]) {
     m.quad([P(b.w / 2, wy, z1), P(b.w / 2, wy, z0), P(b.w / 2, wy + wallH, z0), P(b.w / 2, wy + wallH, z1)], 1, wallH / 2.4, wc, 0.86)
     m.quad([P(-b.w / 2, wy, z0), P(-b.w / 2, wy, z1), P(-b.w / 2, wy + wallH, z1), P(-b.w / 2, wy + wallH, z0)], 1, wallH / 2.4, wc, 0.8)
   }
+  if (dm) details(m, dm, b, P, T, wy, wallH, base, bays, bw, thatch)
   // 처마 밑 단청 띠
   m.box(T(0, wy + wallH, 0), b.w + 0.2, 0.7, b.dp + 0.2, thatch ? 5 : 3, thatch ? 5 : 6, 0.7)
   const rise = b.kind === 'hall' ? Math.max(2.4, b.h * 0.42) : b.kind === 'house' ? 1.8 : 2.4
   m.roof(T(0, 0, 0), b.w, b.dp, wy + wallH + 0.7, thatch ? rise * 0.8 : rise, b.kind === 'hall' ? 1.9 : 1.3, tint, thatch ? 8 : 0, thatch ? 5 : 6)
 }
 
+// v47.5 혜화 님 「건물 디테일을 살리고 진짜 건물같이 · 문이 열려 있어야 들어갈 수 있음을 안다」
+//  장식 시트(hanok_det.webp, 4x2 · ChatGPT): 0 열린 문 · 1 현판 · 2 돌계단 · 3 단청 기둥 · 4 청사초롱 · 5 서까래 · 6 불 켜진 창 · 7 석등
+//  두 번째 시트(8~15): 8 동굴 입구 · 9 삼층석탑 · 10 오층석탑 · 11 초가 판자문(열림) · 12 붉은 대문(열림) · 13 난간 · 14 장터 판매대 · 15 풍경
+const DET = { door: 0, plaque: 1, steps: 2, pillar: 3, lantern: 4, rafter: 5, window: 6, stoneLamp: 7, cave: 8, pagoda3: 9, pagoda5: 10, farmDoor: 11, gateDoors: 12, railing: 13, stall: 14, chime: 15 }
+type PF = (x: number, yy: number, z: number) => THREE.Vector3
+function details(m: Mesher, dm: Mesher, b: Bld, P: PF, T: (x: number, yy: number, z: number) => THREE.Matrix4, wy: number, wallH: number, base: number, bays: number, bw: number, thatch: boolean) {
+  const zf = b.dp / 2, temple = !thatch
+  const face = (cx: number, y0: number, w: number, h: number, z: number, k: number, shade = 1) =>
+    dm.quad([P(cx - w / 2, y0, z), P(cx + w / 2, y0, z), P(cx + w / 2, y0 + h, z), P(cx - w / 2, y0 + h, z)], 1, 1, k, shade)
+  // 기둥: 앞면 칸 사이마다(앞으로 살짝 나와 입체감) · 옆면 모서리
+  for (let i = 0; i <= bays; i++) {
+    const x = -b.w / 2 + i * bw
+    if (temple) face(x, wy, 0.42, wallH, zf + 0.12, DET.pillar, 0.98)
+    else m.box(T(x, wy, zf + 0.1), 0.3, wallH, 0.3, 5, 5, 1.2, [0.82, 0.7, 0.55])
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (temple) {
+    const x = sx * (b.w / 2 + 0.12), z = sz * (b.dp / 2 - 0.2)
+    dm.quad([P(x, wy, z - 0.21), P(x, wy, z + 0.21), P(x, wy + wallH, z + 0.21), P(x, wy + wallH, z - 0.21)], 1, 1, DET.pillar, sx > 0 ? 0.86 : 0.8)
+  }
+  // 앞면 창: 문 아닌 칸마다 불 켜진 창호
+  const mid = Math.floor(bays / 2)
+  for (let i = 0; i < bays; i++) {
+    if (i === mid) continue
+    const cx = -b.w / 2 + (i + 0.5) * bw
+    face(cx, wy + wallH * 0.32, Math.min(bw * 0.62, 1.8), Math.min(wallH * 0.45, 1.5), zf + 0.06, DET.window)
+  }
+  // 문: 들어갈 수 있는 건물은 활짝 열린 문(안이 보이게) · 아니면 닫힌 창살문 그대로
+  const dw = Math.min(bw * 0.9, 2.6), dh = Math.min(wallH * 0.9, 3.2)
+  if (b.kind === 'gatehouse') face(0, wy, Math.min(bw * 0.95, 3.4), Math.min(wallH * 0.95, 3.6), zf + 0.07, DET.gateDoors)
+  else if (b.enter) {
+    face(0, wy, dw, dh, zf + 0.07, thatch ? DET.farmDoor : DET.door)
+    // 돌계단(기단 앞으로 세 단)
+    const st = 3, sh = base / st
+    for (let k = 0; k < st; k++) m.box(T(0, -0.4 + k * sh, zf + 0.8 + (st - k) * 0.38 - 0.19), dw + 0.6, sh + 0.4 * (k === 0 ? 1 : 0), 0.38, 4, 4, 1.0, [0.95, 0.95, 0.97], k === 0 ? -0.4 : 0)
+    // 청사초롱 한 쌍
+    if (temple) for (const sx of [-1, 1]) face(sx * (dw / 2 + 0.45), wy + dh - 0.95, 0.42, 0.78, zf + 0.2, DET.lantern)
+  }
+  // 현판(문 위)
+  if (temple && b.kind !== 'house') face(0, wy + wallH - 0.05 - Math.min(0.75, bw * 0.28), Math.min(bw * 0.85, 2.4), Math.min(0.75, bw * 0.28), zf + 0.16, DET.plaque)
+  // 서까래(처마 밑 앞·뒤)
+  if (temple) for (const sz of [1, -1]) {
+    const z = sz * (b.dp / 2 + 0.5), y0 = wy + wallH + 0.45, W = b.w + 1.6
+    dm.quad(sz > 0 ? [P(-W / 2, y0, z), P(W / 2, y0, z), P(W / 2, y0 + 0.55, z + sz * 0.5), P(-W / 2, y0 + 0.55, z + sz * 0.5)]
+      : [P(W / 2, y0, z), P(-W / 2, y0, z), P(-W / 2, y0 + 0.55, z + sz * 0.5), P(W / 2, y0 + 0.55, z + sz * 0.5)], Math.max(1, Math.round(W / 2.2)), 1, DET.rafter, 0.8)
+  }
+  // 풍경: 절 건물 처마 네 귀퉁이
+  if (temple && b.kind !== 'house') for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * (b.w / 2 + 1.0), z = sz * (b.dp / 2 + 1.0), y0 = wy + wallH - 0.35
+    dm.quad([P(x - 0.17, y0, z), P(x + 0.17, y0, z), P(x + 0.17, y0 + 0.8, z), P(x - 0.17, y0 + 0.8, z)], 1, 1, DET.chime, 0.95)
+    dm.quad([P(x, y0, z - 0.17), P(x, y0, z + 0.17), P(x, y0 + 0.8, z + 0.17), P(x, y0 + 0.8, z - 0.17)], 1, 1, DET.chime, 0.85)
+  }
+  // 누각 위층 난간
+  if (b.kind === 'tower') { const W = b.w / 2 + 0.3; dm.quad([P(-W, wy - 0.05, zf + 0.4), P(W, wy - 0.05, zf + 0.4), P(W, wy + 0.7, zf + 0.4), P(-W, wy + 0.7, zf + 0.4)], Math.max(1, Math.round(b.w / 2.2)), 1, DET.railing, 1) }
+  // 큰 법당·절 앞 석등 한 쌍(십자로 세워 옆에서도 보이게)
+  if (b.enter && b.kind === 'hall') for (const sx of [-1, 1]) {
+    const x = sx * (b.w / 2 - 0.4), z = zf + 3.2
+    face(x, -0.1, 0.9, 1.7, z, DET.stoneLamp)
+    dm.quad([P(x, -0.1, z - 0.45), P(x, -0.1, z + 0.45), P(x, 1.6, z + 0.45), P(x, 1.6, z - 0.45)], 1, 1, DET.stoneLamp, 0.85)
+  }
+}
+
 /** 모든 건물을 한 덩어리로 */
-export function buildHanok(blds: Bld[], kit: THREE.Texture, groundAt: (X: number, Z: number) => number) {
-  const m = new Mesher()
+export function buildHanok(blds: Bld[], kit: THREE.Texture, groundAt: (X: number, Z: number) => number, det?: THREE.Texture) {
+  const m = new Mesher(), dm = det ? new Mesher(4) : undefined
   for (const b of blds) {
     // 건물 네 귀퉁이 중 가장 낮은 땅에 맞춘다(기단이 땅에 묻히게)
     let y = Infinity
@@ -170,7 +271,7 @@ export function buildHanok(blds: Bld[], kit: THREE.Texture, groundAt: (X: number
       const c = Math.cos(b.rot), s = Math.sin(b.rot), lx = sx * b.w / 2, lz = sz * b.dp / 2
       y = Math.min(y, groundAt(b.X + lx * c - lz * s, b.Z + lx * s + lz * c))
     }
-    build(m, b, y)
+    build(m, b, y, undefined, dm)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3))
@@ -183,6 +284,7 @@ export function buildHanok(blds: Bld[], kit: THREE.Texture, groundAt: (X: number
   mat.uniforms.map.value = kit
   const mesh = new THREE.Mesh(g, mat)
   mesh.renderOrder = 3
+  if (dm && det && dm.idx.length) { const d = meshOf(dm, det); d.renderOrder = 3; mesh.add(d) }
   return mesh
 }
 

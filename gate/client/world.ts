@@ -21,7 +21,7 @@ import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
 import { Treasures } from './treasure'
 import { Npcs } from './npc'
 import { regionAt, palette, fix } from './variety'
-import { loadLand, loadFlow, loadSky, loadKit } from './worldart'
+import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps } from './worldart'
 import { Guide } from './guide'
 import { buildLand, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
 import { setLandHook, locate, type LandSplat } from './track'
@@ -45,7 +45,8 @@ function sideLimit(d: number) {
   return 2.2
 }
 import { Keeper } from './keeper'
-import { buildObstacles, type Obstacle } from './obstacles'
+import { propSpots, propItems } from './props'
+import { buildObstacles, restyleObstacles, type Obstacle } from './obstacles'
 import { MAX_PETALS, TIERS, type Tier, type TierCfg } from './quality'
 
 const GW = 9                                   // 가운데 땅(길 포함) 폭
@@ -789,10 +790,14 @@ export class World {
       else if (b.r === 'big' && b.h > 1.4) addTrunk(b.x, b.z, Math.min(1.4, b.w * 0.32))
     }
     for (const sg of this.signs?.list ?? []) addTrunk(sg.X, sg.Z, 0.4)   // 이정표 기둥도
+    // v47.5 세계마다 다른 소품(건물 둘레·마당·오솔길 가) — 그림은 나중에 와도 자리는 먼저 막는다
+    const pspots = propSpots(this.land)
+    for (const p of pspots) addTrunk(p.X, p.Z, 0.45)
+    void loadProps(PATH_N).then(a => { if (!a || !pspots.length) return; const b = new Batch(this.scene, mkTex(a.img, { aniso: 2 }), propItems(pspots, PATH_N, a.uv, groundAt), 6); b.setDensity(this.cfg.density); b.setFar(this.cfg.far); this.batches.push(b) })
     // v41 큰 건물(한옥) — 모두 한 덩어리
     this.kitTex = mkTex(img.hanok_kit, { aniso }); this.innerTex = mkTex(img.hanok_inner, { aniso })
     void loadKit(PATH_N).then(im => { if (im) { this.kitTex.image = im; this.kitTex.needsUpdate = true } })
-    if (this.land.blds.length) this.scene.add(buildHanok(this.land.blds, this.kitTex, groundAt))
+    if (this.land.blds.length) this.scene.add(buildHanok(this.land.blds, this.kitTex, groundAt, mkTex(img.hanok_det, { aniso })))
     this.treasures = new Treasures(this.scene, mkTex(img.treasure), this.land, PATH_N, groundAt)
     this.npcs = new Npcs(this.scene, mkTex(img.lost), this.land, PATH_N, groundAt)
     // v41 함께 여는 돌문: 세계마다 동굴 하나는 큰 돌로 막혀 있다(두 사람 이상 함께 합장하면 열림)
@@ -945,6 +950,7 @@ export class World {
 
     // v10 장애물
     this.obstacles = buildObstacles(this.scene, img, atlas.single)
+    void loadOb(PATH_N).then(a => { if (a) restyleObstacles(this.obstacles, mkTex(a.img, { aniso: 2 }), a.uv) })
     this.life = new Life(this.scene)
     this.mist = new Mist(this.scene)
     this.squirrels = new Squirrels(this.scene, img.squirrel)
@@ -1737,6 +1743,8 @@ export class World {
       const bamboo = 1 - smooth(bDist / 8)
       this.onAmb?.(1 - bamboo * 0.55, stream, bamboo)
     }
+    const dc = (window as unknown as { __camAt?: number[] }).__camAt   // 시험용: 사진 찍을 때 카메라 자리 고정
+    if (dc) { this.camera.position.set(dc[0], dc[1], dc[2]); this.camera.lookAt(dc[3], dc[4], dc[5]) }
     this.renderer.render(this.scene, this.camera)
   }
 
