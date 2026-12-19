@@ -1076,6 +1076,28 @@ export class World {
     const w = H - frame(l.d).th; this.yaw = Math.atan2(Math.sin(w), Math.cos(w)); this.camH = H
   }
 
+  /** v44 도반 찾기: 길벗 곁으로 옮긴다. 건물 안이면 그 건물 문 앞, 문 안 경내(2단계)면 천왕문 앞(문은 스스로 지나야 하므로) */
+  warpNear(d: number, x: number, inr: string | null, stage: 1 | 2): 'near' | 'door' | 'gate' {
+    if (this.room) { this.room.obj.visible = false; this.room = null; this.onRoom?.(null) }
+    this.goal = null; this.walking = false; this.running = false; this.speed = 0; this.autoTo = -1
+    if (stage === 2 && this.stage === 1) {
+      this.rp = null; this.d = STOP_D - 9; this.x = this.targetX = 0; this.yaw = 0
+      return 'gate'
+    }
+    const b = inr && this.land ? this.land.blds[+inr.slice(1)] : null
+    if (b) { const p = toWorldXZ(b, 0, b.dp / 2 + 2.6); this.placeAt(p.X, p.Z, b.rot); return 'door' }
+    const f = toWorld(d, x), H = Math.atan2(-0.6, 0.8)
+    this.placeAt(f.X + 1.2, f.Z + 1.6, H)
+    return 'near'
+  }
+  /** v44 길 위치(d, x) 근처 곳 이름(이 세계의 땅에서 가장 가까운 곳, 멀면 null) */
+  placeName(d: number, x: number) {
+    if (!this.land) return null
+    const p = toWorld(d, x); let best: { name: string; r: number } | null = null, bd = 1e9
+    for (const q of this.land.pois) { const k = Math.hypot(q.X - p.X, q.Z - p.Z) - q.r; if (k < bd) { bd = k; best = q } }
+    return best && bd < 30 ? best.name : null
+  }
+
   // ── v42 톡 눌러서 걸어가기: 화면의 한 점 → 땅 위 실제 좌표, 그쪽으로 몸을 돌려 걷는다 ──
   goal: { X: number; Z: number; room: Bld | null; best: number; stuck: number; run: boolean } | null = null
   /** 지금 서 있는 실제 좌표 */

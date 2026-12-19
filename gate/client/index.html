@@ -70,6 +70,7 @@
   </header>
   <button id="tr-chip" class="glass hide" aria-label="보물 찾기"><i></i><span id="tr-n">0</span></button>
   <button id="map-chip" class="glass hide" aria-label="이 땅 지도">지도</button>
+  <button id="find-chip" class="glass hide" aria-label="도반 찾기: 도반이 어느 세계에 있는지 보고 옮겨 가기">도반 찾기</button>
   <div id="landmap" class="hide" role="dialog" aria-label="이 땅 지도">
     <div class="lm-card">
       <div class="lm-head"><b id="lm-title">이 땅 지도</b><button id="lm-zoom">가까이</button><button id="lm-close" aria-label="닫기">닫기</button></div>
@@ -422,6 +423,23 @@
       <div class="btns"><button id="btn-db-share" class="gold">친구 부르기 (카톡·문자)</button><button id="btn-db-leave" class="ghost">모임 나가기</button></div>
     </div>
     <p id="ln-msg" class="rmsg" role="status"></p>
+  </div>
+</section>
+<!-- v44 도반 찾기: 도반·인연이 어느 세계에 있나, 사람들이 모인 곳, 세계마다 사람 수 -->
+<section id="dfind" class="sheet-bg hide">
+  <div class="sheet lanes-sheet" role="dialog" aria-label="도반 찾기">
+    <h2>도반 찾기 <button id="btn-fd-close" data-icon="close" aria-label="닫기"></button></h2>
+    <p id="fd-now" class="help"></p>
+    <h3 class="jh">내 도반·인연 <span>지금 걷고 있는 분</span></h3>
+    <ul id="fd-friends" class="ln-list"></ul>
+    <p id="fd-hidden" class="help small"></p>
+    <button id="btn-fd-doban" class="ghost wide">🤝 도반 모으기 · 코드로 들어가기</button>
+    <h3 class="jh">사람들이 모인 곳 <span>이름 없이 사람 수만</span></h3>
+    <ul id="fd-spots" class="ln-list"></ul>
+    <h3 class="jh">세계마다 걷는 사람</h3>
+    <div id="fd-worlds" class="fd-worlds"></div>
+    <p class="help small">「그곳으로 가기」를 누르면 그 세계, 그 길로 옮겨 도반 곁에 서요. 아직 열리지 않은 세계는 앞 세계를 마치면 갈 수 있어요.</p>
+    <p id="fd-msg" class="rmsg" role="status"></p>
   </div>
 </section>
 <section id="lane-ask" class="hide" role="dialog" aria-label="인연이 있는 길">

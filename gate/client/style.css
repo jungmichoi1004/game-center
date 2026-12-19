@@ -46,6 +46,7 @@ svg { width:24px; height:24px; display:block; }
 #tr-chip { position:absolute; right:12px; top:calc(max(10px, env(safe-area-inset-top)) + 58px); height:36px; border:0; display:flex; align-items:center; gap:6px; padding:0 12px 0 8px; border-radius:14px; font:700 15px/1 inherit; font-family:inherit; color:#fff3cf; pointer-events:auto; }
 #tr-chip i { width:26px; height:26px; background:url(assets/treasure.webp) 0 0 / 104px 52px no-repeat; }
 #tr-chip.bump { animation:bump .5s ease; }
+#find-chip { position:absolute; right:12px; top:calc(max(10px, env(safe-area-inset-top)) + 142px); height:34px; border:0; padding:0 12px; border-radius:14px; font:700 14px/1 inherit; font-family:inherit; color:#fff3cf; pointer-events:auto; }
 #map-chip { position:absolute; right:12px; top:calc(max(10px, env(safe-area-inset-top)) + 100px); height:34px; border:0; padding:0 14px; border-radius:14px; font:700 14px/1 inherit; font-family:inherit; color:#fff3cf; pointer-events:auto; }
 #landmap { position:absolute; inset:0; background:rgba(20,16,10,.55); display:flex; align-items:center; justify-content:center; z-index:40; pointer-events:auto; }
 #landmap.hide { display:none; }
@@ -888,3 +889,15 @@ body.racing #lane-ask { display:none !important; }
 @keyframes tapmark { 0% { opacity:1; transform:scale(.4); } 100% { opacity:0; transform:scale(1.3); } }
 #controls .cbtn { transition:transform .12s, opacity .35s; }
 body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
+
+/* v44 도반 찾기 */
+.fd-where { grid-area:bar; font-size:13px; opacity:.75; line-height:1.4; }
+#fd-hidden:empty { display:none; }
+#btn-fd-doban { margin-top:8px; min-height:42px; }
+.fd-worlds { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:6px; }
+.fd-w { display:flex; flex-direction:column; align-items:center; gap:2px; padding:7px 0; border-radius:12px; border:1px solid rgba(160,130,70,.3); background:rgba(255,255,255,.6); font-family:inherit; color:inherit; min-height:48px; }
+.fd-w b { font-size:16px; }
+.fd-w small { font-size:12px; opacity:.75; }
+.fd-w.mine { border-color:var(--gold); background:rgba(255,236,190,.8); }
+.fd-w.locked { opacity:.45; }
+.fd-w:disabled { cursor:default; }

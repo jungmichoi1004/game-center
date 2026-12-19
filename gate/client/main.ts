@@ -9,6 +9,7 @@ import gateArtCfg from './gateart.json'
 import { assetUrl } from './assets'
 import { Together } from './together'
 import { Lanes } from './lanes'
+import { Find, type GoTarget } from './find'
 import { Voice } from './voice'
 import { Learn, fillLearnList } from './learn'
 import { teachingById } from './learnlog'
@@ -315,6 +316,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low', tier === 'low' ? 18 : 36)
   // v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자(최대 7명)를 그린다
   if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
+  $('find-chip').classList.toggle('hide', !together.active || race.on)   // v44 도반 찾기
   together.yAt = (d, x, inr) => world!.standY(d, x, inr)
   // v41 길벗이 보물을 찾으면: 인연이거나 가까우면 알려 준다
   together.onTreasure = (name, k, where, bond) => { const nm = TR_NAME[k as keyof typeof TR_NAME]; if (nm) toast(`${bond ? '💗 ' : ''}${name}이 ${where}에서 ${nm}를 찾았어요!`, 3600) }
@@ -732,6 +734,48 @@ lanesUi = new Lanes({
   together: () => together, worldN: () => worldN, toast,
   onBusy: b => { releaseDrive(b); if (b) hideHint() },
 })
+// v44 도반 찾기: 도반·인연이 어느 세계에 있는지 보고 「그곳으로 가기」
+const findUi = new Find({
+  worldN: () => worldN, openCount, worldName: n => WORLDS[n - 1]?.name ?? '',
+  me: () => world ? { ...world.presencePos(), lane: together?.lane ?? null } : null,
+  placeName: (d, x) => world?.placeName(d, x) ?? null,
+  go: t => void goFind(t),
+  openLanes: () => void lanesUi?.open(),
+  onBusy: b => { releaseDrive(b); if (b) hideHint() },
+})
+let finding = false
+async function goFind(t: GoTarget) {
+  if (!world || finding) return
+  if (race.on || hiddenSeed) { toast('지금은 다른 곳으로 옮길 수 없어요', 2600); return }
+  if (gate.phase !== 'idle' && document.body.dataset.gate !== 'finish') { toast('관문 물음을 마친 뒤에 옮길 수 있어요', 2800); return }
+  if (t.world > openCount()) { toast('아직 열리지 않은 세계예요 · 앞 세계를 마치면 열려요', 3000); return }
+  finding = true
+  try {
+    const other = t.world !== worldN
+    if (other) {
+      setWorld(t.world); clearCp()
+      try { await applyWorld(t.world) } catch { location.reload(); return }
+      if (!world || worldN !== t.world) { location.reload(); return }
+    }
+    // 다른 세계·문 안 경내·여정 마침 뒤에는 그 세계 처음 상태로 돌린 다음 옮긴다
+    if (other || world.stage === 2 || document.body.dataset.gate === 'finish') walkAgain()
+    const w = world!
+    sound?.chime()
+    if (t.d !== undefined && t.x !== undefined) {
+      const r = w.warpNear(t.d, t.x, t.inr ?? null, t.stage ?? 1)
+      const nm = t.name ? `${t.name}님` : null
+      // 옮긴 자리의 구역·사슴 알림이 먼저 뜨므로 조금 뒤에 「곁으로 왔어요」
+      const say = (m: string) => { toast(m, 3600); setTimeout(() => toast(m, 3600), 1300) }
+      say(r === 'gate' ? `${nm ?? '사람들'}은 천왕문 안 경내에 있어요 · 물음을 풀고 문을 지나면 만나요`
+        : r === 'door' ? `${nm ?? '사람들'}이 이 건물 안에 있어요 · 문으로 들어가 보세요`
+        : nm ? `${nm} 곁으로 왔어요 · 합장으로 인사해 보세요 🙏` : `제${t.world}세계, 사람들이 모인 곳으로 왔어요`)
+    } else toast(`제${t.world}세계 ${WORLDS[t.world - 1].name}${josa(WORLDS[t.world - 1].name, '로', '으로')} 왔어요`, 2800)
+    if (other) zoneCard(0)
+    if (t.lane && together && together.lane !== t.lane) { if (lanesUi) lanesUi.quietUntil = performance.now() + 8000; together.switchLane(t.lane) }
+    setWalkUi()
+  } finally { finding = false }
+}
+;(window as unknown as { __find: unknown }).__find = { ui: findUi, go: goFind }
 social.talk = talk
 ;(window as unknown as { __v32: unknown }).__v32 = { social, coop, daily, garden, tree, talk }
 // ── 숨은 세계(연화장): 공동 지혜의 문을 함께 연 사람끼리 같은 방에서 걷는다. 끝에 닿으면 문지기는 묻지 않고 배웅한다 ──

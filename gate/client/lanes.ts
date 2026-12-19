@@ -29,6 +29,8 @@ export class Lanes {
   private asked = new Set<string>()
   /** 이 세계에 들어와 길을 처음 받았나(세계가 바뀌면 다시) */
   private entered = 0
+  /** v44 도반 찾기로 옮길 때는 「○○길로 옮겼어요」 대신 「○○님 곁으로 왔어요」만 보인다 */
+  quietUntil = 0
   doban: DobanView = { code: null, max: DOBAN_MAX, members: [] }
   /** 시험용: 마지막으로 그린 길 목록 */
   last: LaneInfo[] = []
@@ -65,7 +67,7 @@ export class Lanes {
     if (!l.lane) { this.syncChip(); return }   // 숨은 세계·경주: 길 나누기 없음
     const first = this.entered !== this.o.worldN()
     if (l.full) { this.o.toast(`${l.full}이 꽉 찼어요 · ${l.name}에 그대로 있어요`, 3200); return }
-    if (l.why === 'wish') this.o.toast(`${l.name}로 옮겼어요`, 2400)
+    if (l.why === 'wish') { if (performance.now() > this.quietUntil) this.o.toast(`${l.name}로 옮겼어요`, 2400) }
     else if (l.why === 'doban') this.o.toast(`도반과 같은 ${l.name}로 들어왔어요 🤝`, 3200)
     else if (l.why === 'bond') this.o.toast(`인연이 걷고 있는 ${l.name}로 들어왔어요 🏮`, 3200)
     else if (first && tg && !tg.demo) this.o.toast(`${l.name}로 들어왔어요`, 2400)

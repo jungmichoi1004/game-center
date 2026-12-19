@@ -719,7 +719,7 @@ app.post('/race/:code/leave', async c => {
 
 // ══ v32 7단계 공동체와 장기 성장(원본 지시서 §16~18 보충, §42~45, §62) ══
 const authed = async (c: any, next: () => Promise<void>) => { const p = await playerOf(c, false); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() }
-for (const r of ['/social', '/talk/report', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop', '/lanes', '/doban', '/doban/*', '/voice']) app.use(r, authed)
+for (const r of ['/social', '/talk/report', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop', '/lanes', '/doban', '/doban/*', '/voice', '/find']) app.use(r, authed)
 
 // ══ v38 길 나누기 · 도반 모임 ══
 /** 내 도반(같은 모임) 수행자 번호 */
@@ -783,6 +783,42 @@ app.get('/lanes', async c => {
   const next = Math.max(0, ...lanes.keys()) + 1
   return c.json({ ok: true, world, mine, cap: LANE_CAP, keep: LANE_KEEP, lanes: list.map(v => ({ ...v, open: v.count < LANE_CAP || (v.count < LANE_CAP + LANE_KEEP && (v.bonds > 0 || v.doban.length > 0)) })),
     next: { n: next, name: laneName(next) } })
+})
+// ══ v44 도반 찾기(혜화 님 2026-12-19 「각 도반이 어디 세계에 있는지 보고 이동」) ══
+//  · 세계마다 지금 걷는 사람 수(숨은 세계·경주 제외)
+//  · 내 도반(모임)·인연이 어느 세계 어느 길 어디쯤 있나: 도반은 「길 위에 있음 보이기」를 켠 사람만(도반 모임과 같은 약속),
+//    인연은 나와 그 사람 둘 다 켰을 때만(인연 목록과 같은 약속). 차단한·차단된 사람은 빠진다
+//  · 사람들이 모인 곳 다섯 군데: 이름 없이 수만(40m 칸으로 묶음)
+const FIND_CELL = 40
+app.get('/find', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const rows = (await db.prepare(`SELECT pr.player_id, pr.room, pr.lane, pr.d, pr.x, pr.stage, pr.inr, pr.char_id, pr.name, p.share_online FROM presence pr JOIN players p ON p.id = pr.player_id
+      WHERE pr.at > ? AND pr.room LIKE 'w%'`).bind(t - PRESENCE_LIVE_MS).all<any>()).results ?? []
+  const me = await db.prepare('SELECT share_online FROM players WHERE id = ?').bind(pid).first<{ share_online: number }>()
+  const bonds = await bondMates(db, pid), dob = await dobanOf(db, pid)
+  const blocked = new Set(((await db.prepare('SELECT blocked AS o FROM blocks WHERE pid = ?1 UNION SELECT pid AS o FROM blocks WHERE blocked = ?1').bind(pid).all<{ o: number }>()).results ?? []).map(r => r.o))
+  const worlds = Array.from({ length: 10 }, (_, i) => ({ w: i + 1, n: 0 }))
+  const cells = new Map<string, { world: number; lane: number; d: number; x: number; n: number }>()
+  const friends: any[] = []
+  let hidden = 0
+  for (const r of rows) {
+    const w = +String(r.room).slice(1); if (!(w >= 1 && w <= 10)) continue
+    worlds[w - 1].n++
+    if (r.player_id === pid) continue
+    const k = `${w}:${r.lane}:${Math.round(r.d / FIND_CELL)}:${Math.round(r.x / FIND_CELL)}`
+    const cl = cells.get(k) ?? { world: w, lane: r.lane, d: 0, x: 0, n: 0 }; cl.d += r.d; cl.x += r.x; cl.n++; cells.set(k, cl)
+    if (blocked.has(r.player_id)) continue
+    const isDob = dob.mates.includes(r.player_id), isBond = bonds.has(r.player_id)
+    if (!isDob && !isBond) continue
+    const can = isDob ? !!r.share_online : !!me?.share_online && !!r.share_online
+    if (!can) { hidden++; continue }
+    friends.push({ kind: isDob ? 'doban' : 'bond', name: r.name ?? '길벗', char: r.char_id ?? 'monk', world: w, lane: r.lane || null, laneName: r.lane ? laneName(r.lane) : null,
+      d: Math.round(r.d * 10) / 10, x: Math.round(r.x * 10) / 10, stage: r.stage === 2 ? 2 : 1, inr: r.inr ?? null })
+  }
+  friends.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'doban' ? -1 : 1) || a.world - b.world)
+  const spots = [...cells.values()].filter(v => v.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5)
+    .map(v => ({ world: v.world, lane: v.lane || null, laneName: v.lane ? laneName(v.lane) : null, d: Math.round(v.d / v.n), x: Math.round(v.x / v.n), n: v.n }))
+  return c.json({ ok: true, worlds, friends: friends.slice(0, 30), hidden, spots, share: !!me?.share_online })
 })
 /** 내 도반 모임: 코드 · 사람들 · 지금 어느 세계 어느 길에 있나 */
 async function dobanView(db: D1Database, pid: number, t: number) {
