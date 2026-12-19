@@ -762,11 +762,12 @@ async function goFind(t: GoTarget) {
     }
     // 다른 세계·문 안 경내·여정 마침 뒤에는 그 세계 처음 상태로 돌린 다음 옮긴다
     // (내가 문 안에 있고 도반도 문 안이면 그대로 경내에서 곁으로)
-    if (other || (world.stage === 2 && (t.stage ?? 1) === 1) || document.body.dataset.gate === 'finish') walkAgain()
+    if (other || (world.stage === 2 && (t.stage ?? 1) === 1) || document.body.dataset.gate === 'finish') walkAgain(false)
     const w = world!
     sound?.chime()
     if (t.d !== undefined && t.x !== undefined) {
       const r = w.warpNear(t.d, t.x, t.inr ?? null, t.stage ?? 1)
+      if (together?.demo && r === 'near') together.botsNear(t.d)   // 미리보기: 미리보기 길벗이 그 자리에 서 있게
       const nm = t.name ? `${t.name}님` : null
       // 옮긴 자리의 구역·사슴 알림이 먼저 뜨므로 조금 뒤에 「곁으로 왔어요」
       const say = (m: string) => { toast(m, 3600); setTimeout(() => toast(m, 3600), 1300) }
@@ -811,13 +812,13 @@ function finishHidden() {
   setTimeout(() => { void applyWorld(worldN).then(() => { walkAgain(); zoneCard(0) }) }, 600)
 }
 ;(window as unknown as { __teach: unknown }).__teach = teachingById
-function walkAgain() {
+function walkAgain(hint = true) {
   if (!world) return
   clearCp()
   guideSaid = false
   learn.newJourney(); coop.newJourney()
   gate.reset(); world.restart()
-  setTimeout(() => showHint(5000), 1200)
+  if (hint) setTimeout(() => showHint(5000), 1200)   // v44.2 도반 찾기로 옮길 때는 조작 안내를 다시 띄우지 않음
   journeyStart = performance.now(); journeyQuiz.length = 0
   $('finish').classList.add('hide'); $('btn-journey').classList.add('hide')
   if (viewPref === 'first') setTimeout(() => { if (world && !world.arrived) { world.view = 'first'; syncViewUi() } }, 2500)
@@ -863,7 +864,7 @@ function showFinish() {
   daily.did('journey')
 }
 $('btn-finish-stay').addEventListener('click', () => { $('finish').classList.add('hide'); $('btn-journey').classList.remove('hide') })
-$('btn-finish-again').addEventListener('click', walkAgain)
+$('btn-finish-again').addEventListener('click', () => walkAgain())
 $('btn-finish-next').addEventListener('click', async () => {
   if (worldN >= WORLD_N) return
   const next = worldN + 1
