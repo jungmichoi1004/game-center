@@ -71,7 +71,13 @@ export class Guide {
     const L = this.h.land
     this.x0 = L.x0; this.z0 = L.z0; this.nx = Math.ceil(L.size / C)
     const n = this.nx, cost = new Float32Array(n * n)
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) cost[j * n + i] = this.h.canStand(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C) ? 2.4 : 0
+    // v46.5 칸 가운데만 보면 칸 안 나무 밑동·건물 모서리에 걸려 화살표 따라가다 막혔다 → 네 귀퉁이도 보고, 걸리면 비싸게(피해 가게)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const X = this.x0 + (i + 0.5) * C, Z = this.z0 + (j + 0.5) * C
+      if (!this.h.canStand(X, Z)) { cost[j * n + i] = 0; continue }
+      let bad = 0; for (const [a, b] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) if (!this.h.canStand(X + a, Z + b)) bad++
+      cost[j * n + i] = bad ? 2.4 + bad * 2 : 2.4
+    }
     // 길 칸은 싸게(길을 따라가게)
     const mark = (X: number, Z: number) => { const i = Math.floor((X - this.x0) / C), j = Math.floor((Z - this.z0) / C); if (i >= 0 && j >= 0 && i < n && j < n) { const k = j * n + i; if (cost[k] > 0 || this.h.canStand(X, Z)) cost[k] = 1 } }
     const line = (a: P2, b: P2) => { const s = Math.ceil(Math.hypot(b.X - a.X, b.Z - a.Z) / (C * 0.5)); for (let k = 0; k <= s; k++) mark(a.X + (b.X - a.X) * k / s, a.Z + (b.Z - a.Z) * k / s) }
@@ -83,7 +89,7 @@ export class Guide {
     this.hgt = hgt
     // 칸 가운데가 정말 길 위인지(걷기는 길 위에서만 가파른 곳을 오르내릴 수 있다)
     const onp = new Uint8Array(n * n)
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (cost[j * n + i] === 1) onp[j * n + i] = landPathDist(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C) < 0.2 ? 1 : 0
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (cost[j * n + i] === 1) onp[j * n + i] = landPathDist(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C) < 1.0 ? 1 : 0   // v46.5 걷기와 같이 길 둘레 1m 안은 비탈 상관없음
     this.onp = onp
   }
   private cell(p: P2) { return { i: Math.max(0, Math.min(this.nx - 1, Math.floor((p.X - this.x0) / C))), j: Math.max(0, Math.min(this.nx - 1, Math.floor((p.Z - this.z0) / C))) } }
@@ -112,8 +118,12 @@ export class Guide {
     const hh = (k: number) => Math.hypot((k % n) - gi, Math.floor(k / n) - gj)
     g[S] = 0; push(hh(S), S)
     let it = 0, best = S, bh = hh(S)
-    while (hp.length && it++ < 90000) {
+    // v46.5 한 번 다 본 칸을 또 펼치던(닫힌 칸 표시 없음) 탓에 9만 번에서 멈춰, 먼 곳은 「길을 찾지 못했어요」가 나왔다 → 닫힌 칸은 건너뛴다
+    const closed = new Uint8Array(n * n)
+    while (hp.length && it++ < 120000) {
       const k = pop()
+      if (closed[k]) continue
+      closed[k] = 1
       if (k === G) break
       const hk0 = hh(k); if (hk0 < bh) { bh = hk0; best = k }
       const i = k % n, j = Math.floor(k / n)
@@ -152,7 +162,8 @@ export class Guide {
     this.near = this.direct < 4
     if (t.keep) {
       if (this.near) { this.route = []; this.mesh.count = 0; this.mesh.instanceMatrix.needsUpdate = true; return }
-    } else if (Math.hypot(goal.X - me.X, goal.Z - me.Z) < 4 || (this.route.length > 1 && end && Math.hypot(end.X - me.X, end.Z - me.Z) < 2.5 && Math.hypot(goal.X - end.X, goal.Z - end.Z) < 20)) { const nm = t.name; this.stop(); this.onArrive?.(nm); return }
+    // v46.5 혜화 님 「목적지를 찾지 못한다」: 목적지가 건물·물 안이라 가장 가까운 곳까지만 가는 길이면, 그 끝에 닿아도 끝나지 않고 맴돌았다 → 길 끝에 닿으면 다 온 것
+    } else if (Math.hypot(goal.X - me.X, goal.Z - me.Z) < 4 || (this.route.length > 1 && end && Math.hypot(end.X - me.X, end.Z - me.Z) < 2.5 && this.left < 4)) { const nm = t.name; this.stop(); this.onArrive?.(nm); return }
     const now = performance.now()
     // 길에서 6m 넘게 벗어났거나 목적지가 5m 넘게 움직였으면 다시 찾는다(2초에 한 번까지)
     let near = Infinity, ni = 0

@@ -136,7 +136,24 @@ export function drawMiniMap(cv: HTMLCanvasElement, L: Land, me: { X: number; Z: 
   for (let d = roadD[0], i = 0; d <= roadD[1]; d += 2, i++) { const w = toWorld(d, 0); if (i) g.lineTo(w.X, w.Z); else g.moveTo(w.X, w.Z) }
   g.stroke()
   for (const b of L.blds) { g.save(); g.translate(b.X, b.Z); g.rotate(b.rot); g.fillStyle = b.kind === 'cave' ? '#7d7a86' : '#8a5a40'; g.fillRect(-b.w / 2, -b.dp / 2, b.w, b.dp); g.restore() }
-  if (route && route.length > 1) { g.strokeStyle = '#f2b400'; g.lineWidth = 3.2 / k * 1.2; g.beginPath(); route.forEach((q, i) => i ? g.lineTo(q.X, q.Z) : g.moveTo(q.X, q.Z)); g.stroke() }
+  if (route && route.length > 1) {
+    // v46.5 혜화 님 「네비게이션에 방향 길표시」: 굵은 노란 길 + 진한 테두리 + 가는 쪽 꺾쇠(›)를 일정 간격으로
+    const line = () => { g.beginPath(); route.forEach((q, i) => i ? g.lineTo(q.X, q.Z) : g.moveTo(q.X, q.Z)); g.stroke() }
+    g.strokeStyle = 'rgba(90,50,0,.85)'; g.lineWidth = 8 / k; line()
+    g.strokeStyle = '#ffd23a'; g.lineWidth = 5 / k; line()
+    g.strokeStyle = '#5a3200'; g.lineWidth = 1.8 / k
+    const step = 14 / k * 1.0; let acc = step * 0.6
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i], L = Math.hypot(b.X - a.X, b.Z - a.Z); if (L < 1e-3) continue
+      const ux = (b.X - a.X) / L, uz = (b.Z - a.Z) / L, cs = 2.6 / k
+      while (acc <= L) {
+        const X = a.X + ux * acc, Z = a.Z + uz * acc
+        g.beginPath(); g.moveTo(X - ux * cs - uz * cs, Z - uz * cs + ux * cs); g.lineTo(X, Z); g.lineTo(X - ux * cs + uz * cs, Z - uz * cs - ux * cs); g.stroke()
+        acc += step
+      }
+      acc -= L
+    }
+  }
   g.restore()
   // 목적지: 안이면 깃발, 밖이면 테두리에
   if (dest) {

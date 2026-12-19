@@ -19,7 +19,9 @@ function videoOn() {
     video = document.createElement('video')
     video.setAttribute('playsinline', ''); video.setAttribute('muted', ''); video.muted = true; video.loop = true
     video.setAttribute('aria-hidden', 'true')
-    video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none;z-index:-1'
+    // v46.5 홈 화면 앱(아이폰 18.4 전)은 Wake Lock 이 듣지 않아 영상에 기대는데, 화면 뒤(z-index -1)·1px 영상은 「안 보이는 영상」으로 쳐서 멈추기도 한다
+    //   → 화면 맨 위 구석에 4px, 거의 투명하게. 소리 없는 소리 줄도 넣은 10초 영상(NoSleep 방식)
+    video.style.cssText = 'position:fixed;right:0;bottom:0;width:4px;height:4px;opacity:0.02;pointer-events:none;z-index:2147483000'
     video.src = url
     document.body.appendChild(video)
   }

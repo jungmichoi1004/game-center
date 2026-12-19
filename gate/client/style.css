@@ -1020,3 +1020,12 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 /* v46.4 안내 문구는 작은 지도·단추 위에 떴다 사라진다 */
 #toast, #bubble { z-index:40; }
 #toast { white-space:normal; width:max-content; max-width:min(88vw, 420px); text-align:center; word-break:keep-all; }
+/* v46.5 혜화 님 「단추·네비게이션이 폰 크기에 비례해야」: 화면 크기에 맞춘 배율(--ui, main.ts 가 정함)로 단추 묶음·작은 지도·띠를 함께 키우고 줄인다
+   (조이스틱은 손가락 자리에 따라 옮겨 다녀서 배율을 쓰지 않고 크기만 맞춘다) */
+#controls, #minimap, #find-chip, #walk-chip, #sit-chip, #nav-chip { zoom:var(--ui, 1); }
+#stick { width:calc(112px * var(--ui, 1)); height:calc(112px * var(--ui, 1)); }
+#stick.float { margin:calc(-56px * var(--ui, 1)) 0 0 calc(-56px * var(--ui, 1)); }
+/* v46.5 좁은 폰(폭 360px 아래)에서는 「걷기」가 「쉬기」와 겹쳐서 조이스틱 위로 */
+@media (max-width: 360px) { #btn-auto { left:max(52px, calc(env(safe-area-inset-left) + 40px)); bottom:calc(max(18px, env(safe-area-inset-bottom)) + 196px); } }
+/* v46.5 「걷기」는 조이스틱 바로 오른쪽(조이스틱은 배율 없이 왼쪽 40px, 크기만 배율) */
+@media (min-width: 361px) { #btn-auto { left:calc(48px / var(--ui, 1) + 112px); } }

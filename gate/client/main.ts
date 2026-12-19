@@ -540,6 +540,9 @@ function releaseDrive(busy = true) {
   joy = null; look = null; if (busy) setAuto(false); setWalkUi()
 }
 const stage = $('scene')
+// v46.5 화면 크기에 맞춘 단추 배율(아이폰 13 = 1, SE 작게, 프로맥스·태블릿 크게)
+function fitUi() { const u = Math.max(0.85, Math.min(1.3, Math.min(innerWidth / 390, innerHeight / 640))); document.documentElement.style.setProperty('--ui', u.toFixed(3)) }
+fitUi(); addEventListener('resize', fitUi)
 // v10 점프: 화면을 톡 치면(짧게 눌렀다 떼기) 점프. v42 점프 단추도
 const tryJump = () => { if (world && canDrive()) world.jump() }
 const newTouch = (e: PointerEvent, ox = e.clientX, oy = e.clientY): Touch => ({ id: e.pointerId, ox, oy, sx: e.clientX, sy: e.clientY, t: performance.now(), moved: 0, f: 0, kx: e.clientX - ox, ky: e.clientY - oy })
@@ -1027,7 +1030,13 @@ const POI_IC: Record<string, string> = { temple: '🛕', village: '🏘', field:
 function mapDests(): Dest[] {
   if (!world) return []
   const L = world.land, out: Dest[] = []
-  for (const p of L.pois) out.push({ X: p.X, Z: p.Z, name: p.name, ic: POI_IC[p.kind] ?? '📍', t: 'place' })
+  // v46.5 곳 가운데가 건물 안이면(암자·누각·사당…) 그 곳의 들어가는 건물 문 앞으로 안내(가운데로 가면 벽 뒤에서 맴돌았다)
+  for (const p of L.pois) {
+    let at = { X: p.X, Z: p.Z }
+    const own = L.blds.filter(b => b.poi === p.id && b.enter).sort((a, b) => Math.hypot(a.X - p.X, a.Z - p.Z) - Math.hypot(b.X - p.X, b.Z - p.Z))[0]
+    if (own && !world.canStand(p.X, p.Z)) { const c = Math.cos(-own.rot), sn = Math.sin(-own.rot), lz = own.dp / 2 + 1.6; at = { X: own.X + lz * sn, Z: own.Z + lz * c } }
+    out.push({ ...at, name: p.name, ic: POI_IC[p.kind] ?? '📍', t: 'place' })
+  }
   for (const b of L.blds) if (b.enter && b.name) {
     const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), lz = b.dp / 2 + 1.6
     out.push({ X: b.X + lz * sn, Z: b.Z + lz * c, name: b.name, ic: b.kind === 'cave' ? '🪨' : '🏯', t: b.kind === 'cave' ? 'cave' : 'bld' })
