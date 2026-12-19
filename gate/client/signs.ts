@@ -4,8 +4,8 @@
 //  · 글: 갈래마다 「가는 곳 · 거리」와 그 쪽을 가리키는 화살표. 화살표는 지금 내가 보는 쪽에 맞춰 돌아간다(앞 = 위)
 //  · 그리기: 기둥은 묶음 한 번(Batch), 글은 가까운 이정표 4개만 캔버스로 덧그림
 import * as THREE from 'three'
-import { bldAt, inPond, type Land } from './land'
-import { toWorld, groundAt } from './track'
+import { bldAt, inPond, landPathDist, type Land } from './land'
+import { toWorld, groundAt, locate } from './track'
 import { Batch, type BB } from './billboard'
 import { assetUrl } from './assets'
 import ART from './signart.json'
@@ -102,13 +102,23 @@ export function findSigns(L: Land, roadD: [number, number]): Sign[] {
     const gaps: { mid: number; w: number }[] = []
     for (let i = 0; i < dirs.length; i++) { const a = dirs[i], b = i + 1 < dirs.length ? dirs[i + 1] : dirs[0] + Math.PI * 2; gaps.push({ mid: (a + b) / 2, w: b - a }) }
     gaps.sort((a, b) => b.w - a.w)
-    const ok = (q: P) => !bldAt(q.X, q.Z, 0.6) && !inPond(q.X, q.Z) && Math.abs(q.X - (L.x0 + L.size / 2)) < L.size / 2 - 8 && Math.abs(q.Z - (L.z0 + L.size / 2)) < L.size / 2 - 8
-    for (const off of [2.6, 3.4, 2.0, 4.4, 5.5, 7, 9, 11]) for (const g of gaps) for (const dm of [0, 0.35, -0.35, 0.7, -0.7]) {
-      if (Math.abs(dm) > g.w / 2 - 0.15 && dm !== 0) continue
-      const h = g.mid + dm, q = { X: k.p.X + Math.sin(h) * off, Z: k.p.Z - Math.cos(h) * off }
-      if (ok(q)) return q
+    // v46.2 혜화 님 「표지판이 길 가운데 있다」 → 길 밖 길가(길 끝에서 0.9m 넘게)에만 세운다
+    const offRoad = (q: P) => { if (landPathDist(q.X, q.Z) < 1.8) return false; const l = locate(q.X, q.Z); return !(l.d > roadD[0] - 6 && l.d < roadD[1] + 6 && Math.abs(l.x) < 4.4) }
+    // 마당(절·장터·마을 바닥) 한가운데도 피한다(안 되면 그때만 마당 안 길가에)
+    const yards = L.pois.filter(p => p.kind !== 'field' && p.kind !== 'grove' && p.kind !== 'pond').map(p => ({ X: p.X, Z: p.Z, r: p.kind === 'temple' ? p.r * 0.85 : p.kind === 'village' ? p.r * 0.45 : Math.min(7, p.r * 0.6) }))
+    let strict = true
+    const inYard = (q: P) => strict && yards.some(y => Math.hypot(q.X - y.X, q.Z - y.Z) < y.r + 0.5)
+    const ok = (q: P) => offRoad(q) && !inYard(q) && !bldAt(q.X, q.Z, 0.6) && !inPond(q.X, q.Z) && Math.abs(q.X - (L.x0 + L.size / 2)) < L.size / 2 - 8 && Math.abs(q.Z - (L.z0 + L.size / 2)) < L.size / 2 - 8
+    for (const st of [true, false]) {
+      strict = st
+      for (const off of [2.6, 3.4, 2.0, 4.4, 5.5, 7, 9, 11]) for (const g of gaps) for (const dm of [0, 0.35, -0.35, 0.7, -0.7]) {
+        if (Math.abs(dm) > g.w / 2 - 0.15 && dm !== 0) continue
+        if (strict && off > 7) continue   // 마당 밖은 가까울 때만(멀리 떨어진 표지판은 안 보인다)
+        const h = g.mid + dm, q = { X: k.p.X + Math.sin(h) * off, Z: k.p.Z - Math.cos(h) * off }
+        if (ok(q)) return q
+      }
+      for (const off of strict ? [3, 5] : [3, 5, 8, 12, 15]) for (let i = 0; i < 16; i++) { const h = i / 16 * Math.PI * 2, q = { X: k.p.X + Math.sin(h) * off, Z: k.p.Z - Math.cos(h) * off }; if (ok(q)) return q }
     }
-    for (const off of [3, 5, 8, 12, 15]) for (let i = 0; i < 16; i++) { const h = i / 16 * Math.PI * 2, q = { X: k.p.X + Math.sin(h) * off, Z: k.p.Z - Math.cos(h) * off }; if (ok(q)) return q }
     return null
   }
   found.sort((a, b) => b.arms.length - a.arms.length)

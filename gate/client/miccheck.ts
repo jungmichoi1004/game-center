@@ -14,7 +14,8 @@ export function shouldOfferMic() {
   if (window.top !== window.self && !new URLSearchParams(location.search).has('miccheck')) return false   // 미리보기 창(다른 페이지 안)에서는 마이크를 쓸 수 없다
   const force = new URLSearchParams(location.search).get('miccheck') === '1'
   if (navigator.webdriver && !force) return false   // 자동 시험에서는 건너뛴다
-  if (!force && Date.now() - +(localStorage.getItem(LATER) ?? 0) < 7 * 864e5) return false
+  // v46.2 「나중에」는 이번 접속 동안만(다음에 들어올 때 다시 묻는다)
+  if (!force && sessionStorage.getItem(LATER)) return false
   return true
 }
 export function openMicCheck(done: () => void) {
@@ -63,7 +64,7 @@ export function openMicCheck(done: () => void) {
       showMicHelp(k, e, () => get().then(s => { $('mic-help').classList.add('hide'); listen(s); return true }, () => false))
     })
   }
-  later.onclick = () => { localStorage.setItem(LATER, String(Date.now())); finish() }
+  later.onclick = () => { sessionStorage.setItem(LATER, '1'); finish() }
   reset()
   box.classList.remove('hide')
 }

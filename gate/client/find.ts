@@ -58,7 +58,14 @@ export class Find {
     if (!v) { $('fd-friends').innerHTML = '<li class="empty">소식을 받지 못했어요. 잠시 뒤 다시 열어 주세요</li>'; return }
     this.last = v
     this.draw(v)
+    // v46.2 열어 둔 동안 4초마다 새로 받는다(방금 들어온 도반도 곧 보이게)
+    clearInterval(this.poll)
+    this.poll = window.setInterval(async () => {
+      if (!this.isOpen) { clearInterval(this.poll); return }
+      const n = await this.fetch(); if (n && this.isOpen) { this.last = n; this.draw(n) }
+    }, 4000)
   }
+  private poll = 0
 
   private async fetch(): Promise<FindView | null> {
     if (!serverOn) return this.demo()

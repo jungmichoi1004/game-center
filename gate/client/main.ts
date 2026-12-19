@@ -33,6 +33,7 @@ import { Talk } from './talk'
 import { keepAwake } from './wake'
 import { setMicReload } from './michelp'
 import { shouldOfferMic, openMicCheck } from './miccheck'
+import { micPerm } from './voicecall'
 import { setupTree } from './tree'
 import { setupGarden } from './garden'
 import { setupDaily } from './daily'
@@ -209,6 +210,8 @@ $('btn-start').addEventListener('click', () => {
   const go = () => { if (shouldOfferSelfie()) { selfie.open({ enter: () => void beginJourney(), char: pickedChar().id }); return } void beginJourney() }
   // v45.6 들어가기 전에 마이크 먼저(일상토크 입장 화면처럼)
   if (shouldOfferMic()) { openMicCheck(go); return }
+  // v46.2 이미 허락된 기기는 창 없이 들어가되, 마이크가 준비됐다고 알려 준다
+  if (micPerm === 'granted' && localStorage.getItem('gow.kidtalk') !== '1') setTimeout(() => toast('🎙 마이크 허용됨 · 길벗과 목소리로 이야기할 수 있어요', 2600), 1500)
   go()
 })
 // v33 아바타 기념사진(타이틀의 「기념사진」에서 언제든)

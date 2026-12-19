@@ -812,7 +812,8 @@ app.get('/find', async c => {
     if (blocked.has(r.player_id)) continue
     const isDob = dob.mates.includes(r.player_id), isBond = bonds.has(r.player_id)
     if (!isDob && !isBond) continue
-    const can = isDob ? !!r.share_online : !!me?.share_online && !!r.share_online
+    // v46.2 도반(함께 모임에 든 사람)은 서로 자리가 늘 보인다(혜화 님 「접속한 도반이 보이지 않는다」). 인연은 예전처럼 둘 다 「길 위에 있음 보이기」를 켰을 때만
+    const can = isDob ? true : !!me?.share_online && !!r.share_online
     if (!can) { hidden++; continue }
     friends.push({ kind: isDob ? 'doban' : 'bond', name: r.name ?? '길벗', char: r.char_id ?? 'monk', world: w, lane: r.lane || null, laneName: r.lane ? laneName(r.lane) : null,
       d: Math.round(r.d * 10) / 10, x: Math.round(r.x * 10) / 10, stage: r.stage === 2 ? 2 : 1, inr: r.inr ?? null })
@@ -830,7 +831,7 @@ async function dobanView(db: D1Database, pid: number, t: number) {
       LEFT JOIN presence pr ON pr.player_id = m.pid WHERE m.code = ? ORDER BY m.at`).bind(code).all<any>()).results ?? []
   return { code, max: DOBAN_MAX, members: r.map(m => {
     // 어디 있는지는 「길 위에 있음 보이기」를 켠 사람만 보인다(인연 목록과 같은 약속)
-    const here = (m.pid === pid || !!m.share_online) && m.here_at && t - m.here_at < PRESENCE_LIVE_MS && String(m.room).startsWith('w')
+    const here = m.here_at && t - m.here_at < PRESENCE_LIVE_MS && String(m.room).startsWith('w')
     return { me: m.pid === pid, leader: m.leader === m.pid, name: displayName(m) ?? '길벗', char: m.char_id ?? 'monk',
       world: here ? +String(m.room).slice(1) : null, lane: here && m.lane ? m.lane : null, laneName: here && m.lane ? laneName(m.lane) : null }
   }) }

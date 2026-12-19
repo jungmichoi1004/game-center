@@ -1008,3 +1008,11 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 /* v46 조이스틱을 화면 왼쪽 끝에서 조금 떼어 놓는다(왼쪽으로 밀 때 사파리 「뒤로 가기」 손짓과 부딪히지 않게) */
 #stick { left:max(40px, calc(env(safe-area-inset-left) + 28px)); }
 #btn-auto { left:max(140px, calc(env(safe-area-inset-left) + 128px)); }
+/* v46.2 작은 지도: 아이폰 사파리는 단추(button) 안 캔버스를 세로로 늘려 그려 지도가 잘렸다 → 단추 대신 div, 캔버스는 동그란 틀 안에 꽉 차게 */
+#minimap { top:calc(max(10px, env(safe-area-inset-top)) + 66px); width:150px; height:150px; cursor:pointer; pointer-events:auto; }
+#mm-ring { position:absolute; inset:0; border-radius:50%; overflow:hidden; -webkit-mask-image:-webkit-radial-gradient(white, black); }
+#mm-cv { position:absolute; left:0; top:0; width:100% !important; height:100% !important; aspect-ratio:auto; border-radius:0; }
+/* 지도와 겹치지 않게: 동행·숨 고르기 칩은 지도 오른쪽, 길 안내 칩은 지도 아래 글 밑 */
+#walk-chip, #sit-chip { top:calc(max(12px, env(safe-area-inset-top)) + 66px); left:174px; right:76px; transform:none; justify-content:center; flex-wrap:wrap; font-size:13px; }
+#nav-chip { top:calc(max(12px, env(safe-area-inset-top)) + 286px) !important; left:12px; transform:none; max-width:calc(100vw - 100px); }
+#walk-chip:not(.hide) ~ #nav-chip, #sit-chip:not(.hide) ~ #nav-chip { top:calc(max(12px, env(safe-area-inset-top)) + 286px) !important; }
