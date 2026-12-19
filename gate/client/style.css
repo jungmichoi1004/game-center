@@ -256,11 +256,13 @@ body[data-gate="finish"] #controls, body[data-gate="finish"] .lane { display:non
 /* v42 왼쪽 아래 조이스틱: 늘 그 자리에 작게 보이고, 왼쪽 아래 다른 곳을 누르면 그 자리로 옮겨 온다 */
 #stick { position:fixed; z-index:9; left:max(20px, env(safe-area-inset-left)); bottom:calc(max(18px, env(safe-area-inset-bottom)) + 34px);
   width:112px; height:112px; border-radius:50%; pointer-events:none;
-  border:1.5px solid rgba(255,246,225,.5); background:rgba(255,246,225,.08); box-shadow:0 0 0 1px rgba(40,28,10,.12) inset; opacity:.55; transition:opacity .15s; }
+  border:3px solid rgba(255,246,225,.92); background:rgba(32,24,12,.34); box-shadow:0 2px 12px rgba(0,0,0,.35), 0 0 0 1px rgba(40,28,10,.35) inset; opacity:.92; transition:opacity .15s; }
 #stick.float { bottom:auto; margin:-56px 0 0 -56px; }
 #stick.show { opacity:1; }
-#stick-knob { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; opacity:.85;
-  background:radial-gradient(circle at 50% 35%, rgba(255,244,215,.95), rgba(214,170,88,.9)); box-shadow:0 4px 16px rgba(60,40,10,.35); }
+#stick-label { position:absolute; left:0; right:0; top:100%; margin-top:4px; text-align:center; font-size:13px; font-weight:800; color:#fff8ea; text-shadow:0 1px 3px rgba(0,0,0,.7); }
+#stick.float #stick-label { display:none; }
+#stick-knob { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; opacity:1;
+  background:radial-gradient(circle at 50% 35%, rgba(255,244,215,.98), rgba(214,170,88,.96)); box-shadow:0 4px 16px rgba(60,40,10,.45); border:2px solid rgba(255,255,255,.85); }
 #stick.run #stick-knob { background:radial-gradient(circle at 50% 35%, #fff4d7, #e39a3c); }
 #btn-auto { position:fixed; z-index:9; left:max(51px, calc(env(safe-area-inset-left) + 31px)); bottom:calc(max(18px, env(safe-area-inset-bottom)) + 176px); width:50px; height:50px; margin:0; }
 #btn-auto svg { width:22px; height:22px; }

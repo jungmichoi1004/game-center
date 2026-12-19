@@ -28,6 +28,8 @@ export interface GateDeps {
   sound: () => Sound | null
   /** v12 도인 목소리 */
   voice: () => Voice | null
+  /** v43 지금 말하는 사람(1 관문 문지기 · 2 천왕문 큰스님)의 남녀 */
+  who?: (mode: 1 | 2) => 'm' | 'f' | 'n'
   toast: (t: string, ms?: number) => void
   onPhase: (p: Phase) => void
   /** 문이 열린 뒤 「문 안으로 들어가기」 */
@@ -69,6 +71,7 @@ export function createGateUi(deps: GateDeps) {
   let lastPick: number[] = []
   let askedThis = false
 
+  const V = () => { const v = deps.voice(); if (v && deps.who) v.who = deps.who(mode); return v }
   const setPhase = (p: Phase) => { phase = p; document.body.dataset.gate = p; deps.onPhase(p) }
 
   /** 말풍선 + 목소리. voiced=false 는 해설(“도인을 만났습니다” 같은 글)이라 글로만 보인다.
@@ -76,7 +79,7 @@ export function createGateUi(deps: GateDeps) {
   function say(text: string, ms = 0, voiced = true): Promise<void> {
     const el = $('keeper-say')
     $('keeper-say-text').textContent = text
-    const spoken = voiced ? deps.voice()?.say(text) ?? Promise.resolve() : Promise.resolve()
+    const spoken = voiced ? V()?.say(text) ?? Promise.resolve() : Promise.resolve()
     el.classList.remove('hide'); void el.offsetWidth; el.classList.add('show')
     clearTimeout(sayTimer)
     const min = sleep(ms)
@@ -162,7 +165,7 @@ export function createGateUi(deps: GateDeps) {
   /** 지금 창에 보이는 것(물음 또는 풀이)을 도인 목소리로 */
   function speakNow(force = false) {
     if (!shown) return
-    const v = deps.voice(); if (!v) return
+    const v = V(); if (!v) return
     if (phase === 'done') {
       // 풀이에 정답 말이 이미 들어 있으면 「답은 …」을 붙이지 않는다(같은 말 두 번 읽기 방지)
       const ans = answerText(shown.q), ex = shown.q.explain
@@ -198,7 +201,7 @@ export function createGateUi(deps: GateDeps) {
       else picks.push(i)
       deps.sound()?.moktak(); syncPicks(); return
     }
-    deps.sound()?.moktak(); deps.voice()?.stop()
+    deps.sound()?.moktak(); V()?.stop()
     tries++
     const btn = $('q-choices').querySelector<HTMLButtonElement>(`button[data-i="${i}"]`)
     $('q-choices').querySelectorAll('button').forEach(b => (b as HTMLButtonElement).disabled = true)
@@ -210,7 +213,7 @@ export function createGateUi(deps: GateDeps) {
   }
   async function submit() {
     if (phase !== 'asking' || !shown || (shown.type !== 'multi' && shown.type !== 'order')) return
-    deps.sound()?.moktak(); deps.voice()?.stop()
+    deps.sound()?.moktak(); V()?.stop()
     tries++
     $('q-choices').querySelectorAll('button').forEach(b => (b as HTMLButtonElement).disabled = true)
     $<HTMLButtonElement>('btn-submit').disabled = true
@@ -300,7 +303,7 @@ export function createGateUi(deps: GateDeps) {
     add('관련 개념', q.hints[0]); add('살펴볼 점', q.hints[1])
     if (t) add(`가르침 「${t.title}」`, t.summary)
     $('study').classList.remove('hide')
-    deps.voice()?.say([q.hints[0], q.hints[1], t?.summary].filter(Boolean).join(' '))
+    V()?.say([q.hints[0], q.hints[1], t?.summary].filter(Boolean).join(' '))
   }
 
   async function backFromSit(withHint: boolean, fresh: boolean) {
@@ -348,7 +351,7 @@ export function createGateUi(deps: GateDeps) {
     if (!spend('swap', shown.q.id)) { deps.toast(`다른 물음은 ${COST.swap} 크레딧이에요. 한 번 더 틀리면 보충 학습 후 새 물음을 무료로 받습니다`, 3600); return }
     void backFromSit(false, true)
   })
-  $('btn-study-go').addEventListener('click', () => { $('study').classList.add('hide'); deps.voice()?.stop(); void backFromSit(false, true) })
+  $('btn-study-go').addEventListener('click', () => { $('study').classList.add('hide'); V()?.stop(); void backFromSit(false, true) })
   $('btn-q-close').addEventListener('click', () => {
     // 물음 창을 잠시 내려 문과 문지기를 본다(하단 버튼으로 다시 열 수 있음)
     closeSheet(); deps.onPhase(phase)

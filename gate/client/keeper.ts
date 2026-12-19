@@ -5,7 +5,8 @@ import * as THREE from 'three'
 import sprites from './sprites.json'
 import { blobTexture } from './player'
 
-type Cfg = typeof sprites.keeper_bow
+/** v43 base: 아틀라스 안의 첫 칸(세계마다 다른 스승 그림 sageN.webp 은 한 칸짜리 정지 그림) */
+type Cfg = typeof sprites.keeper_bow & { base?: number }
 const SPEED = 1.15            // 영상보다 조금 빠르게(약 4.5초)
 
 export class Keeper {
@@ -44,7 +45,7 @@ export class Keeper {
   private setFrame(i: number) {
     const cfg = this.cfg
     if (i === this.frame) return
-    const col = i % cfg.cols, row = Math.floor(i / cfg.cols)
+    const j = i + (cfg.base ?? 0), col = j % cfg.cols, row = Math.floor(j / cfg.cols)
     this.tex.offset.set(col / cfg.cols, 1 - (row + 1) / cfg.rows)
     this.frame = i
   }
@@ -73,6 +74,17 @@ export class Keeper {
     const p = this.group.position
     this.mesh.rotation.y = Math.atan2(cam.x - p.x, cam.z - p.z)
     const cfg = this.cfg
+    // v43 한 칸짜리 그림: 몸을 앞으로 살짝 숙였다 일으키는 것으로 답례(약 1.8초)
+    if (cfg.frames <= 1) {
+      if (this.state === 'bow') {
+        this.t += dt / 1.8 * this.speed
+        if (!this.deepFired && this.t >= 0.5) { this.deepFired = true; this.onDeepest?.() }
+        if (this.t >= 1) { this.state = 'held'; this.mesh.rotation.x = 0; this.mesh.scale.y = 1; const w = this.waiters; this.waiters = []; w.forEach(fn => fn()); return }
+        const k = Math.sin(Math.PI * this.t)
+        this.mesh.rotation.order = 'YXZ'; this.mesh.rotation.x = -0.32 * k; this.mesh.scale.y = 1 - 0.05 * k
+      }
+      return
+    }
     if (this.state === 'bow') {
       this.t += dt * cfg.fps * this.speed
       const f = Math.floor(this.t)

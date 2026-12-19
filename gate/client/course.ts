@@ -5,6 +5,7 @@ import atlas from './atlas.json'
 import type { BB, Role } from './billboard'
 import { toWorld, groundAt, locate, heightAt, RIVER, BRIDGE, POND, STAIRS, PLAZA, inExtra, PATH } from './track'
 import { landPathDist, inPond, bldAt, type Land, type Poi } from './land'
+import { regionAt, palette } from './variety'
 
 /** 일주문 앞에 멈추는 곳 / 일주문 자리(멈춘 곳에서 19m 앞에 보임) */
 export const STOP_D = 114
@@ -483,9 +484,9 @@ export function landScatter(c: Course, L: Land) {
     // 나무
     const edge = !inPoi && pq < 1.6   // 곳 바로 바깥은 나무로 둘러 정원처럼
     const treeP = kind === 'grove' ? 0.62 : kind === 'wild' ? (edge ? 0.34 : pd < 5 ? 0.16 : 0.3) : kind === 'field' || kind === 'pond' ? 0.03 : 0.1
-    // 구역(곳 또는 70m 칸)마다 나무·바위 디자인 16가지 중 3가지만 쓴다 → 이웃 구역과 겹치지 않게 5칸씩 건너뛴다
-    const reg = inPoi ? poi!.id : 40 + Math.floor((X - L.x0) / 70) * 7 + Math.floor((Z - L.z0) / 70) * 3
-    const pick3 = (base: number) => (reg * 5 + base + Math.floor(R() * 3)) % 16
+    // v43 구역(가까운 길 · 곳 · 70m 칸)마다 나무 16가지 중 3가지, 바위 16가지 중 2가지 — 구역마다 다른 조합(variety.ts)
+    const reg = regionAt(X, Z)
+    const pick3 = (base: number) => base === 0 ? palette(reg, 16, 3)[Math.floor(R() * 3)] : palette(reg, 16, 2, 1)[Math.floor(R() * 2)]
     if (R() < treeP && pd > 3) {
       const k = T2[Math.floor(R() * T2.length)], u = atlas.props2[k], h = r(6, 11.5)
       c.land.push({ x: X, z: Z, y, w: h * u[4], h, uv: u, lod: R(), tint: r(0.86, 1.04), r: 'tree', li: pick3(0) }); c.shadows.push({ x: X, z: Z, y, w: h * 0.5 })

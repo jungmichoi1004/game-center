@@ -52,7 +52,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['small360', { ..
   const inv = await page.evaluate(() => ({ text: document.getElementById('li-text').textContent, role: document.getElementById('li-role').textContent, t: window.__learn.t?.id, k: !!window.__learn.keeper, kd: window.__learn.kd - window.__gow.world.d, said: window.__voice.last, face: getComputedStyle(document.getElementById('li-face')).backgroundImage }))
   ok(/두 분|두 사람|둘이|인연/.test(inv.text) && inv.role.length > 2 && inv.k && inv.kd > 4 && inv.kd < 8, `${name}: 만나면 스님이 길 앞에 나타나 초대 「${inv.role}: ${inv.text.slice(0, 22)}…」`)
   ok(inv.said === inv.text, `${name}: 초대 말을 목소리로 읽음`)
-  ok(/kbow_|keeper_bow/.test(inv.face), `${name}: 초대 카드에 스님 얼굴`)
+  ok(/kbow_|keeper_bow|sage\d+\.webp/.test(inv.face), `${name}: 초대 카드에 스님 얼굴`)
   await page.screenshot({ path: `${OUT}/${name}_1_invite.png` })
   // 초대 중에도 걸을 수 있다(거절은 걸어가거나 「다음에」)
   ok(await page.evaluate(() => !window.__learn.busy), `${name}: 초대만으로는 걷기를 막지 않음`)

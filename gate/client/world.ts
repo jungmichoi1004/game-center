@@ -19,7 +19,8 @@ import { buildHanok, Mesher, meshOf } from './hanok'
 import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
 import { Treasures } from './treasure'
 import { Npcs } from './npc'
-import { loadLand, loadSky, loadKit } from './worldart'
+import { regionAt, palette, fix } from './variety'
+import { loadLand, loadFlow, loadSky, loadKit } from './worldart'
 import { buildLand, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
 import { setLandHook, locate, type LandSplat } from './track'
 import { Places } from './places'
@@ -387,7 +388,7 @@ export class World {
     this.skinOrig ??= mats
     for (const t of this.skinTex) t.dispose()
     this.skinTex = []
-    if (!art) { all.forEach(([b, items], i) => b.restyle(this.skinOrig![i], items)); return }
+    if (!art) { all.forEach(([b, items], i) => b.restyle(this.skinOrig![i], items)); this.applyFlowers(); return }
     const sheet = mkTex(art.sheet, { aniso: 2 }); this.skinTex.push(sheet)
     const far = art.far ? mkTex(art.far, { aniso: 2 }) : null; if (far) this.skinTex.push(far)
     const U = art.uv
@@ -396,6 +397,8 @@ export class World {
     let seed = n * 7919
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
     const pickOf = (l: number[][]) => l[Math.floor(rnd() * l.length) % l.length]
+    // v43 큰길 나무·바위도 구역(22m 마디)마다 다른 조합으로
+    const pickReg = (l: number[][], it: BB) => { if (l.length < 4) return pickOf(l); const k = 3, pal = palette(regionAt(it.x, it.z), l.length, k, 4); return l[pal[Math.floor(fix(it.x, it.z, 2) * k) % k]] }
     const narrow = trees.filter(u => u[4] < 0.75).length ? trees.filter(u => u[4] < 0.75) : [trees.reduce((a, u) => u[4] < a[4] ? u : a, trees[0])]
     all.forEach(([b, items], bi) => {
       // 대나무 회랑은 세계 그림에 대나무가 없으니 1/3만 가는 나무로 바꾸고 나머지는 숨긴다(길 옆이 답답하지 않게)
@@ -416,22 +419,36 @@ export class World {
       b.restyle(sheet, items.map(it => {
         const role = it.r ?? 'small'
         let uv: number[], h: number
-        if (role === 'tree') { uv = pickOf(trees); h = Math.min(12.5, Math.max(5.5, it.h)) * (0.85 + rnd() * 0.3); h = Math.min(h, 5.8 / uv[4]) }   // 옆으로 넓은 나무는 길을 덮지 않게 폭 5.8m 까지
-        else if (role === 'big') { uv = pickOf(bigs); h = 1.1 + rnd() * 1.9; h = Math.min(h, 3.6 / uv[4]) }
+        if (role === 'tree') { uv = pickReg(trees, it); h = Math.min(12.5, Math.max(5.5, it.h)) * (0.85 + rnd() * 0.3); h = Math.min(h, 5.8 / uv[4]) }   // 옆으로 넓은 나무는 길을 덮지 않게 폭 5.8m 까지
+        else if (role === 'big') { uv = pickReg(bigs, it); h = 1.1 + rnd() * 1.9; h = Math.min(h, 3.6 / uv[4]) }
         else if (role === 'fac') { uv = pickOf(tall.length ? tall : U.fac.length ? U.fac : bigs); h = 1.5 + rnd() * 0.7 }
         else if (role === 'facw') { uv = pickOf(wide.length ? wide : U.fac.length ? U.fac : bigs); h = (uv[4] >= 0.85 ? 3.2 : 2.4) + rnd() * 1.0 }
         else { uv = pickOf(smalls); h = Math.min(1.25, Math.max(0.35, it.h)) * (0.9 + rnd() * 0.35) }
         return { w: h * uv[4], h, uv }
       }))
     })
+    this.applyFlowers()
   }
   private smallsList: BB[] = []
+  private flowArt: { tex: THREE.Texture; uv: number[][] } | null = null
+  /** v43 길가 풀꽃을 그 세계 풀꽃 그림으로: 구역마다 다른 3가지 조합, 위치로 고정(다시 그려도 같음) */
+  private applyFlowers() {
+    const f = this.flowArt; if (!f || !this.smallsB) return
+    const regs = new Map<string, number[]>()
+    this.smallsB.restyle(f.tex, this.smallsList.map(it => {
+      const key = `${Math.round(it.x / 4)},${Math.round(it.z / 4)}`
+      let pal = regs.get(key); if (!pal) { pal = palette(regionAt(it.x, it.z), f.uv.length, 3, 2); regs.set(key, pal) }
+      const uv = f.uv[pal[Math.floor(fix(it.x, it.z) * 3) % 3]]
+      const h = Math.min(1.05, Math.max(0.38, it.h)) * (0.85 + fix(it.z, it.x, 1) * 0.35)
+      return { w: h * uv[4], h, uv }
+    }))
+  }
   private waterTex: THREE.Texture
   private waterTex2: THREE.Texture
   private pondTex!: THREE.Texture
   readonly keeper: Keeper
   /** v17 천왕문 큰스님 */
-  readonly bigmonk: Keeper
+  bigmonk: Keeper
   /** v32.2 첫 관문을 지나면 맞아 주는 단호스님(제1세계만) */
   guide: Keeper | null = null
   private greetBig = false
@@ -456,6 +473,13 @@ export class World {
   private bowPending: (() => void) | null = null
   land!: Land
 
+  /** v43 세계마다 다른 천왕문 큰스님 그림으로 바꾼다(sageN.webp 칸 0) */
+  setBig(art: KeeperArt) {
+    const old = this.bigmonk, aniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy())
+    const k = new Keeper(art.img, art.h, aniso, art.cfg as typeof sprites.keeper_bow, 1)
+    k.group.position.copy(old.group.position); k.group.visible = old.group.visible
+    this.scene.remove(old.group); old.dispose(); this.scene.add(k.group); this.bigmonk = k
+  }
   constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier, char?: PlayerChar, terr?: TerrainImgs, keeperArt?: KeeperArt, gateName = '', guideArt?: KeeperArt, gateArt?: GateArt) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
     this.tier = tier; this.cfg = TIERS[tier]
@@ -743,6 +767,8 @@ export class World {
       }))
       if (a.uv.char) this.npcs.setArt(lt, a.uv.char)
     })
+    // v43 세계마다 다른 풀꽃: 구역(길)마다 8가지 중 3가지 조합으로
+    void loadFlow(PATH_N).then(f => { if (!f) return; this.flowArt = { tex: mkTex(f.img, { aniso: 2 }), uv: f.uv }; this.applyFlowers() })
     this.skins = [[bForest, course.forest], [bTrees, course.trees], [bTrees2, course.trees2], [bBamboo, course.bamboo]]
     this.batches.push(
       bForest, bTrees, bTrees2, bBamboo,

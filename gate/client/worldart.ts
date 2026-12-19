@@ -45,3 +45,10 @@ export function loadKit(n: number): Promise<HTMLImageElement | null> {
   const has = (landMeta as unknown as { kits?: number[] }).kits ?? []
   return has.includes(n) ? img(`hanok_kit${n}.webp`).catch(() => null) : Promise.resolve(null)
 }
+/** v43 세계마다 다른 풀꽃 8가지(ChatGPT → flowN.webp · flowart.json, 칸마다 [u0,v0,u1,v1,가로세로비]) */
+import flowMeta from './flowart.json'
+export function loadFlow(n: number): Promise<{ img: HTMLImageElement; uv: number[][] } | null> {
+  const uv = (flowMeta as unknown as Record<string, number[][]>)[String(n)]
+  if (!uv) return Promise.resolve(null)
+  return img(`flow${n}.webp`).then(im => ({ img: im, uv })).catch(() => null)
+}

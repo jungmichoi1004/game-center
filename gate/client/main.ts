@@ -16,6 +16,7 @@ import { setupHome, addJournal } from './home'
 import { setupCharPick, loadChar, charCfg } from './chars'
 import { journeyQuiz, useWorldBank, WORLD1, applyReview, forceNext, setRaceDeck } from './quiz'
 import { createRace } from './race'
+import { sage, sageImg } from './sages'
 import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa, raiseOpen, openCount } from './worlds'
 import { loadArt, hasArt } from './worldart'
 import { TR_CREDIT, TR_NAME } from './treasure'
@@ -85,7 +86,7 @@ async function loadKeeper(n: number): Promise<KeeperArt | undefined> {
 }
 /** v32.2 제1세계: 첫 관문(천불암)을 지나면 단호스님이 맞아 준다 */
 const GUIDE_LINE = '허허, 불사의 문에 들어가 보겠다고 여기까지 왔느냐? 잘 왔다. 한번 도전해 보거라. 도전만으로도 참 의미 있는 여정이 될 테니까...'
-const loadGuide = (n: number) => n === 1 ? loadKeeperArt(KEEPERS.find(k => k.id === 'danho')) : Promise.resolve(undefined)
+const loadGuide = (n: number) => n === 1 ? loadKeeperArt({ id: 'danho', short: '단호스님', h: 1.7 }) : Promise.resolve(undefined)
 async function loadKeeperArt(k: (typeof KEEPERS)[number] | undefined): Promise<KeeperArt | undefined> {
   const cfg = k && (keepersCfg as Record<string, unknown>)[k.id]
   if (!k || !cfg) return undefined
@@ -165,7 +166,7 @@ const SPECIAL_FORCE = new URLSearchParams(location.search).get('special') === '1
 /** v31 발견 카드(숨겨진 암자·특별한 만남) */
 function showFind(title: string, text: string) {
   $('find-title').textContent = title; $('find-text').textContent = text
-  $('find').classList.remove('hide'); void voice.say(text.replace(/ · 크레딧 \+\d+/, ''))
+  $('find').classList.remove('hide'); void voice.say(text.replace(/ · 크레딧 \+\d+/, ''), false, 'n')
 }
 $('btn-find-close').addEventListener('click', () => $('find').classList.add('hide'))
 const RAY_MUL: Record<Tod, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0 }
@@ -275,6 +276,7 @@ let guideSaid = false, guideUntil = 0
 function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof loadTerrain>>, ka?: KeeperArt, ga?: KeeperArt, gt?: GateArt) {
   const tier: Tier = mode === 'auto' ? initialTier() : mode
   world = new World($<HTMLCanvasElement>('scene'), l, tier, pc, terr, ka, WORLD1.gate, ga, gt)
+  { const w0 = world, big = sage(worldN, 0); if (big) void sageImg(worldN).then(img => { if (world === w0 && w0.stage !== 2) w0.setBig({ img, cfg: big.cfg, h: big.h }) }).catch(() => {}) }
   guideSaid = false
   world.onPathNote = t => toast(t, 3200)
   // v41 마을 사람의 말·부탁·선물
@@ -417,7 +419,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
       void world.bowFirst(world.guide, GUIDE.d, GUIDE.x); sound?.chime()
       const ms = 11000; guideUntil = Date.now() + ms
       bubble(`단호스님 · 「${GUIDE_LINE}」`, ms)
-      void voice.say(GUIDE_LINE)
+      void voice.say(GUIDE_LINE, false, 'm')
     }
     gov.sample(dt, mode === 'auto', world.tier)
     const inner = world.stage === 2
@@ -636,6 +638,7 @@ const gate = createGateUi({
   worldN: () => worldN,
   sound: () => sound,
   voice: () => voice,
+  who: m => m === 1 ? (KEEPERS[worldN - 1]?.g ?? 'm') : (sage(worldN, 0)?.g ?? 'm'),
   toast,
   onPhase: syncAsk,
   onFinish: showFinish,
@@ -877,7 +880,7 @@ $('tr-chip').addEventListener('click', () => {
 })
 $('btn-close-bag').addEventListener('click', () => $('bag').classList.add('hide'))
 let scrollN = 0
-function openScroll() { $('scroll-text').textContent = TEACHINGS[scrollN++ % TEACHINGS.length]; $('scroll').classList.remove('hide'); voice.say($('scroll-text').textContent!) }
+function openScroll() { $('scroll-text').textContent = TEACHINGS[scrollN++ % TEACHINGS.length]; $('scroll').classList.remove('hide'); voice.say($('scroll-text').textContent!, false, 'n') }
 $('btn-scroll-close').addEventListener('click', () => $('scroll').classList.add('hide'))
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').classList.add('hide') })
 for (const c of ['music', 'nature', 'sfx'] as Channel[]) {
@@ -906,8 +909,8 @@ $<HTMLInputElement>('opt-bob').addEventListener('change', e => {
 })
 // v42 자동 걷기 단추(설정에서 켜면 왼쪽 조이스틱 위에 생긴다)
 const AKEY = 'gow.autowalk'
-function syncAutoUi() { const on = localStorage.getItem(AKEY) === '1'; $('btn-auto').classList.toggle('hide', !on); if (!on) setAuto(false) }
-$<HTMLInputElement>('opt-autowalk').checked = localStorage.getItem(AKEY) === '1'
+function syncAutoUi() { const on = localStorage.getItem(AKEY) !== '0'; $('btn-auto').classList.toggle('hide', !on); if (!on) setAuto(false) }
+$<HTMLInputElement>('opt-autowalk').checked = localStorage.getItem(AKEY) !== '0'
 $<HTMLInputElement>('opt-autowalk').addEventListener('change', e => {
   try { localStorage.setItem(AKEY, (e.target as HTMLInputElement).checked ? '1' : '0') } catch { /* */ }
   syncAutoUi()
