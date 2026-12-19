@@ -942,3 +942,6 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 #mic-help .mh-note:empty { display:none; }
 #mic-help .mh-info { opacity:.55; font-size:12px; }
 #btn-mh-alt.hide { display:none; }
+#mic-wait { z-index:61; }
+#mic-wait .mw-card { text-align:center; border-radius:20px; max-width:360px; }
+#mic-wait .mw-ic { font-size:44px; }

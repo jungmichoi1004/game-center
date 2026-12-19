@@ -83,10 +83,21 @@ let primed: { p: Promise<MediaStream>; at: number } | null = null
 /** v45 「목소리로」·「좋아요」를 누른 그 순간 마이크를 미리 묻는다(허락 창이 손길 안에서 뜨게). 2분 안에 목소리가 열리면 그대로 쓴다 */
 export function primeMic() {
   if (primed && Date.now() - primed.at < 120e3) return
-  const p = getMic(); p.catch(() => {})
+  const p = getMic()
   primed = { p, at: Date.now() }
+  // v45.5 일상토크처럼 허락 창이 뜨는 동안은 화면을 덮어 둔다: 게임을 만지다 허락 창이 닫히면(몇 번 되풀이되면 크롬은 그 사이트를 아예 막는다)
+  if (micPerm !== 'granted') {
+    const box = document.getElementById('mic-wait')
+    box?.classList.remove('hide')
+    const off = () => box?.classList.add('hide')
+    const t = setTimeout(off, 25e3); void p.then(() => { clearTimeout(t); off() }, () => { clearTimeout(t); off() })
+  }
+  p.catch(e => { lastMicError = e; if (primed?.p === p) primed = null })
   setTimeout(() => { if (primed?.p === p) { primed = null; void p.then(s => s.getTracks().forEach(t => t.stop()), () => {}) } }, 120e3)
 }
+/** 이 게임의 마이크 허락 상태(브라우저가 알려 주면): granted·prompt·denied */
+export let micPerm: string = 'unknown'
+void navigator.permissions?.query({ name: 'microphone' as PermissionName }).then(st => { micPerm = st.state; st.onchange = () => { micPerm = st.state } }, () => {})
 /** 상대가 싫다고 하면 미리 받은 마이크를 끈다 */
 export function dropPrimed() { const p = takePrimed(); void p?.then(s => s.getTracks().forEach(t => t.stop()), () => {}) }
 export function takePrimed() { const p = primed?.p; primed = null; return p }
@@ -400,3 +411,4 @@ export class VoiceRoom {
     if (tell) await this.send({ op: 'leave' }).catch(() => {})
   }
 }
+;(window as unknown as { __primeMic: unknown }).__primeMic = primeMic   // 시험용
