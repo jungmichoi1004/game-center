@@ -58,7 +58,7 @@ export const WALK_SPEED = STRIDE / CYCLE_SEC
 const FP_SPEED_MUL = 1.15
 const BOB_Y = 0.016, BOB_X = 0.012            // 1인칭 흔들림 크기(m)
 // v16: 첫 발이 닿는 위치는 player.contact(걷기 그림 장 수에 따라 다름)                      // 1인칭(다리가 안 보임)에서는 조금 더 경쾌하게
-const FOV = 55
+const FOV = +(new URLSearchParams(location.search).get('fov') ?? 62) || 62   // v47.4 혜화 님 B 「넓고 시원하게」 55 → 62   // ?fov= 은 시안 비교용
 const SKY_IMG_ASPECT = 1080 / 1920, SKY_HORIZON_IMG = 0.62
 // v41 한낮 하늘 파노라마(ChatGPT, 2:1, 양 끝 이어짐): 고개·길 방향을 따라 하늘이 돈다. 산 아래끝(지평선)은 그림의 0.985
 const PANO_ASPECT = 2, PANO_HORIZON = 0.985
@@ -103,9 +103,10 @@ function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.
   })
   return cv
 }
-const CAM3 = { y: 2.7, back: 5.6, lookY: 2.4, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
+const CAM3 = { y: 3.0, back: 6.4, lookY: 2.8, ahead: 12 }   // v47.4 B 「넓고 시원하게」   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
 { const c = new URLSearchParams(location.search).get('cam'); if (c) { const [y, back, lookY, ahead] = c.split(',').map(Number); Object.assign(CAM3, { y, back, lookY, ahead }) } }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
-const VIEW_SHIFT = 0.22, VIEW_SHIFT_MAX = 0.42   // v46.4 아바타를 더 위로(단추와 겹치지 않게) · v47.2 「하늘이 안 보인다, 조금 내려와도 된다」 0.36 → 0.27
+const VIEW_SHIFT = +(new URLSearchParams(location.search).get('vs') ?? 0.15) || 0.15,   // v47.4 B: 아바타는 단추 바로 위
+  VIEW_SHIFT_MAX = 0.42   // v46.4 아바타를 더 위로(단추와 겹치지 않게) · v47.2 「하늘이 안 보인다, 조금 내려와도 된다」 0.36 → 0.27
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }
