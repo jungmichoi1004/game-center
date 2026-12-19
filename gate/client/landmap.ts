@@ -122,7 +122,8 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
 /** v45.4 플레이 중 작은 원형 지도: 내 둘레 70m, 내가 보는 쪽이 위. 목적지가 원 밖이면 테두리에 깃발 */
 export function drawMiniMap(cv: HTMLCanvasElement, L: Land, me: { X: number; Z: number; H: number }, route: { X: number; Z: number }[] | null, dest: { X: number; Z: number } | null, roadD: [number, number]) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 88
-  if (cv.width !== W * dpr) { cv.width = cv.height = W * dpr }
+  // v46.4 캔버스 기본 크기가 300×150 이라, 아이폰(dpr 2 → 300)에서는 가로만 맞고 세로가 150 그대로 남아 지도가 달걀처럼 위아래로 늘어났다 → 가로·세로 둘 다 본다
+  if (cv.width !== W * dpr || cv.height !== W * dpr) { cv.width = W * dpr; cv.height = W * dpr }
   const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, W)
   const R = W / 2, k = R / 70
   g.save(); g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.clip()

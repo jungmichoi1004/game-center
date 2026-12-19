@@ -1016,3 +1016,7 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 #walk-chip, #sit-chip { top:calc(max(12px, env(safe-area-inset-top)) + 66px); left:174px; right:76px; transform:none; justify-content:center; flex-wrap:wrap; font-size:13px; }
 #nav-chip { top:calc(max(12px, env(safe-area-inset-top)) + 286px) !important; left:12px; transform:none; max-width:calc(100vw - 100px); }
 #walk-chip:not(.hide) ~ #nav-chip, #sit-chip:not(.hide) ~ #nav-chip { top:calc(max(12px, env(safe-area-inset-top)) + 286px) !important; }
+
+/* v46.4 안내 문구는 작은 지도·단추 위에 떴다 사라진다 */
+#toast, #bubble { z-index:40; }
+#toast { white-space:normal; width:max-content; max-width:min(88vw, 420px); text-align:center; word-break:keep-all; }

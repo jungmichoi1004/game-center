@@ -105,7 +105,7 @@ function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.
 }
 const CAM3 = { y: 2.7, back: 5.6, lookY: 2.0, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
 { const c = new URLSearchParams(location.search).get('cam'); if (c) { const [y, back, lookY, ahead] = c.split(',').map(Number); Object.assign(CAM3, { y, back, lookY, ahead }) } }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
-const VIEW_SHIFT = 0.13, VIEW_SHIFT_MAX = 0.26
+const VIEW_SHIFT = 0.36, VIEW_SHIFT_MAX = 0.42   // v46.4 아바타를 더 위로(단추와 겹치지 않게)
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }
@@ -1541,7 +1541,7 @@ export class World {
     } else {
       // v41 길 밖(넓은 땅)에서는 실제 좌표로 수행자 뒤를 따른다(길 좌표는 멀리서 휘어 보이므로)
       const H = pw.f.th + this.yaw
-      const dh = Math.atan2(Math.sin(H - this.camH), Math.cos(H - this.camH)); this.camH += dh * Math.min(1, dt * 2.4)
+      const dh = Math.atan2(Math.sin(H - this.camH), Math.cos(H - this.camH)); this.camH += dh * Math.min(1, dt * 6)   // v46.4 좌우로 쏠린 아바타가 빨리 가운데로
       if (off > 0.001) {
         const sH = Math.sin(this.camH), cH = Math.cos(this.camH)
         let bkF = back   // 카메라가 건물 벽 안으로 들어가면 수행자 쪽으로 당긴다
