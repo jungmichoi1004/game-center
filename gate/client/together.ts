@@ -375,8 +375,8 @@ export class Together {
     for (const w of this.walkers.values()) if (w.clip === 'talk' || w.id === this.talkId) talkers.push({ id: w.id, X: w.wx, Z: w.wz })
     if (this.talkId) talkers.push({ id: '', X: mXZ.X, Z: mXZ.Z })
     for (const w of this.walkers.values()) {
-      const tk = w.clip === 'talk' || w.id === this.talkId
-      if (tk) { w.vx = w.vz = 0; w.gx = w.rx; w.gz = w.rz }
+      const tk = w.clip === 'talk' || (w.id === this.talkId && Math.hypot(w.vx, w.vz) < 0.3)   // 걸어가는 중이면 걷는 모습 그대로
+      if (tk) { w.vx = w.vz = 0 }   // 앞으로 미끄러지지 않게(받은 자리로는 따라간다)
       // 받은 자리를 향해 부드럽게, 그 사이는 걷던 빠르기로 앞으로
       // v32.3 합장하는 동안은 멈춰 섬 · v35 받은 자리로는 계속 다가간다(덜 따라온 자리에 얼어붙지 않게)
       // v44.2 실제 좌표로: 받은 자리를 향해 부드럽게, 그 사이(소식이 3초 넘게 없으면 멈춤)는 걷던 쪽·빠르기로

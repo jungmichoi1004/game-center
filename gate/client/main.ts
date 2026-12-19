@@ -332,7 +332,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   // v24 함께 걷기
   together?.stop()
   together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
-    () => { const q = world!.pos(); return { ...world!.presencePos(), stage: world!.stage, clip: talk.open && world!.player.clip !== 'sit' ? 'talk' : world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN, wx: +q.X.toFixed(1), wz: +q.Z.toFixed(1) } },
+    () => { const q = world!.pos(); return { ...world!.presencePos(), stage: world!.stage, clip: talk.open && !world!.walking && world!.player.clip !== 'sit' ? 'talk' : world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN, wx: +q.X.toFixed(1), wz: +q.Z.toFixed(1) } },
     $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low', tier === 'low' ? 18 : 36)
   // v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자(최대 7명)를 그린다
   if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
