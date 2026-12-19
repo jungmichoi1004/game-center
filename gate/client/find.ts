@@ -19,9 +19,11 @@ export interface FindDeps {
   openCount: () => number
   worldName: (n: number) => string
   /** 지금 내 자리(같은 세계 곁에 있는지 보려고) */
-  me: () => { d: number; x: number; lane: number | null } | null
+  me: () => { d: number; x: number; lane: number | null; stage?: number } | null
   placeName: (d: number, x: number) => string | null
   go: (t: GoTarget) => void
+  /** v45 같은 세계면 길 위 화살표로 찾아가기 */
+  guide: (t: GoTarget) => void
   openLanes: () => void
   onBusy: (b: boolean) => void
 }
@@ -111,6 +113,16 @@ export class Find {
       const near = !!me && f.world === cur && (f.lane == null || f.lane === me.lane) && Math.hypot(f.d - me.d, f.x - me.x) < 12
       if (near) { b.className = 'ghost'; b.disabled = true; b.textContent = '바로 곁에 있어요' }
       else if (f.world > open) { b.className = 'ghost'; b.disabled = true; b.textContent = '아직 못 가는 세계' }
+      else if (f.world === cur && f.stage === 1 && (me?.stage ?? 1) === 1) {
+        // v45 같은 세계 바깥 땅이면: 길 위 화살표로 찾아가기(걸어서 만나기) · 바로 옮기기
+        const t: GoTarget = { world: f.world, d: f.d, x: f.x, stage: f.stage, inr: f.inr, lane: f.lane, name: f.name }
+        b.className = 'gold'; b.textContent = '🧭 화살표 따라 걸어가기'; b.addEventListener('click', () => { this.close(); this.o.guide(t) })
+        const b2 = document.createElement('button'); b2.className = 'ghost'; b2.textContent = '바로 옮기기'
+        b2.addEventListener('click', () => { this.close(); this.o.go(t) })
+        const row = document.createElement('div'); row.className = 'fd-btns'; row.append(b, b2); li.appendChild(row)
+        ul.appendChild(li)
+        continue
+      }
       else { b.className = 'gold'; b.textContent = '그곳으로 가기'; b.addEventListener('click', () => { this.close(); this.o.go({ world: f.world, d: f.d, x: f.x, stage: f.stage, inr: f.inr, lane: f.lane, name: f.name }) }) }
       li.appendChild(b)
       ul.appendChild(li)

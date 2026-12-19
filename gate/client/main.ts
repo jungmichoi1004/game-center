@@ -1,6 +1,6 @@
 // 불사의 문 v5 — 타이틀 → 알아차림의 숲 1구간(약 114m, 6구역) → 일주문 문지기의 물음
 import { loadAll, loadTerrain, type Loaded } from './assets'
-import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h, frame as _f } from './track'
+import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h, frame as _f, toWorld } from './track'
 import { PATHS } from './paths'
 import { Sound, type Channel } from './audio'
 import { World, KEEPER, GUIDE, type KeeperArt, type GateArt } from './world'
@@ -22,7 +22,7 @@ import { sage, sageImg } from './sages'
 import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa, raiseOpen, openCount } from './worlds'
 import { loadArt, hasArt } from './worldart'
 import { TR_CREDIT, TR_NAME } from './treasure'
-import { drawLandMap, toggleNear } from './landmap'
+import { drawLandMap, toggleNear, mapToWorld, mapScale } from './landmap'
 import { foundAt, addMonk } from './places'
 import { setupLibrary } from './library'
 import { setLearnTime } from './learnlog'
@@ -745,13 +745,58 @@ lanesUi = new Lanes({
 // v44 도반 찾기: 도반·인연이 어느 세계에 있는지 보고 「그곳으로 가기」
 const findUi = new Find({
   worldN: () => worldN, openCount, worldName: n => WORLDS[n - 1]?.name ?? '',
-  me: () => world ? { ...world.presencePos(), lane: together?.lane ?? null } : null,
+  me: () => world ? { ...world.presencePos(), lane: together?.lane ?? null, stage: world.stage } : null,
   placeName: (d, x) => world?.placeName(d, x) ?? null,
   go: t => void goFind(t),
+  guide: t => startNavFriend(t),
   openLanes: () => void lanesUi?.open(),
   onBusy: b => { releaseDrive(b); if (b) hideHint() },
 })
 let finding = false
+// ── v45 길 안내: 땅 위 화살표 줄 + 위쪽 칩(남은 거리 · 그만) ──
+let navName = ''
+let navDest: { X: number; Z: number; name: string } | null = null
+function startNav(name: string, at: () => { X: number; Z: number } | null) {
+  const w = world; if (!w?.nav) return
+  if (w.room) { toast('건물 밖으로 나가면 길을 안내할게요', 2600); return }
+  if (w.stage !== 1) { toast('문 안 경내에서는 길 안내를 쓰지 않아요', 2600); return }
+  navName = name
+  const p0 = at(); navDest = p0 ? { ...p0, name } : null
+  w.nav.onArrive = nm => { navDest = null; $('nav-chip').classList.add('hide'); toast(`${nm}에 다 왔어요 🙏`, 2800); sound?.chime() }
+  w.nav.onFail = nm => { navDest = null; $('nav-chip').classList.add('hide'); toast(`${nm}까지 가는 길을 찾지 못했어요`, 2800) }
+  w.nav.start({ name, at: () => { const p = at(); if (p && navDest) { navDest.X = p.X; navDest.Z = p.Z } return p } })
+  if (!w.nav.on) return
+  hideHint()
+  $('nav-chip').classList.remove('hide'); navChip()
+  toast(`🧭 ${name}까지 땅 위 노란 화살표를 따라가요`, 3000)
+}
+function navChip() {
+  const n = world?.nav
+  if (!n?.on) { $('nav-chip').classList.add('hide'); return }
+  const m = Math.round(n.left)
+  $('nav-txt').textContent = `🧭 ${navName} · ${m > 0 ? `${m}m` : '길 찾는 중'}`
+}
+setInterval(navChip, 700)
+$('btn-nav-end').addEventListener('click', () => { world?.nav?.stop(); navDest = null; $('nav-chip').classList.add('hide') })
+function startNavFriend(t: GoTarget) {
+  if (!world || t.d === undefined || t.x === undefined) return
+  const fixed = toWorld(t.d, t.x), nm = t.name ? `${t.name}님` : '도반'
+  if (t.lane && together && together.lane !== t.lane) { if (lanesUi) lanesUi.quietUntil = performance.now() + 8000; together.switchLane(t.lane) }
+  startNav(nm, () => (t.name ? together?.posByName(t.name) : null) ?? fixed)
+}
+// ── v45 다녀온 길: 3m 마다 내 자리를 세계별로 기억(지도에 빨간 점선) ──
+const TRAIL_MAX = 5000
+let trail: number[] = [], trailW = -1, trailSaved = 0
+function trailTick() {
+  if (!world || world.room || world.stage !== 1) return
+  if (trailW !== worldN) { trailW = worldN; try { trail = JSON.parse(localStorage.getItem(`gow.trail.${worldN}`) ?? '[]') } catch { trail = [] } }
+  const p = world.pos(), n = trail.length
+  if (n >= 2 && Math.hypot(p.X - trail[n - 2], p.Z - trail[n - 1]) < 3) return
+  trail.push(Math.round(p.X * 2) / 2, Math.round(p.Z * 2) / 2)
+  if (trail.length > TRAIL_MAX * 2) trail.splice(0, trail.length - TRAIL_MAX * 2)
+  if (performance.now() - trailSaved > 6000) { trailSaved = performance.now(); try { localStorage.setItem(`gow.trail.${worldN}`, JSON.stringify(trail)) } catch { /* 꽉 참 */ } }
+}
+setInterval(trailTick, 1000)
 async function goFind(t: GoTarget) {
   if (!world || finding) return
   if (race.on || hiddenSeed) { toast('지금은 다른 곳으로 옮길 수 없어요', 2600); return }
@@ -921,12 +966,26 @@ function landMapNow() {
   if (!world) return
   const e = world.camera.matrixWorld.elements, P = world.player.group.position
   const me = world.room ? { X: world.room.b.X, Z: world.room.b.Z } : { X: P.x, Z: P.z }
-  drawLandMap($('lm-cv') as HTMLCanvasElement, { land: world.land, tr: world.treasures, marks: world.npcs.marks(), me: { ...me, H: Math.atan2(-e[8], e[10]) }, inRoom: world.room?.b.name ?? null, people: together?.mapPeople() ?? [], roadD: [-8, 140] })
+  drawLandMap($('lm-cv') as HTMLCanvasElement, { land: world.land, tr: world.treasures, marks: world.npcs.marks(), me: { ...me, H: Math.atan2(-e[8], e[10]) }, inRoom: world.room?.b.name ?? null, people: together?.mapPeople() ?? [], roadD: [-8, 140], trail: trailW === worldN ? trail : [], route: world.nav?.on ? world.nav.route : undefined, dest: world.nav?.on ? navDest : null })
   const T = world.treasures
   $('lm-info').textContent = `보물 ${T.count}/${T.total} · 지도 조각 ${T.maps}/3${T.goldOpen ? ` · ★ 황금 보물상자: ${T.gold?.where}` : ''} · 노란 줄이 있는 건물과 회색 바위(동굴)는 들어갈 수 있어요`
 }
 let lmTimer = 0
 $('map-chip').addEventListener('click', () => { $('lm-title').textContent = `제${worldN}세계 · 이 땅 지도`; $('landmap').classList.remove('hide'); landMapNow(); clearInterval(lmTimer); lmTimer = window.setInterval(landMapNow, 1000) })
+// v45 지도에서 가고 싶은 곳을 누르면: 가까운 곳 이름·건물 문·보물 자리를 골라 길 안내
+$('lm-cv').addEventListener('click', ev => {
+  if (!world) return
+  const r = ($('lm-cv') as HTMLCanvasElement).getBoundingClientRect(), k = mapScale()
+  const at = mapToWorld(ev.clientX - r.left, ev.clientY - r.top)
+  const L = world.land, rad = 26 / k
+  let best: { X: number; Z: number; name: string } | null = null, bd = Infinity
+  const consider = (X: number, Z: number, name: string, bonus = 0) => { const d = Math.hypot(X - at.X, Z - at.Z) - bonus; if (d < rad && d < bd) { bd = d; best = { X, Z, name } } }
+  for (const p of L.pois) consider(p.X, p.Z, p.name, Math.min(p.r, 12) * 0.3)
+  for (const b of L.blds) if (b.enter && b.name) { const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), lz = b.dp / 2 + 1.6; consider(b.X + lz * sn, b.Z + lz * c, b.name) }
+  const pick: { X: number; Z: number; name: string } = best ?? { ...at, name: '고른 곳' }
+  $('landmap').classList.add('hide'); clearInterval(lmTimer)
+  startNav(pick.name, () => ({ X: pick.X, Z: pick.Z }))
+})
 $('lm-close').addEventListener('click', () => { $('landmap').classList.add('hide'); clearInterval(lmTimer) })
 $('lm-zoom').addEventListener('click', () => { $('lm-zoom').textContent = toggleNear() ? '전체' : '가까이'; landMapNow() })
 // v41 보물 칩: 가장 가까운 보물이 어느 쪽에 있는지 알려 준다(소리 나침반 대신 글로)

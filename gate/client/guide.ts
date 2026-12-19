@@ -1,0 +1,158 @@
+// v45 길 안내: 목적지(지도에서 고른 곳·도반)까지 길을 따라 가는 길을 찾아 땅 위에 화살표 줄로 보여 준다.
+//  · 2m 칸으로 땅 전체를 나눠 길(큰길·오솔길) 칸은 싸게, 풀밭은 비싸게, 건물·연못·강·문 옆은 막힘 → A*
+//  · 내 자리에서 앞으로 40m 만큼 화살표가 흐르듯 움직인다. 길에서 벗어나거나 목적지가 움직이면 다시 찾는다
+//  · 가까이(4m) 오면 끝
+import * as THREE from 'three'
+import type { Land } from './land'
+import { toWorld, D_MIN } from './track'
+
+type P2 = { X: number; Z: number }
+export interface GuideTarget { name: string; at: () => P2 | null }
+export interface GuideHost {
+  land: Land
+  scene: THREE.Scene
+  /** 서 있을 수 있는 곳인가(비탈 무시) */
+  canStand: (X: number, Z: number) => boolean
+  groundY: (X: number, Z: number) => number
+  me: () => P2 | null
+  roadD: [number, number]
+}
+
+const C = 2
+export class Guide {
+  target: GuideTarget | null = null
+  route: P2[] = []
+  private cost: Float32Array | null = null
+  private nx = 0
+  private x0 = 0; private z0 = 0
+  private mesh: THREE.InstancedMesh
+  private tex: THREE.CanvasTexture
+  private lastFind = 0
+  private lastGoal: P2 | null = null
+  private flow = 0
+  onArrive?: (name: string) => void
+  onFail?: (name: string) => void
+
+  constructor(private readonly h: GuideHost) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64
+    const g = cv.getContext('2d')!
+    g.fillStyle = 'rgba(255,214,90,1)'; g.strokeStyle = 'rgba(120,70,0,.85)'; g.lineWidth = 4; g.lineJoin = 'round'
+    g.beginPath(); g.moveTo(32, 6); g.lineTo(58, 40); g.lineTo(44, 40); g.lineTo(44, 58); g.lineTo(20, 58); g.lineTo(20, 40); g.lineTo(6, 40); g.closePath(); g.stroke(); g.fill()
+    this.tex = new THREE.CanvasTexture(cv)
+    const geo = new THREE.PlaneGeometry(1.25, 1.25); geo.rotateX(-Math.PI / 2)
+    const mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
+    this.mesh = new THREE.InstancedMesh(geo, mat, 32); this.mesh.count = 0; this.mesh.renderOrder = 3; this.mesh.frustumCulled = false
+    h.scene.add(this.mesh)
+  }
+
+  start(t: GuideTarget) { this.target = t; this.route = []; this.lastFind = 0; this.lastGoal = null; this.update(0) }
+  stop() { this.target = null; this.route = []; this.mesh.count = 0; this.mesh.instanceMatrix.needsUpdate = true }
+  get on() { return !!this.target }
+  /** 지금 남은 거리(m, 길 따라) */
+  get left() { let s = 0; for (let i = 1; i < this.route.length; i++) s += Math.hypot(this.route[i].X - this.route[i - 1].X, this.route[i].Z - this.route[i - 1].Z); return s }
+
+  private grid() {
+    if (this.cost) return
+    const L = this.h.land
+    this.x0 = L.x0; this.z0 = L.z0; this.nx = Math.ceil(L.size / C)
+    const n = this.nx, cost = new Float32Array(n * n)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) cost[j * n + i] = this.h.canStand(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C) ? 2.4 : 0
+    // 길 칸은 싸게(길을 따라가게)
+    const mark = (X: number, Z: number) => { const i = Math.floor((X - this.x0) / C), j = Math.floor((Z - this.z0) / C); if (i >= 0 && j >= 0 && i < n && j < n) { const k = j * n + i; if (cost[k] > 0 || this.h.canStand(X, Z)) cost[k] = 1 } }
+    const line = (a: P2, b: P2) => { const s = Math.ceil(Math.hypot(b.X - a.X, b.Z - a.Z) / (C * 0.5)); for (let k = 0; k <= s; k++) mark(a.X + (b.X - a.X) * k / s, a.Z + (b.Z - a.Z) * k / s) }
+    for (const p of L.paths) for (let k = 1; k < p.pts.length; k++) line(p.pts[k - 1], p.pts[k])
+    for (let d = Math.max(D_MIN + 1, this.h.roadD[0]); d < this.h.roadD[1]; d += 1) mark(toWorld(d, 0).X, toWorld(d, 0).Z)
+    this.cost = cost
+  }
+  private cell(p: P2) { return { i: Math.max(0, Math.min(this.nx - 1, Math.floor((p.X - this.x0) / C))), j: Math.max(0, Math.min(this.nx - 1, Math.floor((p.Z - this.z0) / C))) } }
+  /** 막히지 않은 가장 가까운 칸 */
+  private open(i: number, j: number) {
+    const n = this.nx
+    for (let r = 0; r < 8; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue
+      const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= n || b >= n) continue
+      if (this.cost![b * n + a] > 0) return b * n + a
+    }
+    return -1
+  }
+  /** 길 찾기(실패하면 null) */
+  find(a: P2, b: P2): P2[] | null {
+    this.grid()
+    const n = this.nx, cost = this.cost!
+    const ca = this.cell(a), cb = this.cell(b)
+    const S = this.open(ca.i, ca.j), G = this.open(cb.i, cb.j)
+    if (S < 0 || G < 0) return null
+    const gi = G % n, gj = Math.floor(G / n)
+    const g = new Float32Array(n * n).fill(Infinity), from = new Int32Array(n * n).fill(-1)
+    const hp: number[] = [], hk: number[] = []
+    const push = (f: number, k: number) => { hp.push(f); hk.push(k); let i = hp.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hp[p] <= hp[i]) break; [hp[p], hp[i]] = [hp[i], hp[p]]; [hk[p], hk[i]] = [hk[i], hk[p]]; i = p } }
+    const pop = () => { const k = hk[0]; const lf = hp.pop()!, lk = hk.pop()!; if (hp.length) { hp[0] = lf; hk[0] = lk; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < hp.length && hp[l] < hp[m]) m = l; if (r < hp.length && hp[r] < hp[m]) m = r; if (m === i) break; [hp[m], hp[i]] = [hp[i], hp[m]]; [hk[m], hk[i]] = [hk[i], hk[m]]; i = m } } return k }
+    const hh = (k: number) => Math.hypot((k % n) - gi, Math.floor(k / n) - gj)
+    g[S] = 0; push(hh(S), S)
+    let it = 0, best = S, bh = hh(S)
+    while (hp.length && it++ < 90000) {
+      const k = pop()
+      if (k === G) break
+      const hk0 = hh(k); if (hk0 < bh) { bh = hk0; best = k }
+      const i = k % n, j = Math.floor(k / n)
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue
+        const a2 = i + di, b2 = j + dj; if (a2 < 0 || b2 < 0 || a2 >= n || b2 >= n) continue
+        const q = b2 * n + a2, cq = cost[q]; if (!cq) continue
+        if (di && dj && (!cost[j * n + a2] || !cost[b2 * n + i])) continue   // 모서리 끼어 지나가지 않게
+        const c = g[k] + (di && dj ? 1.414 : 1) * (cq + cost[k]) / 2
+        if (c < g[q]) { g[q] = c; from[q] = k; push(c + hh(q), q) }
+      }
+    }
+    // 닿지 못하면(담·건물로 둘러싸인 마당 등) 가장 가까이 갈 수 있는 곳까지
+    let E = G
+    if (S !== G && from[G] < 0) { if (bh > 15) return null; E = best }
+    const way: P2[] = []
+    for (let k = E; k >= 0; k = from[k]) { way.push({ X: this.x0 + ((k % n) + 0.5) * C, Z: this.z0 + (Math.floor(k / n) + 0.5) * C }); if (k === S) break }
+    way.reverse()
+    way[0] = { ...a }; if (E === G && this.h.canStand(b.X, b.Z)) way.push({ ...b })   // 건물 안 등 막힌 곳이면 가장 가까운 열린 칸까지
+    // 부드럽게(두 번)
+    for (let r = 0; r < 2; r++) for (let i = 1; i < way.length - 1; i++) way[i] = { X: (way[i - 1].X + way[i].X * 2 + way[i + 1].X) / 4, Z: (way[i - 1].Z + way[i].Z * 2 + way[i + 1].Z) / 4 }
+    return way
+  }
+
+  /** 매 프레임 */
+  update(dt: number) {
+    const t = this.target
+    if (!t) return
+    const me = this.h.me(), goal = t.at()
+    if (!me || !goal) { this.mesh.count = 0; return }
+    const end = this.route[this.route.length - 1]
+    if (Math.hypot(goal.X - me.X, goal.Z - me.Z) < 4 || (this.route.length > 1 && end && Math.hypot(end.X - me.X, end.Z - me.Z) < 2.5 && Math.hypot(goal.X - end.X, goal.Z - end.Z) < 20)) { const nm = t.name; this.stop(); this.onArrive?.(nm); return }
+    const now = performance.now()
+    // 길에서 6m 넘게 벗어났거나 목적지가 5m 넘게 움직였으면 다시 찾는다(2초에 한 번까지)
+    let near = Infinity, ni = 0
+    for (let i = 0; i < this.route.length; i++) { const dd = Math.hypot(this.route[i].X - me.X, this.route[i].Z - me.Z); if (dd < near) { near = dd; ni = i } }
+    const moved = !this.lastGoal || Math.hypot(goal.X - this.lastGoal.X, goal.Z - this.lastGoal.Z) > 5
+    if ((!this.route.length || near > 6 || moved) && now - this.lastFind > 2000) {
+      this.lastFind = now; this.lastGoal = { ...goal }
+      const r = this.find(me, goal)
+      if (!r) { if (!this.route.length) { const nm = t.name; this.stop(); this.onFail?.(nm) } return }
+      this.route = r; ni = 0
+    } else if (ni > 0) this.route.splice(0, ni)   // 지나온 부분은 버린다
+    if (this.route.length) this.route[0] = { ...me }
+    // 화살표: 내 앞 2m 부터 1.6m 간격, 흐르듯 앞으로
+    this.flow = (this.flow + dt * 1.4) % 1.6
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3()
+    let cnt = 0, acc = 0, want = 2 + this.flow
+    for (let i = 1; i < this.route.length && cnt < 32; i++) {
+      const a = this.route[i - 1], b = this.route[i], L = Math.hypot(b.X - a.X, b.Z - a.Z)
+      while (L > 0 && want <= acc + L && cnt < 32) {
+        const f = (want - acc) / L, X = a.X + (b.X - a.X) * f, Z = a.Z + (b.Z - a.Z) * f
+        q.setFromAxisAngle(up, Math.atan2(-(b.X - a.X), -(b.Z - a.Z)))
+        p.set(X, this.h.groundY(X, Z) + 0.07, Z)
+        const fade = cnt > 24 ? (32 - cnt) / 8 : 1
+        s.setScalar(fade)
+        m.compose(p, q, s); this.mesh.setMatrixAt(cnt++, m)
+        want += 1.6
+      }
+      acc += L
+    }
+    this.mesh.count = cnt; this.mesh.instanceMatrix.needsUpdate = true
+  }
+}

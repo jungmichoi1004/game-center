@@ -7,7 +7,13 @@ import { toWorld } from './track'
 export interface MapInput {
   land: Land; tr: Treasures; marks?: { X: number; Z: number; t: string }[]; me: { X: number; Z: number; H: number }; inRoom: string | null
   people: { name: string; d: number; x: number; bond: boolean }[]; roadD: [number, number]
+  /** v45 다녀온 길 [X,Z,X,Z…] · 길 안내 중인 길 · 목적지 */
+  trail?: number[]; route?: { X: number; Z: number }[]; dest?: { X: number; Z: number; name: string } | null
 }
+let view = { cx: 0, cz: 0, k: 1, Wp: 1, Hp: 1 }
+/** v45 지도 위 한 점(px) → 땅 좌표 */
+export function mapToWorld(px: number, py: number) { return { X: view.cx + (px - view.Wp / 2) / view.k, Z: view.cz + (py - view.Hp / 2) / view.k } }
+export function mapScale() { return view.k }
 let near = false
 export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
   const dpr = Math.min(2, window.devicePixelRatio || 1)
@@ -18,6 +24,7 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
   const span = near ? 160 : L.size, cx = near ? m.me.X : L.x0 + L.size / 2, cz = near ? m.me.Z : L.z0 + L.size / 2
   const k = Math.min(Wp, Hp) / span
   const P = (X: number, Z: number) => [Wp / 2 + (X - cx) * k, Hp / 2 + (Z - cz) * k] as const
+  view = { cx, cz, k, Wp, Hp }
   // 바탕(풀밭)
   g.fillStyle = '#cfe0b0'; g.fillRect(0, 0, Wp, Hp)
   const [x0, y0] = P(L.x0, L.z0); g.fillStyle = '#bcd79a'; g.fillRect(x0, y0, L.size * k, L.size * k)
@@ -43,6 +50,21 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
     if (b.enter) { g.fillStyle = '#ffd66b'; g.fillRect(-0.8 * k, b.dp * k / 2 - 1, Math.max(2, 1.6 * k), 2) }   // 문
     g.restore()
   }
+  // v45 다녀온 길(빨간 점선, 12m 넘게 끊긴 곳은 잇지 않음)
+  if (m.trail && m.trail.length >= 4) {
+    g.strokeStyle = 'rgba(226,70,50,.75)'; g.lineWidth = Math.max(2, 1.6 * k); g.setLineDash([4, 3]); g.beginPath()
+    for (let i = 0; i < m.trail.length; i += 2) {
+      const [x, y] = P(m.trail[i], m.trail[i + 1])
+      if (i && Math.hypot(m.trail[i] - m.trail[i - 2], m.trail[i + 1] - m.trail[i - 1]) < 12) g.lineTo(x, y); else g.moveTo(x, y)
+    }
+    g.stroke(); g.setLineDash([])
+  }
+  // v45 길 안내 중인 길(노란 줄)과 목적지 깃발
+  if (m.route && m.route.length > 1) {
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 6; g.beginPath(); m.route.forEach((q, i) => { const [x, y] = P(q.X, q.Z); if (i) g.lineTo(x, y); else g.moveTo(x, y) }); g.stroke()
+    g.strokeStyle = '#f2b400'; g.lineWidth = 3.5; g.stroke()
+  }
+  if (m.dest) { const [x, y] = P(m.dest.X, m.dest.Z); g.font = '700 20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText('🚩', x + 5, y + 2) }
   // 보물: 찾은 것은 ✓, 황금 상자는 지도 조각을 다 모으면 ★
   g.textAlign = 'center'; g.textBaseline = 'middle'
   for (const t of m.tr.list) {

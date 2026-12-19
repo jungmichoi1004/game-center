@@ -57,6 +57,8 @@ export class Together {
   readonly group = new THREE.Group()
   private walkers = new Map<string, Walker>()
   /** v41 땅 지도에 그릴 길벗들(이름·길 좌표·인연인가) */
+  /** v45 이름으로 길벗의 지금 실제 자리(보이는 사람만) */
+  posByName(name: string) { for (const w of this.walkers.values()) if (w.name === name) return { X: w.wx, Z: w.wz }; return null }
   mapPeople() { return [...this.walkers.values()].map(w => ({ name: w.name, d: w.d, x: w.x, bond: w.bond, inr: w.inr })) }
   /** v41 길벗이 서 있는 높이(큰길 밖·건물 안) — main 이 world 로 채운다 */
   private yAt0: ((d: number, x: number, inr: string | null) => number) | null = null

@@ -643,9 +643,13 @@ body.racing #btn-rest, body.racing #btn-people { display:none; }
 .walker-say.show { animation:say 4.5s ease forwards; }
 @keyframes say { 0% { opacity:0; transform:translateX(-50%) scale(.6) } 8% { opacity:1; transform:translateX(-50%) scale(1) } 85% { opacity:1; transform:translateX(-50%) scale(1) } 100% { opacity:0; transform:translateX(-50%) scale(.9) } }
 /* 동행 · 함께 앉기 칩 */
-#walk-chip, #sit-chip { position:fixed; z-index:8; left:50%; transform:translateX(-50%); top:calc(max(12px, env(safe-area-inset-top)) + 74px); display:flex; align-items:center; gap:10px;
+#nav-chip span { font-weight:800; }
+#lm-pick { margin:6px 0 0; font-size:13px; font-weight:700; color:#7a4a00; }
+#walk-chip, #sit-chip, #nav-chip { position:fixed; z-index:8; left:50%; transform:translateX(-50%); top:calc(max(12px, env(safe-area-inset-top)) + 74px); display:flex; align-items:center; gap:10px;
   padding:6px 6px 6px 14px; border-radius:20px; color:#fff8ea; font-size:14px; font-weight:700; pointer-events:auto; }
-#walk-chip button, #sit-chip button { border:0; border-radius:14px; background:rgba(255,248,234,.92); color:#3b2410; font-weight:800; padding:7px 12px; font-size:13.5px; }
+#nav-chip { top:calc(max(12px, env(safe-area-inset-top)) + 74px); white-space:nowrap; }
+#walk-chip:not(.hide) ~ #nav-chip, #sit-chip:not(.hide) ~ #nav-chip { top:calc(max(12px, env(safe-area-inset-top)) + 118px); }
+#walk-chip button, #sit-chip button, #nav-chip button { border:0; border-radius:14px; background:rgba(255,248,234,.92); color:#3b2410; font-weight:800; padding:7px 12px; font-size:13.5px; }
 #sit-chip { top:auto; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 120px); }
 #sit-chip i { width:14px; height:14px; border-radius:50%; background:#f3dca0; animation:breathe 6s ease-in-out infinite; }
 @keyframes breathe { 0%,100% { transform:scale(.7); opacity:.6 } 50% { transform:scale(1.4); opacity:1 } }
@@ -901,3 +905,6 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 .fd-w.mine { border-color:var(--gold); background:rgba(255,236,190,.8); }
 .fd-w.locked { opacity:.45; }
 .fd-w:disabled { cursor:default; }
+/* v45 같은 세계 도반: 화살표 따라 걸어가기 · 바로 옮기기 */
+.ln-list li .fd-btns { grid-area:btn; display:flex; flex-direction:column; gap:6px; }
+.ln-list li .fd-btns button { grid-area:auto; white-space:nowrap; }
