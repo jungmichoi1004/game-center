@@ -535,11 +535,14 @@ function showHint(ms = 7000) {
   clearTimeout(hintTimer); hintTimer = window.setTimeout(() => el.classList.remove('show'), ms)
 }
 function hideHint() { clearTimeout(hintTimer); $('hint').classList.remove('show') }
+let follow = { X: 0, Z: 0, t: 0 }
 function setAuto(on: boolean) {
+  const was = autoWalk
   autoWalk = on
   const b = $('btn-auto'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on))
   b.querySelector('span')!.textContent = on ? '멈추기' : '자동 걷기'
-  if (!on && world && !joy) { world.walking = false; world.running = false }
+  if (!on && world && !joy) { if (was) world.stopGoal(); world.walking = false; world.running = false }   // 화살표 따라 걷던 목표만 지운다(톡 해서 걸어가는 목표는 그대로)
+  if (on && world?.nav?.on) { follow = { X: 0, Z: 0, t: performance.now() }; toast('🧭 화살표를 따라 저절로 걸어가요 · 조이스틱을 쓰면 잠깐 직접 걸어요', 2600) }
 }
 /** 다른 창이 열리는 등 조작을 멈춰야 할 때 */
 function releaseDrive(busy = true) {
@@ -552,18 +555,26 @@ const stage = $('scene')
  *  글 쓰는 동안 게임 그림은 입력칸 위쪽만큼으로 줄여서 둘이 마주 선 모습이 키보드에 가리지 않게 */
 let viewH0 = 0
 function viewH() { return viewH0 > 0 ? viewH0 : window.innerHeight }
+let topOff = 0
 function syncKb() {
-  const vv = window.visualViewport
+  const vv = window.visualViewport, typing = document.body.classList.contains('typing')
+  // v47.2 혜화 님 「말하기 채팅이 잘 안 되고 대화 중 아바타·말풍선이 안 보인다」: 아이폰은 입력칸에 손을 넣으면 화면 전체를 위로 밀어 올려
+  //  게임 그림 위쪽(아바타·말풍선)이 화면 밖으로 나갔다 → 밀린 만큼 되돌리고, 그래도 밀려 있으면 그림·말풍선을 보이는 곳으로 내린다
+  if (typing && (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop)) { window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0 }
+  const top = vv && typing ? Math.max(0, Math.round(vv.offsetTop)) : 0
   const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0
   document.documentElement.style.setProperty('--kb', `${kb}px`)
   let h = 0
-  if (document.body.classList.contains('typing')) { const r = $('talk').getBoundingClientRect(); if (r.top > 120 && r.top < window.innerHeight - 4) h = Math.round(r.top) }
-  if (h === viewH0) return
-  viewH0 = h
+  if (typing) { const r = $('talk').getBoundingClientRect(); if (r.top - top > 120 && r.top < window.innerHeight - 4) h = Math.round(r.top - top) }
+  if (h === viewH0 && top === topOff) return
+  viewH0 = h; topOff = top
+  document.documentElement.style.setProperty('--vvtop', `${top}px`)
   if (!world) return
-  world.renderer.domElement.style.height = h ? `${h}px` : ''
+  const c = world.renderer.domElement
+  c.style.height = h ? `${h}px` : ''; c.style.top = top ? `${top}px` : ''
   world.resize(window.innerWidth, viewH())
 }
+window.addEventListener('scroll', () => { if (document.body.classList.contains('typing')) syncKb() }, { passive: true })
 window.visualViewport?.addEventListener('resize', syncKb)
 window.visualViewport?.addEventListener('scroll', syncKb)
 addEventListener('gow-typing', () => { syncKb(); for (const t of [120, 350, 700]) setTimeout(syncKb, t) })
@@ -649,6 +660,19 @@ function padDrive(dt: number) {
   const ok = canDrive()
   world.setLift(gate.phase !== 'idle' || learn.busy)
   document.body.classList.toggle('moving', !!world.walking)
+  // v47.2 혜화 님 「목적지를 정하고 자동 걷기를 하면 화살표를 따라 목적지까지」: 길 안내 중 자동 걷기 = 화살표 길을 따라 저절로 걷는다
+  if (autoWalk && ok && !joy && !look && world.nav?.on && !world.nav.near && world.stage === 1 && !world.room) {
+    const a = world.nav.ahead(2.5)
+    if (a) {
+      const g = world.goal
+      if (!g || Math.hypot(g.X - a.X, g.Z - a.Z) > 0.4) world.goTo(a.X, a.Z)
+      if (world.goal) { world.goal.stuck = 0; world.driveGoal(dt) }
+      const p = world.pos()
+      if (Math.hypot(p.X - follow.X, p.Z - follow.Z) > 0.6) follow = { X: p.X, Z: p.Z, t: performance.now() }
+      else if (performance.now() - follow.t > 2200) { follow.t = performance.now(); world.nav.reroute() }   // 막히면 지금 자리에서 길을 다시 찾는다
+      return
+    }
+  }
   if (world.goal && !joy) { if (ok && !look) world.driveGoal(dt); else if (!ok) world.stopGoal(); return }
   if (autoWalk && (world.arrived || gate.phase !== 'idle' || document.body.dataset.gate === 'finish')) setAuto(false)
   let straight = !joy
@@ -818,13 +842,13 @@ function startNav(name: string, at: () => { X: number; Z: number } | null, quiet
   if (w.stage !== 1) { toast('문 안 경내에서는 길 안내를 쓰지 않아요', 2600); return }
   navName = name
   const p0 = at(); navDest = p0 ? { ...p0, name } : null
-  w.nav.onArrive = nm => { navDest = null; $('nav-chip').classList.add('hide'); if (!quiet) { toast(`${nm}${/님$/.test(nm) ? ' 곁에' : '에'} 다 왔어요 🙏`, 2800); sound?.chime() } }
+  w.nav.onArrive = nm => { navDest = null; if (autoWalk) setAuto(false); world?.stopGoal(); $('nav-chip').classList.add('hide'); if (!quiet) { toast(`${nm}${/님$/.test(nm) ? ' 곁에' : '에'} 다 왔어요 🙏`, 2800); sound?.chime() } }
   w.nav.onFail = nm => { navDest = null; $('nav-chip').classList.add('hide'); toast(`${nm}까지 가는 길을 찾지 못했어요`, 2800) }
   w.nav.start({ name, keep, at: () => { const p = at(); if (p && navDest) { navDest.X = p.X; navDest.Z = p.Z } return p } })
   if (!w.nav.on) return
   hideHint()
   $('nav-chip').classList.remove('hide'); navChip()
-  if (!quiet) toast(`🧭 ${name}까지 땅 위 노란 화살표를 따라가요`, 3000)
+  if (!quiet) toast(autoWalk ? `🧭 ${name}까지 화살표를 따라 저절로 걸어가요` : `🧭 ${name}까지 노란 화살표를 따라가요 · 「자동 걷기」를 누르면 저절로 가요`, 3000)
 }
 function navChip() {
   const n = world?.nav
@@ -1153,11 +1177,11 @@ for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, 
 let wrongT = 0, wrongSaid = 0
 setInterval(() => {
   const mm = $('minimap'), w = world
-  const show = !!w && !!w.land?.n && w.stage === 1 && !w.room && $('landmap').classList.contains('hide') && gate.phase === 'idle' && !learn.busy
+  const show = !!w && !!w.land?.n && !w.room && $('landmap').classList.contains('hide') && gate.phase === 'idle' && !learn.busy
   mm.classList.toggle('hide', !show); if (!show || !w) return
   const e = w.camera.matrixWorld.elements, me = w.pos(), H = Math.atan2(-e[8], e[10])
   const on = !!w.nav?.on && !!navDest
-  drawMiniMap($('mm-cv') as HTMLCanvasElement, w.land, { X: me.X, Z: me.Z, H }, on ? w.nav!.route : null, on ? navDest : null, [-8, 140])
+  drawMiniMap($('mm-cv') as HTMLCanvasElement, w.land, { X: me.X, Z: me.Z, H }, on ? w.nav!.route : null, on ? navDest : null, [-8, w.stage === 1 ? 140 : 212])
   $('mm-dist').textContent = on && navDest ? `🚩 ${Math.round(w.nav!.left || Math.hypot(navDest.X - me.X, navDest.Z - me.Z))}m` : ''
   // v45.7 네비게이션처럼: 길을 따라 6m 앞이 내가 보는 쪽에서 어디인지 → 바른 길 / 왼쪽·오른쪽 / 반대로
   let st = ''

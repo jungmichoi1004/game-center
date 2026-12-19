@@ -22,6 +22,8 @@ const C = 2
 export class Guide {
   target: GuideTarget | null = null
   route: P2[] = []
+  /** v47.2 찾은 길(첫 점은 내가 길 위에 가장 가까이 닿은 곳 · 내 자리로 덮어쓰지 않는다) */
+  private pts: P2[] = []
   /** keep 안내에서 지금 곁(4m 안)에 있나 */
   near = false
   /** 목적지까지 곧은 거리(m) */
@@ -38,6 +40,9 @@ export class Guide {
   private lastGoal: P2 | null = null
   private flow = 0
   onArrive?: (name: string) => void
+  private force = false
+  /** v47.2 막혀서 못 가면 지금 자리에서 길을 다시 찾는다 */
+  reroute() { this.force = true; this.lastFind = 0 }
   onFail?: (name: string) => void
 
   constructor(private readonly h: GuideHost) {
@@ -53,8 +58,8 @@ export class Guide {
     h.scene.add(this.mesh)
   }
 
-  start(t: GuideTarget) { this.target = t; this.route = []; this.lastFind = 0; this.lastGoal = null; this.update(0) }
-  stop() { this.target = null; this.route = []; this.mesh.count = 0; this.mesh.instanceMatrix.needsUpdate = true }
+  start(t: GuideTarget) { this.target = t; this.route = []; this.pts = []; this.lastFind = 0; this.lastGoal = null; this.update(0) }
+  stop() { this.target = null; this.route = []; this.pts = []; this.mesh.count = 0; this.mesh.instanceMatrix.needsUpdate = true }
   get on() { return !!this.target }
   /** v45.7 길을 따라 앞으로 약 m 미터 간 곳(네비게이션처럼 「어느 쪽으로 가야 하나」) */
   ahead(m = 6) {
@@ -145,7 +150,10 @@ export class Guide {
     const way: P2[] = []
     for (let k = E; k >= 0; k = from[k]) { way.push({ X: this.x0 + ((k % n) + 0.5) * C, Z: this.z0 + (Math.floor(k / n) + 0.5) * C }); if (k === S) break }
     way.reverse()
-    way[0] = { ...a }; if (E === G && this.h.canStand(b.X, b.Z)) way.push({ ...b })   // 건물 안 등 막힌 곳이면 가장 가까운 열린 칸까지
+    way[0] = { ...a }
+    // v47.2 첫 칸 가운데는 내 뒤쪽일 수 있다(그러면 화살표가 처음에 뒤로 꺾여 「반대로 가요」가 잘못 떴다) → 버린다
+    if (way.length > 2) way.splice(1, 1)
+   ; if (E === G && this.h.canStand(b.X, b.Z)) way.push({ ...b })   // 건물 안 등 막힌 곳이면 가장 가까운 열린 칸까지
     // 부드럽게(두 번)
     for (let r = 0; r < 2; r++) for (let i = 1; i < way.length - 1; i++) way[i] = { X: (way[i - 1].X + way[i].X * 2 + way[i + 1].X) / 4, Z: (way[i - 1].Z + way[i].Z * 2 + way[i + 1].Z) / 4 }
     return way
@@ -165,18 +173,25 @@ export class Guide {
     // v46.5 혜화 님 「목적지를 찾지 못한다」: 목적지가 건물·물 안이라 가장 가까운 곳까지만 가는 길이면, 그 끝에 닿아도 끝나지 않고 맴돌았다 → 길 끝에 닿으면 다 온 것
     } else if (Math.hypot(goal.X - me.X, goal.Z - me.Z) < 4 || (this.route.length > 1 && end && Math.hypot(end.X - me.X, end.Z - me.Z) < 2.5 && this.left < 4)) { const nm = t.name; this.stop(); this.onArrive?.(nm); return }
     const now = performance.now()
-    // 길에서 6m 넘게 벗어났거나 목적지가 5m 넘게 움직였으면 다시 찾는다(2초에 한 번까지)
-    let near = Infinity, ni = 0
-    // v45.7 가장 가까운 점은 앞쪽 일부(약 40m)에서만 찾는다: 길이 되돌아 굽은 곳에서 멀리 뒤쪽 점에 붙어 화살표가 건너뛰던 일 막기
-    { let acc = 0; for (let i = 0; i < this.route.length && acc < 40; i++) { if (i) acc += Math.hypot(this.route[i].X - this.route[i - 1].X, this.route[i].Z - this.route[i - 1].Z); const dd = Math.hypot(this.route[i].X - me.X, this.route[i].Z - me.Z); if (dd < near) { near = dd; ni = i } } }
+    // 길에서 4m 넘게 벗어났거나 목적지가 5m 넘게 움직였으면 다시 찾는다(1.2초에 한 번까지)
+    // v47.2 혜화 님 「화살표를 따라가도 앞으로 가지 않는다」: 전에는 길의 첫 점을 매번 내 자리로 덮어써서, 가장 가까운 점이 늘 그 첫 점이 되어
+    //  지나온 점이 지워지지 않았다 → 길이 늘 지나온 곳으로 한 번 되돌아갔다(화살표가 뒤를 가리키고 「반대로 가요」). 이제는 길 위에 내 자리를 내려 그 앞만 남긴다
+    let near = Infinity, bi = 1, bp: P2 | null = null
+    { let acc = 0; const R = this.pts
+      for (let i = 1; i < R.length && acc < 40; i++) {
+        const a = R[i - 1], b = R[i], vx = b.X - a.X, vz = b.Z - a.Z, L2 = vx * vx + vz * vz || 1e-9
+        const f = Math.max(0, Math.min(1, ((me.X - a.X) * vx + (me.Z - a.Z) * vz) / L2)), px = a.X + vx * f, pz = a.Z + vz * f
+        const dd = Math.hypot(me.X - px, me.Z - pz); if (dd < near - 1e-6) { near = dd; bi = i; bp = { X: px, Z: pz } }
+        acc += Math.sqrt(L2)
+      } }
     const moved = !this.lastGoal || Math.hypot(goal.X - this.lastGoal.X, goal.Z - this.lastGoal.Z) > 5
-    if ((!this.route.length || near > 4 || moved) && now - this.lastFind > 1200) {
-      this.lastFind = now; this.lastGoal = { ...goal }
+    if ((this.pts.length < 2 || near > 4 || moved || this.force) && now - this.lastFind > 1200) {
+      this.lastFind = now; this.lastGoal = { ...goal }; this.force = false
       const r = this.find(me, goal)
-      if (!r) { if (!this.route.length && !t.keep) { const nm = t.name; this.stop(); this.onFail?.(nm) } return }
-      this.route = r; ni = 0
-    } else if (ni > 0) this.route.splice(0, ni)   // 지나온 부분은 버린다
-    if (this.route.length) this.route[0] = { ...me }
+      if (!r) { if (!this.pts.length && !t.keep) { const nm = t.name; this.stop(); this.onFail?.(nm) } return }
+      this.pts = r
+    } else if (bp) this.pts = [bp, ...this.pts.slice(bi)]
+    this.route = this.pts.length ? [{ ...me }, ...this.pts.slice(1)] : []
     // 화살표: 내 앞 2m 부터 1.6m 간격, 흐르듯 앞으로
     this.flow = (this.flow + dt * 1.4) % 1.6
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3()

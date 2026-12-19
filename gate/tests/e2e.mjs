@@ -104,7 +104,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.evaluate(() => { const w = window.__gow.world; w.d = 8; w.x = w.targetX = 0; w.yaw = 0; w.walking = false; w.speed = 0 })
   await page.waitForTimeout(600)
   const tp0 = await page.evaluate(() => window.__gow.world.d), pp0 = await page.evaluate(() => window.__gow.world.pos())
-  await page.tap('#scene', { position: { x: Math.round(vp.width * 0.62), y: Math.round(vp.height * 0.45) } })
+  await page.tap('#scene', { position: { x: Math.round(vp.width * 0.62), y: Math.round(vp.height * 0.5) } })
   await page.waitForTimeout(150)
   const tg = await page.evaluate(() => !!window.__gow.world.goal)
   { const t0 = await page.evaluate(() => window.__gow.world.time); await page.waitForFunction(t0 => window.__gow.world.time > t0 + 2.5 || !window.__gow.world.goal, t0, { timeout: 30000 }).catch(() => {}) }
@@ -113,7 +113,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   // v43.1 두 번 톡 = 달려가기
   await page.evaluate(() => { const w = window.__gow.world; w.d = 8; w.x = w.targetX = 0; w.yaw = 0; w.walking = false; w.speed = 0 })
   await page.waitForTimeout(800)
-  const pos = { x: Math.round(vp.width * 0.55), y: Math.round(vp.height * 0.36) }
+  const pos = { x: Math.round(vp.width * 0.55), y: Math.round(vp.height * 0.45) }
   await page.evaluate(({ x, y }) => {   // 실제 휴대폰처럼 빠르게 두 번(테스트 브라우저는 page.tap 한 번이 몇 초 걸린다)
     const el = document.getElementById('scene'), o = { clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', bubbles: true, isPrimary: true }
     for (let i = 0; i < 2; i++) { el.dispatchEvent(new PointerEvent('pointerdown', o)); el.dispatchEvent(new PointerEvent('pointerup', o)) }

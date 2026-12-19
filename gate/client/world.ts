@@ -105,7 +105,7 @@ function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.
 }
 const CAM3 = { y: 2.7, back: 5.6, lookY: 2.0, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
 { const c = new URLSearchParams(location.search).get('cam'); if (c) { const [y, back, lookY, ahead] = c.split(',').map(Number); Object.assign(CAM3, { y, back, lookY, ahead }) } }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
-const VIEW_SHIFT = 0.36, VIEW_SHIFT_MAX = 0.42   // v46.4 아바타를 더 위로(단추와 겹치지 않게)
+const VIEW_SHIFT = 0.27, VIEW_SHIFT_MAX = 0.42   // v46.4 아바타를 더 위로(단추와 겹치지 않게) · v47.2 「하늘이 안 보인다, 조금 내려와도 된다」 0.36 → 0.27
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }
@@ -1370,7 +1370,9 @@ export class World {
     // 수행자가 합장을 시작한 뒤 스님이 답례
     if (!this.bowPending && this.replies.length) for (const r of [...this.replies]) { r.t -= dt; if (r.t <= 0) { r.k.bow(); this.replies.splice(this.replies.indexOf(r), 1) } }
     // 걷기 속도(부드럽게 출발/정지)
-    const auto = this.autoTo > this.d && !this.arrived
+    // v47.2 autoTo 는 -1 이 「없음」인데, 길 시작 뒤쪽 땅(d < -1)에서는 -1 > d 라서 「저절로 걷기」로 잘못 여겨
+    //  몸이 자꾸 길 방향으로 되돌아가고 저절로 걸었다 → 그쪽에서는 화살표를 따라가도 돌아서지 못하고 옆으로만 미끄러졌다
+    const auto = this.autoTo >= 0 && this.autoTo > this.d && !this.arrived
     if (this.autoTo >= 0 && !auto) this.autoTo = -1
     const target = ride ? (ride === 'crane' ? 2.4 : 1.3) : busy || this.arrived ? 0 : auto ? 1 : this.walking ? (this.running && !inClimb(this.d, 0.2) ? RUN_MUL : 1) : 0
     // 달리기로 올릴 때는 빨리(약 0.3초) 붙고, 멈출 때는 부드럽게
@@ -1578,6 +1580,15 @@ export class World {
       const q = toWorldXZ(b, Math.max(-r.W / 2 + 0.25, Math.min(r.W / 2 - 0.25, c.lx)), Math.max(-r.D / 2 + 0.25, Math.min(r.D / 2 - 0.25, c.lz)))
       this.camera.position.set(q.X, r.y + lerp(Math.min(2.4, r.H - 0.4), 1.25, k), q.Z)
       this.camera.lookAt(this.roomX + sH * 4, r.y + lerp(1.3, 1.25, k), this.roomZ - cH * 4)
+    }
+    // v47.2 혜화 님 「좌우로 움직이면 아바타가 가운데가 아니라 한쪽으로 쏠려 조작이 안 된다 · 늘 이게 문제」:
+    //  카메라가 몸 방향·길 방향을 늦게 따라가서 아바타가 화면 옆으로 밀렸다 → 카메라를 옆으로 옮겨(보는 방향은 그대로) 아바타가 늘 화면 가로 가운데에 오게
+    if (!this.room && k < 0.5) {
+      this.camera.updateMatrixWorld()
+      const e = this.camera.matrixWorld.elements, c = this.camera.position, me = this.player.group.position
+      const side = (me.x - c.x) * e[0] + (me.y - c.y) * e[1] + (me.z - c.z) * e[2]
+      const f = (1 - 2 * k) * (1 - this.talkSide)
+      c.x += e[0] * side * f; c.y += e[1] * side * f; c.z += e[2] * side * f
     }
     // v46.6 이야기 중(서 있을 때): 카메라가 내 어깨 너머(뒤쪽 비스듬히)로 가서, 마주 선 상대의 앞모습과 내 뒷모습이 함께 보인다
     { const want = this.talkFace && !this.walking && !this.room && this.fp < 0.3 ? 1 : 0
