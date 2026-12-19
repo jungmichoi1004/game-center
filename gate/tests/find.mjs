@@ -49,6 +49,9 @@ await page.waitForFunction(() => document.body.dataset.world === '2' && window._
 await page.waitForTimeout(2000)
 const p2 = await page.evaluate(() => ({ world: document.body.dataset.world, cur: localStorage.getItem('gow.world'), ...window.__gow.world.presencePos() }))
 ok(p2.world === '2' && p2.cur === '2' && Math.abs(p2.d - 40) < 4, `2세계로 옮겨 인연 곁 (d ${p2.d.toFixed(1)}, x ${p2.x.toFixed(1)})`)
+// v44.2 다른 세계로 옮긴 뒤에도 함께 걷기가 돈다(길벗이 보이고 길 칩이 있음)
+const tg2 = await page.waitForFunction(() => window.__gow.together.count >= 1, null, { timeout: 20000 }).then(() => true).catch(() => false)
+ok(tg2, `옮긴 세계에서도 길벗이 보임 (${await page.evaluate(() => window.__gow.together.count)}명)`)
 await page.screenshot({ path: SHOT + '/3_world2.png' })
 // ③ 세계 칸 눌러 3세계로
 await click('#find-chip')

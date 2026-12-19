@@ -121,6 +121,9 @@ async function rebuildWorld() {
   old.dispose()
   const [terr, ka, ga, gt] = await Promise.all([loadTerrain(PATHS[worldN - 1]), loadKeeper(worldN), loadGuide(worldN), loadGate(worldN)])
   try { startWorld(loaded, lastPc, terr, ka, ga, gt) } catch (e) { console.error(e); $('lost').classList.remove('hide'); throw e }
+  // v44.2 혜화 님 「도반찾기 후 음성말하기가 되지 않고 다른 아바타가 보이다 안보이다」: 다른 세계로 옮기면 함께 걷기를 새로 만들고
+  //   시작하지 않아서, 옮긴 세계에서는 내 자리를 알리지도 남을 받지도 못했다(목소리·말 걸기·합장도 안 됨) → 바로 다시 시작
+  together?.start()
 }
 function applyWorld(n: number): Promise<void> {
   worldN = n

@@ -1090,8 +1090,13 @@ export class World {
     }
     const b = inr && this.land ? this.land.blds[+inr.slice(1)] : null
     if (b) { const p = toWorldXZ(b, 0, b.dp / 2 + 2.6); this.placeAt(p.X, p.Z, b.rot); return 'door' }
-    const f = toWorld(d, x), H = Math.atan2(-0.6, 0.8)
-    this.placeAt(f.X + 1.2, f.Z + 1.6, H)
+    // v44.2 「만나도 잘 보이지 않는다」: 바로 앞 2m 에 세우면 내 몸에 가려졌다 → 3.4m 떨어져서 도반이 화면 조금 옆에 보이게
+    const f = toWorld(d, x), th = frame(Math.max(0, d)).th
+    const bx = -Math.sin(th), bz = Math.cos(th)          // 도반 뒤쪽(길 방향 반대)
+    const sx = Math.cos(th), sz = Math.sin(th)           // 옆
+    const X = f.X + bx * 3.0 + sx * 1.6, Z = f.Z + bz * 3.0 + sz * 1.6
+    const want = Math.atan2(f.X - X, -(f.Z - Z))
+    this.placeAt(X, Z, want + 0.18)
     return 'near'
   }
   /** v44 길 위치(d, x) 근처 곳 이름(이 세계의 땅에서 가장 가까운 곳, 멀면 null) */

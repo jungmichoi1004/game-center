@@ -16,8 +16,9 @@ await page.waitForFunction(() => window.__gow.together.count >= 2, null, { timeo
 const T = () => page.evaluate(() => document.getElementById('toast').textContent)
 // ① 아주 가까이 → 빛 · 마주 합장
 await page.evaluate(() => { const w = window.__gow.world; w.d = 20; w.x = w.targetX = 0; w.yaw = 0; const tg = window.__gow.together; tg.bots.forEach((b, i) => { b.d = 20 + (i ? 16 : 2.2); b.x = i ? -1 : 0.9; b.v = 0; b.wait = 1e6 }); tg.applyBots() })
+// (말풍선은 곧 「서로 합장했습니다」로 바뀌므로 「마주 보고 합장」이 떴던 순간을 잡는다)
+const g1 = { b: await page.waitForFunction(() => { const t = document.getElementById('bubble').textContent; return /마주 보고 합장/.test(t) && t }, null, { timeout: 30000, polling: 50 }).then(h => h.jsonValue()).catch(() => page.evaluate(() => document.getElementById('bubble').textContent)) }
 await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 30000 })
-const g1 = await page.evaluate(() => ({ b: document.getElementById('bubble').textContent }))
 ok(/마주 보고 합장/.test(g1.b), `가까이 가면 저절로 마주 보고 합장 「${g1.b}」`)
 await page.waitForFunction(() => +getComputedStyle(document.documentElement).getPropertyValue('--near-glow') > 0.4, null, { timeout: 20000 })
 ok(true, '둘 사이가 환하게 밝아짐(--near-glow > 0.4)')

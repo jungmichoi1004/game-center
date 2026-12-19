@@ -5,7 +5,7 @@
 // · 미리보기 주소(서버 없음)에서는 미리보기용 길벗 둘이 함께 걷는다(?together=demo 로 어디서나)
 import * as THREE from 'three'
 import { Player, CHAR_HEIGHT } from './player'
-import { toWorld, walkY } from './track'
+import { toWorld, walkY, locate } from './track'
 import { loadChar, charCfg, CHARS, loadFront } from './chars'
 import { presence, serverOn, type Other, type Inbox } from './net'
 import { WALK_SPEED } from './world'
@@ -18,6 +18,8 @@ export interface Me { d: number; x: number; stage: number; clip: string; moving:
 interface Walker {
   id: string; char: string; p: Player; name: string; label: HTMLElement
   d: number; x: number; td: number; tx: number; v: number
+  /** v44.2 넓은 땅: 실제 좌표로 따라간다(지금 · 따라갈 곳 · 마지막으로 받은 곳 · 빠르기 m/s) */
+  wx: number; wz: number; gx: number; gz: number; rx: number; rz: number; vx: number; vz: number
   seen: number; clip: string; bowAt: number; greeted: number; near: boolean
   /** v28 함께 배우기: 이 수행자의 가르침 상태(T01:q:2 등) · 가까이 함께 있은 시간(초) */
   learn: string | null; nearT: number; walked: boolean
@@ -237,8 +239,18 @@ export class Together {
       if (!w) w = this.add(o)
       if (!w) continue
       // 받은 자리 + 그 사이 움직인 만큼 앞으로(2초마다라 멈칫하지 않게)
-      const dv = (o.d - w.td) / Math.max(0.5, (t - w.seen) / 1000)   // v35 대화 중에는 1초마다 받으므로 실제 지난 시간으로
-      w.v = o.moving ? Math.max(0, Math.min(WALK_SPEED * 3.4, dv > 0 ? dv : w.v)) : 0
+      // v44.2 혜화 님 「다른 아바타가 보이다 안보이다」: 예전에는 길 방향(d)으로만, 그것도 앞으로만 미리 걸려 두어서
+      //   들판·옆길·뒤로 걷는 사람은 2초마다 엉뚱한 곳으로 밀렸다가 튀어 돌아왔다 → 실제 좌표(X, Z)의 빠르기로 따라간다
+      const P = toWorld(o.d, o.x), el = Math.max(0.5, (t - w.seen) / 1000)
+      const jx = P.X - w.rx, jz = P.Z - w.rz, jump = Math.hypot(jx, jz)
+      if (jump > 25) { w.wx = w.gx = P.X; w.wz = w.gz = P.Z; w.vx = w.vz = 0; w.d = o.d; w.x = o.x }   // 순간 이동(도반 찾기·문 지나기)
+      else {
+        const sp = jump / el, k = sp > WALK_SPEED * 3.4 ? WALK_SPEED * 3.4 / sp : 1
+        w.vx = o.moving ? jx / el * k : 0; w.vz = o.moving ? jz / el * k : 0
+        w.gx = P.X; w.gz = P.Z
+      }
+      w.rx = P.X; w.rz = P.Z
+      w.v = Math.hypot(w.vx, w.vz)
       w.td = o.d; w.tx = o.x; w.seen = t
       w.learn = typeof o.learn === 'string' ? o.learn : null
       w.coop = typeof o.coop === 'string' ? o.coop : null
@@ -291,7 +303,8 @@ export class Together {
     label.addEventListener('contextmenu', e => e.preventDefault())
     this.layer.appendChild(label)
     const p = this.makePlayer(char, this.monk)
-    const w: Walker = { id: o.id, char, p, name, label, d: o.d, x: o.x, td: o.d, tx: o.x, v: 0, seen: performance.now(), clip: 'walk', bowAt: -1e9, greeted: -1e9, near: false, learn: typeof o.learn === 'string' ? o.learn : null, nearT: 0, walked: false,
+    const P0 = toWorld(o.d, o.x)
+    const w: Walker = { id: o.id, char, p, name, label, d: o.d, x: o.x, td: o.d, tx: o.x, v: 0, wx: P0.X, wz: P0.Z, gx: P0.X, gz: P0.Z, rx: P0.X, rz: P0.Z, vx: 0, vz: 0, seen: performance.now(), clip: 'walk', bowAt: -1e9, greeted: -1e9, near: false, learn: typeof o.learn === 'string' ? o.learn : null, nearT: 0, walked: false,
       sayEl, sayAt: -1e9, coop: typeof o.coop === 'string' ? o.coop : null, bond: !!o.bond, rect: null, inr: o.inr ?? null, trAt: 0 }
     if (w.bond) label.classList.add('bond')
     this.walkers.set(o.id, w)
@@ -353,14 +366,18 @@ export class Together {
     for (const w of this.walkers.values()) {
       // 받은 자리를 향해 부드럽게, 그 사이는 걷던 빠르기로 앞으로
       // v32.3 합장하는 동안은 멈춰 섬 · v35 받은 자리로는 계속 다가간다(덜 따라온 자리에 얼어붙지 않게)
-      if (w.p.clip !== 'hapjang' && w.p.clip !== 'hapf') w.td += w.v * dt
-      const prevD = w.d
-      w.d += (w.td - w.d) * Math.min(1, dt * 2.2)
-      w.x += (w.tx - w.x) * Math.min(1, dt * 2.2)
-      const sp = Math.abs(w.d - prevD) / Math.max(dt, 1e-3) / WALK_SPEED
-      const pw = toWorld(w.d, w.x), wy = this.yAt ? this.yAt(w.d, w.x, w.inr) : walkY(w.d)
+      // v44.2 실제 좌표로: 받은 자리를 향해 부드럽게, 그 사이(소식이 3초 넘게 없으면 멈춤)는 걷던 쪽·빠르기로
+      if (w.p.clip !== 'hapjang' && w.p.clip !== 'hapf' && performance.now() - w.seen < 3000) { w.gx += w.vx * dt; w.gz += w.vz * dt }
+      const ox = w.wx, oz = w.wz, kk = Math.min(1, dt * 2.6)
+      w.wx += (w.gx - w.wx) * kk; w.wz += (w.gz - w.wz) * kk
+      const mv = Math.hypot(w.wx - ox, w.wz - oz)
+      const sp = mv / Math.max(dt, 1e-3) / WALK_SPEED
+      if (mv > 1e-4) { const l = locate(w.wx, w.wz); w.d = l.d; w.x = l.x }
+      const wy = this.yAt ? this.yAt(w.d, w.x, w.inr) : walkY(w.d)
+      const pw = { X: w.wx, Z: w.wz }
       w.p.group.position.set(pw.X, wy, pw.Z)
-      w.p.group.rotation.y = -pw.f.th
+      // 걷는 쪽을 본다(서 있으면 길 방향)
+      w.p.group.rotation.y = w.v > 0.2 ? -Math.atan2(w.vx, -w.vz) : -toWorld(w.d, w.x).f.th
       w.p.update(dt, Math.min(2.2, sp))
       const dist = this.far(w.d, w.x, m.d, m.x)
       const o = 1 - Math.max(0, Math.min(1, (dist - (SHOW_M - 10)) / 10))
