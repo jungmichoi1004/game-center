@@ -20,8 +20,9 @@ export function shouldOfferMic() {
 export function openMicCheck(done: () => void) {
   const box = $('mic-check'), go = $('btn-mc-go') as HTMLButtonElement, later = $('btn-mc-later') as HTMLButtonElement
   const bar = $('mc-bar'), msg = $('mc-msg'), meter = $('mc-meter')
-  let stream: MediaStream | null = null, ac: AudioContext | null = null, raf = 0, heard = false
+  let stream: MediaStream | null = null, ac: AudioContext | null = null, raf = 0, heard = false, closed = false
   const finish = () => {
+    if (closed) return; closed = true
     cancelAnimationFrame(raf); stream?.getTracks().forEach(t => t.stop()); void ac?.close().catch(() => {})
     box.classList.add('hide'); go.onclick = null; later.onclick = null; done()
   }
@@ -31,6 +32,8 @@ export function openMicCheck(done: () => void) {
     go.onclick = start
   }
   const listen = (s: MediaStream) => {
+    // 허락 창이 떠 있는 동안 「나중에」를 눌렀으면 받은 마이크를 바로 끈다(빨간 마이크 표시가 남지 않게)
+    if (closed) { s.getTracks().forEach(t => t.stop()); return }
     stream = s
     meter.classList.remove('hide'); go.textContent = '들어가기'; go.onclick = finish
     msg.textContent = '「아—」 하고 말해 보세요 · 막대가 움직이면 잘 들려요'
@@ -53,6 +56,7 @@ export function openMicCheck(done: () => void) {
     // 아이폰: 소리 측정기는 누른 그 순간에 만들어 둔다
     try { ac ??= new (window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)() } catch { ac = null }
     get().then(s => { go.disabled = false; listen(s) }, e => {
+      if (closed) return
       reset()
       const k = micFailKind(e)
       msg.textContent = '마이크가 막혀 있어요 · 아래 안내대로 풀거나 「나중에」를 눌러요'
