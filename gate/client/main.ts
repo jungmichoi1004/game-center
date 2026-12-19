@@ -482,7 +482,7 @@ const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): �
 // · 왼쪽 아래(JOY_ZONE)를 누르면 조이스틱: 늘 보이는 원 가까이면 원이 그 자리에, 아니면 누른 자리로 원이 옮겨 온다
 // · 기울인 쪽으로 몸을 틀며 걷고(옆으로 많이 기울일수록 빨리 돎), 끝까지 기울이면 달리기, 아래로 당기면 제자리에서 뒤로 돎
 // · 그 밖의 곳(오른쪽)을 옆으로 끌면 몸만 돈다(예전과 같음). 두 손가락으로 같이 쓸 수 있다
-// · 톡 치면 점프(또는 다른 수행자를 누르면 인연 창) · 점프 단추 · 설정에서 「자동 걷기 단추」
+// · v42.1 톡: 땅·건물이면 그곳으로 걸어가기, 다른 수행자면 인연 창 · 점프는 점프 단추 · 설정에서 「자동 걷기 단추」
 const KNOB_MAX = 44, JOY_DEAD = 9, RUN_AT = 0.9
 const JOY_TURN = 2.3, JOY_STRAIGHT = 0.22, JOY_BACK = 2.35   // 돌기 빠르기(라디안/초) · 이 각도 안은 곧게 · 이보다 아래로 당기면 제자리 돌기
 const JOY_ZONE_X = 0.5, JOY_ZONE_Y = 0.4, JOY_GRAB = 72
@@ -538,9 +538,11 @@ stage.addEventListener('pointermove', e => {
   if (joy && e.pointerId === joy.id) {
     joy.kx = e.clientX - joy.ox; joy.ky = e.clientY - joy.oy
     joy.moved = Math.max(joy.moved, Math.hypot(e.clientX - joy.sx, e.clientY - joy.sy))
+    if (joy.moved > 10) world.stopGoal()
     knob(joy)
   } else if (look && e.pointerId === look.id) {
     look.moved = Math.max(look.moved, Math.hypot(e.clientX - look.sx, e.clientY - look.sy))
+    if (look.moved > 10) world.stopGoal()
     const f = deadTurn(e.clientX - look.ox)
     if (canDrive()) { world.yaw += (f - look.f) * TURN; if (f !== look.f) world.steered = true }
     look.f = f
@@ -554,7 +556,18 @@ const endDrag = (e: PointerEvent) => {
   if (t === joy) { joy = null; if (world && !autoWalk) { world.walking = false; world.running = false } } else look = null
   setWalkUi()
   // v35 다른 수행자를 톡 누르면 점프 대신 인연 창(「말 걸기」)
-  if (tap) { const hit = !race.on && world && gate.phase === 'idle' ? together?.hit(e.clientX, e.clientY) : null; if (hit) social.open(hit); else tryJump() }
+  // v42.1 톡: 다른 수행자면 인연 창, 땅·건물이면 그곳으로 걸어가기(점프는 점프 단추)
+  if (tap && world) {
+    const hit = !race.on && gate.phase === 'idle' ? together?.hit(e.clientX, e.clientY) : null
+    if (hit) { social.open(hit); return }
+    if (!canDrive()) return
+    const g = world.groundHit(e.clientX, e.clientY, window.innerWidth, window.innerHeight)
+    if (g && world.goTo(g.X, g.Z)) { showTapMark(e.clientX, e.clientY); setAuto(false) }
+  }
+}
+function showTapMark(x: number, y: number) {
+  const m = $('tap-mark'); m.style.left = `${x}px`; m.style.top = `${y}px`
+  m.classList.remove('go'); void m.offsetWidth; m.classList.add('go')
 }
 stage.addEventListener('pointerup', endDrag)
 stage.addEventListener('pointercancel', endDrag)
@@ -564,11 +577,14 @@ function setWalkUi() {
   if (!joy) { st.classList.remove('float', 'walk', 'run'); st.style.left = ''; st.style.top = ''; $('stick-knob').style.transform = '' }
 }
 $('btn-jump').addEventListener('pointerdown', e => { e.preventDefault(); tryJump(); hideHint() })
+$('btn-auto').addEventListener('pointerdown', () => world?.stopGoal())
 $('btn-auto').addEventListener('click', () => { setAuto(!autoWalk); hideHint() })
 /** v42 조이스틱·자동 걷기 → 걷기·달리기·몸 돌리기(매 장면) */
 function padDrive(dt: number) {
   if (!world) return
   const ok = canDrive()
+  document.body.classList.toggle('moving', !!world.walking)
+  if (world.goal && !joy) { if (ok && !look) world.driveGoal(dt); else if (!ok) world.stopGoal(); return }
   if (autoWalk && (world.arrived || gate.phase !== 'idle' || document.body.dataset.gate === 'finish')) setAuto(false)
   let straight = !joy
   if (joy) {
@@ -593,7 +609,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'h' && gate.phase === 'idle' && !learn.busy) $('btn-hapjang').click()
   else if (e.key === ' ') { tryJump(); e.preventDefault() }
   else if (e.key === 'v') $('btn-view').click()
-  else if (/^Arrow/.test(e.key) || e.key === 'Shift') { keys.add(e.key); e.preventDefault() }
+  else if (/^Arrow/.test(e.key) || e.key === 'Shift') { keys.add(e.key); world.stopGoal(); e.preventDefault() }
 })
 let keyWalk = false
 window.addEventListener('keyup', e => { keys.delete(e.key) })
