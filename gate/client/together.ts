@@ -411,7 +411,8 @@ export class Together {
   /** v28 가까이(r m 안) 있는 수행자들 */
   nearby(r = 8) {
     const m = this.me()
-    return [...this.walkers.values()].filter(w => this.far(w.d, w.x, m.d, m.x) < r).map(w => ({ id: w.id, name: w.name, char: w.char, d: w.d, learn: w.learn, coop: w.coop, bond: w.bond, clip: w.p.clip }))
+    // 가까운 사람부터(미리보기에서 먼 길벗이 말을 걸어 와 곧바로 「멀어져서 끝남」이 되던 일 막기)
+    return [...this.walkers.values()].map(w => ({ w, g: this.far(w.d, w.x, m.d, m.x) })).filter(o => o.g < r).sort((a, b) => a.g - b.g).map(o => o.w).map(w => ({ id: w.id, name: w.name, char: w.char, d: w.d, learn: w.learn, coop: w.coop, bond: w.bond, clip: w.p.clip }))
   }
   get demo() { return this.bots.length > 0 }
   /** v41 함께 보물 찾기: r m 안 길벗과 나를 이름순으로 줄 세운 내 차례(쪽지 나누기) */

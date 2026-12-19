@@ -1145,8 +1145,12 @@ export class World {
       const cost = dd + Math.abs(groundAt(a.X, a.Z) - g0) * 0.5
       if (cost < bd) { bd = cost; best = { X: a.X, Z: a.Z, H: Math.atan2(b.X - a.X, -(b.Z - a.Z)) } }
     }
-    for (const pa of this.land.paths) for (let i = 0; i + 1 < pa.pts.length; i++) consider(pa.pts[i], pa.pts[i + 1])
-    for (let d = D_MIN + 2; d < STOP_D - 4; d += 2) consider(toWorld(d, 0), toWorld(d + 1, 0))
+    // 길 꼭짓점 사이가 멀 수 있으므로 1.5m 마다 살핀다(꼭짓점만 보면 100m 넘게 멀리 옮겨지기도 함)
+    for (const pa of this.land.paths) for (let i = 0; i + 1 < pa.pts.length; i++) {
+      const a = pa.pts[i], b = pa.pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.X - a.X, b.Z - a.Z) / 1.5))
+      for (let k = 0; k < n; k++) consider({ X: a.X + (b.X - a.X) * k / n, Z: a.Z + (b.Z - a.Z) * k / n }, b)
+    }
+    for (let d = D_MIN + 2; d < STOP_D - 4; d += 1) consider(toWorld(d, 0), toWorld(d + 1, 0))
     if (!best) return false
     const b = best as { X: number; Z: number; H: number }
     this.goal = null; this.walking = false; this.running = false; this.speed = 0
