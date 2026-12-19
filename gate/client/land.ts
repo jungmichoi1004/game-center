@@ -54,6 +54,8 @@ export function buildLand(n: number): Land {
     const l = locate(X, Z)
     if (Math.abs(l.x) < rad + 9 && l.d > D_MIN + 4 && l.d < GATE_D + 80) return false
     if (l.d > RIVER.d0 - rad - 6 && l.d < RIVER.d1 + rad + 6 && Math.abs(l.x) < RIVER.half + rad + 4) return false
+    // v46.3 일주문 쪽 막힌 자리(걸어 들어갈 수 없음)에 곳이 걸치면 그 곳 마당·문으로 가는 길이 막힌다(1세계 절 마당)
+    if (rad > 0 && Math.abs(l.x) - rad < 34 && (l.d + rad > LAND_D1 - 3 || l.d - rad < LAND_D0 - 27)) return false
     return true
   }
   const pois: Poi[] = []
@@ -120,10 +122,11 @@ export function buildLand(n: number): Land {
     switch (p.kind) {
       case 'temple':
         BIG(p, 'hall', 0, -12, 0, pick('hall', used.hall++), 22, 15, 10)
-        BIG(p, 'hall', -15, 5, Math.PI / 2, pick('hall2', used.hall2++), 17, 13, 7)
-        BIG(p, 'house', 15, 5, -Math.PI / 2, pick('lodge', used.lodge++), 18, 13, 6); blds[blds.length - 1].tiled = true
+        // v46.3 곁채 둘은 마당 쪽을 보게(예전엔 바깥을 봐서 마당에서 문이 안 보였다), 마당·탑 둘레를 넓혀 길이 사천왕문 옆으로 들어와 대웅전 문 앞까지 닿게
+        BIG(p, 'hall', -18, 5, -Math.PI / 2, pick('hall2', used.hall2++), 17, 13, 7)
+        BIG(p, 'house', 18, 5, Math.PI / 2, pick('lodge', used.lodge++), 18, 13, 6); blds[blds.length - 1].tiled = true
         B(p, 'pavilion', -8, 17, 0, 5, 5, 6, false, '범종각')
-        B(p, 'pagoda', 0, 3, 0, 3, 3, 7, false, '석탑')
+        B(p, 'pagoda', 0, 6, 0, 3, 3, 7, false, '석탑')
         B(p, 'gatehouse', 0, 24, 0, 8, 4, 6, false, '사천왕문')
         break
       case 'village': {
@@ -139,11 +142,11 @@ export function buildLand(n: number): Land {
         break
       }
       case 'market':
-        for (let i = 0; i < 6; i++) B(p, 'stall', (i % 3 - 1) * 6, i < 3 ? -4 : 4, i < 3 ? 0 : Math.PI, 4, 3, 3, false, '')
+        for (let i = 0; i < 6; i++) B(p, 'stall', (i % 3 - 1) * 6, i < 3 ? -6 : 6, i < 3 ? 0 : Math.PI, 4, 3, 3, false, '')
         break
       case 'pavilion': B(p, 'pavilion', 0, 0, r(0, 3), 6, 6, 6.5, false, p.name); break
       case 'tower': BIG(p, 'tower', 0, 0, r(0, 3), p.name, 17, 13, 12); break
-      case 'hermit': BIG(p, 'house', 0, 0, r(0, 3), p.name, 17, 13, 6); BIG(p, 'cave', r(-3, 3), -16, r(-0.3, 0.3), pick('cave', used.cave++), 18, 14, 7.5); break
+      case 'hermit': BIG(p, 'house', 0, 0, r(0, 3), p.name, 17, 13, 6); BIG(p, 'cave', r(-3, 3), -27, r(-0.3, 0.3), pick('cave', used.cave++), 18, 14, 7.5); break
       case 'grove': if (R() < 0.6) BIG(p, 'cave', r(-3, 3), r(-3, 3), r(0, 6.3), pick('cave', used.cave++), 18, 14, 7.5); break
       case 'shrine': BIG(p, 'hall', 0, 0, r(0, 3), p.name, 17, 13, 7); break
       default: break
@@ -295,20 +298,35 @@ function routeAround(path: LandPath, blds: Bld[], ponds: Pond[]): LandPath {
   }
   pts.push({ ...path.pts[path.pts.length - 1] })
   const hit = (p: P2) => hitAt(p.X, p.Z, path.w, blds, ponds)
-  // 양 끝: 들어가는 건물 안에서 끝나면 문 앞까지만(문 앞에서 그 건물 쪽 걸린 점들은 잘라 냄)
-  for (const end of [1, 0]) {
-    if (!pts.length) break
-    const last = end ? pts[pts.length - 1] : pts[0], h = hit(last)
-    if (!h) continue
-    // 끝이 건물·연못 안: 걸린 점들을 잘라 내고(가장자리에서 끝남), 들어가는 건물이면 문 앞까지
-    if (end) { while (pts.length > 2 && hit(pts[pts.length - 1])) pts.pop() }
-    else { while (pts.length > 2 && hit(pts[0])) pts.shift() }
-    const b = h as Bld
-    if ('enter' in h && b.enter) {
-      const door = bldWorld(b, 0, b.dp / 2 + path.w / 2 + 1.4)
-      if (!hit(door)) { if (end) pts.push(door); else pts.unshift(door) }
+  // 양 끝: 건물 가까이(박히거나 옆·뒤에서) 끝나면 그 건물 앞(문 쪽 +lz)까지 돌아서 간다.
+  // v46.3 예전엔 벽에서 잘라 문 점을 곧게 이어 붙여서, 옆·뒤로 온 길은 벽 앞에서 막히고 문이 안 보였다
+  const fixEnds = () => {
+    for (const end of [1, 0]) {
+      if (pts.length < 2) break
+      const last = end ? pts[pts.length - 1] : pts[0]
+      let b: Bld | null = null, best = Infinity
+      for (const o of blds) {
+        if (o.kind === 'pavilion') continue
+        const { lx, lz } = bldLocal(o, last.X, last.Z)
+        const ex = Math.max(0, Math.abs(lx) - o.w / 2), ez = Math.max(0, Math.abs(lz) - o.dp / 2), d = Math.hypot(ex, ez)
+        if (d < path.w / 2 + 4 && d < best) { best = d; b = o }
+      }
+      const h = hit(last)
+      if (b && !b.enter && !h) b = null   // 구경만 하는 탑·가게 곁에서 끝나는 길은 그대로
+      if (!b && !h) continue
+      if (h) { if (end) { while (pts.length > 2 && hit(pts[pts.length - 1])) pts.pop() } else { while (pts.length > 2 && hit(pts[0])) pts.shift() } }
+      if (!b) continue
+      const front = bldWorld(b, 0, b.dp / 2 + path.w / 2 + 1.4)
+      if (hit(front)) continue
+      const from = end ? pts[pts.length - 1] : pts[0]
+      const { lx, lz } = bldLocal(b, from.X, from.Z)
+      if (Math.abs(lx) < 1.5 && lz > b.dp / 2) { if (end) pts.push(front); else pts.unshift(front); continue }
+      const way = astar(from, front, hit)
+      if (!way) continue
+      if (end) pts.push(...way.slice(1)); else pts.unshift(...way.slice(1).reverse())
     }
   }
+  fixEnds()
   // (문 앞 점까지 다시 촘촘하게)
   { const d: P2[] = []; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.X - a.X, b.Z - a.Z) / 1.5)); for (let k = 0; k < n; k++) d.push({ X: a.X + (b.X - a.X) * k / n, Z: a.Z + (b.Z - a.Z) * k / n }) } d.push(pts[pts.length - 1]); pts = d }
   // 가운데 걸린 구간: 그 앞뒤 빈 점 사이를 1.5m 칸 길찾기(A*)로 돌아간다. 못 찾으면 그 구간에서 길을 끊는다
@@ -326,6 +344,8 @@ function routeAround(path: LandPath, blds: Bld[], ponds: Pond[]): LandPath {
   if (outPts.length) pieces.push(outPts)
   pts = pieces.sort((x, y) => y.length - x.length)[0] ?? []   // 끊기면 가장 긴 토막만
   if (pts.length < 2) return { ...path, pts: [] }
+  // 끊긴 토막 끝이 건물 옆·뒤에 남으면 그 건물 앞으로 다시 돌려 준다(v46.3)
+  fixEnds()
   // 비켜 간 자리를 부드럽게(부드럽게 한 점이 다시 걸리면 그대로 둠)
   for (let pass = 0; pass < 3; pass++) for (let i = 1; i < pts.length - 1; i++) {
     const q = { X: (pts[i - 1].X + pts[i].X * 2 + pts[i + 1].X) / 4, Z: (pts[i - 1].Z + pts[i].Z * 2 + pts[i + 1].Z) / 4 }
