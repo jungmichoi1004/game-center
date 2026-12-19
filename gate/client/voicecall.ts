@@ -68,10 +68,17 @@ export interface VoiceEvents {
 /** 말소리용 마이크(울림·잡음 줄이기·음량 고르게, 일상토크 'clean' 과 같음) */
 // v45.4 함께성장 일상토크처럼 가장 단순한 조건({ audio: true })을 먼저 묻는다(아이폰은 이 조건이 가장 잘 된다).
 //  울림 줄이기·잡음 줄이기는 브라우저가 목소리 통화에서 기본으로 켜 둔다. 받은 뒤 되는 만큼 더 건다.
+// v46 아이폰(웹킷 버그 179363): 마이크를 다시 받으면 먼저 받은 마이크가 꺼진다 → 켜져 있는 마이크가 있으면 그것을 같이 쓴다
+let held: MediaStream | null = null
+const live = (s: MediaStream | null) => !!s && s.getAudioTracks().some(t => t.readyState === 'live')
+/** 지금 목소리 방이 쓰고 있는 마이크(미리 받은 마이크를 2분 뒤 끌 때 이것은 끄지 않는다) */
+let inUse: MediaStream | null = null
 function getMic(): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(Object.assign(new Error('no_media'), { name: 'NoMedia' }))
+  if (live(held)) return Promise.resolve(held!)
   const p = navigator.mediaDevices.getUserMedia({ audio: true })
   return p.then(s => {
+    held = s
     const tr = s.getAudioTracks()[0]
     void tr?.applyConstraints?.({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }).catch(() => {})
     return s
@@ -93,13 +100,13 @@ export function primeMic() {
     const t = setTimeout(off, 25e3); void p.then(() => { clearTimeout(t); off() }, () => { clearTimeout(t); off() })
   }
   p.catch(e => { lastMicError = e; if (primed?.p === p) primed = null })
-  setTimeout(() => { if (primed?.p === p) { primed = null; void p.then(s => s.getTracks().forEach(t => t.stop()), () => {}) } }, 120e3)
+  setTimeout(() => { if (primed?.p === p) { primed = null; void p.then(s => { if (s !== inUse) s.getTracks().forEach(t => t.stop()) }, () => {}) } }, 120e3)
 }
 /** 이 게임의 마이크 허락 상태(브라우저가 알려 주면): granted·prompt·denied */
 export let micPerm: string = 'unknown'
 void navigator.permissions?.query({ name: 'microphone' as PermissionName }).then(st => { micPerm = st.state; st.onchange = () => { micPerm = st.state } }, () => {})
 /** 상대가 싫다고 하면 미리 받은 마이크를 끈다 */
-export function dropPrimed() { const p = takePrimed(); void p?.then(s => s.getTracks().forEach(t => t.stop()), () => {}) }
+export function dropPrimed() { const p = takePrimed(); void p?.then(s => { if (s !== inUse) s.getTracks().forEach(t => t.stop()) }, () => {}) }
 export function takePrimed() { const p = primed?.p; primed = null; return p }
 
 export class VoiceRoom {
@@ -170,7 +177,7 @@ export class VoiceRoom {
     void this.poll()
   }
   private useStream(stream: MediaStream) {
-    this.rawStream = stream
+    this.rawStream = stream; inUse = stream
     const track = stream.getAudioTracks()[0]
     try { track.contentHint = 'speech' } catch { /* 무시 */ }
     track.enabled = this.micOn
@@ -406,7 +413,7 @@ export class VoiceRoom {
     window.removeEventListener('online', this.wake)
     document.removeEventListener('visibilitychange', this.wake)
     window.removeEventListener('pointerdown', this.touchResume)
-    this.rawStream?.getTracks().forEach(t => t.stop()); this.mic = undefined
+    if (inUse === this.rawStream) inUse = null; this.rawStream?.getTracks().forEach(t => t.stop()); this.mic = undefined
     this.tx?.close(); this.clearRx()
     if (tell) await this.send({ op: 'leave' }).catch(() => {})
   }

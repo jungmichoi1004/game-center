@@ -15,7 +15,8 @@ interface Line { pts: P[]; cum: number[]; a: string; b: string; road: boolean }
 export interface Arm { name: string; m: number; dir: number }
 export interface Sign { X: number; Z: number; jX: number; jZ: number; y: number; arms: Arm[]; cell: number; h: number; w: number }
 
-const CELL_OF = [0, 1, 2, 3, 4, 5, 6, 7, 5, 7]   // 세계 → 그림 칸
+// v46 혜화 님: 1세계 나무 기둥 이정표가 좋다 → 모든 세계 같은 모양(판 두 장, 판마다 한 곳)
+const CELL_OF = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]   // 세계 → 그림 칸
 const SIGN_H = 5.6
 
 function mkLine(pts: P[], a: string, b: string, road = false): Line {
@@ -133,6 +134,24 @@ export function findSigns(L: Land, roadD: [number, number]): Sign[] {
   return signs
 }
 
+const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']
+const ARROW_A = ARROWS.map((_, i) => i * Math.PI / 4)
+/** 판에 적을 두 곳: 같은 곳은 가까운 한 번만, 바로 뒤(지나온 쪽)는 빼고, 앞쪽에 가까운 순 */
+export function pickArms(s: Sign, H: number) {
+  const best = new Map<string, Arm>()
+  for (const a of s.arms) { const o = best.get(a.name); if (!o || a.m < o.m) best.set(a.name, a) }
+  const all = [...best.values()].map(a => ({ a, r: Math.atan2(Math.sin(a.dir - H), Math.cos(a.dir - H)) }))
+  let c = all.filter(q => Math.abs(q.r) < Math.PI * 0.78)
+  if (c.length < 2) c = all
+  if (!c.length) return []
+  c.sort((x, y) => Math.abs(x.r) - Math.abs(y.r))
+  // 두 번째는 첫째와 방향이 다른 곳을 고른다
+  const out = c.slice(0, 1)
+  const second = c.slice(1).find(q => Math.abs(Math.atan2(Math.sin(q.r - out[0].r), Math.cos(q.r - out[0].r))) > 0.5) ?? c[1]
+  if (second) out.push(second)
+  return out.map(q => ({ a: q.a, r: Math.round(q.r / (Math.PI / 4)) * (Math.PI / 4) }))
+}
+
 /** 이정표 그리기: 기둥(묶음) + 가까운 이정표 글(캔버스) */
 export class Signs {
   readonly list: Sign[]
@@ -171,40 +190,57 @@ export class Signs {
       const o = near[k]; if (!o) { p.mesh.visible = false; p.idx = -1; return }
       const s = this.list[o.i]
       // 화살표 방향: 내가 보는 쪽 기준(15° 단위로 고정해 너무 자주 다시 그리지 않게)
-      const rel = s.arms.map(a => Math.round(Math.atan2(Math.sin(a.dir - H), Math.cos(a.dir - H)) / (Math.PI / 12)) * (Math.PI / 12))
-      const key = `${o.i}:${rel.map(r => r.toFixed(2)).join(',')}`
-      if (key !== p.key) { p.key = key; this.draw(p.cv, s, rel); p.tex.needsUpdate = true }
+      const pick = pickArms(s, H)
+      const key = `${o.i}:${pick.map(q => q.a.name + q.r).join(',')}`
+      if (key !== p.key) { p.key = key; this.draw(p.cv, s, pick); p.tex.needsUpdate = true }
       p.mesh.visible = true
       p.mesh.position.set(s.X + nx * 0.04, s.y - 0.1, s.Z + nz * 0.04)
       p.mesh.rotation.set(0, th, 0); p.mesh.scale.set(s.w, s.h, 1)
     })
   }
-  private draw(cv: HTMLCanvasElement, s: Sign, rel: number[]) {
+  /** 판 두 장에 한 곳씩: 오른쪽을 가리키는 판엔 오른쪽 길, 왼쪽 판엔 왼쪽 길. 화살표는 8방향(앞 ↑) */
+  private draw(cv: HTMLCanvasElement, s: Sign, pick: { a: Arm; r: number }[]) {
     const g = cv.getContext('2d')!, W = cv.width, Hh = cv.height
     g.clearRect(0, 0, W, Hh)
     const boards = ART.cells[s.cell].boards
-    const per = Math.ceil(s.arms.length / Math.max(1, boards.length))
-    let ai = 0
-    for (const b of boards) {
-      const x0 = b.x0 * W, x1 = b.x1 * W, y0 = b.y0 * Hh, y1 = b.y1 * Hh, bh = y1 - y0
-      const lines = s.arms.slice(ai, ai + per).map((a, j) => ({ a, r: rel[ai + j] })); ai += per
-      if (!lines.length) continue
-      const lh = bh / lines.length
-      lines.forEach(({ a, r }, j) => {
-        const cy = y0 + lh * (j + 0.5), fs = Math.min(lh * 0.72, 60)
-        const ax = x0 + 12 + fs * 0.55
-        // 화살표(위 = 앞)
-        g.save(); g.translate(ax, cy); g.rotate(r); g.fillStyle = '#b3261e'
-        g.beginPath(); const k = fs * 0.5; g.moveTo(0, -k); g.lineTo(k * 0.8, k * 0.05); g.lineTo(k * 0.28, k * 0.05); g.lineTo(k * 0.28, k); g.lineTo(-k * 0.28, k); g.lineTo(-k * 0.28, k * 0.05); g.lineTo(-k * 0.8, k * 0.05); g.closePath(); g.fill(); g.restore()
-        const m = a.m < 1000 ? `${Math.round(a.m / 10) * 10}m` : `${(a.m / 1000).toFixed(1)}km`
-        let size = fs
-        const tx = ax + fs * 0.7, room = x1 - tx - 10
-        g.fillStyle = '#2e1c0c'; g.textBaseline = 'middle'
-        const text = `${a.name} ${m}`
-        for (; size > 16; size -= 2) { g.font = `900 ${size}px "Apple SD Gothic Neo","Noto Sans KR",sans-serif`; if (g.measureText(text).width <= room) break }
-        g.fillText(text, tx, cy + 1)
-      })
-    }
+    const R = boards.findIndex(b => b.dir > 0), Lb = boards.findIndex(b => b.dir < 0)
+    // 오른쪽으로 더 가는 곳 → 오른쪽 판
+    const sorted = [...pick].sort((x, y) => y.r - x.r)
+    const slots: ({ a: Arm; r: number } | undefined)[] = boards.map(() => undefined)
+    if (sorted.length === 1) slots[sorted[0].r < 0 && Lb >= 0 ? Lb : (R >= 0 ? R : 0)] = sorted[0]
+    else { slots[R >= 0 ? R : 0] = sorted[0]; slots[Lb >= 0 ? Lb : 1] = sorted[1] }
+    boards.forEach((b, bi) => {
+      const q = slots[bi]; if (!q) return
+      const x0 = b.x0 * W, x1 = b.x1 * W, y0 = b.y0 * Hh, y1 = b.y1 * Hh, bh = y1 - y0, cy = (y0 + y1) / 2
+      // 판의 뾰족한 끝 쪽 15%는 비운다
+      const tip = (x1 - x0) * 0.15, lx = b.dir > 0 ? x0 + 14 : x0 + tip, rx = b.dir > 0 ? x1 - tip : x1 - 14
+      const glyph = ARROWS[((Math.round(q.r / (Math.PI / 4)) % 8) + 8) % 8]
+      const dist = q.a.m < 1000 ? `${Math.round(q.a.m / 10) * 10}m` : `${(q.a.m / 1000).toFixed(1)}km`
+      const font = (px: number) => `900 ${px}px "Apple SD Gothic Neo","Noto Sans KR",sans-serif`
+      g.textBaseline = 'middle'; g.lineJoin = 'round'
+      // 나무에 인두로 새긴 글씨처럼: 아래 밝은 결 + 짙은 밤색
+      const ink = (t: string, px: number, X: number, Y: number, col: string) => { g.font = font(px); g.fillStyle = 'rgba(255,238,200,.55)'; g.fillText(t, X + 1, Y + 2.5); g.fillStyle = col; g.fillText(t, X, Y); return g.measureText(t).width }
+      const wOf = (t: string, px: number) => { g.font = font(px); return g.measureText(t).width }
+      // 한 줄(이름 + 거리)이 크게 들어가면 한 줄, 아니면 이름 위 · 거리 아래 두 줄
+      const cr = bh * 0.3
+      let fs = Math.min(bh * 0.6, 74)
+      const one = () => cr * 2 + 8 + wOf(q.a.name, fs) + 10 + wOf(dist, fs * 0.62)
+      while (fs > 44 && one() > rx - lx) fs -= 2
+      const twoLine = one() > rx - lx
+      let ns = fs
+      if (twoLine) { ns = Math.min(bh * 0.5, 64); while (ns > 20 && cr * 2 + 8 + wOf(q.a.name, ns) > rx - lx) ns -= 2 }
+      const w = twoLine ? cr * 2 + 8 + Math.max(wOf(q.a.name, ns), wOf(dist, ns * 0.6)) : one()
+      let x = lx + Math.max(0, (rx - lx - w) / 2)
+      // 화살표 동그라미
+      // 화살표: 판에 새긴 굵은 화살(8방향)
+      g.save(); g.translate(x + cr, cy); g.rotate(ARROW_A[ARROWS.indexOf(glyph)])
+      const k = cr * 0.95
+      const arrow = () => { g.beginPath(); g.moveTo(0, -k); g.lineTo(k * 0.78, -k * 0.05); g.lineTo(k * 0.3, -k * 0.05); g.lineTo(k * 0.3, k); g.lineTo(-k * 0.3, k); g.lineTo(-k * 0.3, -k * 0.05); g.lineTo(-k * 0.78, -k * 0.05); g.closePath() }
+      g.translate(1, 2.5); arrow(); g.fillStyle = 'rgba(255,238,200,.55)'; g.fill(); g.translate(-1, -2.5); arrow(); g.fillStyle = '#8a1f12'; g.fill(); g.restore()
+      x += cr * 2 + 8
+      if (!twoLine) { const nw = ink(q.a.name, fs, x, cy + 2, '#3a2010'); ink(dist, fs * 0.62, x + nw + 10, cy + 4, '#6b3a18') }
+      else { ink(q.a.name, ns, x, cy - bh * 0.17, '#3a2010'); ink(dist, ns * 0.6, x, cy + bh * 0.27, '#6b3a18') }
+    })
   }
   setVisible(v: boolean) { for (const m of this.batch?.meshes ?? []) m.visible = v; if (!v) for (const p of this.pool) p.mesh.visible = false }
 }

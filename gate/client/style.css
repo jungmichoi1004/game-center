@@ -966,3 +966,39 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 #minimap[data-turn="left"] #mm-turn, #minimap[data-turn="right"] #mm-turn { background:#c98a00; }
 #mm-dist { left:0; transform:none; }
 #mm-turn { left:0; transform:none; }
+
+/* ── v46 화면 단추 A 「오른손 부채꼴」 ──
+   모든 둥근 단추를 한 모양으로: 짙은 갈색 반투명 유리 + 밝은 테, 그림 아래 이름.
+   위: 장소 막대 + 캡슐(연꽃·보물·설정) · 그 아래 도반. 오른쪽 아래: 큰 합장 둘레로 점프·쉬기·내 눈으로. */
+:root { --btn:rgba(40,30,22,.55); --btn-line:rgba(255,240,210,.6); }
+.cbtn { background:var(--btn); border:1.5px solid var(--btn-line); }
+#capsule { display:flex; align-items:center; gap:2px; border-radius:24px; padding:0 4px 0 6px; }
+#capsule > button { background:none; border:0; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; height:46px; min-width:44px; }
+#capsule #tr-chip { position:static; padding:0 8px 0 4px; }
+#capsule #tr-chip.hide { display:none; }
+#capsule #lotus-chip { padding:0 8px; }
+#capsule #btn-settings { width:44px; border-radius:50%; }
+#capsule #btn-settings svg { width:24px; height:24px; }
+#map-chip { display:none !important; }
+#find-chip.cbtn { position:absolute; right:14px; top:calc(max(10px, env(safe-area-inset-top)) + 66px); width:52px; height:52px; margin:0; padding:0; font:inherit; color:#fff8ea; }
+#find-chip.cbtn.hide { display:none; }
+#find-chip.cbtn svg { width:24px; height:24px; }
+#find-chip.cbtn span { font-size:12px; margin-top:3px; }
+/* 오른쪽 아래 부채꼴: 합장(크게) 중심 */
+#controls { background:none; }
+#controls .cbtn { position:absolute; margin:0; }
+#controls #btn-hapjang { right:16px; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 36px); width:86px; height:86px;
+  background:radial-gradient(circle at 50% 35%, rgba(196,134,62,.92), rgba(128,78,30,.92)); border:2px solid rgba(255,232,180,.9); box-shadow:0 6px 22px rgba(60,35,10,.45); }
+#controls #btn-hapjang svg { width:36px; height:36px; }
+#controls .cbtn.mini, #controls #btn-jump { width:58px; height:58px; }
+#controls .cbtn.mini svg, #controls #btn-jump svg { width:25px; height:25px; }
+#controls .cbtn.mini span, #controls #btn-jump span { font-size:12.5px; margin-top:4px; }
+#controls #btn-jump { right:122px; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 52px); }
+#controls #btn-rest { right:104px; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 142px); }
+#controls #btn-view { right:30px; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 164px); }
+#controls #btn-people { right:30px; bottom:calc(max(18px, env(safe-area-inset-bottom)) + 246px); }
+/* 왼쪽: 자동 걷기는 조이스틱 오른쪽 위에 작게 */
+#btn-auto { left:max(118px, calc(env(safe-area-inset-left) + 98px)); bottom:calc(max(18px, env(safe-area-inset-bottom)) + 130px); width:48px; height:48px; }
+#btn-auto span { font-size:12px; }
+/* 숨 고르기 칩은 위로(부채꼴과 겹치지 않게) */
+#sit-chip { top:calc(max(12px, env(safe-area-inset-top)) + 74px); bottom:auto; }

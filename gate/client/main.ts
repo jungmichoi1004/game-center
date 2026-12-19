@@ -216,6 +216,13 @@ const selfie = setupSelfie()
 $('btn-selfie').addEventListener('click', () => { unlockSound(); selfie.open({ enter: () => { if (loaded) void beginJourney() }, char: pickedChar().id }) })
 let unlocking: Promise<unknown> | null = null
 /** 터치 이벤트 안에서 바로 호출(아이폰 소리·음성 허용) */
+// v46 설정 「마이크 점검」: 언제든 허락 창·소리 막대로 마이크를 확인
+$('btn-miccheck').addEventListener('click', () => openMicCheck(() => {}))
+// v46 목소리 대화 중에는 게임 소리를 멈추고(아이폰 무음 버그 피하기), 끝나면 다시
+window.addEventListener('gow-voice', ev => {
+  const on = (ev as CustomEvent<boolean>).detail
+  if (on) { voice.stop(); void sound?.ctx?.suspend().catch(() => {}) } else void sound?.ctx?.resume().catch(() => {})
+})
 function unlockSound() {
   if (!loaded || unlocking) return
   sound ??= new Sound(loaded.sounds)

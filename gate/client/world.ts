@@ -1287,7 +1287,8 @@ export class World {
     const g1 = groundAt(X, Z)
     if (g1 - g0 > len * 0.85 + 0.03 || g0 - g1 > len * 1.6 + 0.05) {
       // v45 그려진 길 위는 가팔라도 걸어 오르내린다(길이 있는데 못 가는 일 없게)
-      if (landPathDist(X, Z) < 0.4 && Math.abs(g1 - g0) < len * 4 + 0.3) return true
+      // v46 혜화 님 「교차로인데 앞으로 못 간다」: 길 위·길 둘레 1.2m 안은 비탈이 얼마든 걸어 오르내린다(땅 높이가 갑자기 바뀌는 길 이음매에서 막히던 곳들)
+      if (landPathDist(X, Z) < 1.2) return true
       return false
     }
     return true

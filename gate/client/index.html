@@ -93,12 +93,16 @@
       <div class="row1"><span id="place">숲길 입구</span><span id="dist"></span></div>
       <div id="progress"><div id="progress-bar"></div></div>
     </div>
-    <button id="lotus-chip" class="glass" data-icon="lotus" aria-label="수행 주머니 열기"><span id="lotus-n">0</span></button>
-    <button id="btn-settings" class="glass round" data-icon="gear" aria-label="설정"></button>
+    <!-- v46 A 오른손 부채꼴: 연꽃·보물·설정을 캡슐 하나로 -->
+    <div id="capsule" class="glass">
+      <button id="lotus-chip" data-icon="lotus" aria-label="수행 주머니 열기"><span id="lotus-n">0</span></button>
+      <button id="tr-chip" class="hide" aria-label="보물 찾기"><i></i><span id="tr-n">0</span></button>
+      <button id="btn-settings" class="round" data-icon="gear" aria-label="설정"></button>
+    </div>
   </header>
-  <button id="tr-chip" class="glass hide" aria-label="보물 찾기"><i></i><span id="tr-n">0</span></button>
-  <button id="map-chip" class="glass hide" aria-label="이 땅 지도">지도</button>
-  <button id="find-chip" class="glass hide" aria-label="도반 찾기: 도반이 어느 세계에 있는지 보고 옮겨 가기">도반 찾기</button>
+  <!-- v46 「지도」 단추는 없앴다(왼쪽 위 작은 지도를 누르면 큰 지도). 코드가 부르는 자리만 남겨 둔다 -->
+  <button id="map-chip" class="hide" aria-hidden="true" tabindex="-1">지도</button>
+  <button id="find-chip" class="cbtn mini hide" data-icon="friends" aria-label="도반 찾기: 도반이 어느 세계에 있는지 보고 옮겨 가기"><span>도반</span></button>
   <div id="landmap" class="hide" role="dialog" aria-label="이 땅 지도">
     <div class="lm-card">
       <div class="lm-head"><b id="lm-title">이 땅 지도</b><button id="lm-in" aria-label="크게">＋</button><button id="lm-out" aria-label="작게">－</button><button id="lm-me" aria-label="내 위치">📍</button><button id="lm-close" aria-label="닫기">닫기</button></div>
@@ -574,6 +578,7 @@
     <div class="row sub"><label>계절</label><span class="help-s">자동 = 지금 계절</span></div>
     <div id="pick-season" class="pickrow"><button data-v="auto">자동</button><button data-v="spring">봄</button><button data-v="summer">여름</button><button data-v="autumn">가을</button><button data-v="winter">겨울</button></div>
     <label class="row toggle" for="opt-voice"><span>도인 목소리(물음·풀이 읽어 주기)</span><input id="opt-voice" type="checkbox" checked></label>
+    <button id="btn-miccheck" class="ghost wide" style="margin:6px 0">🎙 마이크 점검(내 목소리가 잡히는지 보기)</button>
     <label class="row toggle" for="opt-kidtalk"><span>대화는 인사말만 쓰기(어린이 안전)</span><input id="opt-kidtalk" type="checkbox"></label>
     <div class="row sub"><label>몸 돌리는 빠르기</label><span class="help-s">조이스틱·화면 끌기</span></div>
     <div id="pick-turn" class="pickrow"><button data-v="0.45">아주 천천히</button><button data-v="0.65">천천히</button><button data-v="1">보통</button><button data-v="1.4">빠르게</button></div>

@@ -72,6 +72,7 @@ export class Voice {
    *  v22: 다 읽으면 끝나는 Promise 를 돌려준다 → 다음 말을 정해진 시간이 아니라 읽기가 끝난 뒤에 시작(겹침·끊김 방지).
    *  끝 신호가 안 오는 기기를 위해 글 길이로 잡은 시간이 지나면 끝난 것으로 본다 */
   say(text: string, force = false, who: Who = this.who): Promise<void> {
+    if (typeof document !== 'undefined' && document.body.classList.contains('voicing')) return Promise.resolve()   // v46 목소리 대화 중에는 읽어 주지 않는다
     this.last = text; this.lastWho = who
     if (!this.synth || (!this.on && !force) || !text.trim() || (!this.ko && this.synth.getVoices().length > 0)) return Promise.resolve()
     const synth = this.synth

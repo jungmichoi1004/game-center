@@ -337,6 +337,8 @@ export class Talk {
     if (tell) this.o.toast('목소리를 껐어요 · 인사말로 이어서 이야기할 수 있어요', 2400)
   }
   private voiceUi(on: boolean) {
+    // v46 아이폰(웹킷) 버그: 게임 소리(Web Audio)·도인 목소리가 켜져 있으면 음성 통화가 무음이 될 수 있다 → 목소리 대화 동안 게임 소리를 멈춘다
+    document.body.classList.toggle('voicing', on); window.dispatchEvent(new CustomEvent('gow-voice', { detail: on }))
     $('talk').classList.toggle('voice', on); $('talk').classList.remove('chips')
     $('talk-voice').classList.toggle('hide', !on)
     this.syncVoiceBtn()
