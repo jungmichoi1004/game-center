@@ -32,6 +32,7 @@ import { Social } from './social'
 import { Talk } from './talk'
 import { keepAwake } from './wake'
 import { setMicReload } from './michelp'
+import { shouldOfferMic, openMicCheck } from './miccheck'
 import { setupTree } from './tree'
 import { setupGarden } from './garden'
 import { setupDaily } from './daily'
@@ -205,8 +206,10 @@ $('btn-start').addEventListener('click', () => {
   if (!loaded) return
   unlockSound()
   // v33 처음 들어갈 때 한 번: 아바타와 기념사진을 권한다(건너뛰기 = 닫기 ✕ → 다시 「여행 시작」)
-  if (shouldOfferSelfie()) { selfie.open({ enter: () => void beginJourney(), char: pickedChar().id }); return }
-  void beginJourney()
+  const go = () => { if (shouldOfferSelfie()) { selfie.open({ enter: () => void beginJourney(), char: pickedChar().id }); return } void beginJourney() }
+  // v45.6 들어가기 전에 마이크 먼저(일상토크 입장 화면처럼)
+  if (shouldOfferMic()) { openMicCheck(go); return }
+  go()
 })
 // v33 아바타 기념사진(타이틀의 「기념사진」에서 언제든)
 const selfie = setupSelfie()

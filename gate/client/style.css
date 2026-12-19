@@ -944,4 +944,10 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 #btn-mh-alt.hide { display:none; }
 #mic-wait { z-index:61; }
 #mic-wait .mw-card { text-align:center; border-radius:20px; max-width:360px; }
-#mic-wait .mw-ic { font-size:44px; }
+#mic-wait .mw-ic, #mic-check .mw-ic { font-size:44px; line-height:1.1; }
+#mic-check { z-index:58; }
+#mic-check .mc-meter { height:14px; border-radius:7px; background:rgba(120,90,50,.18); overflow:hidden; margin:6px 0 4px; }
+#mic-check .mc-meter.hide { display:none; }
+#mic-check #mc-bar { display:block; height:100%; width:0; background:linear-gradient(90deg,#7bc47f,#2f9a4a); transition:width .08s; }
+#mic-check .mc-msg { font-size:14px; color:#6a4c22; margin:6px 0 10px; font-weight:700; }
+#mic-check button { width:100%; margin-top:8px; min-height:46px; }
