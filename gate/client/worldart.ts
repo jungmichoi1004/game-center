@@ -66,3 +66,9 @@ export function loadProps(n: number): Promise<{ img: HTMLImageElement; uv: numbe
   if (!uv) return Promise.resolve(null)
   return img(`prop${n}.webp`).then(im => ({ img: im, uv })).catch(() => null)
 }
+/** v47.5 동굴 언덕 바위(caverock.webp · propart.json "rock") */
+export function loadCaveRock(): Promise<{ img: HTMLImageElement; uv: number[][] } | null> {
+  const uv = (propMeta as unknown as Record<string, number[][]>).rock
+  if (!uv) return Promise.resolve(null)
+  return img('caverock.webp').then(im => ({ img: im, uv })).catch(() => null)
+}

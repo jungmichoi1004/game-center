@@ -21,7 +21,7 @@ import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
 import { Treasures } from './treasure'
 import { Npcs } from './npc'
 import { regionAt, palette, fix } from './variety'
-import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps } from './worldart'
+import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps, loadCaveRock } from './worldart'
 import { Guide } from './guide'
 import { buildLand, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
 import { setLandHook, locate, type LandSplat } from './track'
@@ -45,7 +45,7 @@ function sideLimit(d: number) {
   return 2.2
 }
 import { Keeper } from './keeper'
-import { propSpots, propItems } from './props'
+import { propSpots, propItems, caveRockItems } from './props'
 import { buildObstacles, restyleObstacles, type Obstacle } from './obstacles'
 import { MAX_PETALS, TIERS, type Tier, type TierCfg } from './quality'
 
@@ -793,6 +793,7 @@ export class World {
     // v47.5 세계마다 다른 소품(건물 둘레·마당·오솔길 가) — 그림은 나중에 와도 자리는 먼저 막는다
     const pspots = propSpots(this.land)
     for (const p of pspots) addTrunk(p.X, p.Z, 0.45)
+    void loadCaveRock().then(a => { if (!a) return; const it = caveRockItems(this.land, a.uv, groundAt); if (!it.length) return; const b = new Batch(this.scene, mkTex(a.img, { aniso: 2 }), it, 6); b.setDensity(this.cfg.density); b.setFar(this.cfg.far); this.batches.push(b) })
     void loadProps(PATH_N).then(a => { if (!a || !pspots.length) return; const b = new Batch(this.scene, mkTex(a.img, { aniso: 2 }), propItems(pspots, PATH_N, a.uv, groundAt), 6); b.setDensity(this.cfg.density); b.setFar(this.cfg.far); this.batches.push(b) })
     // v41 큰 건물(한옥) — 모두 한 덩어리
     this.kitTex = mkTex(img.hanok_kit, { aniso }); this.innerTex = mkTex(img.hanok_inner, { aniso })

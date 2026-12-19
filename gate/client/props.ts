@@ -86,6 +86,28 @@ export function propItems(spots: PropSpot[], n: number, uv: number[][], groundAt
   const H = PROP_H[n] ?? PROP_H[1]
   return spots.map((p, i) => {
     const u = uv[p.k % uv.length], j = 1.1 + ((i * 0.618) % 1) * 0.25, h = H[p.k % H.length] * j
-    return { x: p.X, z: p.Z, y: groundAt(p.X, p.Z) - 0.05, w: h * u[4], h, uv: u, lod: (i % 10) / 14, tint: 0.92 + ((i * 0.37) % 1) * 0.1 }
+    const lift = n === 10 && p.k % 8 === 1 ? 0.7 : 0   // 하늘 세계 떠 있는 등은 땅에서 띄운다
+    return { x: p.X, z: p.Z, y: groundAt(p.X, p.Z) - 0.05 + lift, w: h * u[4], h, uv: u, lod: (i % 10) / 14, tint: 0.92 + ((i * 0.37) % 1) * 0.1 }
   })
+}
+
+/** v47.5 동굴 언덕 둘레 바위 무더기(caverock.webp 4칸): 상자 같던 동굴 언덕 가장자리를 바위로 덮는다 */
+export function caveRockItems(L: Land, uv: number[][], groundAt: (X: number, Z: number) => number): BB[] {
+  const out: BB[] = []
+  let s = 5300 + L.n * 17
+  const R = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  for (const b of L.blds) {
+    if (b.kind !== 'cave') continue
+    const c = Math.cos(b.rot), sn = Math.sin(b.rot), W = b.w / 2, D = b.dp / 2
+    const spots: [number, number, number][] = [
+      [-(W + 0.2), D - 0.4, 0.75], [W + 0.2, D - 0.4, 0.75], [-(W + 0.4), 0, 0.95], [W + 0.4, -D * 0.3, 0.9],
+      [-(W * 0.5), -(D + 0.4), 1.0], [W * 0.4, -(D + 0.4), 0.95], [-(W * 0.98), D + 0.3, 0.5], [W * 0.98, D + 0.35, 0.5],
+    ]
+    for (const [lx, lz, k] of spots) {
+      const X = b.X + lx * c - lz * sn, Z = b.Z + lx * sn + lz * c, u = uv[Math.floor(R() * uv.length)]
+      const h = Math.max(1.6, b.h * k * (0.8 + R() * 0.3))
+      out.push({ x: X, z: Z, y: groundAt(X, Z) - 0.2, w: Math.min(h * u[4], b.w * 0.75), h, uv: u, lod: 0, tint: 0.9 + R() * 0.1 })
+    }
+  }
+  return out
 }
