@@ -501,7 +501,7 @@ const JOY_TURN = 1.6, JOY_STRAIGHT = 0.38, JOY_BACK = 2.35   // 돌기 빠르기
 const JOY_ZONE_X = 0.5, JOY_ZONE_Y = 0.4, JOY_GRAB = 72
 // v25: 오른쪽을 끌 때 처음 TURN_DEAD px 까지는 돌지 않는다. 곧게 걷는 동안에는 몸이 길 방향으로 살며시 돌아온다(작게 틀어진 경우만)
 const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
-type Touch = { id: number; ox: number; oy: number; sx: number; sy: number; t: number; moved: number; f: number; kx: number; ky: number }
+type Touch = { id: number; ox: number; oy: number; sx: number; sy: number; t: number; moved: number; f: number; kx: number; ky: number; spun?: number }
 let joy: Touch | null = null, look: Touch | null = null
 let autoWalk = false
 const deadTurn = (kx: number) => Math.sign(kx) * Math.max(0, Math.abs(kx) - TURN_DEAD)
@@ -609,14 +609,20 @@ function padDrive(dt: number) {
   if (joy) {
     const r = Math.hypot(joy.kx, joy.ky), push = r > JOY_DEAD
     const a = Math.atan2(joy.kx, -joy.ky)          // 0 = 위(앞), + 오른쪽, ±π = 아래
-    const back = push && Math.abs(a) > JOY_BACK
+    // v45.3 아래로 당기면 반 바퀴만 돌고 그쪽으로 걷는다(전에는 당기는 동안 제자리에서 계속 돌아 화면만 빙빙 돌았다)
+    if (!(push && Math.abs(a) > JOY_BACK)) joy.spun = 0
+    const back = push && Math.abs(a) > JOY_BACK && (joy.spun ?? 0) < Math.PI
+    const backWalk = push && Math.abs(a) > JOY_BACK && !back
     world.walking = ok && (autoWalk || (push && !back))
-    world.running = world.walking && push && !back && r >= KNOB_MAX * RUN_AT
-    if (ok && push && Math.abs(a) > JOY_STRAIGHT) {
+    world.running = world.walking && push && !back && !backWalk && r >= KNOB_MAX * RUN_AT
+    if (backWalk) straight = true
+    else if (ok && push && Math.abs(a) > JOY_STRAIGHT) {
       const s0 = Math.min(1, (Math.abs(a) - JOY_STRAIGHT) / (Math.PI / 2 - JOY_STRAIGHT))
       const amt = Math.min(1, (r - JOY_DEAD) / (KNOB_MAX - JOY_DEAD))   // 살짝 밀면 살살 돈다
       const s = back ? 1.45 : s0 * (0.45 + 0.55 * amt)   // 아래로 당기면 뒤돌기는 시원하게(약 2.3라디안/초)
-      world.yaw += Math.sign(a) * s * JOY_TURN * (back ? 1 : turnMul) * dt; world.steered = true
+      const dy = Math.sign(a) * s * JOY_TURN * (back ? 1 : turnMul) * dt
+      world.yaw += dy; world.steered = true
+      if (back) joy.spun = (joy.spun ?? 0) + Math.abs(dy)
     } else straight = true
     const st = $('stick'); st.classList.toggle('walk', world.walking && !world.running); st.classList.toggle('run', world.running)
   } else if (autoWalk) { world.walking = ok; world.running = false }
@@ -756,7 +762,7 @@ let finding = false
 // ── v45 길 안내: 땅 위 화살표 줄 + 위쪽 칩(남은 거리 · 그만) ──
 let navName = ''
 let navDest: { X: number; Z: number; name: string } | null = null
-function startNav(name: string, at: () => { X: number; Z: number } | null, quiet = false) {
+function startNav(name: string, at: () => { X: number; Z: number } | null, quiet = false, keep = false) {
   const w = world; if (!w?.nav) return
   if (w.room) { toast('건물 밖으로 나가면 길을 안내할게요', 2600); return }
   if (w.stage !== 1) { toast('문 안 경내에서는 길 안내를 쓰지 않아요', 2600); return }
@@ -764,7 +770,7 @@ function startNav(name: string, at: () => { X: number; Z: number } | null, quiet
   const p0 = at(); navDest = p0 ? { ...p0, name } : null
   w.nav.onArrive = nm => { navDest = null; $('nav-chip').classList.add('hide'); if (!quiet) { toast(`${nm}${/님$/.test(nm) ? ' 곁에' : '에'} 다 왔어요 🙏`, 2800); sound?.chime() } }
   w.nav.onFail = nm => { navDest = null; $('nav-chip').classList.add('hide'); toast(`${nm}까지 가는 길을 찾지 못했어요`, 2800) }
-  w.nav.start({ name, at: () => { const p = at(); if (p && navDest) { navDest.X = p.X; navDest.Z = p.Z } return p } })
+  w.nav.start({ name, keep, at: () => { const p = at(); if (p && navDest) { navDest.X = p.X; navDest.Z = p.Z } return p } })
   if (!w.nav.on) return
   hideHint()
   $('nav-chip').classList.remove('hide'); navChip()
@@ -775,7 +781,7 @@ function navChip() {
   if (n?.on && world!.stage !== 1) n.stop()   // 문 안 경내에서는 안내 끝
   if (!n?.on) { $('nav-chip').classList.add('hide'); return }
   const m = Math.round(n.left)
-  $('nav-txt').textContent = `${navName} · ${m > 0 ? `${m}m` : '길 찾는 중'}`
+  $('nav-txt').textContent = n.near ? `${navName} · 바로 곁에 있어요` : `${navName} · ${m > 0 ? `${m}m` : `${Math.round(n.direct)}m`}`
   // v45 위쪽 칩의 화살표: 목적지가 내 앞에서 어느 쪽인지(➤ 가 위를 보면 앞)
   const w = world!, me = w.pos(), dst = navDest
   if (dst) {
@@ -791,7 +797,7 @@ function startNavFriend(t: GoTarget, quiet = false) {
   if (!world || t.d === undefined || t.x === undefined) return
   const fixed = toWorld(t.d, t.x), nm = t.name ? `${t.name}님` : '도반'
   if (t.lane && together && together.lane !== t.lane) { if (lanesUi) lanesUi.quietUntil = performance.now() + 8000; together.switchLane(t.lane) }
-  startNav(nm, () => (t.name ? together?.posByName(t.name) : null) ?? fixed, quiet)
+  startNav(nm, () => (t.name ? together?.posByName(t.name) : null) ?? fixed, quiet, true)
 }
 // ── v45 다녀온 길: 3m 마다 내 자리를 세계별로 기억(지도에 빨간 점선) ──
 const TRAIL_MAX = 5000

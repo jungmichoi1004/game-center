@@ -48,6 +48,9 @@ const p1 = await page.evaluate(() => { const w = window.__gow.world; return { ..
 ok(p1.hide && Math.abs(p1.d - 82) < 4 && Math.abs(p1.x - 2.5) < 4, `도반 곁으로 옮김 (d ${p1.d.toFixed(1)}, x ${p1.x.toFixed(1)})`)
 ok(p1.lane === 2, `도반이 있는 길(2)로 [${p1.lane}]`)
 ok(/연이\(미리보기\)님 곁으로 왔어요/.test(said), `알림 「${said}」`)
+await page.waitForTimeout(1800)
+const g1 = await page.evaluate(() => ({ on: window.__gow.world.nav.on, chip: document.getElementById('nav-txt').textContent, show: !document.getElementById('nav-chip').classList.contains('hide') }))
+ok(g1.on && g1.show && /연이/.test(g1.chip), `옮긴 뒤에도 도반 쪽 화살표 「${g1.chip}」`)
 await page.waitForTimeout(1500)
 await page.screenshot({ path: SHOT + '/2_beside.png' })
 // ② 다른 세계 인연 곁으로

@@ -7,7 +7,7 @@ import type { Land } from './land'
 import { toWorld, D_MIN } from './track'
 
 type P2 = { X: number; Z: number }
-export interface GuideTarget { name: string; at: () => P2 | null }
+export interface GuideTarget { name: string; at: () => P2 | null; /** 다 와도 끝내지 않는다(움직이는 도반을 계속 가리킴) */ keep?: boolean }
 export interface GuideHost {
   land: Land
   scene: THREE.Scene
@@ -22,6 +22,10 @@ const C = 2
 export class Guide {
   target: GuideTarget | null = null
   route: P2[] = []
+  /** keep 안내에서 지금 곁(4m 안)에 있나 */
+  near = false
+  /** 목적지까지 곧은 거리(m) */
+  direct = 0
   private cost: Float32Array | null = null
   private nx = 0
   private x0 = 0; private z0 = 0
@@ -123,7 +127,11 @@ export class Guide {
     const me = this.h.me(), goal = t.at()
     if (!me || !goal) { this.mesh.count = 0; return }
     const end = this.route[this.route.length - 1]
-    if (Math.hypot(goal.X - me.X, goal.Z - me.Z) < 4 || (this.route.length > 1 && end && Math.hypot(end.X - me.X, end.Z - me.Z) < 2.5 && Math.hypot(goal.X - end.X, goal.Z - end.Z) < 20)) { const nm = t.name; this.stop(); this.onArrive?.(nm); return }
+    this.direct = Math.hypot(goal.X - me.X, goal.Z - me.Z)
+    this.near = this.direct < 4
+    if (t.keep) {
+      if (this.near) { this.route = []; this.mesh.count = 0; this.mesh.instanceMatrix.needsUpdate = true; return }
+    } else if (Math.hypot(goal.X - me.X, goal.Z - me.Z) < 4 || (this.route.length > 1 && end && Math.hypot(end.X - me.X, end.Z - me.Z) < 2.5 && Math.hypot(goal.X - end.X, goal.Z - end.Z) < 20)) { const nm = t.name; this.stop(); this.onArrive?.(nm); return }
     const now = performance.now()
     // 길에서 6m 넘게 벗어났거나 목적지가 5m 넘게 움직였으면 다시 찾는다(2초에 한 번까지)
     let near = Infinity, ni = 0
@@ -132,7 +140,7 @@ export class Guide {
     if ((!this.route.length || near > 6 || moved) && now - this.lastFind > 2000) {
       this.lastFind = now; this.lastGoal = { ...goal }
       const r = this.find(me, goal)
-      if (!r) { if (!this.route.length) { const nm = t.name; this.stop(); this.onFail?.(nm) } return }
+      if (!r) { if (!this.route.length && !t.keep) { const nm = t.name; this.stop(); this.onFail?.(nm) } return }
       this.route = r; ni = 0
     } else if (ni > 0) this.route.splice(0, ni)   // 지나온 부분은 버린다
     if (this.route.length) this.route[0] = { ...me }

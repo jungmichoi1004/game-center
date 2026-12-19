@@ -9,7 +9,7 @@ async function lockOn(): Promise<boolean> {
   if (!wl) return false
   try {
     lock = await wl.request('screen')
-    lock.addEventListener('release', () => { lock = null })
+    lock.addEventListener('release', () => { lock = null; if (want && !document.hidden) setTimeout(() => void apply(), 300) })   // v45.3 놓치면 곧 다시
     return true
   } catch { return false }
 }
@@ -27,8 +27,10 @@ function videoOn() {
 }
 async function apply() {
   if (!want || document.hidden) return
+  // v45.3 아이폰 일부 버전은 Wake Lock 을 받아도 화면이 꺼진다 → 소리 없는 영상도 늘 함께 돌린다
+  videoOn()
   if (lock && !lock.released) return
-  if (!(await lockOn())) videoOn()
+  await lockOn()
 }
 /** 걷기 시작(터치 안에서 부르기) */
 export function keepAwake(videoUrl: string) {
@@ -43,4 +45,6 @@ export function letSleep() {
 export const awake = () => want && (!!(lock && !lock.released) || !!(video && !video.paused))
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void apply() })
 // 아이폰은 화면을 다시 만질 때에만 영상 재생이 허용되기도 한다
-addEventListener('pointerdown', () => { if (want && !awake()) void apply() }, { passive: true })
+addEventListener('pointerdown', () => { if (want && (!lock || lock.released || !video || video.paused)) void apply() }, { passive: true })
+// v45.3 30초마다 확인(목소리·소리 재생이 영상을 멈추게 하는 경우 등)
+setInterval(() => { if (want && !document.hidden && (!lock || lock.released || !video || video.paused)) void apply() }, 30e3)
