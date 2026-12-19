@@ -806,32 +806,44 @@ body[data-hidden="1"] #fx { background:radial-gradient(ellipse at 50% 20%, rgba(
 .card button.talkbtn { margin:6px 0 2px; min-height:54px; font-size:19px; font-weight:800; border-radius:16px; }
 .card button.talkbtn[disabled] { opacity:.45; filter:grayscale(.6); }
 .talk-note { margin:0 0 8px; text-align:center; font-size:13.5px; color:#7a5d35; min-height:1em; }
-#talk { position:fixed; z-index:12; left:0; right:0; bottom:0; margin:0 auto; max-width:520px; background:rgba(251,245,232,.95); color:#3b2410;
-  border-radius:20px 20px 0 0; padding:10px 10px calc(10px + env(safe-area-inset-bottom)); box-shadow:0 -6px 20px rgba(0,0,0,.25); transition:opacity .4s; }
-#talk.far { box-shadow:0 -6px 20px rgba(160,60,40,.35); }
-#talk .th { display:flex; align-items:center; gap:6px; font-size:15px; }
-#talk .th b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:34%; }
-#talk .th em { font-style:normal; font-size:11.5px; font-weight:800; color:#3f7a3a; background:#e3f1d9; border-radius:9px; padding:2px 8px; white-space:nowrap; }
-#talk.far .th em { color:#a33; background:#f6dcd4; }
-#talk .tbtn { margin-left:auto; border:0; background:#efe3c8; color:#4a3520; font-weight:800; font-size:13px; border-radius:12px; padding:7px 10px; }
-#talk .tbtn + .tbtn { margin-left:0; }
-#talk-log { margin:6px 2px 4px; font-size:13.5px; line-height:1.35; max-height:58px; overflow:hidden; user-select:none; -webkit-user-select:none; }
-#talk-log:empty { display:none; }
-#talk-log p { margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#talk-log p.me { color:#2b4a72; text-align:right; } #talk-log p.you { color:#5a3a16; }
-#talk-chips { display:flex; flex-wrap:nowrap; gap:6px; overflow-x:auto; padding:4px 0 6px; scrollbar-width:none; }
-#talk-chips.all { flex-wrap:wrap; max-height:34vh; overflow-y:auto; }
+/* v47 글로만 이야기: 아래 한 줄 + (말하기를 누르면) 키보드 바로 위 입력 */
+#talk { position:fixed; z-index:12; left:0; right:0; bottom:var(--kb,0px); margin:0 auto; max-width:520px; color:#3b2410; pointer-events:none;
+  padding:0 10px calc(10px + env(safe-area-inset-bottom)); transition:opacity .4s; }
+#talk > * { pointer-events:auto; }
+#talk .th { display:flex; justify-content:center; margin-bottom:8px; pointer-events:none; }
+#talk .tw { background:rgba(80,58,20,.72); color:#ffe9a8; font-size:13px; font-weight:700; padding:5px 12px; border-radius:14px; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+#talk .tw b { font-weight:800; }
+#talk .tw em { font-style:normal; color:#cfeab8; }
+#talk.far .tw em { color:#ffb7a3; }
+#talk .tbar { display:flex; gap:8px; align-items:center; }
+#talk .tsay { flex:1; min-width:0; height:50px; border:0; border-radius:25px; background:rgba(255,252,244,.95); display:flex; align-items:center; gap:8px; padding:0 18px;
+  font-size:16px; font-weight:600; color:#8a7a64; box-shadow:0 2px 10px rgba(0,0,0,.22); text-align:left; }
+#talk .tsay i { font-style:normal; font-size:18px; }
+#talk .tbtn { flex:none; height:50px; min-width:50px; padding:0 14px; border:0; border-radius:25px; background:rgba(255,252,244,.95); color:#4a3520; font-size:15px; font-weight:800; box-shadow:0 2px 10px rgba(0,0,0,.22); }
+#talk.far .tbar { box-shadow:none; }
+#talk-log { display:none; }
+#talk .tkey { display:none; margin:0 -10px calc(-10px - env(safe-area-inset-bottom)); background:#f6f0e4; border-top:1px solid #e2d6c2; padding:7px 10px 8px; }
+#talk.typing .th, #talk.typing .tbar { display:none; }
+#talk.typing .tkey { display:block; }
+#talk.typing { padding-bottom:0; }
+#talk-chips { display:flex; flex-wrap:nowrap; gap:7px; overflow-x:auto; padding:0 0 7px; scrollbar-width:none; }
+#talk-chips.all { flex-wrap:wrap; max-height:30vh; overflow-y:auto; }
 #talk-chips::-webkit-scrollbar { display:none; }
-#talk-chips .chip { flex:none; border:1.5px solid #d9c79c; background:#fffaf0; border-radius:15px; padding:7px 11px; font-size:14px; font-weight:700; color:#4a3520; }
+#talk-chips .chip { flex:none; height:34px; border:1.5px solid #dcc9a6; background:#fff; border-radius:17px; padding:0 13px; font-size:14.5px; font-weight:700; color:#3b2410; }
 #talk-chips .chip:active { background:#f3e3b8; }
 #talk-chips .chip.tog { background:#efe3c8; }
 #talk-chips:not(.all) .chip.more { display:none; }
-#talk-form { display:flex; gap:6px; }
-#talk-form input { flex:1; min-width:0; border:1.5px solid #d9c79c; border-radius:14px; background:#fff; padding:10px 12px; font-size:16px; color:#3b2410; }
-#talk-form button { border-radius:14px; padding:0 14px; font-weight:800; font-size:15px; }
+#talk-form { display:flex; gap:8px; align-items:center; }
+#talk-form .tx { flex:none; width:34px; height:34px; border:0; border-radius:17px; background:#e8dcc6; color:#6b5a45; font-size:15px; padding:0; }
+#talk-form .tfield { flex:1; min-width:0; position:relative; display:flex; }
+#talk-form input { outline:none; flex:1; min-width:0; height:44px; border:2px solid #d9b45a; border-radius:22px; background:#fff; padding:0 52px 0 14px; font-size:16px; color:#3b2410; }
+#talk-form small { position:absolute; right:12px; top:50%; transform:translateY(-50%); font-size:12px; color:#a8977d; pointer-events:none; }
+#talk-form .tsend { flex:none; width:44px; height:44px; border-radius:22px; padding:0; font-size:20px; font-weight:800; }
 #talk-kid { margin:2px 0 0; font-size:12.5px; text-align:center; color:#7a5d35; }
+/* 글 쓰는 동안: 위쪽 단추는 잠깐 숨긴다(둘이 마주 선 모습이 보이게) */
+body.typing #topbar, body.typing #capsule, body.typing #where, body.typing #progress, body.typing #minimap, body.typing #find-chip, body.typing #controls, body.typing #stick { visibility:hidden; }
 body.talking #btn-hapjang, body.talking #btn-rest, body.talking #btn-people, body.talking #together-chip { visibility:hidden; }
-body.talking #minimap, body.talking #find-chip { visibility:hidden; }
+body.talking #minimap, body.talking #find-chip, body.talking #controls, body.talking #stick { visibility:hidden; }
 #talk-wait { position:fixed; z-index:9; left:50%; transform:translateX(-50%); top:calc(max(12px, env(safe-area-inset-top)) + 118px); display:flex; align-items:center; gap:8px;
   background:rgba(40,32,22,.78); color:#fff8ea; padding:7px 14px; border-radius:16px; font-size:14px; font-weight:700; pointer-events:none; }
 #talk-wait i { width:10px; height:10px; border-radius:50%; background:#ffd27a; animation:breathe 1.6s ease-in-out infinite; }
@@ -874,18 +886,6 @@ body.racing #lane-ask { display:none !important; }
 
 /* v40 목소리로 이야기하기: 목소리 중에는 글·인사말 칸을 접고 한 줄만 */
 .card button.talkbtn.voicebtn { margin-top:2px; min-height:46px; font-size:17px; }
-#talk.voice #talk-log, #talk.voice #talk-chips, #talk.voice #talk-form, #talk.voice #talk-kid { display:none; }
-#talk.voice.chips #talk-chips { display:flex; }
-#talk.voice #btn-talk-voice { display:none; }
-#talk-voice { display:flex; align-items:center; gap:6px; margin-top:6px; font-size:13.5px; font-weight:800; color:#3f5a2a; }
-#talk-voice.hide { display:none; }
-#talk-voice span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#talk-voice .tbtn { margin-left:0; padding:7px 9px; }
-#talk-voice .vdot { flex:none; width:11px; height:11px; border-radius:50%; background:#c9b98f; }
-#talk-voice.on .vdot { background:#3fa34d; }
-#talk-voice.speak .vdot { background:#3fa34d; box-shadow:0 0 0 4px rgba(63,163,77,.28), 0 0 0 9px rgba(63,163,77,.12); }
-#talk-voice.muted #btn-tv-mic { background:#f3d6cc; color:#8a2d1d; }
-#talk-voice.trouble .vdot { background:#d08a2f; }
 
 /* v42.1 톡 눌러 가기 표시 · 걷는 동안 단추 흐리게 */
 #tap-mark { position:fixed; z-index:8; left:0; top:0; width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%; pointer-events:none; border:2px solid rgba(255,240,200,.95); opacity:0; }

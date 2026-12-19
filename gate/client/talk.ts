@@ -23,6 +23,14 @@ import { cleanTalk, TALK_MAX } from '../server/words'
 import { CHAR_HEIGHT } from './player'
 import { VoiceRoom, primeMic, dropPrimed, takePrimed, lastMicError } from './voicecall'
 import { showMicHelp, micFailKind } from './michelp'
+/** v47 혜화 님 「이제 목소리 대화 사용하지 않아요」: 글로만 이야기한다(목소리 코드는 남겨 두고 끈다) */
+export const VOICE_ON = false
+/** v47 말풍선은 8초 */
+const SAY_S = 8
+/** v47 자주 쓰는 말 단추는 짧게(보내는 말은 그대로) */
+const CHIP: Record<number, string> = { 0: '반가워요', 1: '합장 🙏', 2: '어디 가요?', 3: '함께 가요', 4: '쉬어 가요', 5: '같이 공부해요', 6: '좋은 가르침', 7: '배웠어요',
+  8: '도와줄까요?', 9: '감사해요', 10: '다음에 봐요', 14: '힘내요 💪', 17: '좋은 하루 ☀️', 19: '천천히 가요', 20: '먼저 가세요', 21: '경치 좋아요', 22: '예뻐요',
+  23: '문제 같이 풀어요', 24: '정답 찾았어요', 25: '축하해요 🎉', 26: '고마워요', 29: '응원해요', 30: '또 만나요 👋', 31: '수고했어요' }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const TALK_ASK_M = 6       // 「말 걸기」가 되는 거리
@@ -79,13 +87,17 @@ export class Talk {
   constructor(private o: TalkDeps) {
     const chips = $('talk-chips')
     QUICK.forEach((i, k) => {
-      const b = document.createElement('button'); b.className = 'chip' + (k >= 8 ? ' more' : ''); b.textContent = PHRASES[i]
-      b.addEventListener('click', () => void this.send({ phrase: i })); chips.appendChild(b)
+      const b = document.createElement('button'); b.className = 'chip' + (k >= 8 ? ' more' : ''); b.textContent = CHIP[i] ?? PHRASES[i]
+      b.addEventListener('click', () => { void this.send({ phrase: i }); this.typing(false) }); chips.appendChild(b)
     })
     const more = document.createElement('button'); more.className = 'chip tog'; more.textContent = '더보기'
     more.addEventListener('click', () => { const on = chips.classList.toggle('all'); more.textContent = on ? '접기' : '더보기' }); chips.appendChild(more)
     const inp = $<HTMLInputElement>('talk-input'); inp.maxLength = TALK_MAX
-    $('talk-form').addEventListener('submit', e => { e.preventDefault(); const v = inp.value; inp.value = ''; if (v.trim()) void this.send({ text: v }) })
+    $('talk-form').addEventListener('submit', e => { e.preventDefault(); const v = inp.value; inp.value = ''; this.count(); if (v.trim()) { void this.send({ text: v }); this.typing(false) } })
+    inp.addEventListener('input', () => this.count()); this.count()
+    // v47 「말하기…」: 누르는 이 손길에서 바로 입력칸에 손을 넣어야 아이폰 키보드가 올라온다
+    $('btn-talk-say').addEventListener('click', () => this.typing(true))
+    $('btn-talk-close').addEventListener('click', () => this.typing(false))
     $('btn-talk-end').addEventListener('click', () => this.end('mine'))
     $('btn-talk-bond').addEventListener('click', () => { const w = this.with; if (w) void this.o.askBond(w.id).then(m => m && this.o.toast(m, 3000)) })
     $('btn-tm-report').addEventListener('click', () => void this.report())
@@ -106,15 +118,26 @@ export class Talk {
     $('btn-tv-off').addEventListener('click', () => this.voiceOff(true))
     // 아이폰: 소리가 막혀 있으면 화면을 누를 때 다시 튼다
     document.addEventListener('pointerdown', () => this.voice?.resume(), { passive: true })
-    if (serverOn) void api('GET', '/voice').then(r => { this.voiceReady = !!r?.ready; this.syncVoiceBtn() })
+    if (serverOn && VOICE_ON) void api('GET', '/voice').then(r => { this.voiceReady = !!r?.ready; this.syncVoiceBtn() })
   }
   /** 목소리 단추를 보일까(서버가 켜져 있고 어린이 안전이 꺼져 있고 마이크를 쓸 수 있는 기기) */
-  get voiceOk() { return this.voiceReady && !this.kid && !!navigator.mediaDevices?.getUserMedia && typeof RTCPeerConnection !== 'undefined' }
+  get voiceOk() { return VOICE_ON && this.voiceReady && !this.kid && !!navigator.mediaDevices?.getUserMedia && typeof RTCPeerConnection !== 'undefined' }
   get voiceOn() { return !!this.voice || !!this.demoVoice }
   private syncVoiceBtn() { $('btn-talk-voice').classList.toggle('hide', !this.voiceOk || !this.with) }
   private tg() { return this.o.together() }
   private syncKid() { $('talk-form').classList.toggle('hide', this.kid); $('talk-kid').classList.toggle('hide', !this.kid); this.syncVoiceBtn() }
   get open() { return !!this.with }
+  /** v47 글 쓰는 칸(자주 쓰는 말 + 입력칸)을 키보드 바로 위에 연다/닫는다 */
+  typing(on: boolean) {
+    if (on && !this.with) return
+    const t = $('talk'), inp = $<HTMLInputElement>('talk-input')
+    t.classList.toggle('typing', on); document.body.classList.toggle('typing', on)
+    if (on && !this.kid) inp.focus({ preventScroll: true })
+    if (!on) inp.blur()
+    window.dispatchEvent(new CustomEvent('gow-typing', { detail: on }))
+  }
+  get isTyping() { return $('talk').classList.contains('typing') }
+  private count() { const n = $<HTMLInputElement>('talk-input').value.length; $('talk-count').textContent = n ? `${n}/${TALK_MAX}` : '' }
   /** v46.6 지금 이야기하는 상대 */
   get partnerId() { return this.with?.id ?? null }
 
@@ -218,6 +241,7 @@ export class Talk {
     const w = this.with; if (!w) return
     this.with = null; this.lastEnd = why
     if (this.voiceOn) this.voiceOff(false)
+    this.typing(false)
     $('talk').classList.add('hide'); document.body.classList.remove('talking'); $('my-say').classList.remove('show')
     this.tg()?.botStay(w.id, false)
     { const tg = this.tg(); if (tg) tg.talkId = null }
@@ -254,7 +278,7 @@ export class Talk {
     const text = this.textOf(v)
     w.last = text
     this.line(false, text)
-    this.tg()?.showSay(w.id, text, 3800 + text.length * 120)
+    this.tg()?.showSay(w.id, text, Math.max(SAY_S * 1000, 3800 + text.length * 120))
     this.o.sound()?.chime()
   }
   private line(me: boolean, text: string) {
@@ -268,7 +292,7 @@ export class Talk {
   private mySay(text: string) {
     const el = $('my-say'); el.textContent = text; el.classList.toggle('txt', text.length > 12)
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show')
-    this.myBubbleT = 3.8 + text.length * 0.12
+    this.myBubbleT = Math.max(SAY_S, 3.8 + text.length * 0.12)
   }
   private demoReply(id: string, v: string) {
     const i = v.startsWith('p:') ? +v.slice(2) : -1

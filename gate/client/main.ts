@@ -221,6 +221,7 @@ let unlocking: Promise<unknown> | null = null
 /** 터치 이벤트 안에서 바로 호출(아이폰 소리·음성 허용) */
 // v46 설정 「마이크 점검」: 언제든 허락 창·소리 막대로 마이크를 확인
 $('btn-miccheck').addEventListener('click', () => openMicCheck(() => {}))
+$('btn-miccheck').classList.add('hide')   // v47 목소리 대화를 쓰지 않는다
 // v46 목소리 대화 중에는 게임 소리를 멈추고(아이폰 무음 버그 피하기), 끝나면 다시
 window.addEventListener('gow-voice', ev => {
   const on = (ev as CustomEvent<boolean>).detail
@@ -408,7 +409,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   world.player.onBow = () => sound?.chime()
   world.bobScale = localStorage.getItem(BKEY) === '0' ? 0 : 1
   $('lotus-n').textContent = `0/${world.lotusTotal}`
-  const resize = () => world?.resize(window.innerWidth, window.innerHeight)
+  const resize = () => { viewH0 = -1; syncKb() }
   if (!resizeOn) { resizeOn = true; window.addEventListener('resize', resize) }
   resize()
   world.warmup()
@@ -426,10 +427,10 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     if (document.hidden || !world || !gov) return
     keyDrive(dt)
     world.update(dt)
-    together?.update(dt, window.innerWidth, window.innerHeight)
+    together?.update(dt, window.innerWidth, viewH())
     learn.update(dt)
     social.update(dt)
-    talk.update(dt, window.innerWidth, window.innerHeight)
+    talk.update(dt, window.innerWidth, viewH())
     // v46.6 이야기가 열리면 멈춰 서서 상대를 마주 본다
     { const pid = talk.partnerId, pp = pid ? together?.posOf(pid) : null
       if (pid && !wasTalk) { world.stopGoal(); if (autoWalk) setAuto(false); world.setTalkShift(true) }
@@ -547,6 +548,25 @@ function releaseDrive(busy = true) {
 }
 const stage = $('scene')
 // v46.5 화면 크기에 맞춘 단추 배율(아이폰 13 = 1, SE 작게, 프로맥스·태블릿 크게)
+/** v47 키보드: 아이폰은 키보드가 떠도 창 높이가 그대로라 visualViewport 로 잰다.
+ *  글 쓰는 동안 게임 그림은 입력칸 위쪽만큼으로 줄여서 둘이 마주 선 모습이 키보드에 가리지 않게 */
+let viewH0 = 0
+function viewH() { return viewH0 > 0 ? viewH0 : window.innerHeight }
+function syncKb() {
+  const vv = window.visualViewport
+  const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0
+  document.documentElement.style.setProperty('--kb', `${kb}px`)
+  let h = 0
+  if (document.body.classList.contains('typing')) { const r = $('talk').getBoundingClientRect(); if (r.top > 120 && r.top < window.innerHeight - 4) h = Math.round(r.top) }
+  if (h === viewH0) return
+  viewH0 = h
+  if (!world) return
+  world.renderer.domElement.style.height = h ? `${h}px` : ''
+  world.resize(window.innerWidth, viewH())
+}
+window.visualViewport?.addEventListener('resize', syncKb)
+window.visualViewport?.addEventListener('scroll', syncKb)
+addEventListener('gow-typing', () => { syncKb(); for (const t of [120, 350, 700]) setTimeout(syncKb, t) })
 function fitUi() { const u = Math.max(0.85, Math.min(1.3, Math.min(innerWidth / 390, innerHeight / 640))); document.documentElement.style.setProperty('--ui', u.toFixed(3)) }
 fitUi(); addEventListener('resize', fitUi)
 // v10 점프: 화면을 톡 치면(짧게 눌렀다 떼기) 점프. v42 점프 단추도
@@ -554,6 +574,7 @@ const tryJump = () => { if (world && canDrive()) world.jump() }
 const newTouch = (e: PointerEvent, ox = e.clientX, oy = e.clientY): Touch => ({ id: e.pointerId, ox, oy, sx: e.clientX, sy: e.clientY, t: performance.now(), moved: 0, f: 0, kx: e.clientX - ox, ky: e.clientY - oy })
 stage.addEventListener('pointerdown', e => {
   if (!world) return
+  if (talk.isTyping) { talk.typing(false); return }   // v47 글 쓰다가 게임 그림을 누르면 키보드만 내린다(걸어가지 않게)
   const inZone = e.clientX < window.innerWidth * JOY_ZONE_X && e.clientY > window.innerHeight * JOY_ZONE_Y
   if (inZone && !joy) {
     const st = $('stick'), r = st.getBoundingClientRect(), hx = r.left + r.width / 2, hy = r.top + r.height / 2

@@ -494,15 +494,17 @@
 <div id="my-say" aria-hidden="true"></div>
 <div id="talk-wait" class="hide" role="status"><i></i><span id="talk-wait-t"></span></div>
 <section id="talk" class="hide" aria-label="가까이 대화">
-  <div class="th"><b id="talk-name"></b><em id="talk-dist">가까이 있어요</em>
-    <button id="btn-talk-voice" class="tbtn hide">🎙 목소리로</button><button id="btn-talk-bond" class="tbtn">🌿 인연 맺기</button><button id="btn-talk-end" class="tbtn">그만</button></div>
-  <!-- v40 목소리로 이야기하는 동안: 글 대신 작은 한 줄만(풍경을 가리지 않게) -->
-  <div id="talk-voice" class="hide" aria-live="polite"><i class="vdot"></i><span id="tv-state">목소리 잇는 중…</span>
-    <button id="btn-tv-mic" class="tbtn">🎙 마이크 켜짐</button><button id="btn-tv-text" class="tbtn">💬 인사말</button><button id="btn-tv-off" class="tbtn">목소리 그만</button></div>
+  <!-- v47 목소리 없이 글로만: 말은 머리 위 말풍선, 아래는 한 줄(말하기·인연·그만). 「말하기」를 누르면 자주 쓰는 말 + 입력칸이 키보드 바로 위로 -->
+  <div class="th"><span class="tw">💬 <b id="talk-name"></b>과 이야기 나누는 중 · <em id="talk-dist">가까이 있어요</em></span></div>
+  <div class="tbar"><button id="btn-talk-say" class="tsay"><i>💬</i>말하기…</button><button id="btn-talk-bond" class="tbtn">🌿 인연</button><button id="btn-talk-end" class="tbtn">그만</button></div>
+  <button id="btn-talk-voice" class="hide" hidden></button>
+  <div id="talk-voice" class="hide" hidden><i class="vdot"></i><span id="tv-state"></span><button id="btn-tv-mic"></button><button id="btn-tv-text"></button><button id="btn-tv-off"></button></div>
   <div id="talk-log" aria-live="polite"></div>
-  <div id="talk-chips"></div>
-  <form id="talk-form" autocomplete="off"><input id="talk-input" placeholder="하고 싶은 말을 적어요" enterkeyhint="send"><button class="gold">보내기</button></form>
-  <p id="talk-kid" class="hide">인사말만 쓰기가 켜져 있어요 · 설정에서 바꿀 수 있어요</p>
+  <div class="tkey">
+    <div id="talk-chips"></div>
+    <form id="talk-form" autocomplete="off"><button type="button" id="btn-talk-close" class="tx" aria-label="닫기">✕</button><span class="tfield"><input id="talk-input" placeholder="하고 싶은 말을 적어요" enterkeyhint="send"><small id="talk-count"></small></span><button class="gold tsend" aria-label="보내기">↑</button></form>
+    <p id="talk-kid" class="hide">인사말만 쓰기가 켜져 있어요 · 설정에서 바꿀 수 있어요</p>
+  </div>
 </section>
 <div id="voice-audio" hidden></div>
 <section id="talk-menu" class="sheet-bg center hide" aria-label="신고·차단">

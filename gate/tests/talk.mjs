@@ -58,12 +58,18 @@ const rep = await page.evaluate(() => ({ log: document.querySelector('#talk-log 
 ok(rep.log === rep.say && rep.say.length > 0, `길벗의 답이 머리 위 말풍선으로 「${rep.say}」`)
 await page.waitForTimeout(600)
 await page.screenshot({ path: SHOT + '/3_talk.png' })
+// v47 아래는 한 줄(말하기·인연·그만)뿐, 목소리 단추 없음
+ok(await page.evaluate(() => { const v = id => { const e = document.getElementById(id); return !!e && e.offsetParent !== null }; return v('btn-talk-say') && v('btn-talk-bond') && v('btn-talk-end') && !v('talk-input') && !v('btn-talk-voice') && !v('btn-p-voice') }), '대화 중 아래는 한 줄(말하기·인연·그만), 목소리 단추 없음')
+// 「말하기…」 → 자주 쓰는 말 + 입력칸
+await page.evaluate(() => document.getElementById('btn-talk-say').click())
+ok(await page.evaluate(() => document.body.classList.contains('typing') && document.getElementById('talk-input').offsetParent !== null && document.activeElement?.id === 'talk-input'), '「말하기…」 → 입력칸이 열리고 글쓰기 준비')
 // 직접 쓰기 + 나쁜 말 거르기
 await page.fill('#talk-input', '시.발 경치 좋다 010-1234-5678')
 await page.evaluate(() => document.getElementById('talk-form').requestSubmit())
 await page.waitForTimeout(800)
 const mine = await page.evaluate(() => [...document.querySelectorAll('#talk-log p.me')].pop().textContent)
 ok(/🙏/.test(mine) && !/발|010/.test(mine) && /경치 좋다/.test(mine), `나쁜 말·전화번호는 🙏 「${mine}」`)
+ok(await page.evaluate(() => !document.body.classList.contains('typing') && document.getElementById('btn-talk-say').offsetParent !== null), '보내면 입력칸이 닫히고 한 줄로 돌아감')
 // 어린이: 인사말만
 await page.evaluate(() => { const k = document.getElementById('opt-kidtalk'); k.checked = true; k.dispatchEvent(new Event('change')) })
 ok(await page.evaluate(() => document.getElementById('talk-form').classList.contains('hide') && !document.getElementById('talk-kid').classList.contains('hide')), '인사말만 쓰기: 직접 쓰기 칸이 사라짐')

@@ -8,6 +8,7 @@ import { micPerm } from './voicecall'
 const $ = (id: string) => document.getElementById(id)!
 const LATER = 'gow.miclater'
 export function shouldOfferMic() {
+  if (Date.now() > 0) return false   // v47 목소리 대화를 쓰지 않는다 → 입장 때 마이크 묻기도 없음
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') return false
   if (localStorage.getItem('gow.kidtalk') === '1') return false
   if (micPerm === 'granted') return false
