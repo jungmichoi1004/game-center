@@ -1002,3 +1002,9 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 #btn-auto span { font-size:12px; }
 /* 숨 고르기 칩은 위로(부채꼴과 겹치지 않게) */
 #sit-chip { top:calc(max(12px, env(safe-area-inset-top)) + 74px); bottom:auto; }
+/* v46 아이폰에서 작은 지도가 달걀 모양으로 늘어나 보이던 것: 단추 기본 모양을 지우고 캔버스 크기를 고정 */
+#minimap { -webkit-appearance:none; appearance:none; display:block; line-height:0; padding:0; }
+#mm-cv { flex:none; width:150px !important; height:150px !important; min-height:0; max-height:none; aspect-ratio:1/1; }
+/* v46 조이스틱을 화면 왼쪽 끝에서 조금 떼어 놓는다(왼쪽으로 밀 때 사파리 「뒤로 가기」 손짓과 부딪히지 않게) */
+#stick { left:max(40px, calc(env(safe-area-inset-left) + 28px)); }
+#btn-auto { left:max(140px, calc(env(safe-area-inset-left) + 128px)); }

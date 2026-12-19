@@ -413,11 +413,7 @@ export class Talk {
     const seen = tg.source ? null : tg.closest(BOW_NEAR_M + 0.4, true)
     this.glow += ((seen ? 1 : 0) - this.glow) * Math.min(1, dt * (seen ? 2.2 : 1.2))
     this.drawGlow(w, seen)
-    const c = this.o.allowed() ? tg.closest(BOW_NEAR_M) : null
-    if (c && w.player.clip === 'walk' && !w.arrived) {
-      const t = Date.now()
-      if (t - (this.bowedAt.get(c.id) ?? 0) > BOW_AGAIN_MS) { this.bowedAt.set(c.id, t); this.o.bowTo(c) }
-    }
+    // v46 혜화 님 「사람과 마주하면 저절로 합장해서 사람이 많으면 앞으로 못 간다」 → 저절로 합장은 없앴다(합장 단추로만)
     // 말 걸고 기다리기
     if (this.asking) { this.asking.t += dt; if (this.asking.t > ASK_WAIT_S) { const n = this.asking.name; this.asking = null; this.chip(null); this.o.toast(`${n}의 대답이 없어요 · 바쁘신가 봐요`, 2600) } }
     // ③ 가까이 있을 때만

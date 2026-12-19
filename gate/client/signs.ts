@@ -186,9 +186,18 @@ export class Signs {
     const e = camera.matrixWorld.elements, rx = e[0], rz = e[2], H = Math.atan2(-e[8], e[10])
     const th = Math.atan2(-rz, rx), nx = Math.sin(th), nz = Math.cos(th)
     const near = me ? this.list.map((s, i) => ({ i, d: Math.hypot(s.X - me.X, s.Z - me.Z) })).filter(o => o.d < 32).sort((a, b) => a.d - b.d).slice(0, this.pool.length) : []
+    // v46 혜화 님 「안내문 글씨가 화면에 나온다」: 카메라 바로 앞(4.5m 안)이거나 카메라와 아이 사이에 든 이정표 글씨는 숨긴다(기둥은 비친다)
+    const cx = e[12], cz = e[14], L = me ? Math.hypot(me.X - cx, me.Z - cz) : 0
+    const inWay = (s: Sign) => {
+      if (Math.hypot(s.X - cx, s.Z - cz) < 4.5) return true
+      if (!me || L < 0.5) return false
+      const dx = (me.X - cx) / L, dz = (me.Z - cz) / L, rx = s.X - cx, rz = s.Z - cz, t = rx * dx + rz * dz
+      return t > 0 && t < L + 1.6 && Math.abs(rx * dz - rz * dx) < s.w * 0.42 + 0.7
+    }
     this.pool.forEach((p, k) => {
       const o = near[k]; if (!o) { p.mesh.visible = false; p.idx = -1; return }
       const s = this.list[o.i]
+      if (inWay(s)) { p.mesh.visible = false; return }
       // 화살표 방향: 내가 보는 쪽 기준(15° 단위로 고정해 너무 자주 다시 그리지 않게)
       const pick = pickArms(s, H)
       const key = `${o.i}:${pick.map(q => q.a.name + q.r).join(',')}`

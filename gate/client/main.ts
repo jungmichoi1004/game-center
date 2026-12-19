@@ -339,11 +339,12 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   const nearSaid = new Set<string>()
   together.onNear = name => { if (nearSaid.has(name) || nearSaid.size > 6) return; nearSaid.add(name); toast(`${name}이 곁에서 함께 걷습니다 · 합장으로 인사해 보세요`, 3400) }
   // v32.3 바로 옆 수행자가 나에게 합장하면: 가던 길을 멈추고 그쪽으로 돌아서서 마주 합장
+  // v46 저절로 돌아서서 답례 합장하던 것은 없앴다(가던 길을 멈추지 않게) · 알려만 준다
+  let bowSaid = 0
   together.onBowNear = o => {
-    if (!world || !canDrive() || world.player.clip === 'hapjang' || world.player.clip === 'sit') return
-    world.faceTo(o.d, o.x); together?.bow()
-    bubble(`${o.name}${josa(o.name, '와', '과')} 마주 보고 합장합니다`, 2600)
-    void world.hapjang()
+    if (!world || Date.now() - bowSaid < 8000) return
+    bowSaid = Date.now()
+    bubble(`🙏 ${o.name}${josa(o.name, '이', '가')} 합장했어요 · 합장 단추로 답례할 수 있어요`, 2400)
   }
   together.onGreet = (name, id) => { sound?.chime(); bubble(`${name}과 서로 합장했습니다`, 2800); if (!race.on) { void social.greeted(id); setTimeout(() => void learn.meet(id, 'greet'), 2200) } }
   // v32 이름표를 누르면 인연 창 · 받은 소식(인연·동행 요청 등)
@@ -508,11 +509,12 @@ const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): �
 // · v42.1 톡: 땅·건물이면 그곳으로 걸어가기, 다른 수행자면 인연 창 · 점프는 점프 단추 · 설정에서 「자동 걷기 단추」
 // v43.1 혜화 님 「조이스틱이 너무 민감」 → 가운데 쉼 칸을 넓히고(16px), 곧게 가는 각도를 넓히고(±22°), 도는 빠르기를 줄이고 미는 만큼만 돈다
 const KNOB_MAX = 44, JOY_DEAD = 16, RUN_AT = 0.92
-const JOY_TURN = 1.6, JOY_STRAIGHT = 0.38, JOY_BACK = 2.35   // 돌기 빠르기(라디안/초) · 이 각도 안은 곧게 · 이보다 아래로 당기면 제자리 돌기
+const JOY_TURN = 1.6, JOY_STRAIGHT = 0.38, JOY_BACK = 1.75   // 돌기 빠르기(라디안/초) · 이 각도 안은 곧게 · v46 가로보다 아래(100°)로 당기면 그쪽으로 돌아서기
+const BACK_TURN = 3.6   // v46 뒤돌아서기 빠르기(라디안/초): 반 바퀴 약 0.9초
 const JOY_ZONE_X = 0.5, JOY_ZONE_Y = 0.4, JOY_GRAB = 72
 // v25: 오른쪽을 끌 때 처음 TURN_DEAD px 까지는 돌지 않는다. 곧게 걷는 동안에는 몸이 길 방향으로 살며시 돌아온다(작게 틀어진 경우만)
 const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
-type Touch = { id: number; ox: number; oy: number; sx: number; sy: number; t: number; moved: number; f: number; kx: number; ky: number; spun?: number }
+type Touch = { id: number; ox: number; oy: number; sx: number; sy: number; t: number; moved: number; f: number; kx: number; ky: number; spun?: number; goal?: number | null; base?: number }
 let joy: Touch | null = null, look: Touch | null = null
 let autoWalk = false
 const deadTurn = (kx: number) => Math.sign(kx) * Math.max(0, Math.abs(kx) - TURN_DEAD)
@@ -620,20 +622,24 @@ function padDrive(dt: number) {
   if (joy) {
     const r = Math.hypot(joy.kx, joy.ky), push = r > JOY_DEAD
     const a = Math.atan2(joy.kx, -joy.ky)          // 0 = 위(앞), + 오른쪽, ±π = 아래
-    // v45.3 아래로 당기면 반 바퀴만 돌고 그쪽으로 걷는다(전에는 당기는 동안 제자리에서 계속 돌아 화면만 빙빙 돌았다)
-    if (!(push && Math.abs(a) > JOY_BACK)) joy.spun = 0
-    const back = push && Math.abs(a) > JOY_BACK && (joy.spun ?? 0) < Math.PI
-    const backWalk = push && Math.abs(a) > JOY_BACK && !back
-    world.walking = ok && (autoWalk || (push && !back))
-    world.running = world.walking && push && !back && !backWalk && r >= KNOB_MAX * RUN_AT
-    if (backWalk) straight = true
+    // v46 혜화 님 「뒤로 당기면 뒷걸음이나 뒤돌아서기가 안 된다」: 가로보다 아래로 당기면(왼쪽 아래·오른쪽 아래 포함)
+    //  당긴 쪽으로 빠르게 돌아선 뒤(약 0.9초) 그쪽으로 걷는다. 전에는 135°보다 덜 당기면 앞으로 걸어 버렸다
+    const backZone = push && Math.abs(a) > JOY_BACK
+    if (!backZone) { joy.goal = null; joy.base = undefined }
+    else { joy.base ??= world.yaw; joy.goal = joy.base + a }      // 당긴 쪽 = 당기기 시작할 때 몸 기준 그 방향(엄지를 옮기면 따라감)
+    const left = joy.goal != null ? joy.goal - world.yaw : 0
+    const turning = backZone && Math.abs(left) > 0.35
+    world.walking = ok && (autoWalk || (push && !turning))
+    world.running = world.walking && push && !backZone && r >= KNOB_MAX * RUN_AT
+    if (backZone) {
+      if (ok && Math.abs(left) > 0.01) { const dy = Math.sign(left) * Math.min(Math.abs(left), BACK_TURN * dt); world.yaw += dy; world.steered = true }
+    }
     else if (ok && push && Math.abs(a) > JOY_STRAIGHT) {
       const s0 = Math.min(1, (Math.abs(a) - JOY_STRAIGHT) / (Math.PI / 2 - JOY_STRAIGHT))
       const amt = Math.min(1, (r - JOY_DEAD) / (KNOB_MAX - JOY_DEAD))   // 살짝 밀면 살살 돈다
-      const s = back ? 1.45 : s0 * (0.45 + 0.55 * amt)   // 아래로 당기면 뒤돌기는 시원하게(약 2.3라디안/초)
-      const dy = Math.sign(a) * s * JOY_TURN * (back ? 1 : turnMul) * dt
+      const s = s0 * (0.45 + 0.55 * amt)
+      const dy = Math.sign(a) * s * JOY_TURN * turnMul * dt
       world.yaw += dy; world.steered = true
-      if (back) joy.spun = (joy.spun ?? 0) + Math.abs(dy)
     } else straight = true
     const st = $('stick'); st.classList.toggle('walk', world.walking && !world.running); st.classList.toggle('run', world.running)
   } else if (autoWalk) { world.walking = ok; world.running = false }

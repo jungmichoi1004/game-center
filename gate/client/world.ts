@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import type { Loaded, TerrainImgs } from './assets'
 import { Player, blobTexture, type PlayerChar } from './player'
-import { Batch, windTime, type BB } from './billboard'
+import { Batch, windTime, playerPos, type BB } from './billboard'
 import { Signs } from './signs'
 import type { WorldArt } from './worldart'
 import { Life } from './life'
@@ -314,6 +314,7 @@ export class World {
     const L = this.land, m = 6
     if (X < L.x0 + m || X > L.x0 + L.size - m || Z < L.z0 + m || Z > L.z0 + L.size - m) return false
     if (inPond(X, Z) || bldAt(X, Z, 0.9)) return false
+    if (this.trunkAt(X, Z) && landPathDist(X, Z) > 0.3) return false
     const l = locate(X, Z)
     if (Math.abs(l.x) > sideLimit(l.d) && Math.abs(l.x) < 30 && (l.d > LAND_D1 || l.d < LAND_D0 - 30)) return false
     if (l.d > RIVER.d0 - 1.2 && l.d < RIVER.d1 + 1.2 && Math.abs(l.x) < RIVER.half - 1 && PATH.crossing !== 'ice') return Math.abs(l.x) < 1.2
@@ -779,6 +780,14 @@ export class World {
       return Math.abs(l.x) < 5 || h < 0.45
     })
     landScatter(course, this.land)
+    // v46 나무 몸통·큰 바위는 지나갈 수 없다(아이가 나무 속으로 들어가 화면이 꽃나무로 덮이던 일)
+    this.trunks = new Map()
+    const addTrunk = (x: number, z: number, r: number) => { const k = `${Math.floor(x / 4)},${Math.floor(z / 4)}`; let a = this.trunks.get(k); if (!a) this.trunks.set(k, a = []); a.push({ x, z, r }) }
+    for (const b of [...course.trees, ...course.trees2, ...course.land]) {
+      if (b.r === 'tree' && b.h > 2.5) addTrunk(b.x, b.z, Math.min(0.9, Math.max(0.35, b.w * 0.07)))
+      else if (b.r === 'big' && b.h > 1.4) addTrunk(b.x, b.z, Math.min(1.4, b.w * 0.32))
+    }
+    for (const sg of this.signs?.list ?? []) addTrunk(sg.X, sg.Z, 0.4)   // 이정표 기둥도
     // v41 큰 건물(한옥) — 모두 한 덩어리
     this.kitTex = mkTex(img.hanok_kit, { aniso }); this.innerTex = mkTex(img.hanok_inner, { aniso })
     void loadKit(PATH_N).then(im => { if (im) { this.kitTex.image = im; this.kitTex.needsUpdate = true } })
@@ -1276,6 +1285,13 @@ export class World {
     if (onStones(this.d) && this.d > RIVER.d0 - 1 && this.d < RIVER.d1 + 1) return false
     return true
   }
+  private trunks = new Map<string, { x: number; z: number; r: number }[]>()
+  /** v46 나무 몸통·큰 바위에 부딪히나(그려진 길 위는 막지 않는다) */
+  trunkAt(X: number, Z: number) {
+    const cx = Math.floor(X / 4), cz = Math.floor(Z / 4)
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of this.trunks.get(`${cx + i},${cz + j}`) ?? []) if (Math.hypot(t.x - X, t.z - Z) < t.r + 0.25) return true
+    return false
+  }
   /** v41 (X, Z) 로 한 걸음 옮겨도 되나: 땅 끝·물·건물·가파른 비탈·일주문 쪽 길 밖은 막힘 */
   private walkable(X: number, Z: number, g0: number, len: number) {
     const L = this.land, m = 6
@@ -1284,6 +1300,7 @@ export class World {
     const l = locate(X, Z)
     if (Math.abs(l.x) > sideLimit(l.d) && Math.abs(l.x) < 30 && (l.d > LAND_D1 || l.d < LAND_D0 - 30)) return false
     if (l.d > RIVER.d0 - 1.2 && l.d < RIVER.d1 + 1.2 && Math.abs(l.x) < RIVER.half - 1 && PATH.crossing !== 'ice') return false
+    if (this.trunkAt(X, Z) && landPathDist(X, Z) > 0.3 && Math.abs(l.x) > 2.4) return false
     const g1 = groundAt(X, Z)
     if (g1 - g0 > len * 0.85 + 0.03 || g0 - g1 > len * 1.6 + 0.05) {
       // v45 그려진 길 위는 가팔라도 걸어 오르내린다(길이 있는데 못 가는 일 없게)
@@ -1315,6 +1332,7 @@ export class World {
   update(dt: number) {
     this.nav?.update(dt)
     this.signs?.update(dt, this.camera, this.room || this.stage !== 1 ? null : this.pos())
+    { const p = this.room ? null : this.pos(); if (p) playerPos.value.set(p.X, 0, p.Z); else playerPos.value.set(0, 0, 1e5) }
     if (Math.abs(this.shift - this.shiftGoal) > 0.002) { this.shift += (this.shiftGoal - this.shift) * Math.min(1, dt * 4); this.applyShift() }
     this.time += dt
     windTime.value += dt

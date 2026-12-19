@@ -56,8 +56,9 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.mouse.move(sc.x + 30, sc.y - 30, { steps: 3 }); const c3a = await W(); await simWait(0.6); const c3 = await W()
   const rate = (c3.yaw - c3a.yaw) / (c3.t - c3a.t)
   ok(c3.walking && rate > 0.2 && rate < 1.2, `${name}: 대각선이면 돌며 걷기 (${(rate * 57).toFixed(0)}°/초)`)
-  await page.mouse.move(sc.x + 2, sc.y + 40, { steps: 3 }); const cba = await W(); await simWait(0.6); const cb = await W()
-  ok(!cb.walking && (cb.yaw - cba.yaw) / (cb.t - cba.t) > 1.8, `${name}: 아래로 당기면 걷지 않고 뒤로 돎`)
+  const cba = await W(); await page.mouse.move(sc.x + 2, sc.y + 40, { steps: 3 }); await simWait(1.4); const cb = await W()
+  // v46 아래로 당기면 빠르게 뒤로 돌아선 뒤 그쪽으로 걷는다
+  ok(cb.walking && Math.abs(cb.yaw - cba.yaw) > 2.0, `${name}: 아래로 당기면 뒤로 돌아서서 걷기 (${((cb.yaw - cba.yaw) * 57).toFixed(0)}°)`)
   await page.mouse.up()
   await page.waitForFunction(() => window.__gow.world.speed < 0.2, null, { timeout: 20000 }).catch(() => {})
   const c4 = await W()
