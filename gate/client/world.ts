@@ -1084,6 +1084,10 @@ export class World {
       this.rp = null; this.d = STOP_D - 9; this.x = this.targetX = 0; this.yaw = 0
       return 'gate'
     }
+    if (stage === 2 && this.stage === 2) {   // 둘 다 문 안 경내: 경내 길 위 그 자리 조금 뒤로
+      this.rp = null; this.d = Math.max(d - 1.5, GATE_D + 1); this.x = this.targetX = Math.max(-2, Math.min(2, x)); this.yaw = 0
+      return 'near'
+    }
     const b = inr && this.land ? this.land.blds[+inr.slice(1)] : null
     if (b) { const p = toWorldXZ(b, 0, b.dp / 2 + 2.6); this.placeAt(p.X, p.Z, b.rot); return 'door' }
     const f = toWorld(d, x), H = Math.atan2(-0.6, 0.8)

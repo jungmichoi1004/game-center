@@ -758,7 +758,8 @@ async function goFind(t: GoTarget) {
       if (!world || worldN !== t.world) { location.reload(); return }
     }
     // 다른 세계·문 안 경내·여정 마침 뒤에는 그 세계 처음 상태로 돌린 다음 옮긴다
-    if (other || world.stage === 2 || document.body.dataset.gate === 'finish') walkAgain()
+    // (내가 문 안에 있고 도반도 문 안이면 그대로 경내에서 곁으로)
+    if (other || (world.stage === 2 && (t.stage ?? 1) === 1) || document.body.dataset.gate === 'finish') walkAgain()
     const w = world!
     sound?.chime()
     if (t.d !== undefined && t.x !== undefined) {
