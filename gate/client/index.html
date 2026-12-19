@@ -94,20 +94,20 @@
   <div id="toast" role="status"></div>
   <div id="bubble"></div>
   <div id="fps" class="hide"></div>
-  <!-- v9: 화면 아무 곳에 손가락을 대면 나타나는 반투명 원 -->
+  <!-- v42: 왼쪽 아래 조이스틱(늘 보이는 작은 원). 엄지를 기울인 쪽으로 걷고, 끝까지 기울이면 달린다 -->
   <i id="tap-mark" aria-hidden="true"></i>
-  <div id="stick" aria-hidden="true"><i id="stick-knob"></i><b class="up">달리기</b><b class="mid">걷기</b></div>
+  <div id="stick" aria-hidden="true"><i id="stick-knob"></i></div>
+  <button id="btn-auto" class="cbtn mini hide" data-icon="walk" aria-pressed="false"><span>자동 걷기</span></button>
   <div id="hint" role="status">
     <div class="hand" aria-hidden="true"><i></i></div>
-    <p><b>왼쪽 아래</b>에 엄지를 대고 살짝 밀면 그쪽으로 걸어요</p>
-    <ul><li><em>끝까지 밀면</em> 달리기 · <em>손을 떼면</em> 멈춤</li><li><em>가고 싶은 곳을 톡</em> 누르면 저절로 걸어가요</li><li><em>오른쪽을 끌면</em> 둘러보기</li></ul>
+    <p><b>왼쪽 아래 원</b>을 엄지로 기울여</p>
+    <ul><li><em>기울인 쪽으로</em> 걷기 · 끝까지 밀면 달리기</li><li><em>아래로 당기면</em> 뒤로 돕니다</li><li><em>오른쪽 화면을 옆으로 끌면</em> 몸만 돕니다</li><li><em>가고 싶은 곳을 톡</em> 누르면 저절로 걸어가요(건물은 문으로)</li><li>점프는 <em>점프 단추</em></li></ul>
   </div>
   <nav id="controls">
-    <button id="btn-view" class="cbtn mini col2"></button>
-    <button id="btn-jump" class="cbtn mini col2" aria-label="점프"><b class="jump-ico" aria-hidden="true">⤒</b><span>점프</span></button>
-    <button id="btn-auto" class="cbtn mini col2 hide" aria-label="자동 걷기"><b class="jump-ico" aria-hidden="true">≫</b><span>자동 걷기</span></button>
+    <button id="btn-view" class="cbtn mini"></button>
     <button id="btn-people" class="cbtn mini hide" data-icon="friends"><span>인연</span></button>
     <button id="btn-rest" class="cbtn mini" data-icon="lotus"><span>쉬기</span></button>
+    <button id="btn-jump" class="cbtn" data-icon="jump"><span>점프</span></button>
     <button id="btn-hapjang" class="cbtn" data-icon="palms"><span>합장</span></button>
   </nav>
 </section>
@@ -521,9 +521,9 @@
     <div id="pick-season" class="pickrow"><button data-v="auto">자동</button><button data-v="spring">봄</button><button data-v="summer">여름</button><button data-v="autumn">가을</button><button data-v="winter">겨울</button></div>
     <label class="row toggle" for="opt-voice"><span>도인 목소리(물음·풀이 읽어 주기)</span><input id="opt-voice" type="checkbox" checked></label>
     <label class="row toggle" for="opt-kidtalk"><span>대화는 인사말만 쓰기(어린이 안전)</span><input id="opt-kidtalk" type="checkbox"></label>
-    <label class="row toggle" for="opt-autowalk"><span>자동 걷기 단추 보이기(한 번 누르면 길을 따라 계속 걷기)</span><input id="opt-autowalk" type="checkbox"></label>
+    <label class="row toggle" for="opt-autowalk"><span>자동 걷기 단추(한 번 누르면 계속 걷기)</span><input id="opt-autowalk" type="checkbox"></label>
     <label class="row toggle" for="opt-bob"><span>걸을 때 화면 흔들림</span><input id="opt-bob" type="checkbox" checked></label>
-    <p class="help">왼쪽 아래에 엄지를 대고 살짝 밀면 그쪽으로 걷고, 끝까지 밀면 달립니다. 손을 떼면 멈춥니다. 가고 싶은 땅·건물을 톡 누르면 저절로 걸어가요(건물은 문으로 들어감). 오른쪽을 끌면 둘러봅니다. 점프는 점프 단추로 합니다.<br>길을 막은 큰 나무 앞에서는 합장해 보세요.<br>다른 수행자 곁에 아주 가까이 가면 서로 합장합니다. 그 사람을 톡 누르면 「말 걸기」를 할 수 있어요(상대가 「좋아요」를 눌러야 대화가 열리고, 가까이 있을 때만 이야기할 수 있어요). 말풍선을 길게 누르면 신고·차단.<br>빛나는 연꽃 위를 지나가면 주울 수 있습니다.</p>
+    <p class="help">왼쪽 아래 원을 엄지로 기울이면 그쪽으로 걷고, 끝까지 밀면 달립니다. 아래로 당기면 뒤로 돌고, 손을 떼면 멈춥니다. 왼쪽 아래 어디를 눌러도 그 자리에 원이 옮겨 옵니다. 오른쪽 화면을 옆으로 끌면 몸만 돌아갑니다. 가고 싶은 땅·건물을 톡 누르면 저절로 걸어갑니다(건물은 문으로 들어감). 점프는 점프 단추로 합니다.<br>「자동 걷기 단추」를 켜면 왼쪽에 단추가 생깁니다. 한 번 누르면 길을 따라 계속 걷고, 원으로 방향만 틀면 됩니다. 다시 누르면 멈춥니다.<br>길을 막은 큰 나무 앞에서는 합장해 보세요.<br>다른 수행자 곁에 아주 가까이 가면 서로 합장합니다. 그 사람을 톡 누르면 「말 걸기」를 할 수 있어요(상대가 「좋아요」를 눌러야 대화가 열리고, 가까이 있을 때만 이야기할 수 있어요). 말풍선을 길게 누르면 신고·차단.<br>빛나는 연꽃 위를 지나가면 주울 수 있습니다.</p>
   </div>
 </section>
 
