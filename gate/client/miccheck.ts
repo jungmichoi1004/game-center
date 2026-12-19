@@ -11,6 +11,7 @@ export function shouldOfferMic() {
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') return false
   if (localStorage.getItem('gow.kidtalk') === '1') return false
   if (micPerm === 'granted') return false
+  if (window.top !== window.self && !new URLSearchParams(location.search).has('miccheck')) return false   // 미리보기 창(다른 페이지 안)에서는 마이크를 쓸 수 없다
   const force = new URLSearchParams(location.search).get('miccheck') === '1'
   if (navigator.webdriver && !force) return false   // 자동 시험에서는 건너뛴다
   if (!force && Date.now() - +(localStorage.getItem(LATER) ?? 0) < 7 * 864e5) return false
