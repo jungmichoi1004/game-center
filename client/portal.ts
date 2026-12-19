@@ -611,7 +611,10 @@ if (hostKind() === 'world') {
   }
   installWorldBack(() => currentTab !== 'home' || sheetOpen(), () => sheetOpen() ? closeSheet() : home())
   window.addEventListener('message', e => {
-    if (e.source === parent && e.origin === 'https://world.ilovebrain.kr' && e.data?.type === 'obw:app-home') home()
+    if (e.source !== parent || e.origin !== 'https://world.ilovebrain.kr' || e.data?.type !== 'obw:app-home') return
+    // 받았다고 먼저 알린다. 허브는 이 답이 없으면(불사의 문처럼 다른 주소로 넘어간 경우) 새 입장권으로 트레이닝센터 홈을 다시 연다.
+    window.parent.postMessage({ type: 'obw:app-home-ack' }, 'https://world.ilovebrain.kr')
+    home()
   })
 }
 
