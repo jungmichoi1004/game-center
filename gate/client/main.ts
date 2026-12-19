@@ -10,6 +10,7 @@ import { assetUrl } from './assets'
 import { Together } from './together'
 import { Lanes } from './lanes'
 import { Find, type GoTarget } from './find'
+import { bldAt as _bldAt, inPond as _inPond } from './land'
 import { Voice } from './voice'
 import { Learn, fillLearnList } from './learn'
 import { teachingById } from './learnlog'
@@ -447,6 +448,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   }
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
+  ;(window as unknown as { __landDbg: unknown }).__landDbg = { bldAt: _bldAt, inPond: _inPond }
   ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, get lanes() { return lanesUi }, track: { groundAt: _g, locate: _l, heightAt: _h, frame: _f }, locate: _l, frame: _f }
   ;(window as unknown as { __applyWorld: unknown }).__applyWorld = (n: number) => { setWorld(n); return applyWorld(n) }   // 시험용
 }

@@ -151,6 +151,12 @@ export function buildLand(n: number): Land {
   }
   const ponds: Pond[] = pois.filter(p => p.kind === 'pond').map(p => ({ X: p.X, Z: p.Z, r: p.r * 0.75 }))
   if (n > 1) for (const b of blds) if (b.kind === 'house') b.tiled = true   // 2세계부터 초가 대신 그 세계 지붕
+  // v45 혜화 님 「길은 있는데 앞으로 못 가지는 길이 많다」: 곳과 곳을 잇는 길이 곳 가운데 건물 벽·연못을 그대로 지나가
+  //   보이는 길 끝이 벽·물에 막혔다(길 걸음의 약 13%) → 건물·연못을 비켜 돌아가게 하고, 들어가는 건물이면 문 앞에서 끝낸다
+  const tR = performance.now()
+  for (let i = 0; i < paths.length; i++) paths[i] = routeAround(paths[i], blds, ponds)
+  for (let i = paths.length - 1; i >= 0; i--) if (paths[i].pts.length < 2) paths.splice(i, 1)
+  ;(globalThis as { __routeMs?: number }).__routeMs = performance.now() - tR
   LAND = { n, pois, paths, blds, ponds, x0, z0, size, amp: T.amp }
   buildBase()
   return LAND
@@ -251,3 +257,122 @@ export function bldAt(X: number, Z: number, pad = 0.4): Bld | null {
   return null
 }
 export { heightAt, PATH, GATE_D }
+
+type P2 = { X: number; Z: number }
+/** 건물 안쪽 좌표(가로 lx, 세로 lz — 문은 +lz 쪽) */
+function bldLocal(b: Bld, X: number, Z: number) {
+  const dx = X - b.X, dz = Z - b.Z, c = Math.cos(-b.rot), s = Math.sin(-b.rot)
+  return { lx: dx * c - dz * s, lz: dx * s + dz * c }
+}
+function bldWorld(b: Bld, lx: number, lz: number): P2 {
+  const c = Math.cos(-b.rot), s = Math.sin(-b.rot)
+  return { X: b.X + lx * c + lz * s, Z: b.Z - lx * s + lz * c }
+}
+/** 길(폭 w)이 이 점을 지나면 건물·연못에 걸리나 */
+function hitAt(X: number, Z: number, w: number, blds: Bld[], ponds: Pond[]): Bld | Pond | null {
+  const pad = w / 2 + 1.0
+  for (const b of blds) {
+    const { lx, lz } = bldLocal(b, X, Z)
+    const hw = (b.kind === 'pavilion' ? 0.6 : b.w / 2) + pad, hd = (b.kind === 'pavilion' ? 0.6 : b.dp / 2) + pad
+    if (Math.abs(lx) < hw && Math.abs(lz) < hd) return b
+  }
+  for (const p of ponds) if (Math.hypot(X - p.X, Z - p.Z) < p.r + pad) return p
+  // 천왕문 쪽 큰길 옆(문을 돌아가지 못하게 막아 둔 곳)으로는 길을 내지 않는다
+  const l = locate(X, Z)
+  if (Math.abs(l.x) > 2.5 && Math.abs(l.x) < 32 && (l.d > LAND_D1 - 1 || l.d < LAND_D0 - 29)) return GATE_ZONE
+  // 강·호수(건너는 곳은 큰길의 다리·징검돌뿐)
+  if (PATH.crossing !== 'ice' && l.d > RIVER.d0 - 2 && l.d < RIVER.d1 + 2 && Math.abs(l.x) < RIVER.half) return GATE_ZONE
+  return null
+}
+const GATE_ZONE: Pond = { X: 0, Z: 0, r: 0 }
+/** v45 길을 건물·연못에서 비켜 돌린다. 끝이 들어가는 건물에 박히면 그 건물 문 앞에서 끝낸다 */
+function routeAround(path: LandPath, blds: Bld[], ponds: Pond[]): LandPath {
+  // 1.5m 간격으로 촘촘하게
+  let pts: P2[] = []
+  for (let i = 0; i < path.pts.length - 1; i++) {
+    const a = path.pts[i], b = path.pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.X - a.X, b.Z - a.Z) / 1.5))
+    for (let k = 0; k < n; k++) pts.push({ X: a.X + (b.X - a.X) * k / n, Z: a.Z + (b.Z - a.Z) * k / n })
+  }
+  pts.push({ ...path.pts[path.pts.length - 1] })
+  const hit = (p: P2) => hitAt(p.X, p.Z, path.w, blds, ponds)
+  // 양 끝: 들어가는 건물 안에서 끝나면 문 앞까지만(문 앞에서 그 건물 쪽 걸린 점들은 잘라 냄)
+  for (const end of [1, 0]) {
+    if (!pts.length) break
+    const last = end ? pts[pts.length - 1] : pts[0], h = hit(last)
+    if (!h) continue
+    // 끝이 건물·연못 안: 걸린 점들을 잘라 내고(가장자리에서 끝남), 들어가는 건물이면 문 앞까지
+    if (end) { while (pts.length > 2 && hit(pts[pts.length - 1])) pts.pop() }
+    else { while (pts.length > 2 && hit(pts[0])) pts.shift() }
+    const b = h as Bld
+    if ('enter' in h && b.enter) {
+      const door = bldWorld(b, 0, b.dp / 2 + path.w / 2 + 1.4)
+      if (!hit(door)) { if (end) pts.push(door); else pts.unshift(door) }
+    }
+  }
+  // (문 앞 점까지 다시 촘촘하게)
+  { const d: P2[] = []; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.X - a.X, b.Z - a.Z) / 1.5)); for (let k = 0; k < n; k++) d.push({ X: a.X + (b.X - a.X) * k / n, Z: a.Z + (b.Z - a.Z) * k / n }) } d.push(pts[pts.length - 1]); pts = d }
+  // 가운데 걸린 구간: 그 앞뒤 빈 점 사이를 1.5m 칸 길찾기(A*)로 돌아간다. 못 찾으면 그 구간에서 길을 끊는다
+  const outPts: P2[] = []
+  const pieces: P2[][] = []
+  for (let i = 0; i < pts.length; i++) {
+    if (!hit(pts[i])) { outPts.push(pts[i]); continue }
+    let j = i; while (j < pts.length && hit(pts[j])) j++
+    const a = outPts[outPts.length - 1], b = j < pts.length ? pts[j] : null
+    const way = a && b ? astar(a, b, hit) : null
+    if (way) outPts.push(...way.slice(1, -1))
+    else if (outPts.length) { pieces.push(outPts.splice(0)) }
+    i = j - 1
+  }
+  if (outPts.length) pieces.push(outPts)
+  pts = pieces.sort((x, y) => y.length - x.length)[0] ?? []   // 끊기면 가장 긴 토막만
+  if (pts.length < 2) return { ...path, pts: [] }
+  // 비켜 간 자리를 부드럽게(부드럽게 한 점이 다시 걸리면 그대로 둠)
+  for (let pass = 0; pass < 3; pass++) for (let i = 1; i < pts.length - 1; i++) {
+    const q = { X: (pts[i - 1].X + pts[i].X * 2 + pts[i + 1].X) / 4, Z: (pts[i - 1].Z + pts[i].Z * 2 + pts[i + 1].Z) / 4 }
+    if (!hit(q)) pts[i] = q
+  }
+  // 다시 성기게(3m 간격): 그리기·찾기 가볍게
+  // (건너뛰는 사이가 건물·연못을 스치면 그 점은 남긴다)
+  const clear = (a: P2, b: P2) => { const n = Math.ceil(Math.hypot(b.X - a.X, b.Z - a.Z) / 0.7); for (let k = 1; k < n; k++) if (hit({ X: a.X + (b.X - a.X) * k / n, Z: a.Z + (b.Z - a.Z) * k / n })) return false; return true }
+  const out: P2[] = [pts[0]]
+  for (let i = 1; i < pts.length - 1; i++) { const o = out[out.length - 1]; if (Math.hypot(pts[i].X - o.X, pts[i].Z - o.Z) >= 3 || !clear(o, pts[i + 1])) out.push(pts[i]) }
+  out.push(pts[pts.length - 1])
+  return { ...path, pts: out }
+}
+/** 1.5m 칸 길찾기(8방향). a·b 를 둘러싼 상자(+30m) 안에서만 */
+function astar(a: P2, b: P2, hit: (p: P2) => unknown): P2[] | null {
+  const C = 1.5, M = 30
+  const x0 = Math.min(a.X, b.X) - M, z0 = Math.min(a.Z, b.Z) - M
+  const nx = Math.ceil((Math.abs(a.X - b.X) + 2 * M) / C) + 1, nz = Math.ceil((Math.abs(a.Z - b.Z) + 2 * M) / C) + 1
+  if (nx * nz > 40000) return null
+  const id = (i: number, j: number) => j * nx + i
+  const P = (k: number): P2 => ({ X: x0 + (k % nx) * C, Z: z0 + Math.floor(k / nx) * C })
+  const si = Math.round((a.X - x0) / C), sj = Math.round((a.Z - z0) / C), gi = Math.round((b.X - x0) / C), gj = Math.round((b.Z - z0) / C)
+  const S = id(si, sj), G = id(gi, gj)
+  const blocked = new Int8Array(nx * nz).fill(-1)
+  const isB = (k: number) => { if (blocked[k] < 0) blocked[k] = hit(P(k)) ? 1 : 0; return blocked[k] === 1 }
+  const g = new Float32Array(nx * nz).fill(Infinity), from = new Int32Array(nx * nz).fill(-1)
+  const heap: [number, number][] = []
+  const push = (f: number, k: number) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p } }
+  const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m } } return top }
+  const h = (k: number) => Math.hypot((k % nx) - gi, Math.floor(k / nx) - gj)
+  g[S] = 0; push(h(S), S)
+  let n = 0
+  while (heap.length && n++ < 30000) {
+    const [, k] = pop()
+    if (k === G) break
+    const i = k % nx, j = Math.floor(k / nx)
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue
+      const a2 = i + di, b2 = j + dj; if (a2 < 0 || b2 < 0 || a2 >= nx || b2 >= nz) continue
+      const q = id(a2, b2); if (q !== G && isB(q)) continue
+      const c = g[k] + (di && dj ? 1.414 : 1)
+      if (c < g[q]) { g[q] = c; from[q] = k; push(c + h(q), q) }
+    }
+  }
+  if (from[G] < 0) return null
+  const way: P2[] = []
+  for (let k = G; k >= 0; k = from[k]) { way.push(P(k)); if (k === S) break }
+  way.reverse(); way[0] = a; way[way.length - 1] = b
+  return way
+}

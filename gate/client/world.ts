@@ -1198,7 +1198,11 @@ export class World {
     if (Math.abs(l.x) > sideLimit(l.d) && Math.abs(l.x) < 30 && (l.d > LAND_D1 || l.d < LAND_D0 - 30)) return false
     if (l.d > RIVER.d0 - 1.2 && l.d < RIVER.d1 + 1.2 && Math.abs(l.x) < RIVER.half - 1 && PATH.crossing !== 'ice') return false
     const g1 = groundAt(X, Z)
-    if (g1 - g0 > len * 0.85 + 0.03 || g0 - g1 > len * 1.6 + 0.05) return false
+    if (g1 - g0 > len * 0.85 + 0.03 || g0 - g1 > len * 1.6 + 0.05) {
+      // v45 그려진 길 위는 가팔라도 걸어 오르내린다(길이 있는데 못 가는 일 없게)
+      if (landPathDist(X, Z) < 0.4 && Math.abs(g1 - g0) < len * 4 + 0.3) return true
+      return false
+    }
     return true
   }
   /** 지금 구간에서 멈추는 곳 */
