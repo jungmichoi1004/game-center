@@ -23,16 +23,28 @@ export function speechChunks(t: string, max = 50): string[] {
 
 export function speechText(t: string): string {
   return t
-    .replace(/\s*[(（][^()（）]*[)）]/g, m => /[가-힣]/.test(m) ? m : '')
+    // v43 물음 끝 「~태도는?」을 기기가 뚝 끊어 읽어 어색하다 → 「~태도는 무엇일까요?」
+    .replace(/([가-힣][은는이가])\?/g, '$1 무엇일까요?')
+    .replace(/(\d)\s*%/g, '$1퍼센트').replace(/\s*&\s*/g, ' 그리고 ').replace(/(\d)\s*~\s*(\d)/g, '$1에서 $2').replace(/[~…]+/g, ', ')
+    .replace(/\s*[(（][^()（）]*[)）]/g, m => /[가-힣]/.test(m) && !/[\u4e00-\u9fff]/.test(m) ? m : '')
     .replace(/\s*[·‧ㆍ]\s*/g, ', ')
     .replace(/[「」『』《》〈〉"“”‘’']/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim()
 }
 
+/** v43 말하는 사람: m 남자 · f 여자 · n 이야기꾼(차분한 보통 목소리) */
+export type Who = 'm' | 'f' | 'n'
+const MALE = /male|남|minsu|injoon|in-joon|jinho|hyunsu|bongjin|gookmin|seoyeon-m|ko-kr-x-kod|ko-kr-x-koc/i
+const FEMALE = /female|여|yuna|sora|sunhi|sun-hi|seoyeon|jimin|heami|ko-kr-x-koa|ko-kr-x-kob|google/i
+
 export class Voice {
   private synth: SpeechSynthesis | null = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null
   private ko: SpeechSynthesisVoice | null = null
+  private koM: SpeechSynthesisVoice | null = null
+  private koF: SpeechSynthesisVoice | null = null
+  /** 지금 말하는 사람(say 의 who 가 없으면 이것) */
+  who: Who = 'm'
   on = localStorage.getItem(KEY) !== '0'
   /** 말하기 시작/끝(배경음악 줄이기용) */
   onSpeaking?: (speaking: boolean) => void
@@ -43,8 +55,10 @@ export class Voice {
     if (!this.synth) return
     const pick = () => {
       const vs = this.synth!.getVoices().filter(v => /^ko(-|_|$)/i.test(v.lang))
-      // 남자 목소리로 보이는 것 → 기기 기본 → 아무 한국어
-      this.ko = vs.find(v => /male|남|minsu|injoon|jinho|hyunsu/i.test(v.name) && !/female|여/i.test(v.name)) ?? vs.find(v => v.default) ?? vs[0] ?? null
+      // v43 남자 목소리(이름으로 알 수 있으면)와 여자 목소리를 따로 고른다. 남자 목소리가 없는 기기는 여자 목소리를 낮춰 쓴다
+      this.koM = vs.find(v => MALE.test(v.name) && !/female|여/i.test(v.name)) ?? null
+      this.koF = vs.find(v => FEMALE.test(v.name) && v !== this.koM) ?? vs.find(v => v !== this.koM) ?? null
+      this.ko = vs.find(v => v.default) ?? vs[0] ?? null
     }
     pick(); this.synth.addEventListener?.('voiceschanged', pick)
   }
@@ -57,8 +71,9 @@ export class Voice {
   /** 읽기(앞의 말은 끊는다). force 는 「다시 듣기」 버튼용(목소리가 꺼져 있어도 읽음)
    *  v22: 다 읽으면 끝나는 Promise 를 돌려준다 → 다음 말을 정해진 시간이 아니라 읽기가 끝난 뒤에 시작(겹침·끊김 방지).
    *  끝 신호가 안 오는 기기를 위해 글 길이로 잡은 시간이 지나면 끝난 것으로 본다 */
-  say(text: string, force = false): Promise<void> {
-    this.last = text
+  say(text: string, force = false, who: Who = this.who): Promise<void> {
+    if (typeof document !== 'undefined' && document.body.classList.contains('voicing')) return Promise.resolve()   // v46 목소리 대화 중에는 읽어 주지 않는다
+    this.last = text; this.lastWho = who
     if (!this.synth || (!this.on && !force) || !text.trim() || (!this.ko && this.synth.getVoices().length > 0)) return Promise.resolve()
     const synth = this.synth
     const id = ++this.seq
@@ -75,8 +90,9 @@ export class Voice {
         if (id !== this.seq || i >= parts.length) { finish(); return }
         const part = parts[i++]
         const u = new SpeechSynthesisUtterance(part)
-        u.lang = 'ko-KR'; if (this.ko) u.voice = this.ko
-        u.pitch = 0.8; u.rate = 0.9; u.volume = 1
+        u.lang = 'ko-KR'
+        const tone = this.tone(who); if (tone.v) u.voice = tone.v
+        u.pitch = tone.pitch; u.rate = tone.rate; u.volume = 1
         u.onstart = () => this.onSpeaking?.(true)
         u.onend = () => next()
         // 끊김(interrupted·canceled)은 다른 말이 시작된 것이라 끝으로, 그 밖의 오류는 다음 조각으로
@@ -91,6 +107,14 @@ export class Voice {
       setTimeout(next, 80)
     })
   }
+  /** v43 말하는 사람에 맞춘 음성·높이·빠르기. 남자 음성이 따로 없으면 낮게(0.5) 깔아 남자처럼 */
+  tone(who: Who): { v: SpeechSynthesisVoice | null; pitch: number; rate: number } {
+    if (who === 'm') return this.koM ? { v: this.koM, pitch: 0.9, rate: 0.92 } : { v: this.koF ?? this.ko, pitch: 0.5, rate: 0.88 }
+    if (who === 'f') return { v: this.koF ?? this.ko, pitch: 1.05, rate: 0.95 }
+    return { v: this.koF ?? this.ko, pitch: 0.92, rate: 0.95 }
+  }
+  /** 테스트용: 마지막으로 말한 사람 */
+  lastWho: Who = 'm'
   private seq = 0
   private cur: (() => void) | null = null
 }

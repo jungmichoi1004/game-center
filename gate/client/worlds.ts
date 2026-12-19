@@ -69,16 +69,16 @@ export const WORLD_N = WORLDS.length
 
 /** v27.1 세계마다 다른 문지기(혜화 님: 노스님·걸인 등 한국 정서, 불교 중심). id = 그림 이름(kbow_{id}.webp), h = 키(m).
  *  그림이 아직 없으면 제1세계 도인 그림으로 서 있고 이름만 바뀐다. 천왕문 큰스님은 모든 세계 같음 */
-export interface KeeperDef { id: string; short: string; h: number }
+export interface KeeperDef { id: string; short: string; h: number; g?: 'm' | 'f' }
 export const KEEPERS: KeeperDef[] = [
   { id: 'oldmonk', short: '노스님', h: 1.74 },
   { id: 'wanderer', short: '탁발 스님', h: 1.76 },
-  { id: 'nun', short: '비구니 스님', h: 1.66 },
+  { id: 'nun', short: '비구니 스님', h: 1.66, g: 'f' },
   { id: 'beggar', short: '걸인 노인', h: 1.68 },
   { id: 'lantern', short: '등불 든 학승', h: 1.74 },
   { id: 'woodcutter', short: '나무꾼 노인', h: 1.7 },
-  { id: 'danho', short: '단호스님', h: 1.7 },   // 혜화 님: 허름한 승복에 늘 웃는 통통한 선 수행자(선방 노스님 그림 seonmonk 은 남겨 둠)
-  { id: 'bosal', short: '보살 할머니', h: 1.58 },
+  { id: 'seonmonk', short: '선방 노스님', h: 1.72 },   // v43: 단호스님은 제1세계 길잡이로만(같은 분이 두 번 나오지 않게)
+  { id: 'bosal', short: '보살 할머니', h: 1.58, g: 'f' },
   { id: 'gangbaek', short: '강백 스님', h: 1.76 },
   { id: 'seonsa', short: '큰 선사', h: 1.8 },
 ]

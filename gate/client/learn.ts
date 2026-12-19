@@ -16,7 +16,8 @@ import { assetUrl } from './assets'
 import { toWorld, walkY, inClimb, BRIDGE } from './track'
 import { STOP_D } from './course'
 import { CHARS } from './chars'
-import { TEACHINGS, TEACHERS, teachingById, pickTeaching, pickSpecial, canReward, markRewarded, addLearn, learnLog, learnedIds, type Teaching } from './learnlog'
+import { sageById, sageImg, sageUrl } from './sages'
+import { TEACHINGS, teachingById, teacherFor, teacherDef, metTeachers, pickTeaching, pickSpecial, canReward, markRewarded, addLearn, learnLog, learnedIds, type Teaching } from './learnlog'
 import { sendLearn } from './net'
 import { josa } from './worlds'
 
@@ -53,15 +54,16 @@ function teacherImg(id: string): Promise<HTMLImageElement> {
   if (!p) { const im = new Image(); im.src = assetUrl(`kbow_${id}.webp`); p = im.decode().then(() => im); p.catch(() => imgCache.delete(id)); imgCache.set(id, p) }
   return p
 }
-const cfgOf = (id: string) => (id === 'dosa' ? sprites.keeper_bow : (keepersCfg as Record<string, Cfg>)[id]) as Cfg | undefined
-const srcOf = (id: string) => id === 'dosa' ? assetUrl('keeper_bow.webp') : assetUrl(`kbow_${id}.webp`)
+const cfgOf = (id: string) => (sageById(id)?.cfg ?? (id === 'dosa' ? sprites.keeper_bow : (keepersCfg as Record<string, Cfg>)[id])) as (Cfg & { base?: number }) | undefined
+const srcOf = (id: string) => { const s = sageById(id); return s ? sageUrl(s.w) : id === 'dosa' ? assetUrl('keeper_bow.webp') : assetUrl(`kbow_${id}.webp`) }
 /** 첫 장면(서 있는 모습) 머리 쪽을 동그란 얼굴 그림으로 */
 function portrait(el: HTMLElement, id: string) {
   const c = cfgOf(id); if (!c) { el.style.backgroundImage = ''; return }
   const W = 132, H = W * c.fh / c.fw    // 얼굴이 동그라미(56px)를 채우도록 크게
   el.style.backgroundImage = `url("${srcOf(id)}")`
   el.style.backgroundSize = `${W * c.cols}px ${H * c.rows}px`
-  el.style.backgroundPosition = `${-(W * c.anchorX - 28)}px ${-(H * (1 - c.charH - c.feetY)) + 2}px`
+  const b = c.base ?? 0, bx = (b % c.cols) * W, by = Math.floor(b / c.cols) * H
+  el.style.backgroundPosition = `${-(W * c.anchorX - 28) - bx}px ${-(H * (1 - c.charH - c.feetY)) + 2 - by}px`
 }
 const faceUrl = (char: string) => assetUrl(`face_${CHARS.some(c => c.id === char) ? char : 'monk'}.webp`)
 
@@ -71,6 +73,8 @@ export class Learn {
   auto = true
   kind: Kind = 'pair'
   t: Teaching | null = null
+  /** v43 이 가르침을 맡은 스승(세계마다 다름) */
+  tid = ''
   /** 이번 여정에서 배운 수 · 혼자 배우기 권한 적 있는가 */
   journeyLessons = 0
   private soloOffered = false
@@ -197,17 +201,21 @@ export class Learn {
   private async offer(t: Teaching, kind: Kind) {
     const w = this.o.world(); if (!w || this.state !== 'idle') return
     this.t = t; this.kind = kind; this.replay = false
+    this.tid = teacherFor(t, this.o.worldN())
+    if (metTeachers.size >= 7) metTeachers.clear()
+    metTeachers.add(this.tid)
+    this.o.voice.who = teacherDef(this.tid).g
     this.state = 'invite'; this.inviteAt = performance.now()
     const tg = this.o.together(); if (tg) tg.learn = `${t.id}:i`
     // 길 앞 6m, 옆(왼쪽·오른쪽 번갈아)에 스님이 나타난다
     const side = Math.random() < 0.5 ? -1 : 1
     this.kd = w.d + 6
-    await this.placeKeeper(t.teacher, w.d + 6, side * 1.35)
+    await this.placeKeeper(this.tid, w.d + 6, side * 1.35)
     if (this.state !== 'invite' || this.t !== t) { this.fadeTo = 0; return }
     this.o.sound()?.chime()
-    const tc = TEACHERS[t.teacher]
+    const tc = teacherDef(this.tid)
     $('li-role').textContent = tc.role
-    portrait($('li-face'), t.teacher)
+    portrait($('li-face'), this.tid)
     const text = kind === 'solo' ? (this.special && t.special ? t.special : t.solo) : kind === 'join' ? `마침 잘 오셨소. 지금 「${t.title}」${josa(t.title, '를', '을')} 함께 배우는 중이오. 곁에 앉아 들어 보겠소?` : t.invite
     $('li-text').textContent = text
     $('li-topic').textContent = `${this.special ? '특별한 만남' : '가르침'} · ${t.title} · 약 1분`
@@ -221,11 +229,11 @@ export class Learn {
     this.dropKeeper()
     const cfg = cfgOf(id)
     let img: HTMLImageElement | null = null
-    try { img = id === 'dosa' ? this.o.dosaImg() : await teacherImg(id) } catch { img = null }
+    try { const sg = sageById(id); img = sg ? await sageImg(sg.w) : id === 'dosa' ? this.o.dosaImg() : await teacherImg(id) } catch { img = null }
     if (!img || !cfg) { img = this.o.dosaImg(); if (!img) return }
     if (this.o.world() !== w) return
     const aniso = Math.min(4, w.renderer.capabilities.getMaxAnisotropy())
-    this.keeper = new Keeper(img, TEACHERS[id]?.h ?? 1.74, aniso, (img === this.o.dosaImg() ? sprites.keeper_bow : cfg) as Cfg, 1)
+    this.keeper = new Keeper(img, teacherDef(id).h, aniso, (img === this.o.dosaImg() ? sprites.keeper_bow : cfg) as Cfg, 1)
     this.keeper.setOpacity(0); this.fade = 0; this.fadeTo = 1
     w.scene.add(this.keeper.group)
     this.moveKeeper(d, x)
@@ -252,7 +260,7 @@ export class Learn {
     this.declined.add(this.t.id)
     $('learn-invite').classList.add('hide'); delete document.body.dataset.learnInvite
     this.o.voice.stop()
-    if (!auto) { this.replyBow(); this.o.bubble(`${TEACHERS[this.t.teacher].name}${josa(TEACHERS[this.t.teacher].name, '가', '이')} 합장하며 웃습니다 · 다음에 또 만나요`, 2600) }
+    if (!auto) { this.replyBow(); this.o.bubble(`${teacherDef(this.tid).name}${josa(teacherDef(this.tid).name, '가', '이')} 합장하며 웃습니다 · 다음에 또 만나요`, 2600) }
     this.fadeTo = 0
     const tg = this.o.together(); if (tg) tg.learn = null
     this.state = 'idle'; this.t = null; this.special = false
@@ -286,6 +294,7 @@ export class Learn {
     const t = teachingById(tid); if (!t || this.busy) return
     if (this.state === 'invite') this.decline(true)
     this.t = t; this.kind = 'solo'; this.replay = true; this.companions = 0
+    { const e = learnLog().filter(x => x.t === tid).slice(-1)[0]; this.tid = teacherFor(t, e?.w || this.o.worldN()); this.o.voice.who = teacherDef(this.tid).g }
     this.state = 'lesson'
     this.o.onBusy(true)
     this.showLesson(t)
@@ -295,8 +304,8 @@ export class Learn {
     $('lt-title').textContent = `가르침 · ${t.title}`
     $('lt-with').textContent = this.replay ? '다시 보기' : this.companions ? `함께 듣는 길벗 ${this.companions}명` : '혼자 듣는 중'
     $('lt-dots').innerHTML = t.lines.map(() => '<i></i>').join('')
-    $('ls-role').textContent = `${TEACHERS[t.teacher].role} · 음성 + 자막`
-    portrait($('ls-face'), t.teacher)
+    $('ls-role').textContent = `${teacherDef(this.tid).role} · 음성 + 자막`
+    portrait($('ls-face'), this.tid)
     $('learn-top').classList.remove('hide'); $('learn-sub').classList.remove('hide')
     this.line = 0
     void this.speakLine()
@@ -470,7 +479,7 @@ export class Learn {
     this.o.sound()?.lotus()
     if (!this.replay) {
       const bye = Math.random() < 0.5 ? '오늘 배운 것을 기억해 두십시오. 언젠가 이 지혜가 새로운 문을 여는 데 도움이 될 것입니다.' : '배움은 여기에서 끝나는 것이 아닙니다. 길을 걸으며 오늘의 가르침을 다시 생각해 보십시오.'
-      $('ld-bye').textContent = `${TEACHERS[t.teacher].name}: “${bye}”`
+      $('ld-bye').textContent = `${teacherDef(this.tid).name}: “${bye}”`
       void this.o.voice.say(bye)
     } else $('ld-bye').textContent = ''
   }
@@ -531,7 +540,7 @@ export function fillLearnList(ul: HTMLElement, count: HTMLElement, onReplay: (ti
     const last = log.filter(e => e.t === id).slice(-1)[0], d = new Date(last.at)
     const li = document.createElement('li')
     li.innerHTML = '<div><b></b><span></span></div><button class="ghost">다시 보기</button>'
-    li.querySelector('b')!.textContent = `「${t.title}」 · ${TEACHERS[t.teacher].name}`
+    li.querySelector('b')!.textContent = `「${t.title}」 · ${teacherDef(teacherFor(t, last.w || t.worlds[0] || 1)).name}`
     li.querySelector('span')!.textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 · ${last.place}${last.with ? ` · 길벗 ${last.with}명과` : ' · 혼자'} · ${t.concepts.length}개 개념`
     li.querySelector('button')!.addEventListener('click', () => onReplay(id))
     ul.appendChild(li)

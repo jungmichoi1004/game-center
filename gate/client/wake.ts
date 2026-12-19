@@ -9,7 +9,7 @@ async function lockOn(): Promise<boolean> {
   if (!wl) return false
   try {
     lock = await wl.request('screen')
-    lock.addEventListener('release', () => { lock = null })
+    lock.addEventListener('release', () => { lock = null; if (want && !document.hidden) setTimeout(() => void apply(), 300) })   // v45.3 놓치면 곧 다시
     return true
   } catch { return false }
 }
@@ -19,7 +19,9 @@ function videoOn() {
     video = document.createElement('video')
     video.setAttribute('playsinline', ''); video.setAttribute('muted', ''); video.muted = true; video.loop = true
     video.setAttribute('aria-hidden', 'true')
-    video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none;z-index:-1'
+    // v46.5 홈 화면 앱(아이폰 18.4 전)은 Wake Lock 이 듣지 않아 영상에 기대는데, 화면 뒤(z-index -1)·1px 영상은 「안 보이는 영상」으로 쳐서 멈추기도 한다
+    //   → 화면 맨 위 구석에 4px, 거의 투명하게. 소리 없는 소리 줄도 넣은 10초 영상(NoSleep 방식)
+    video.style.cssText = 'position:fixed;right:0;bottom:0;width:4px;height:4px;opacity:0.02;pointer-events:none;z-index:2147483000'
     video.src = url
     document.body.appendChild(video)
   }
@@ -27,8 +29,10 @@ function videoOn() {
 }
 async function apply() {
   if (!want || document.hidden) return
+  // v45.3 아이폰 일부 버전은 Wake Lock 을 받아도 화면이 꺼진다 → 소리 없는 영상도 늘 함께 돌린다
+  videoOn()
   if (lock && !lock.released) return
-  if (!(await lockOn())) videoOn()
+  await lockOn()
 }
 /** 걷기 시작(터치 안에서 부르기) */
 export function keepAwake(videoUrl: string) {
@@ -43,4 +47,6 @@ export function letSleep() {
 export const awake = () => want && (!!(lock && !lock.released) || !!(video && !video.paused))
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void apply() })
 // 아이폰은 화면을 다시 만질 때에만 영상 재생이 허용되기도 한다
-addEventListener('pointerdown', () => { if (want && !awake()) void apply() }, { passive: true })
+addEventListener('pointerdown', () => { if (want && (!lock || lock.released || !video || video.paused)) void apply() }, { passive: true })
+// v45.3 30초마다 확인(목소리·소리 재생이 영상을 멈추게 하는 경우 등)
+setInterval(() => { if (want && !document.hidden && (!lock || lock.released || !video || video.paused)) void apply() }, 30e3)

@@ -4,7 +4,7 @@
 // · 처음 찾으면 크레딧 5(서버는 세계마다 한 번만 인정), 세계지도에 기록. 다시 와도 보이지만 보상은 없다
 // 그림은 쉼터 정자 그림(pavilion)을 작게·멀리 세워 쓴다(새 그림 없음, 그리기 +1~2).
 import * as THREE from 'three'
-import { toWorld, groundAt, PATH_N } from './track'
+import { toWorld, groundAt, PATH_N, PATH } from './track'
 
 export interface HiddenPlace { d: number; side: -1 | 1; name: string; line: string }
 /** 세계 1~10의 숨은 곳(d = 길 위치, side = 왼쪽 -1 · 오른쪽 1) */
@@ -40,6 +40,7 @@ export class Places {
   private sp: THREE.Sprite
   private glow: THREE.Sprite
   private near = false
+  private trail: import('./paths').Branch | null = null
   /** 이번 여정에서 찾았는가(서버에 보낼 표시) */
   foundNow = false
   /** 이번 여정에서 첫 발견 보상을 받았는가 */
@@ -52,7 +53,10 @@ export class Places {
     this.sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, alphaTest: 0.3 }))
     const asp = pavilion.naturalWidth / Math.max(1, pavilion.naturalHeight), h = 3.4
     this.sp.center.set(0.5, 0.02); this.sp.scale.set(h * asp, h, 1)
-    const p = toWorld(this.place.d, this.place.side * 7.2)
+    // v41 숨은 오솔길이 있는 세계는 그 막다른 끝에 암자가 있다
+    this.trail = PATH.branches?.find(b => b.kind === 'hidden' && b.dead) ?? null
+    if (this.trail) this.place = { ...this.place, d: this.trail.d1 + 2.6, side: this.trail.off < 0 ? -1 : 1 }
+    const p = this.trail ? toWorld(this.trail.d1 + 2.6, this.trail.off) : toWorld(this.place.d, this.place.side * 7.2)
     this.sp.position.set(p.X, groundAt(p.X, p.Z), p.Z); this.sp.renderOrder = 6
     // 처마 밑 등불 빛
     this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffd28a', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }))
@@ -68,7 +72,10 @@ export class Places {
     if (stage !== 1) return
     if (!this.near && rel < 14 && rel > 3) { this.near = true; this.onHint?.(P) }
     // 그 근처(앞뒤 4.5m)에서 그쪽 길 가장자리에 서서 그쪽을 바라보면 발견
-    if (!this.foundNow && Math.abs(rel) < 4.5 && x * P.side > lim - 0.6 && Math.sin(yaw) * P.side > 0.35) {
+    const T = this.trail
+    const hit = T ? d > T.d1 - 2.5 && Math.abs(x - T.off) < T.w + 0.8
+      : Math.abs(rel) < 4.5 && x * P.side > lim - 0.6 && Math.sin(yaw) * P.side > 0.35
+    if (!this.foundNow && hit) {
       this.foundNow = true
       const first = !foundAt(this.n)
       if (first) markFound(this.n)

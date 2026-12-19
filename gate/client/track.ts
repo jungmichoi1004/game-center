@@ -3,7 +3,7 @@
 // - toWorld(d, x) 로 실제 3D 좌표를, groundAt(X, Z) 로 그 자리 땅 높이를 얻는다.
 // - 굽이는 곡률을 부드러운 종 모양으로 넣어서 카메라가 꺾이지 않고 자연스럽게 돈다.
 import * as THREE from 'three'
-import { PATHS, type PathDef, type Turn, type Key3 } from './paths'
+import { PATHS, type PathDef, type Turn, type Key3, type Branch } from './paths'
 
 export const D_MIN = -40, D_MAX = 240
 const STEP = 0.25
@@ -47,10 +47,55 @@ export const inClimb = (d: number, pad = 0) => (PATH.climbs ?? []).some(c => d >
 export const gradeAt = (d: number) => keyed(GRADE, d, 1) + climbGrade(d)
 const flatW = (d: number, x: number) => FLAT.length ? keyed(FLAT, d, x < 0 ? 1 : 2) : FLAT_W
 const steepW = (d: number, x: number) => STEEP.length ? keyed(STEEP, d, x < 0 ? 1 : 2) : 16
+/** v41 갈림길 가운데(큰길에서 옆 거리) — 갈라지는 곳·다시 만나는 곳에서 부드럽게 */
+export function branchCenter(b: Branch, d: number) {
+  if (d <= b.d0 || d >= b.d1) return 0
+  const ramp = Math.min(10, (b.d1 - b.d0) / 3)
+  return b.off * sstep(b.d0, b.d0 + ramp, d) * (b.dead ? 1 : 1 - sstep(b.d1 - ramp, b.d1, d))
+}
+export interface Band { a: number; b: number }
+/** v41 그 자리에서 걸을 수 있는 띠들(큰길 + 갈림길 + 들판). main = 큰길 반폭 */
+export function walkBands(d: number, main: number): Band[] {
+  const out: Band[] = [{ a: -main, b: main }]
+  for (const f of PATH.fields ?? []) if (d > f.d0 && d < f.d1) {
+    const e = Math.min(1, (d - f.d0) / 3, (f.d1 - d) / 3)   // 들판 앞뒤 끝은 둥글게
+    out.push({ a: -Math.max(main, f.L * e), b: Math.max(main, f.R * e) })
+  }
+  for (const b of PATH.branches ?? []) if (d > b.d0 && d < b.d1) { const c = branchCenter(b, d); out.push({ a: c - b.w, b: c + b.w }) }
+  return out
+}
+/** 걸을 수 있는 띠 안으로 x 를 붙잡는다(가장 가까운 띠) */
+export function clampBands(d: number, x: number, main: number) {
+  const bs = walkBands(d, main); let best = x, bd = Infinity
+  for (const b of bs) { const c = Math.min(b.b, Math.max(b.a, x)), q = Math.abs(c - x); if (q < bd) { bd = q; best = c } }
+  return best
+}
+/** 땅을 평평하게 두는 띠들(큰길 평평한 폭 + 갈림길·들판 둘레) */
+function flatBands(d: number): Band[] {
+  const out: Band[] = [{ a: -flatW(d, -1), b: flatW(d, 1) }]
+  for (const f of PATH.fields ?? []) if (d > f.d0 - 2 && d < f.d1 + 2) {
+    const e = Math.max(0, Math.min(1, (d - f.d0 + 2) / 4, (f.d1 + 2 - d) / 4))
+    out.push({ a: -Math.max(0, (f.L + 2) * e), b: Math.max(0, (f.R + 2) * e) })
+  }
+  for (const b of PATH.branches ?? []) if (d > b.d0 && d < b.d1 + 2) {
+    const c = d >= b.d1 ? (b.dead ? b.off : 0) : branchCenter(b, d)
+    const end = b.dead ? Math.max(0, Math.min(1, (b.d1 + 2 - d) / 2)) : 1
+    out.push({ a: c - (b.w + 1.4) * end, b: c + (b.w + 1.4) * end })
+  }
+  return out
+}
+/** 가장 가까운 평평한 띠까지 거리(안이면 0)와, 양쪽에 띠가 있는 틈(섬)인지 */
+function bandDist(d: number, x: number) {
+  const bs = flatBands(d); let dl = Infinity, dr = Infinity
+  for (const b of bs) { if (x >= b.a && x <= b.b) return { dist: 0, gap: 0 }; if (b.b < x) dl = Math.min(dl, x - b.b); else dr = Math.min(dr, b.a - x) }
+  return { dist: Math.min(dl, dr), gap: dl < Infinity && dr < Infinity ? dl + dr : 0 }
+}
 /** 그 자리에서 걸을 수 있는 옆 거리(좁은 벼랑길·동굴은 좁게). 없으면 -1 */
 export function narrowAt(d: number) {
   if (inClimb(d, 0.3)) return 0.75
   for (const n of PATH.narrow ?? []) if (d > n[0] && d < n[1]) return n[2]; return -1 }
+/** v41 옆 거리 x 에서 길 방향 1m 가 실제로 몇 m 인가(굽이 안쪽은 짧고 바깥쪽은 길다) */
+export const metricAt = (d: number, x: number) => Math.max(0.35, 1 - x * curvature(d))
 function curvature(d: number) {
   let k = 0
   for (const t of TURNS) if (d > t.s && d < t.s + t.len) k += (t.deg * Math.PI / 180) * (1 - Math.cos(2 * Math.PI * (d - t.s) / t.len)) / t.len
@@ -154,24 +199,53 @@ export function locate(X: number, Z: number) {
   const lo = Math.max(0, best - 10), hi = Math.min(N - 1, best + 10)
   for (let i = lo; i <= hi; i++) { const dx = X - TX[i], dz = Z - TZ[i], q = dx * dx + dz * dz; if (q < bd) { bd = q; best = i } }
   const th = TH[best], dx = X - TX[best], dz = Z - TZ[best]
-  const along = Math.max(-STEP, Math.min(STEP, dx * Math.sin(th) - dz * Math.cos(th)))
-  return { d: D_MIN + best * STEP + along, x: dx * Math.cos(th) + dz * Math.sin(th) }
+  // v45 길 양 끝 너머(넓은 땅의 먼 곳·건물)는 자르지 않고 그대로 늘인다 → toWorld 로 정확히 되돌아온다
+  //  (전에는 잘려서 길벗 자리가 수십 m 어긋나 같은 건물 안에서도 서로 안 보였다)
+  const a0 = dx * Math.sin(th) - dz * Math.cos(th)
+  const along = best === 0 ? Math.min(STEP, a0) : best === N - 1 ? Math.max(-STEP, a0) : Math.max(-STEP, Math.min(STEP, a0))
+  let d = D_MIN + best * STEP + along, x = dx * Math.cos(th) + dz * Math.sin(th)
+  // v45 몇 번 다듬어 toWorld(d, x) 가 이 점으로 정확히 돌아오게(멀리 떨어진 점도)
+  let p = toWorld(d, x), e2 = (X - p.X) ** 2 + (Z - p.Z) ** 2
+  for (let k = 0, s = 1; k < 8 && e2 > 1e-4; k++) {
+    const ex = X - p.X, ez = Z - p.Z, t = p.f.th
+    const d2 = d + s * (ex * Math.sin(t) - ez * Math.cos(t)), x2 = x + s * (ex * Math.cos(t) + ez * Math.sin(t))
+    const q = toWorld(d2, x2), f2 = (X - q.X) ** 2 + (Z - q.Z) ** 2
+    if (f2 < e2) { d = d2; x = x2; p = q; e2 = f2 } else s *= 0.5   // 나빠지면 덜 움직인다
+  }
+  return { d, x }
 }
 
 /** 옆 비탈: 평평한 폭 바깥으로 산이 솟거나 골짜기로 내려간다 */
 export { flatW }
+/** v41 넓은 땅 높이(land.ts 가 걸어 둔다) */
+let landHook: ((X: number, Z: number) => number) | null = null
+export function setLandHook(f: ((X: number, Z: number) => number) | null) { landHook = f }
 export function sideProfile(d: number, x: number) {
-  const a = Math.abs(x), fw = flatW(d, x)
-  if (a <= fw) return 0
+  const { dist, gap } = bandDist(d, x)
+  if (dist <= 0) return 0
+  // v41 큰길과 갈림길 사이(섬): 나무가 자라는 낮은 둔덕
+  if (gap > 0) return Math.min(2.4, gap * 0.22) * sstep(0, Math.min(3, gap / 2), dist)
   const h = keyed(SIDES, d, x < 0 ? 1 : 2), tw = steepW(d, x)
-  return h * sstep(fw, fw + tw, a) + Math.max(0, a - fw - tw) * 0.18 * Math.sign(h)
+  return h * sstep(0, tw, dist) + Math.max(0, dist - tw) * 0.18 * Math.sign(h)
 }
+/** v41 큰길이 아닌 갈림길·들판 띠 안(+여유 m)인가 — 나무·바위를 비운다 */
+export function inExtra(d: number, x: number, pad = 0.6) {
+  for (const f of PATH.fields ?? []) if (d > f.d0 - pad && d < f.d1 + pad && x > -f.L - pad && x < f.R + pad && (x < -2.2 || x > 2.2)) return true
+  for (const b of PATH.branches ?? []) if (d > b.d0 && d < b.d1 + (b.dead ? 2 : 0)) { const c = d >= b.d1 ? b.off : branchCenter(b, d); if (Math.abs(x - c) < b.w + pad + 0.4) return true }
+  return false
+}
+/** v41 땅 높이 계산용: 평평한 띠 밖으로 얼마나 나갔나 */
+export const outsideFlat = (d: number, x: number) => bandDist(d, x).dist
 const bumps = (X: number, Z: number) => 0.55 * Math.sin(X * 0.21 + 1.3) * Math.sin(Z * 0.17 + 0.4) + 0.35 * Math.sin(X * 0.07 - Z * 0.11 + 2.1)
 /** 길 위치 (d, x) 기준 땅 높이 */
 function groundFrom(d: number, x: number, X: number, Z: number) {
   const hy = heightAt(d), bp = bumps(X, Z)
-  const fw = flatW(d, x)
-  const base = hy + sideProfile(d, x) + bp * BUMP * sstep(fw, fw + 5, Math.abs(x))
+  let base = hy + sideProfile(d, x) + bp * BUMP * sstep(0, 5, outsideFlat(d, x))
+  // v41 넓은 땅: 큰길 옆 비탈 바깥은 세계 땅(언덕·곳)의 높이로 부드럽게 이어진다
+  if (landHook) {
+    const R0 = flatW(d, x) + steepW(d, x), w = sstep(R0 + 2, R0 + 20, Math.abs(x)) * (d < D_MIN + 10 ? sstep(D_MIN - 30, D_MIN + 10, d) : 1)
+    if (w > 0) base += (landHook(X, Z) - base) * w   // 넓은 땅의 실제 높이(매끈한 바탕 + 언덕)
+  }
   const m = riverMask(d) * (1 - sstep(RIVER.half - 6, RIVER.half, Math.abs(x)))
   const g = m > 0 ? base + (Math.min(base, hy - RIVER.depth + bp * 0.12) - base) * m : base   // v27 강은 땅을 파기만 한다(낭떠러지를 메우지 않음)
   const pm = pondMask(d, x)
@@ -202,10 +276,13 @@ export function groundAt(X: number, Z: number) {
 }
 
 /** 지형 격자(길 주변 전체). 풀 그림은 실제 좌표 기준으로 반복해서 굽이에서도 늘어나지 않게 한다 */
-export function buildTerrain(tex: THREE.Texture, cell = 3, margin = 62, rockTex?: THREE.Texture, tile?: number) {
+export interface LandSplat { x0: number; z0: number; size: number; mask: THREE.Texture; tex: THREE.Texture; tile: number; /** v41.2 길마다 다른 바닥 2~4번째(mask G 채널로 고른다) */ tex2?: THREE.Texture[] }
+export function buildTerrain(tex: THREE.Texture, cell = 3, margin = 62, rockTex?: THREE.Texture, tile?: number, splat?: LandSplat) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
   for (let i = 0; i < N; i += 8) { x0 = Math.min(x0, TX[i]); x1 = Math.max(x1, TX[i]); z0 = Math.min(z0, TZ[i]); z1 = Math.max(z1, TZ[i]) }
   x0 -= margin; x1 += margin; z0 -= margin; z1 += margin
+  // v41 넓은 땅: 땅 전체(약 500m)를 덮는다
+  if (splat) { x0 = Math.min(x0, splat.x0); z0 = Math.min(z0, splat.z0); x1 = Math.max(x1, splat.x0 + splat.size); z1 = Math.max(z1, splat.z0 + splat.size) }
   const nx = Math.ceil((x1 - x0) / cell) + 1, nz = Math.ceil((z1 - z0) / cell) + 1
   const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2)
   const rock = new Float32Array(nx * nz), ruv = new Float32Array(nx * nz * 2)
@@ -214,7 +291,7 @@ export function buildTerrain(tex: THREE.Texture, cell = 3, margin = 62, rockTex?
     const X = x0 + i * cell, Z = z0 + j * cell, k = j * nx + i
     // 길 바로 밑은 아주 조금 낮춰서 흙길 띠가 깜빡이지 않게
     const { d, x } = locate(X, Z)
-    pos[k * 3] = X; pos[k * 3 + 1] = groundAt(X, Z) - (Math.abs(x) < flatW(d, x) ? 0.04 : 0); pos[k * 3 + 2] = Z
+    pos[k * 3] = X; pos[k * 3 + 1] = groundAt(X, Z) - (outsideFlat(d, x) <= 0 ? 0.04 : 0); pos[k * 3 + 2] = Z
     uv[k * 2] = X / TW; uv[k * 2 + 1] = -Z / TL
     ruv[k * 2] = (d + x) / 4.2; ruv[k * 2 + 1] = pos[k * 3 + 1] / 4.2
   }
@@ -235,14 +312,20 @@ export function buildTerrain(tex: THREE.Texture, cell = 3, margin = 62, rockTex?
   g.setIndex(idx)
   const mat = new THREE.MeshBasicMaterial({ map: tex })
   if (rockTex) {
+    const sp = splat
     g.setAttribute('rock', new THREE.BufferAttribute(rock, 1))
     g.setAttribute('ruv', new THREE.BufferAttribute(ruv, 2))
     mat.onBeforeCompile = sh => {
       sh.uniforms.rockMap = { value: rockTex }
-      sh.vertexShader = 'attribute float rock;\nattribute vec2 ruv;\nvarying float vRock;\nvarying vec2 vRuv;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vRock = rock; vRuv = ruv;')
-      sh.fragmentShader = 'uniform sampler2D rockMap;\nvarying float vRock;\nvarying vec2 vRuv;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(rockMap, vRuv).rgb, vRock);')
+      // v41 땅 길 그물: 길 자리 그림(mask)에 따라 길 바닥 그림을 섞는다
+      sh.uniforms.pathMask = { value: sp?.mask ?? null }; sh.uniforms.pathTex = { value: sp?.tex ?? null }
+      for (let k = 0; k < 3; k++) sh.uniforms['pathTex' + (k + 1)] = { value: sp?.tex2?.[k] ?? sp?.tex ?? null }
+      sh.uniforms.landBox = { value: new THREE.Vector4(sp?.x0 ?? 0, sp?.z0 ?? 0, sp?.size ?? 1, sp?.tile ?? 3) }
+      sh.vertexShader = 'attribute float rock;\nattribute vec2 ruv;\nvarying float vRock;\nvarying vec2 vRuv;\nvarying vec2 vXZ;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vRock = rock; vRuv = ruv; vXZ = position.xz;')
+      sh.fragmentShader = 'uniform sampler2D rockMap;\nuniform sampler2D pathMask;\nuniform sampler2D pathTex;\nuniform sampler2D pathTex1;\nuniform sampler2D pathTex2;\nuniform sampler2D pathTex3;\nuniform vec4 landBox;\nvarying float vRock;\nvarying vec2 vRuv;\nvarying vec2 vXZ;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(rockMap, vRuv).rgb, vRock);' +
+        (sp ? '\n { vec2 lu = (vXZ - landBox.xy) / landBox.z; vec4 mk = texture2D(pathMask, vec2(lu.x, 1.0 - lu.y)); float pm = mk.r; vec2 pu = vXZ / landBox.w; vec3 pc = mk.g < 0.17 ? texture2D(pathTex, pu).rgb : mk.g < 0.5 ? texture2D(pathTex1, pu).rgb : mk.g < 0.83 ? texture2D(pathTex2, pu).rgb : texture2D(pathTex3, pu).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, pc, pm * (1.0 - vRock)); }' : ''))
     }
-    mat.customProgramCacheKey = () => 'terrain-rock'
+    mat.customProgramCacheKey = () => sp ? 'terrain-rock-land' : 'terrain-rock'
   }
   return new THREE.Mesh(g, mat)
 }

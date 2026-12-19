@@ -5,7 +5,7 @@
 // · 미리보기 주소(서버 없음)에서는 미리보기용 길벗 둘이 함께 걷는다(?together=demo 로 어디서나)
 import * as THREE from 'three'
 import { Player, CHAR_HEIGHT } from './player'
-import { toWorld, walkY } from './track'
+import { toWorld, walkY, locate } from './track'
 import { loadChar, charCfg, CHARS, loadFront } from './chars'
 import { presence, serverOn, type Other, type Inbox } from './net'
 import { WALK_SPEED } from './world'
@@ -13,16 +13,20 @@ import { Crowd } from './crowd'
 import { laneName } from '../server/lanes'
 
 type Clips = Record<'walk' | 'hapjang' | 'sit', HTMLImageElement>
-export interface Me { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; world?: number }
+export interface Me { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; world?: number; inr?: string | null; wx?: number; wz?: number }
 
 interface Walker {
   id: string; char: string; p: Player; name: string; label: HTMLElement
   d: number; x: number; td: number; tx: number; v: number
+  /** v44.2 넓은 땅: 실제 좌표로 따라간다(지금 · 따라갈 곳 · 마지막으로 받은 곳 · 빠르기 m/s) */
+  wx: number; wz: number; gx: number; gz: number; rx: number; rz: number; vx: number; vz: number
   seen: number; clip: string; bowAt: number; greeted: number; near: boolean
   /** v28 함께 배우기: 이 수행자의 가르침 상태(T01:q:2 등) · 가까이 함께 있은 시간(초) */
   learn: string | null; nearT: number; walked: boolean
   /** v32 머리 위 말풍선 · 공동 지혜의 문 상태 · 나와 인연인가 · 마지막으로 본 말 시각 */
   sayEl: HTMLElement; sayAt: number; coop: string | null; bond: boolean
+  /** v41 들어가 있는 건물·동굴(b12) · 마지막으로 알린 보물 소식 시각 */
+  inr: string | null; trAt: number
   /** v35 화면 위 자리(누르기 판정) */
   rect: { x0: number; y0: number; x1: number; y1: number } | null
 }
@@ -52,6 +56,21 @@ export const demoOn = qs.get('together') === 'demo' || (!serverOn && qs.get('tog
 export class Together {
   readonly group = new THREE.Group()
   private walkers = new Map<string, Walker>()
+  /** v41 땅 지도에 그릴 길벗들(이름·길 좌표·인연인가) */
+  /** v45 이름으로 길벗의 지금 실제 자리(보이는 사람만) */
+  posByName(name: string) { for (const w of this.walkers.values()) if (w.name === name) return { X: w.wx, Z: w.wz }; return null }
+  mapPeople() { return [...this.walkers.values()].map(w => ({ name: w.name, d: w.d, x: w.x, bond: w.bond, inr: w.inr })) }
+  /** v41 길벗이 서 있는 높이(큰길 밖·건물 안) — main 이 world 로 채운다 */
+  private yAt0: ((d: number, x: number, inr: string | null) => number) | null = null
+  get yAt() { return this.yAt0 }
+  set yAt(f) { this.yAt0 = f; this.crowd.yAt = f ? (d, x) => f(d, x, this.me().inr ?? null) : null }
+  /** v41 길벗이 보물을 찾았다는 소식 */
+  onTreasure?: (name: string, kind: string, where: string, bond: boolean) => void
+  private trToSend: string | null = null
+  /** 내가 보물을 찾았다고 알린다(다음 소식 때 함께 보냄) */
+  announceTreasure(kind: string, where: string) { this.trToSend = `${kind}:${where.replace(/[<>&"']/g, '').slice(0, 24)}`; void this.tick() }
+  /** 두 사람 사이 실제 거리(큰길 밖에서는 d 만으로 재면 틀린다) */
+  private far(d0: number, x0: number, d1: number, x1: number) { const a = toWorld(d0, x0), b = toWorld(d1, x1); return Math.hypot(a.X - b.X, a.Z - b.Z) }
   online = 0
   private myBowAt = -1e9
   private bowToSend = false
@@ -65,7 +84,7 @@ export class Together {
   /** v32.3 바로 옆(3m 안) 가장 가까운 수행자 */
   closest(maxM = BOW_NEAR_M, seen = false) {
     const m = this.me(); let best: Walker | null = null, bd = maxM
-    for (const w of this.walkers.values()) { const dd = seen ? Math.hypot(w.d - m.d, w.x - m.x) : Math.hypot(w.td - m.d, w.tx - m.x); if (dd < bd && w.p.clip !== 'sit') { bd = dd; best = w } }
+    for (const w of this.walkers.values()) { const dd = seen ? this.far(w.d, w.x, m.d, m.x) : this.far(w.td, w.tx, m.d, m.x); if (dd < bd && w.p.clip !== 'sit') { bd = dd; best = w } }
     return best ? { id: best.id, name: best.name, d: best.td, x: best.tx } : null
   }
   /** v28 가까이에서 오래 함께 걸었을 때 */
@@ -177,10 +196,11 @@ export class Together {
       if (this.source) { this.apply(this.source()); return }
       if (this.bots.length) { this.applyBots(); return }
       const say = this.sayToSend; this.sayToSend = null
+      const tr = this.trToSend; this.trToSend = null
       const wish = this.laneWish
-      const r = await presence({ ...m, d: +m.d.toFixed(2), x: +m.x.toFixed(2), ...(bow ? { bow: true } : {}), ...(this.learn ? { learn: this.learn } : {}),
-        ...(say !== null ? { say } : {}), ...(this.coop ? { coop: this.coop } : {}), ...(this.room ? { room: this.room } : {}), ...(wish ? { lane: wish } : {}) })
-      if (!r) { if (bow) this.bowToSend = true; if (say !== null) this.sayToSend = say; return }
+      const r = await presence({ ...m, inr: undefined, d: +m.d.toFixed(2), x: +m.x.toFixed(2), ...(bow ? { bow: true } : {}), ...(this.learn ? { learn: this.learn } : {}),
+        ...(say !== null ? { say } : {}), ...(this.coop ? { coop: this.coop } : {}), ...(this.room ? { room: this.room } : {}), ...(wish ? { lane: wish } : {}), ...(m.inr ? { inr: m.inr } : {}), ...(tr ? { tr } : {}) })
+      if (!r) { if (bow) this.bowToSend = true; if (say !== null) this.sayToSend = say; if (tr) this.trToSend = tr; return }
       // 보낸 바람만 지운다(요청 중에 새로 고른 길은 다음 번에 보냄)
       if (this.laneWish === wish) this.laneWish = null
       this.all = r.all ?? r.online; this.lanesN = r.lanes ?? 1
@@ -205,8 +225,9 @@ export class Together {
   private apply(all: Other[]) {
     const t = performance.now()
     // v38 가까운 max 명만 또렷하게, 나머지는 작고 단순하게(Crowd). 이미 또렷한 사람은 조금 멀어져도 그대로(자주 바뀌지 않게)
-    const m0 = this.me(), dist = (o: Other) => Math.hypot(o.d - m0.d, o.x - m0.x)
-    const valid = all.filter(o => typeof o.id === 'string' && Number.isFinite(o.d) && Number.isFinite(o.x)).sort((a, b) => dist(a) - dist(b))
+    const m0 = this.me(), dist = (o: Other) => this.far(o.d, o.x, m0.d, m0.x)
+    // v41 같은 건물 안(또는 둘 다 바깥)인 사람만 보인다
+    const valid = all.filter(o => typeof o.id === 'string' && Number.isFinite(o.d) && Number.isFinite(o.x) && (o.inr ?? null) === (m0.inr ?? null)).sort((a, b) => dist(a) - dist(b))
     const pin = new Set((this.pinned?.() ?? []).filter(Boolean) as string[])
     const near = new Set<string>()
     for (const o of valid) if (pin.has(o.id) && near.size < this.max) near.add(o.id)
@@ -220,11 +241,27 @@ export class Together {
       if (!w) w = this.add(o)
       if (!w) continue
       // 받은 자리 + 그 사이 움직인 만큼 앞으로(2초마다라 멈칫하지 않게)
-      const dv = (o.d - w.td) / Math.max(0.5, (t - w.seen) / 1000)   // v35 대화 중에는 1초마다 받으므로 실제 지난 시간으로
-      w.v = o.moving ? Math.max(0, Math.min(WALK_SPEED * 3.4, dv > 0 ? dv : w.v)) : 0
+      // v44.2 혜화 님 「다른 아바타가 보이다 안보이다」: 예전에는 길 방향(d)으로만, 그것도 앞으로만 미리 걸려 두어서
+      //   들판·옆길·뒤로 걷는 사람은 2초마다 엉뚱한 곳으로 밀렸다가 튀어 돌아왔다 → 실제 좌표(X, Z)의 빠르기로 따라간다
+      const P = toWorld(o.d, o.x), el = Math.max(0.5, (t - w.seen) / 1000)
+      const jx = P.X - w.rx, jz = P.Z - w.rz, jump = Math.hypot(jx, jz)
+      if (jump > 25) { w.wx = w.gx = P.X; w.wz = w.gz = P.Z; w.vx = w.vz = 0; w.d = o.d; w.x = o.x }   // 순간 이동(도반 찾기·문 지나기)
+      else {
+        const sp = jump / el, k = sp > WALK_SPEED * 3.4 ? WALK_SPEED * 3.4 / sp : 1
+        w.vx = o.moving ? jx / el * k : 0; w.vz = o.moving ? jz / el * k : 0
+        w.gx = P.X; w.gz = P.Z
+      }
+      w.rx = P.X; w.rz = P.Z
+      w.v = Math.hypot(w.vx, w.vz)
       w.td = o.d; w.tx = o.x; w.seen = t
       w.learn = typeof o.learn === 'string' ? o.learn : null
       w.coop = typeof o.coop === 'string' ? o.coop : null
+      w.inr = o.inr ?? null
+      // v41 보물 소식: 새 소식이면 한 번 알린다
+      if (typeof o.tr === 'string' && o.trAgo != null && o.trAgo < 8000) {
+        const at = t - o.trAgo
+        if (at - w.trAt > 3000) { w.trAt = at; const [k, ...wh] = o.tr.split(':'); this.onTreasure?.(w.name, k, wh.join(':'), w.bond) }
+      }
       if (!!o.bond !== w.bond) { w.bond = !!o.bond; w.label.classList.toggle('bond', w.bond) }
       // v32 머리 위 말풍선: 새 말이면 4.5초 보인다
       if (typeof o.say === 'number' && o.sayAgo != null && o.sayAgo < SAY_MS && PHRASES[o.say]) {
@@ -241,7 +278,7 @@ export class Together {
           w.bowAt = at; if (w.p.clip !== 'sit') void w.p.hapjang(this.facesMe(w)); this.checkGreet(w)
           // v32.3 바로 옆에서 나에게 합장하면 나도 멈춰 서서 마주 보고 합장(내가 먼저 했으면 답례는 하지 않음)
           const m = this.me()
-          if (Math.hypot(w.td - m.d, w.tx - m.x) < BOW_NEAR_M && t - this.myBowAt > 6000) this.onBowNear?.({ id: w.id, name: w.name, d: w.td, x: w.tx })
+          if (this.far(w.td, w.tx, m.d, m.x) < BOW_NEAR_M && t - this.myBowAt > 6000) this.onBowNear?.({ id: w.id, name: w.name, d: w.td, x: w.tx })
         }
       }
     }
@@ -268,8 +305,9 @@ export class Together {
     label.addEventListener('contextmenu', e => e.preventDefault())
     this.layer.appendChild(label)
     const p = this.makePlayer(char, this.monk)
-    const w: Walker = { id: o.id, char, p, name, label, d: o.d, x: o.x, td: o.d, tx: o.x, v: 0, seen: performance.now(), clip: 'walk', bowAt: -1e9, greeted: -1e9, near: false, learn: typeof o.learn === 'string' ? o.learn : null, nearT: 0, walked: false,
-      sayEl, sayAt: -1e9, coop: typeof o.coop === 'string' ? o.coop : null, bond: !!o.bond, rect: null }
+    const P0 = toWorld(o.d, o.x)
+    const w: Walker = { id: o.id, char, p, name, label, d: o.d, x: o.x, td: o.d, tx: o.x, v: 0, wx: P0.X, wz: P0.Z, gx: P0.X, gz: P0.Z, rx: P0.X, rz: P0.Z, vx: 0, vz: 0, seen: performance.now(), clip: 'walk', bowAt: -1e9, greeted: -1e9, near: false, learn: typeof o.learn === 'string' ? o.learn : null, nearT: 0, walked: false,
+      sayEl, sayAt: -1e9, coop: typeof o.coop === 'string' ? o.coop : null, bond: !!o.bond, rect: null, inr: o.inr ?? null, trAt: 0 }
     if (w.bond) label.classList.add('bond')
     this.walkers.set(o.id, w)
     // 다른 아이 그림은 받아지면 바꿔 낀다
@@ -296,7 +334,7 @@ export class Together {
 
   private checkGreet(w: Walker) {
     const t = performance.now(), m = this.me()
-    if (Math.abs(w.d - m.d) > GREET_M || t - w.greeted < 20000) return
+    if (this.far(w.d, w.x, m.d, m.x) > GREET_M || t - w.greeted < 20000) return
     if (Math.abs(this.myBowAt - w.bowAt) < GREET_WINDOW && t - Math.min(this.myBowAt, w.bowAt) < GREET_WINDOW + 4000) {
       w.greeted = t; this.onGreet?.(w.name, w.id)
     }
@@ -330,31 +368,36 @@ export class Together {
     for (const w of this.walkers.values()) {
       // 받은 자리를 향해 부드럽게, 그 사이는 걷던 빠르기로 앞으로
       // v32.3 합장하는 동안은 멈춰 섬 · v35 받은 자리로는 계속 다가간다(덜 따라온 자리에 얼어붙지 않게)
-      if (w.p.clip !== 'hapjang' && w.p.clip !== 'hapf') w.td += w.v * dt
-      const prevD = w.d
-      w.d += (w.td - w.d) * Math.min(1, dt * 2.2)
-      w.x += (w.tx - w.x) * Math.min(1, dt * 2.2)
-      const sp = Math.abs(w.d - prevD) / Math.max(dt, 1e-3) / WALK_SPEED
-      const pw = toWorld(w.d, w.x)
-      w.p.group.position.set(pw.X, walkY(w.d), pw.Z)
-      w.p.group.rotation.y = -pw.f.th
+      // v44.2 실제 좌표로: 받은 자리를 향해 부드럽게, 그 사이(소식이 3초 넘게 없으면 멈춤)는 걷던 쪽·빠르기로
+      if (w.p.clip !== 'hapjang' && w.p.clip !== 'hapf' && performance.now() - w.seen < 3000) { w.gx += w.vx * dt; w.gz += w.vz * dt }
+      const ox = w.wx, oz = w.wz, kk = Math.min(1, dt * 2.6)
+      w.wx += (w.gx - w.wx) * kk; w.wz += (w.gz - w.wz) * kk
+      const mv = Math.hypot(w.wx - ox, w.wz - oz)
+      const sp = mv / Math.max(dt, 1e-3) / WALK_SPEED
+      if (mv > 1e-4) { const l = locate(w.wx, w.wz); w.d = l.d; w.x = l.x }
+      const wy = this.yAt ? this.yAt(w.d, w.x, w.inr) : walkY(w.d)
+      const pw = { X: w.wx, Z: w.wz }
+      w.p.group.position.set(pw.X, wy, pw.Z)
+      // 걷는 쪽을 본다(서 있으면 길 방향)
+      // v45 그림(납작한 판)은 늘 내 카메라를 본다(옆으로 걸을 때 얇아지며 사라지던 문제)
+      w.p.group.rotation.y = Math.atan2(this.camera.position.x - pw.X, this.camera.position.z - pw.Z)
       w.p.update(dt, Math.min(2.2, sp))
-      const dist = Math.abs(w.d - m.d)
+      const dist = this.far(w.d, w.x, m.d, m.x)
       const o = 1 - Math.max(0, Math.min(1, (dist - (SHOW_M - 10)) / 10))
       w.p.setOpacity(o)
       // 이름표: 머리 위
-      this.v.set(pw.X, walkY(w.d) + (CHARS.find(c => c.id === w.char)?.h ?? CHAR_HEIGHT) * (w.p.clip === 'sit' ? 0.62 : 1) + 0.25, pw.Z).project(this.camera)   // v28 앉으면 이름표도 내려옴
+      this.v.set(pw.X, wy + (CHARS.find(c => c.id === w.char)?.h ?? CHAR_HEIGHT) * (w.p.clip === 'sit' ? 0.62 : 1) + 0.25, pw.Z).project(this.camera)   // v28 앉으면 이름표도 내려옴
       const on = o > 0.05 && this.v.z < 1 && Math.abs(this.v.x) < 1.1 && this.v.y > -1 && this.v.y < 1.1
       w.label.style.display = on ? '' : 'none'
       if (on) w.label.style.transform = `translate(${((this.v.x + 1) * half * w0).toFixed(1)}px, ${((1 - this.v.y) * half * h0).toFixed(1)}px) translate(-50%, -100%)`
       // v35 누르기 판정용 화면 자리: 발끝 ~ 머리 위
       if (on) {
         const hx = (this.v.x + 1) * half * w0, hy = (1 - this.v.y) * half * h0
-        this.v.set(pw.X, walkY(w.d), pw.Z).project(this.camera)
+        this.v.set(pw.X, wy, pw.Z).project(this.camera)
         const fy = (1 - this.v.y) * half * h0, hh = Math.max(24, fy - hy), hw = Math.max(34, hh * 0.5)
         w.rect = { x0: hx - hw / 2, y0: hy - 16, x1: hx + hw / 2, y1: fy + 8 }
       } else w.rect = null
-      w.label.classList.toggle('glow', Math.hypot(w.d - m.d, w.x - m.x) < BOW_NEAR_M + 0.3)
+      w.label.classList.toggle('glow', dist < BOW_NEAR_M + 0.3)
       const near = dist < 4.5
       if (near && !w.near) this.onNear?.(w.name)
       w.near = near
@@ -368,9 +411,16 @@ export class Together {
   /** v28 가까이(r m 안) 있는 수행자들 */
   nearby(r = 8) {
     const m = this.me()
-    return [...this.walkers.values()].filter(w => Math.abs(w.d - m.d) < r).map(w => ({ id: w.id, name: w.name, char: w.char, d: w.d, learn: w.learn, coop: w.coop, bond: w.bond, clip: w.p.clip }))
+    // 가까운 사람부터(미리보기에서 먼 길벗이 말을 걸어 와 곧바로 「멀어져서 끝남」이 되던 일 막기)
+    return [...this.walkers.values()].map(w => ({ w, g: this.far(w.d, w.x, m.d, m.x) })).filter(o => o.g < r).sort((a, b) => a.g - b.g).map(o => o.w).map(w => ({ id: w.id, name: w.name, char: w.char, d: w.d, learn: w.learn, coop: w.coop, bond: w.bond, clip: w.p.clip }))
   }
   get demo() { return this.bots.length > 0 }
+  /** v41 함께 보물 찾기: r m 안 길벗과 나를 이름순으로 줄 세운 내 차례(쪽지 나누기) */
+  party(r = 30) {
+    const ids = this.nearby(r).map(w => w.id), me = this.myTag ?? 'me'
+    const all = [...ids, me].sort()
+    return { i: all.indexOf(me), n: all.length, names: this.nearby(r).map(w => w.name) }
+  }
   /** v28 미리보기 길벗: 내 곁으로 와서 함께 앉는다 / 다시 일어나 걷는다 */
   private held = false
   botsSit(d: number) {
@@ -400,7 +450,7 @@ export class Together {
     const m = this.me(); let best: Walker | null = null, bd = 1e9
     for (const w of this.walkers.values()) {
       const r = w.rect; if (!r || x < r.x0 - 10 || x > r.x1 + 10 || y < r.y0 - 10 || y > r.y1 + 10) continue
-      const dd = Math.hypot(w.d - m.d, w.x - m.x); if (dd < bd) { bd = dd; best = w }
+      const dd = this.far(w.d, w.x, m.d, m.x); if (dd < bd) { bd = dd; best = w }
     }
     return best?.id ?? null
   }
@@ -416,7 +466,7 @@ export class Together {
   /** 미리보기 길벗: 이야기하는 동안 내 곁에 머문다 */
   botStay(id: string, on: boolean) { const b = this.bots.find(x => x.id === id); if (b) { b.follow = on; b.wait = 0 } }
   /** 거리(m) — 나와 이 수행자 사이 */
-  gap(id: string) { const w = this.walkers.get(id); if (!w) return null; const m = this.me(); return Math.hypot(w.td - m.d, w.tx - m.x) }
+  gap(id: string) { const w = this.walkers.get(id); if (!w) return null; const m = this.me(); return this.far(w.td, w.tx, m.d, m.x) }
   /** 이 수행자 그림의 3D 자리 */
   posOf(id: string) { return this.walkers.get(id)?.p.group.position ?? null }
   /** 화면 위 내 머리 자리(px) */

@@ -3,7 +3,9 @@
 // 좌표: 길은 x=0 을 따라 앞으로(-z) 뻗고, d = 출발점에서 걸어온 거리(= -z).
 import atlas from './atlas.json'
 import type { BB, Role } from './billboard'
-import { toWorld, groundAt, locate, heightAt, RIVER, BRIDGE, POND, STAIRS, PLAZA } from './track'
+import { toWorld, groundAt, locate, heightAt, RIVER, BRIDGE, POND, STAIRS, PLAZA, inExtra, PATH } from './track'
+import { landPathDist, inPond, bldAt, type Land, type Poi } from './land'
+import { regionAt, palette } from './variety'
 
 /** 일주문 앞에 멈추는 곳 / 일주문 자리(멈춘 곳에서 19m 앞에 보임) */
 export const STOP_D = 114
@@ -54,7 +56,7 @@ const SMALL_H: Record<SmallKind, [number, number]> = {
 }
 
 export interface Course {
-  trees: BB[]; /** v16 새 나무·바위 그림(props2.webp) */ trees2: BB[]; smalls: BB[]; bamboo: BB[]; forest: BB[]; rocks: BB[]; lanterns: BB[]
+  trees: BB[]; /** v16 새 나무·바위 그림(props2.webp) */ trees2: BB[]; /** v41.2 넓은 땅 나무·바위(세계 그림 landN 으로 바뀐다) */ land: BB[]; smalls: BB[]; bamboo: BB[]; forest: BB[]; rocks: BB[]; lanterns: BB[]
   shadows: { x: number; z: number; w: number; y?: number }[]
   lotus: { d: number; x: number }[]
   deer: { d: number; x: number }
@@ -70,7 +72,7 @@ export function buildCourse(): Course {
     for (const [k, v] of e) { s -= v; if (s <= 0) return k }
     return e[e.length - 1][0]
   }
-  const c: Course = { trees: [], trees2: [], smalls: [], bamboo: [], forest: [], rocks: [], lanterns: [], shadows: [], lotus: [], deer: { d: DEER_D, x: 4.6 }, pondLotus: [] }
+  const c: Course = { trees: [], trees2: [], land: [], smalls: [], bamboo: [], forest: [], rocks: [], lanterns: [], shadows: [], lotus: [], deer: { d: DEER_D, x: 4.6 }, pondLotus: [] }
   // 강(협곡) 안에는 나무·풀을 두지 않는다
   const inStream = (d: number, _x?: number) => d > RIVER.d0 - 2.2 && d < RIVER.d1 + 2.2
   // 강가는 큰 나무를 비워서 강이 시원하게 트여 보이게(다리 앞 6m, 뒤 5m)
@@ -163,11 +165,41 @@ export function buildCourse(): Course {
   inner(c)
   variety(c)
   richer(c, (d, x) => blocked(d, x) || riverOpen(d, x) || (inBamboo(d) && Math.abs(x) < 6.2))
+  clearings(c)
   // 굽은 산길로 옮기기
   c.trees = place(c.trees); c.trees2 = place(c.trees2); c.smalls = place(c.smalls); c.bamboo = place(c.bamboo)
   c.forest = place(c.forest); c.rocks = place(c.rocks); c.lanterns = place(c.lanterns); c.pondLotus = place(c.pondLotus)
   c.shadows = c.shadows.flatMap(sh => { const q = place([{ x: sh.x, z: sh.z, w: sh.w, h: 1, uv: [], lod: 0, tint: 1 }]); return q.map(b => ({ x: b.x, z: b.z, y: b.y, w: sh.w })) })
   return c
+}
+
+/** v41 갈림길·들판 자리는 나무·바위를 비우고(꽃·풀은 낮은 것만), 들판에는 큰 나무 한 그루와 앉을 돌·꽃무더기를 둔다 */
+function clearings(c: Course) {
+  const out = (b: BB) => !inExtra(-b.z, b.x)
+  c.trees = c.trees.filter(out); c.trees2 = c.trees2.filter(b => out(b) || b.h < 0.6); c.rocks = c.rocks.filter(out)
+  c.bamboo = c.bamboo.filter(out); c.forest = c.forest.filter(out); c.lanterns = c.lanterns.filter(out)
+  c.smalls = c.smalls.filter(b => out(b) || b.h < 0.7); c.shadows = c.shadows.filter(b => !inExtra(-b.z, b.x))
+  const R = mulberry(20261219), r = (a: number, b: number) => a + R() * (b - a)
+  for (const f of PATH.fields ?? []) {
+    const side = f.R >= f.L ? 1 : -1, far = side > 0 ? f.R : f.L
+    // 큰 그늘나무(들판 안쪽 끝) + 그 밑 앉을 돌
+    const dm = (f.d0 + f.d1) / 2, xt = side * Math.max(4, far * 0.62)
+    const u = atlas.trees.tree_zelkova, h = 12.5
+    c.trees.push({ x: xt, z: -dm, w: h * u[4], h, uv: u, lod: 0, tint: 1, r: 'tree' }); c.shadows.push({ x: xt, z: -dm, w: h * u[4] * 0.7 })
+    const sl = atlas.props2.slab, hs = 0.55
+    c.trees2.push({ x: xt - side * 2.2, z: -(dm - 1.6), w: hs * sl[4], h: hs, uv: sl, lod: 0, tint: 1, r: 'big' })
+    // 들판 꽃무더기
+    for (let k = 0; k < 26; k++) {
+      const d = r(f.d0 + 2, f.d1 - 2), x = side * r(2.6, far - 0.5)
+      const kk = (['azalea', 'whiteflower', 'violet', 'dandelion', 'clover'] as SmallKind[])[Math.floor(R() * 5)], u2 = atlas.smalls[kk], [a, b] = SMALL_H[kk]
+      for (let j = 0; j < 4; j++) { const hh = r(a, b); c.smalls.push({ x: x + r(-0.7, 0.7), z: -(d + r(-0.7, 0.7)), w: hh * u2[4], h: hh, uv: u2, lod: R() * 0.5, tint: r(0.9, 1.05), r: 'small' }) }
+    }
+    // 들판 가장자리를 두르는 나무(벽처럼 막지 않게 듬성듬성)
+    for (let d = f.d0; d < f.d1; d += r(3.5, 5.5)) {
+      const x = side * (far + r(1.5, 4)); const u3 = atlas.trees[R() < 0.5 ? 'tree_cherry' : 'tree_pine'], hh = r(6, 9)
+      c.trees.push({ x, z: -d, w: hh * u3[4], h: hh, uv: u3, lod: R() * 0.4, tint: r(0.88, 1.03), r: 'tree' })
+    }
+  }
 }
 
 /** v8 일주문 안(경내) 배치: 전나무 숲길 → 연못가 → 돌계단 → 석탑 마당.
@@ -424,5 +456,50 @@ function richer(c: Course, outerBlocked: (d: number, x: number) => boolean) {
   for (let d = 10; d < END - 6; d += r(16, 24)) {
     side = -side; const x = side * r(5.2, 8); if (blocked(d, x)) continue
     prop(R() < 0.5 ? 'cairn' : 'f_lantern', x, d, 0.15, 1, 'facw')
+  }
+}
+
+/** v41 넓은 땅에 나무·바위·풀꽃을 흩뿌린다(실제 좌표). 길·곳 마당·연못·건물·큰길 둘레(이미 채움)는 비운다.
+ *  곳의 종류에 따라: 숲(grove)은 빽빽하게, 들판(field)은 꽃만, 절·마을 둘레는 듬성듬성 */
+export function landScatter(c: Course, L: Land) {
+  if (!L.n) return
+  const R = mulberry(7700 + L.n), r = (a: number, b: number) => a + R() * (b - a)
+  const T2: P2[] = ['pine2', 'oak', 'birch', 'maple', 'fir', 'ginkgo', 'apricot', 'pine3']
+  const ROCK: P2[] = ['boulder', 'rocks3', 'slab', 'stump', 'cairn', 'rockazalea', 'f_log']
+  const FLOW: SmallKind[] = ['azalea', 'whiteflower', 'violet', 'dandelion', 'clover', 'grass', 'fern2']
+  const step = 5.2
+  for (let gz = L.z0 + 4; gz < L.z0 + L.size - 4; gz += step) for (let gx = L.x0 + 4; gx < L.x0 + L.size - 4; gx += step) {
+    const X = gx + r(-2.2, 2.2), Z = gz + r(-2.2, 2.2)
+    const l = locate(X, Z)
+    if (Math.abs(l.x) < 24 && l.d > -45 && l.d < GATE_D + 90) continue          // 큰길 둘레는 원래 배치가 있다
+    if (l.d > RIVER.d0 - 3 && l.d < RIVER.d1 + 3 && Math.abs(l.x) < RIVER.half + 1) continue
+    if (inPond(X, Z) || bldAt(X, Z, 3)) continue
+    const pd = landPathDist(X, Z)
+    if (pd < 1.6) continue
+    let poi: Poi | null = null, pq = Infinity
+    for (const p of L.pois) { const q = Math.hypot(X - p.X, Z - p.Z) / p.r; if (q < pq) { pq = q; poi = p } }
+    const inPoi = poi && pq < 1
+    const kind = inPoi ? poi!.kind : 'wild'
+    const y = groundAt(X, Z)
+    // 나무
+    const edge = !inPoi && pq < 1.6   // 곳 바로 바깥은 나무로 둘러 정원처럼
+    const treeP = kind === 'grove' ? 0.62 : kind === 'wild' ? (edge ? 0.34 : pd < 5 ? 0.16 : 0.3) : kind === 'field' || kind === 'pond' ? 0.03 : 0.1
+    // v43 구역(가까운 길 · 곳 · 70m 칸)마다 나무 16가지 중 3가지, 바위 16가지 중 2가지 — 구역마다 다른 조합(variety.ts)
+    const reg = regionAt(X, Z)
+    const pick3 = (base: number) => base === 0 ? palette(reg, 16, 3)[Math.floor(R() * 3)] : palette(reg, 16, 2, 1)[Math.floor(R() * 2)]
+    if (R() < treeP && pd > 3) {
+      const k = T2[Math.floor(R() * T2.length)], u = atlas.props2[k], h = r(6, 11.5)
+      c.land.push({ x: X, z: Z, y, w: h * u[4], h, uv: u, lod: R(), tint: r(0.86, 1.04), r: 'tree', li: pick3(0) }); c.shadows.push({ x: X, z: Z, y, w: h * 0.5 })
+      continue
+    }
+    // 바위·그루터기
+    if (R() < (kind === 'wild' ? 0.06 : 0.03) && pd > 2.2) { const k = ROCK[Math.floor(R() * ROCK.length)], u = atlas.props2[k], h = r(0.9, 2.4); c.land.push({ x: X, z: Z, y, w: h * u[4], h, uv: u, lod: R() * 0.8, tint: r(0.88, 1.02), r: 'big', li: 100 + pick3(3) }); continue }
+    // 풀꽃(들판은 꽃무더기 가득)
+    const fl = kind === 'field' ? 0.95 : kind === 'wild' ? 0.35 : 0.3
+    if (R() < fl) {
+      const kk = kind === 'field' ? FLOW[Math.floor(R() * 5)] : FLOW[Math.floor(R() * FLOW.length)], u = atlas.smalls[kk], [a, b] = SMALL_H[kk]
+      const n = kind === 'field' ? 5 : 2
+      for (let j = 0; j < n; j++) { const hh = r(a, b), xx = X + r(-1.4, 1.4), zz = Z + r(-1.4, 1.4); c.smalls.push({ x: xx, z: zz, y: groundAt(xx, zz), w: hh * u[4], h: hh, uv: u, lod: R() * 0.9, tint: r(0.88, 1.05), r: 'small' }) }
+    }
   }
 }

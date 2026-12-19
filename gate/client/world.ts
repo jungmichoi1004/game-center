@@ -4,17 +4,27 @@
 import * as THREE from 'three'
 import type { Loaded, TerrainImgs } from './assets'
 import { Player, blobTexture, type PlayerChar } from './player'
-import { Batch, windTime, type BB } from './billboard'
+import { Batch, windTime, playerPos, type BB } from './billboard'
+import { Signs } from './signs'
 import type { WorldArt } from './worldart'
 import { Life } from './life'
 import { Mist } from './mist'
 import { Squirrels, HARE, PHEASANT, RACCOON } from './squirrel'
 import { Items, type ItemKind } from './items'
-import { buildCourse, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D, GATE2_D } from './course'
+import { buildCourse, landScatter, STOP_D, GATE_D, BAMBOO, ZONES, zoneIndex, REST, DEER_D, STOP2_D, PAGODA_D, GATE2_D } from './course'
 import atlas from './atlas.json'
 import sprites from './sprites.json'
-import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade, rideAt } from './track'
+import { frame, toWorld, groundAt, heightAt, gradeAt, buildTerrain, ribbon, wallStrip, D_MIN, RIVER, BRIDGE, archAt, walkY, onBridge, riverDist, POND, STAIRS, PLAZA, pondDist, PATH, PATH_N, narrowAt, onStones, STONE_GAP, STONE_TOP, flatW, inClimb, climbGrade, rideAt, walkBands, clampBands, branchCenter, metricAt } from './track'
 import { Rides } from './rides'
+import { buildHanok, Mesher, meshOf } from './hanok'
+import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
+import { Treasures } from './treasure'
+import { Npcs } from './npc'
+import { regionAt, palette, fix } from './variety'
+import { loadLand, loadFlow, loadSky, loadKit } from './worldart'
+import { Guide } from './guide'
+import { buildLand, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
+import { setLandHook, locate, type LandSplat } from './track'
 import { Places } from './places'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
@@ -50,6 +60,8 @@ const BOB_Y = 0.016, BOB_X = 0.012            // 1인칭 흔들림 크기(m)
 // v16: 첫 발이 닿는 위치는 player.contact(걷기 그림 장 수에 따라 다름)                      // 1인칭(다리가 안 보임)에서는 조금 더 경쾌하게
 const FOV = 55
 const SKY_IMG_ASPECT = 1080 / 1920, SKY_HORIZON_IMG = 0.62
+// v41 한낮 하늘 파노라마(ChatGPT, 2:1, 양 끝 이어짐): 고개·길 방향을 따라 하늘이 돈다. 산 아래끝(지평선)은 그림의 0.985
+const PANO_ASPECT = 2, PANO_HORIZON = 0.985
 // 안개: 흰색이 아니라 숲의 푸른 회색. 장소에 따라 색이 바뀐다(계곡은 물빛, 대나무 숲은 초록).
 const FOG = new THREE.Color('#c9d3d2')
 const FOG_STREAM = new THREE.Color('#b4c8c3')
@@ -91,7 +103,9 @@ function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.
   })
   return cv
 }
-const CAM3 = { y: 3.2, back: 5.4, lookY: 0, ahead: 3 }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
+const CAM3 = { y: 2.7, back: 5.6, lookY: 2.0, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
+{ const c = new URLSearchParams(location.search).get('cam'); if (c) { const [y, back, lookY, ahead] = c.split(',').map(Number); Object.assign(CAM3, { y, back, lookY, ahead }) } }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
+const VIEW_SHIFT = 0.36, VIEW_SHIFT_MAX = 0.42   // v46.4 아바타를 더 위로(단추와 겹치지 않게)
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }
@@ -151,6 +165,91 @@ function stepCanvas() {
   g.fillStyle = 'rgba(40,36,30,.5)'; g.fillRect(0, 0, 256, 3)
   return cv
 }
+/** v41 땅 길 그물 자리(흰색 = 길). 2048칸 = 땅 한 변 */
+function landMaskCanvas(L: Land) {
+  const W = 2048, cv = document.createElement('canvas'); cv.width = cv.height = W
+  const g = cv.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, W, W)
+  const px = (X: number) => (X - L.x0) / L.size * W, pz = (Z: number) => (Z - L.z0) / L.size * W, m = W / L.size
+  g.lineCap = g.lineJoin = 'round'
+  // 곳의 마당(절·마을·장터는 넓게, 들판은 엷게)
+  for (const p of L.pois) {
+    const a = p.kind === 'temple' || p.kind === 'market' ? 0.95 : p.kind === 'village' ? 0.7 : p.kind === 'field' || p.kind === 'grove' || p.kind === 'pond' ? 0 : 0.8
+    if (!a) continue
+    const rr = (p.kind === 'temple' ? p.r * 0.85 : p.kind === 'village' ? p.r * 0.45 : Math.min(7, p.r * 0.6)) * m
+    const gr = g.createRadialGradient(px(p.X), pz(p.Z), rr * 0.6, px(p.X), pz(p.Z), rr)
+    gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = gr; g.beginPath(); g.arc(px(p.X), pz(p.Z), rr, 0, Math.PI * 2); g.fill()
+  }
+  for (const pass of [0, 1]) for (const p of L.paths) {
+    g.strokeStyle = pass ? '#fff' : 'rgba(255,255,255,0.45)'
+    g.lineWidth = (p.w + (pass ? 0 : 1.2)) * m
+    g.beginPath()
+    p.pts.forEach((q, i) => i ? g.lineTo(px(q.X), pz(q.Z)) : g.moveTo(px(q.X), pz(q.Z)))
+    g.stroke()
+  }
+  // v41.2 길마다 바닥이 다르다: 따로 그린 종류 그림(불투명)을 G 채널에 넣는다(0·85·170·255 = 그 세계 바닥 1~4번째, 마당은 0)
+  const sv = document.createElement('canvas'); sv.width = sv.height = W
+  const h = sv.getContext('2d')!; h.fillStyle = '#000'; h.fillRect(0, 0, W, W); h.lineCap = h.lineJoin = 'round'
+  for (const [i, p] of L.paths.entries()) {
+    const gk = pathStyle(L.n, i) * 85; h.strokeStyle = `rgb(${gk},${gk},${gk})`; h.lineWidth = (p.w + 2) * m
+    h.beginPath(); p.pts.forEach((q, j) => j ? h.lineTo(px(q.X), pz(q.Z)) : h.moveTo(px(q.X), pz(q.Z))); h.stroke()
+  }
+  h.fillStyle = '#000'
+  for (const p of L.pois) { const rr = p.r * 0.9 * m; h.beginPath(); h.arc(px(p.X), pz(p.Z), rr, 0, Math.PI * 2); h.fill() }
+  const A = g.getImageData(0, 0, W, W), B = h.getImageData(0, 0, W, W)
+  for (let i = 1; i < A.data.length; i += 4) A.data[i] = B.data[i]
+  g.putImageData(A, 0, 0)
+  return cv
+}
+/** v41.2 길 하나하나의 바닥 종류(0~3): 이웃 길끼리 다르게 */
+export const pathStyle = (n: number, i: number) => (i * 3 + n + (i >> 2)) % 4
+/** 세계마다 길 바닥 네 가지 */
+// v45 혜화 님 「돌길이 너무 많다」 → 돌 박석은 9세계 한 가지만, 나머지는 흙·풀·자갈·징검돌·나무 널·마사토
+const SURF: string[][] = [
+  ['dirt', 'gravel', 'steps', 'board'], ['mossdirt', 'gravel', 'steps', 'board'], ['dirt', 'board', 'grass', 'petal'], ['sand', 'brick', 'gravel', 'steps'], ['cave', 'crystal', 'gravel', 'dirt'],
+  ['masa', 'dirt', 'grass', 'steps'], ['masa', 'grass', 'board', 'gravel'], ['petal', 'grass', 'board', 'steps'], ['masa', 'brick', 'grass', 'stone'], ['cloud', 'petal', 'grass', 'crystal']]
+/** v45 세계마다 연못 가운데 길 · 안마당 바닥(회색 박석 대신) */
+const POND_WALK = ['board', 'steps', 'board', 'gravel', 'steps', 'board', 'board', 'board', 'steps', 'petal']
+const PLAZA_FLOOR = ['masa', 'masa', 'masa', 'sand', 'cave', 'masa', 'masa', 'petal', 'masa', 'cloud']
+export const surfacesOf = (n: number) => SURF[Math.max(0, Math.min(9, n - 1))]
+/** v41 땅 길 바닥 그림(세계마다): 흙·돌·모래·눈·동굴·구름 */
+function surfaceCanvas(kind: string) {
+  if (kind === 'stone') return pavingCanvas()
+  if (kind === 'grass') {   // 풀밭에 발자국으로 닳은 흙 자국
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256
+    const g = cv.getContext('2d')!
+    let s = 29; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+    g.fillStyle = '#7a9450'; g.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${130 + R() * 30},${108 + R() * 20},${74 + R() * 14},.5)`; g.beginPath(); g.ellipse(70 + R() * 116, R() * 256, 6 + R() * 14, 4 + R() * 9, R() * 3, 0, 7); g.fill() }
+    for (let i = 0; i < 1400; i++) { const x = R() * 256; if (x > 90 && x < 166 && R() < 0.7) continue; g.fillStyle = `rgba(${50 + R() * 50},${100 + R() * 60},${36 + R() * 24},.7)`; g.fillRect(x, R() * 256, 1.5, 4 + R() * 4) }
+    return cv
+  }
+  if (kind === 'brick' || kind === 'board' || kind === 'steps') {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256
+    const g = cv.getContext('2d')!
+    let s = 17; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+    if (kind === 'board') {   // 나무 널 길
+      g.fillStyle = '#6a4a30'; g.fillRect(0, 0, 256, 256)
+      for (let y = 0; y < 256; y += 32) { const v = 150 + R() * 40 | 0; g.fillStyle = `rgb(${v},${v * 0.72 | 0},${v * 0.48 | 0})`; g.fillRect(0, y + 2, 256, 28); for (let i = 0; i < 30; i++) { g.fillStyle = 'rgba(80,50,30,.25)'; g.fillRect(R() * 256, y + 4 + R() * 24, 20 + R() * 50, 1) } g.fillStyle = 'rgba(40,26,16,.7)'; g.fillRect(40 + R() * 160, y + 12, 3, 3) }
+    } else if (kind === 'brick') {   // 벽돌 길
+      g.fillStyle = '#7a5a48'; g.fillRect(0, 0, 256, 256)
+      for (let y = 0; y < 8; y++) for (let x = -1; x < 5; x++) { const v = 150 + R() * 50 | 0; g.fillStyle = `rgb(${v},${v * 0.62 | 0},${v * 0.5 | 0})`; g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 32 + 2, 60, 28) }
+    } else {   // 풀밭 위 징검돌
+      g.fillStyle = '#6f8a48'; g.fillRect(0, 0, 256, 256)
+      for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${60 + R() * 40},${110 + R() * 50},${40 + R() * 20},.6)`; g.fillRect(R() * 256, R() * 256, 2, 5) }
+      for (let k = 0; k < 4; k++) { const v = 168 + R() * 30 | 0, x = (k % 2) * 128 + 64, y = (k >> 1) * 128 + 64; g.fillStyle = `rgb(${v},${v - 4},${v - 14})`; g.beginPath(); g.ellipse(x + (R() - 0.5) * 20, y + (R() - 0.5) * 20, 40 + R() * 12, 32 + R() * 10, R() * 3, 0, 7); g.fill() }
+    }
+    return cv
+  }
+  const P: Record<string, [number[], number[]]> = { masa: [[214, 196, 166], [186, 166, 134]], mossdirt: [[128, 116, 82], [96, 112, 70]], gravel: [[170, 164, 150], [120, 114, 104]], petal: [[200, 160, 150], [236, 196, 200]], crystal: [[150, 130, 190], [190, 180, 230]], dirt: [[150, 118, 82], [112, 86, 60]], sand: [[226, 196, 140], [196, 160, 104]], snow: [[236, 240, 246], [206, 214, 226]], cave: [[132, 120, 140], [96, 86, 104]], cloud: [[252, 236, 196], [236, 210, 150]] }
+  const [a, b] = P[kind] ?? P.dirt
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256
+  const g = cv.getContext('2d')!; g.fillStyle = `rgb(${a})`; g.fillRect(0, 0, 256, 256)
+  let s = 5; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  for (let i = 0; i < 1600; i++) { const t = R(), c = a.map((v, k) => Math.round(v + (b[k] - v) * t)); g.fillStyle = `rgba(${c},${0.25 + R() * 0.4})`; const r = 1 + R() * 4; g.beginPath(); g.arc(R() * 256, R() * 256, r, 0, 7); g.fill() }
+  if (kind === 'dirt' || kind === 'masa' || kind === 'mossdirt' || kind === 'sand' || kind === 'gravel' || kind === 'petal' || kind === 'crystal') for (let i = 0; i < 90; i++) { const v = 150 + R() * 70 | 0; g.fillStyle = `rgb(${v},${v - 8},${v - 20})`; g.beginPath(); g.ellipse(R() * 256, R() * 256, 2 + R() * 4, 1.5 + R() * 3, R() * 3, 0, 7); g.fill() }
+  return cv
+}
 /** v8 마당 박석(넓적한 돌을 엇갈려 깐 바닥) */
 function pavingCanvas() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256
@@ -206,6 +305,47 @@ export class World {
   readonly player: Player
   private readonly tall: number
   d = 0; x = 0; targetX = 0; speed = 0
+  private deckY = 0
+  /** v45 길 안내(지도 목적지·도반) */
+  nav: Guide | null = null
+  signs: Signs | null = null
+  /** 서 있을 수 있는 곳인가(비탈 무시) — 길 안내용 */
+  canStand(X: number, Z: number) {
+    const L = this.land, m = 6
+    if (X < L.x0 + m || X > L.x0 + L.size - m || Z < L.z0 + m || Z > L.z0 + L.size - m) return false
+    if (inPond(X, Z) || bldAt(X, Z, 0.9)) return false
+    if (this.trunkAt(X, Z) && landPathDist(X, Z) > 0.3) return false
+    const l = locate(X, Z)
+    if (Math.abs(l.x) > sideLimit(l.d) && Math.abs(l.x) < 30 && (l.d > LAND_D1 || l.d < LAND_D0 - 30)) return false
+    if (l.d > RIVER.d0 - 1.2 && l.d < RIVER.d1 + 1.2 && Math.abs(l.x) < RIVER.half - 1 && PATH.crossing !== 'ice') return Math.abs(l.x) < 1.2
+    return true
+  }
+  /** v45 몸 돌리는 빠르기(설정) */
+  turnMul = 0.65
+  private deckBase = new Map<Bld, number>()
+  /** v45 이 자리의 정자 마루·건물 기단 윗면 높이(없으면 -Infinity) */
+  deckAt(X: number, Z: number) {
+    let top = -Infinity
+    if (!this.land || this.room) return top
+    for (const b of this.land.blds) {
+      if (b.kind === 'cave') continue
+      const dx = X - b.X, dz = Z - b.Z
+      if (dx * dx + dz * dz > (b.w + b.dp + 4) ** 2 / 4) continue
+      const c = Math.cos(-b.rot), s = Math.sin(-b.rot), lx = dx * c - dz * s, lz = dx * s + dz * c
+      const ext = b.kind === 'pagoda' ? 0.4 : 0.8
+      if (Math.abs(lx) > b.w / 2 + ext || Math.abs(lz) > b.dp / 2 + ext) continue
+      let y = this.deckBase.get(b)
+      if (y === undefined) {   // hanok.ts 와 같게: 네 귀퉁이·가운데 중 가장 낮은 땅
+        y = Infinity
+        for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) { const cc = Math.cos(b.rot), ss = Math.sin(b.rot), ax = sx * b.w / 2, az = sz * b.dp / 2; y = Math.min(y, groundAt(b.X + ax * cc - az * ss, b.Z + ax * ss + az * cc)) }
+        this.deckBase.set(b, y)
+      }
+      const base = b.kind === 'stall' ? 0.25 : b.kind === 'house' ? 0.5 : b.kind === 'pagoda' ? 0.7 : 0.8
+      const inner = (b.kind === 'pavilion' || b.kind === 'stall') && Math.abs(lx) < b.w / 2 && Math.abs(lz) < b.dp / 2
+      top = Math.max(top, y + base - 0.4 + (inner ? 0.25 : 0))
+    }
+    return top
+  }
   walking = false
   /** v9: 달리기(걷는 중 손가락을 더 밀면) */
   running = false
@@ -305,7 +445,7 @@ export class World {
     this.skinOrig ??= mats
     for (const t of this.skinTex) t.dispose()
     this.skinTex = []
-    if (!art) { all.forEach(([b, items], i) => b.restyle(this.skinOrig![i], items)); return }
+    if (!art) { all.forEach(([b, items], i) => b.restyle(this.skinOrig![i], items)); this.applyFlowers(); return }
     const sheet = mkTex(art.sheet, { aniso: 2 }); this.skinTex.push(sheet)
     const far = art.far ? mkTex(art.far, { aniso: 2 }) : null; if (far) this.skinTex.push(far)
     const U = art.uv
@@ -314,6 +454,8 @@ export class World {
     let seed = n * 7919
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
     const pickOf = (l: number[][]) => l[Math.floor(rnd() * l.length) % l.length]
+    // v43 큰길 나무·바위도 구역(22m 마디)마다 다른 조합으로
+    const pickReg = (l: number[][], it: BB) => { if (l.length < 4) return pickOf(l); const k = 3, pal = palette(regionAt(it.x, it.z), l.length, k, 4); return l[pal[Math.floor(fix(it.x, it.z, 2) * k) % k]] }
     const narrow = trees.filter(u => u[4] < 0.75).length ? trees.filter(u => u[4] < 0.75) : [trees.reduce((a, u) => u[4] < a[4] ? u : a, trees[0])]
     all.forEach(([b, items], bi) => {
       // 대나무 회랑은 세계 그림에 대나무가 없으니 1/3만 가는 나무로 바꾸고 나머지는 숨긴다(길 옆이 답답하지 않게)
@@ -334,22 +476,36 @@ export class World {
       b.restyle(sheet, items.map(it => {
         const role = it.r ?? 'small'
         let uv: number[], h: number
-        if (role === 'tree') { uv = pickOf(trees); h = Math.min(12.5, Math.max(5.5, it.h)) * (0.85 + rnd() * 0.3); h = Math.min(h, 5.8 / uv[4]) }   // 옆으로 넓은 나무는 길을 덮지 않게 폭 5.8m 까지
-        else if (role === 'big') { uv = pickOf(bigs); h = 1.1 + rnd() * 1.9; h = Math.min(h, 3.6 / uv[4]) }
+        if (role === 'tree') { uv = pickReg(trees, it); h = Math.min(12.5, Math.max(5.5, it.h)) * (0.85 + rnd() * 0.3); h = Math.min(h, 5.8 / uv[4]) }   // 옆으로 넓은 나무는 길을 덮지 않게 폭 5.8m 까지
+        else if (role === 'big') { uv = pickReg(bigs, it); h = 1.1 + rnd() * 1.9; h = Math.min(h, 3.6 / uv[4]) }
         else if (role === 'fac') { uv = pickOf(tall.length ? tall : U.fac.length ? U.fac : bigs); h = 1.5 + rnd() * 0.7 }
         else if (role === 'facw') { uv = pickOf(wide.length ? wide : U.fac.length ? U.fac : bigs); h = (uv[4] >= 0.85 ? 3.2 : 2.4) + rnd() * 1.0 }
         else { uv = pickOf(smalls); h = Math.min(1.25, Math.max(0.35, it.h)) * (0.9 + rnd() * 0.35) }
         return { w: h * uv[4], h, uv }
       }))
     })
+    this.applyFlowers()
   }
   private smallsList: BB[] = []
+  private flowArt: { tex: THREE.Texture; uv: number[][] } | null = null
+  /** v43 길가 풀꽃을 그 세계 풀꽃 그림으로: 구역마다 다른 3가지 조합, 위치로 고정(다시 그려도 같음) */
+  private applyFlowers() {
+    const f = this.flowArt; if (!f || !this.smallsB) return
+    const regs = new Map<string, number[]>()
+    this.smallsB.restyle(f.tex, this.smallsList.map(it => {
+      const key = `${Math.round(it.x / 4)},${Math.round(it.z / 4)}`
+      let pal = regs.get(key); if (!pal) { pal = palette(regionAt(it.x, it.z), f.uv.length, 3, 2); regs.set(key, pal) }
+      const uv = f.uv[pal[Math.floor(fix(it.x, it.z) * 3) % 3]]
+      const h = Math.min(1.05, Math.max(0.38, it.h)) * (0.85 + fix(it.z, it.x, 1) * 0.35)
+      return { w: h * uv[4], h, uv }
+    }))
+  }
   private waterTex: THREE.Texture
   private waterTex2: THREE.Texture
   private pondTex!: THREE.Texture
   readonly keeper: Keeper
   /** v17 천왕문 큰스님 */
-  readonly bigmonk: Keeper
+  bigmonk: Keeper
   /** v32.2 첫 관문을 지나면 맞아 주는 단호스님(제1세계만) */
   guide: Keeper | null = null
   private greetBig = false
@@ -372,7 +528,15 @@ export class World {
   private petalPh: Float32Array
   private ambT = 0
   private bowPending: (() => void) | null = null
+  land!: Land
 
+  /** v43 세계마다 다른 천왕문 큰스님 그림으로 바꾼다(sageN.webp 칸 0) */
+  setBig(art: KeeperArt) {
+    const old = this.bigmonk, aniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy())
+    const k = new Keeper(art.img, art.h, aniso, art.cfg as typeof sprites.keeper_bow, 1)
+    k.group.position.copy(old.group.position); k.group.visible = old.group.visible
+    this.scene.remove(old.group); old.dispose(); this.scene.add(k.group); this.bigmonk = k
+  }
   constructor(readonly canvas: HTMLCanvasElement, loaded: Loaded, tier: Tier, char?: PlayerChar, terr?: TerrainImgs, keeperArt?: KeeperArt, gateName = '', guideArt?: KeeperArt, gateArt?: GateArt) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
     this.tier = tier; this.cfg = TIERS[tier]
@@ -388,17 +552,25 @@ export class World {
     this.scene.add(this.camera)
 
     // 하늘(카메라에 붙인 판 — 지평선 위치는 매 프레임 카메라 기울기에 맞춘다)
-    this.skyTex = mkTex(img.sky, { wrapS: THREE.MirroredRepeatWrapping })
+    this.skyTex = mkTex(img.sky_day, { wrapS: THREE.RepeatWrapping })
     this.sky = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.skyTex, depthTest: false, depthWrite: false, fog: false }))
     this.sky.renderOrder = -10
     this.camera.add(this.sky)
+    void loadSky(PATH_N).then(im => { if (im) { this.skyTex.image = im; this.skyTex.needsUpdate = true } })
 
     // 땅: 가운데 흙길 + 양옆 풀밭(거울 반복). 코스가 정해져 있으므로 움직이지 않는 판 하나씩.
     // v6: 굽이치며 오르는 산길 — 땅은 언덕·비탈이 있는 격자, 흙길은 길을 따라 휘는 띠
     const rockTex = mkTex(terr?.rock ?? rockCanvas(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
     const groundTex = terr?.ground ? mkTex(terr.ground, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
       : mkTex(img.grass_l, { wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, aniso })
-    this.scene.add(buildTerrain(groundTex, 2, 62, rockTex, terr?.ground ? terr.tile : undefined))
+    // v41 넓은 땅(1구간 바깥 길 둘레 약 500m): 곳·길 그물·건물 자리를 정하고, 땅 높이에 언덕을 건다
+    const land = buildLand(PATH_N); setLandHook(landAbs); this.land = land
+    // v45.7 교차로 이정표
+    this.signs = new Signs(this.scene, land, [-8, STOP_D - 4])
+    this.nav = new Guide({ land, scene: this.scene, canStand: (X, Z) => this.canStand(X, Z), groundY: (X, Z) => Math.max(groundAt(X, Z), this.deckAt(X, Z)), me: () => this.room ? null : this.pos(), roadD: [-8, STOP_D - 2] })
+    const splat: LandSplat = { x0: land.x0, z0: land.z0, size: land.size, mask: mkTex(landMaskCanvas(land)), tex: mkTex(surfaceCanvas(surfacesOf(PATH_N)[0]), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso }), tex2: surfacesOf(PATH_N).slice(1).map(k => mkTex(surfaceCanvas(k), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })), tile: 3.2 }
+    splat.mask.colorSpace = THREE.NoColorSpace
+    this.scene.add(buildTerrain(groundTex, this.land.n ? 3.4 : 2.5, 62, rockTex, terr?.ground ? terr.tile : undefined, splat))
     this.pathN = PATH_N; this.fogMul = PATH.fog ?? 1
     // 흙길: 다리 구간은 비우고 앞뒤 두 토막(무늬가 이어지도록 v 오프셋 맞춤)
     const pd0 = D_MIN, pd1 = PLAZA.d0 + 1
@@ -418,12 +590,23 @@ export class World {
         for (let i = 0; i < uv.count; i++) { uv.setY(i, uv.getY(i) + (a0 - pd0) / tileL); if (rt) uv.setX(i, uv.getX(i) * GW / rt[1]) }
         return g
       })
-      const src = !rt ? img.path : rt[0] === 'paving' ? pavingCanvas() : terr?.road ?? img.path
+      const src = !rt ? img.path : rt[0] === 'paving' ? pavingCanvas() : rt[0].startsWith('g_') ? surfaceCanvas(rt[0].slice(2)) : terr?.road ?? img.path
       const t = mkTex(src, { wrapS: rt ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: THREE.RepeatWrapping, aniso })
       const road = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshBasicMaterial({
         map: t, color: PATH.roadTint ?? '#ffffff', transparent: true, alphaMap: roadMask, depthWrite: false, opacity: PATH.road ?? 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
       road.renderOrder = 0
       this.scene.add(road)
+      // v41 갈림길 흙길(험한 길·숨은 오솔길): 갈라졌다가 다시 만나는 띠
+      if (PATH.branches?.length) {
+        const bg = PATH.branches.map(b => {
+          const e = b.dead ? b.d1 : b.d1, c = (d: number) => branchCenter(b, d), hw = b.w + 0.35
+          const g = ribbon(b.d0 + 2, e, d => c(d) - hw, d => c(d) + hw, 0.025, 0.5, tileL)
+          const uv = g.attributes.uv as THREE.BufferAttribute
+          for (let i = 0; i < uv.count; i++) { uv.setY(i, uv.getY(i) + (b.d0 - pd0) / tileL); if (rt) uv.setX(i, uv.getX(i) * hw * 2 / rt[1]) }
+          return g
+        })
+        const br = new THREE.Mesh(mergeGeometries(bg), road.material); br.renderOrder = 0; this.scene.add(br)
+      }
     }
     // v27.1 절벽 오르기: 바위 벽 판 + 가운데 밧줄(정점 색으로 한 묶음)
     if (PATH.climbs?.length) {
@@ -564,8 +747,9 @@ export class World {
       const ceil = new THREE.Mesh(ribbon(c0, c1, d => -flatW(d, -1) - 1.6, d => flatW(d, 1) + 1.6, d => ch + Math.sin(d * 0.7) * 0.25, 0.5), new THREE.MeshBasicMaterial({ map: t, color: '#6e6660', side: THREE.DoubleSide }))
       this.scene.add(ceil)
     }
-    const pave = mkTex(pavingCanvas(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
-    pave.repeat.set(PLAZA.half * 2 / 2.4, (PLAZA.d1 - PLAZA.d0) / 2.4)
+    const wi = Math.max(0, Math.min(9, PATH_N - 1))
+    const pave = mkTex(surfaceCanvas(PLAZA_FLOOR[wi]), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
+    pave.repeat.set(PLAZA.half * 2 / 3.2, (PLAZA.d1 - PLAZA.d0) / 3.2)
     const plaza = new THREE.Mesh(ribbon(PLAZA.d0 - 0.6, PLAZA.d1, -PLAZA.half, PLAZA.half, 0.03, 0.5), new THREE.MeshBasicMaterial({
       map: pave, transparent: true, alphaMap: edgeMask(128, 64, 0.06, 0.05), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
     plaza.renderOrder = 0
@@ -576,7 +760,7 @@ export class World {
     const pondMesh = new THREE.Mesh(ribbon(POND.d0 - 1.2, POND.d1 + 1.2, -POND.xout - 1, POND.xout + 1, -POND.water, 0.5), new THREE.MeshBasicMaterial({
       map: pondTex, color: '#cfe6dc', transparent: true, opacity: 0.95, alphaMap: edgeMask(128, 64, 0.1, 0.1), depthWrite: false }))
     pondMesh.renderOrder = 2
-    const walkTex = mkTex(pavingCanvas(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
+    const walkTex = mkTex(surfaceCanvas(POND_WALK[wi]), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
     walkTex.repeat.set(POND.walk * 2 / 2.0, (POND.d1 - POND.d0 + 1.4) / 2.0)
     const walk = new THREE.Mesh(ribbon(POND.d0 - 0.7, POND.d1 + 0.7, -POND.walk, POND.walk, 0.04, 0.25), new THREE.MeshBasicMaterial({ map: walkTex }))
     walk.renderOrder = 3
@@ -585,6 +769,41 @@ export class World {
 
     // 코스 배치(고정 시드 → 매번 같은 숲)
     const course = buildCourse()
+    // v41 넓은 땅: 먼 숲 띠(벽처럼 두른 그림)는 걷어 내고, 땅 전체에 나무·바위·꽃을 흩뿌린다
+    course.forest = course.forest.filter(b => {
+      const l = locate(b.x, b.z)
+      if (l.d > LAND_D1 + 10) return true
+      if (Math.abs(l.x) >= 12) return false
+      // 큰길 옆 숲은 길 입구를 비우고 듬성듬성(넓은 땅이 들여다보이게)
+      if (landPathDist(b.x, b.z) < 3.5) return false
+      const h = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1
+      return Math.abs(l.x) < 5 || h < 0.45
+    })
+    landScatter(course, this.land)
+    // v46 나무 몸통·큰 바위는 지나갈 수 없다(아이가 나무 속으로 들어가 화면이 꽃나무로 덮이던 일)
+    this.trunks = new Map()
+    const addTrunk = (x: number, z: number, r: number) => { const k = `${Math.floor(x / 4)},${Math.floor(z / 4)}`; let a = this.trunks.get(k); if (!a) this.trunks.set(k, a = []); a.push({ x, z, r }) }
+    for (const b of [...course.trees, ...course.trees2, ...course.land]) {
+      if (b.r === 'tree' && b.h > 2.5) addTrunk(b.x, b.z, Math.min(0.9, Math.max(0.35, b.w * 0.07)))
+      else if (b.r === 'big' && b.h > 1.4) addTrunk(b.x, b.z, Math.min(1.4, b.w * 0.32))
+    }
+    for (const sg of this.signs?.list ?? []) addTrunk(sg.X, sg.Z, 0.4)   // 이정표 기둥도
+    // v41 큰 건물(한옥) — 모두 한 덩어리
+    this.kitTex = mkTex(img.hanok_kit, { aniso }); this.innerTex = mkTex(img.hanok_inner, { aniso })
+    void loadKit(PATH_N).then(im => { if (im) { this.kitTex.image = im; this.kitTex.needsUpdate = true } })
+    if (this.land.blds.length) this.scene.add(buildHanok(this.land.blds, this.kitTex, groundAt))
+    this.treasures = new Treasures(this.scene, mkTex(img.treasure), this.land, PATH_N, groundAt)
+    this.npcs = new Npcs(this.scene, mkTex(img.lost), this.land, PATH_N, groundAt)
+    // v41 함께 여는 돌문: 세계마다 동굴 하나는 큰 돌로 막혀 있다(두 사람 이상 함께 합장하면 열림)
+    this.seal = this.land.blds.find(b => b.kind === 'cave') ?? null
+    this.sealOpen = !this.seal || localStorage.getItem(`gow.seal.${PATH_N}`) === '1'
+    if (this.seal) {
+      const b = this.seal, m = new Mesher(4)
+      const o = new THREE.Matrix4().makeRotationY(-b.rot).premultiply(new THREE.Matrix4().makeTranslation(b.X, groundAt(b.X, b.Z), b.Z))
+      m.box(new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(0, -0.2, b.dp / 2 - 0.2)), 3.6, 3.4, 0.5, 13, 13, 1.6, [0.95, 0.95, 0.9])
+      m.box(new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(0, 1.2, b.dp / 2 + 0.07)), 1.3, 1.0, 0.06, 3, 3, 1.3)   // 단청 무늬 봉인
+      this.sealObj = meshOf(m, this.kitTex); this.sealObj.visible = !this.sealOpen; this.scene.add(this.sealObj)
+    }
     this.smallsList = course.smalls
     // 나무 발밑 그림자
     const sg = new THREE.PlaneGeometry(1, 0.6); sg.rotateX(-Math.PI / 2)
@@ -600,6 +819,25 @@ export class World {
     const bTrees = new Batch(this.scene, tex(img.trees), course.trees, 6, 0, 0, 0.014)
     const bTrees2 = new Batch(this.scene, tex(img.props2), course.trees2, 6, 0, 0, 0.012)   // v16 새 나무·바위
     const bBamboo = new Batch(this.scene, tex(img.bamboo), course.bamboo, 6, 0, 0, 0.022)
+    // v41.2 넓은 땅 나무·바위: 세계 그림(landN)이 오면 구역마다 다른 디자인으로 바꾼다
+    const bLand = new Batch(this.scene, tex(img.props2), course.land, 6, 0, 0, 0.012)
+    this.batches.push(bLand)
+    void loadLand(PATH_N).then(a => {
+      if (!a) return
+      const T = [...(a.uv.tree ?? []), ...(a.uv.treeb ?? [])], Rk = [...(a.uv.rock ?? []), ...(a.uv.rockb ?? [])]
+      const lt = mkTex(a.img, { aniso: 2 })
+      if (T.length && Rk.length) bLand.restyle(lt, course.land.map(it => {
+        const li = it.li ?? 0, rock = li >= 100, L = rock ? Rk : T, uv = L[(li % 100) % L.length]
+        // 시트 안에서 그려진 키(uv[5])를 따라: 떨기나무는 작게, 큰 나무는 크게
+        const rel = uv[5] ?? 0.72, j = 0.85 + ((it.x * 7.1 + it.z * 3.3) % 1 + 1) % 1 * 0.3
+        let h = rock ? 2.4 * (rel / 0.72) * j : 8.5 * Math.pow(rel / 0.72, 2) * j
+        h = Math.min(h, (rock ? 4.2 : 7.5) / uv[4])
+        return { w: h * uv[4], h, uv }
+      }))
+      if (a.uv.char) this.npcs.setArt(lt, a.uv.char)
+    })
+    // v43 세계마다 다른 풀꽃: 구역(길)마다 8가지 중 3가지 조합으로
+    void loadFlow(PATH_N).then(f => { if (!f) return; this.flowArt = { tex: mkTex(f.img, { aniso: 2 }), uv: f.uv }; this.applyFlowers() })
     this.skins = [[bForest, course.forest], [bTrees, course.trees], [bTrees2, course.trees2], [bBamboo, course.bamboo]]
     this.batches.push(
       bForest, bTrees, bTrees2, bBamboo,
@@ -716,6 +954,7 @@ export class World {
     // 수행자
     // v17: 고른 아이(없으면 동자승)
     this.player = new Player(char?.images ?? { walk: img.walk, hapjang: img.hapjang, sit: img.sit, climb: img.climb }, aniso, char?.cfgs, char?.h)
+    this.player.setOnTop(true)
     // v18: 큰스님처럼 키 큰 주인공은 카메라를 조금 뒤·위로(아이 키 1.32m 기준)
     this.tall = Math.max(0, (char?.h ?? 1.32) - 1.32)
     this.scene.add(this.player.group)
@@ -734,15 +973,35 @@ export class World {
   resize(w: number, h: number) {
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
-    this.camera.updateProjectionMatrix()
+    // v43.1 혜화 님 「아바타가 너무 아래 있어서 버튼에 가린다」: 같은 시선 그대로 그림을 위로 13% 올린다(발 89% → 약 76%)
+    this.vw = w; this.vh = h; this.applyShift()
     const dist = 200
     this.skyH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(FOV / 2)); this.skyW = this.skyH * this.camera.aspect
     this.hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * this.camera.aspect)
-    this.sky.scale.set(this.skyW, this.skyH, 1); this.sky.position.set(0, 0, -dist)
+    this.sky.scale.set(this.skyW, this.skyH * (1 + 2 * VIEW_SHIFT_MAX), 1); this.sky.position.set(0, -this.skyH * this.shift, -dist)
+  }
+  /** v43.1 관문 물음·숨 고르기처럼 아래쪽에 큰 단추가 뜰 때는 그림을 더 올려(발 약 63%) 아바타가 단추에 가리지 않게 */
+  shift = VIEW_SHIFT; shiftGoal = VIEW_SHIFT; private vw = 1; private vh = 1
+  setLift(on: boolean) { this.shiftGoal = on ? VIEW_SHIFT_MAX : VIEW_SHIFT }
+  private applyShift() {
+    this.camera.setViewOffset(this.vw, this.vh, 0, Math.round(this.vh * this.shift), this.vw, this.vh)
+    this.camera.updateProjectionMatrix()
+    if (this.skyH) this.sky.position.y = -this.skyH * this.shift
   }
 
   /** 그림 속 산 아래 안개선이 실제 지평선(카메라 기울기에 따라 달라짐)에 오도록 하늘 그림을 맞춘다 */
   private placeSky(pitch: number, yaw: number) {
+    {
+      // 파노라마: 화면 가로 = 그림 가로의 hfov/2π
+      const horizon = (1 - Math.tan(pitch) / Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / 2
+      // 그림 한 장이 화면 높이의 0.62배(먼 산이 화면의 1/8 쯤) → 그림 가로가 덮는 각도 A 만큼 돌면 다음 장으로 이어진다
+      const Wi = this.skyH * 0.62 * PANO_ASPECT, A = this.hfov * Wi / this.skyW
+      const hiFrac = (Wi / PANO_ASPECT) / this.skyH
+      const top = horizon - PANO_HORIZON * hiFrac
+      this.skyTex.repeat.set(this.skyW / Wi, 1 / hiFrac)
+      this.skyTex.offset.set(yaw / A - this.skyW / Wi / 2, 1 - (1 - top) / hiFrac)
+      return
+    }
     const horizon = (1 - Math.tan(pitch) / Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / 2
     const Wi = this.skyW * 1.1
     const hiFrac = (Wi / SKY_IMG_ASPECT) / this.skyH
@@ -825,10 +1084,237 @@ export class World {
     if (!this.gateOpened || this.stage === 2) return
     this.stage = 2; this.arrived = false; this.autoTo = GATE_D + 5; this.minD = GATE_D + 0.6
   }
+  /** v41 지금 길 밖으로 나가 걸을 수 있나 */
+  roaming = false
+  // 길 밖에서는 실제 좌표가 기준(길 좌표로 되돌리면 굽은 길 안쪽에서 어긋남). d·x 가 그대로일 때만 쓴다
+  private rp: { X: number; Z: number; d: number; x: number } | null = null
+  camH = 0
+  // v41 큰 건물 안
+  room: Room | null = null
+  treasures!: Treasures
+  npcs!: Npcs
+  /** 넓은 땅에서 지금 있는 곳 이름 */
+  landPlace = ''
+  onLandPlace: ((name: string) => void) | null = null
+  seal: Bld | null = null
+  sealOpen = true
+  private sealObj: THREE.Object3D | null = null
+  private sealSaid = -99
+  onSealed: (() => void) | null = null
+  /** 막힌 돌문 앞(5m 안)인가 */
+  nearSeal() {
+    if (!this.seal || this.sealOpen || this.room) return false
+    const p = toWorldXZ(this.seal, 0, this.seal.dp / 2 + 1), q = this.player.group.position
+    return Math.hypot(q.x - p.X, q.z - p.Z) < 5
+  }
+  openSeal() {
+    if (!this.seal || this.sealOpen) return
+    this.sealOpen = true; localStorage.setItem(`gow.seal.${PATH_N}`, '1')
+    if (this.sealObj) this.sealObj.visible = false
+  }
+  roomX = 0; roomZ = 0; roomH = 0; private roomYaw0 = 0
+  private rooms = new Map<Bld, Room>()
+  private kitTex!: THREE.Texture
+  private innerTex!: THREE.Texture
+  onRoom: ((name: string | null) => void) | null = null
+  /** 들어갈 수 있는 건물의 문 앞(앞쪽 가운데)인가 */
+  private doorAt(X: number, Z: number): Bld | null {
+    for (const b of this.land.blds) {
+      if (!b.enter) continue
+      const { lx, lz } = toLocal(b, X, Z)
+      if (Math.abs(lx) < 1.5 && lz > b.dp / 2 - 0.3 && lz < b.dp / 2 + 0.7) return b
+    }
+    return null
+  }
+  /** v41 함께 걷기로 알릴 내 자리: 건물 안이면 방 안 자리와 건물 번호 */
+  presencePos() {
+    if (this.room) { const l = locate(this.roomX, this.roomZ); return { d: l.d, x: l.x, inr: 'b' + this.land.blds.indexOf(this.room.b) } }
+    return { d: this.d, x: this.x, inr: null as string | null }
+  }
+  /** v41 길벗이 서 있는 높이 */
+  standY(d: number, x: number, inr: string | null) {
+    if (inr && this.land) { const b = this.land.blds[+inr.slice(1)]; if (b) return groundAt(b.X, b.Z) + ROOM_DY }
+    if (Math.abs(x) <= sideLimit(d) + 0.05) return walkY(d)
+    const p = toWorld(d, x); return Math.max(groundAt(p.X, p.Z), this.deckAt(p.X, p.Z))
+  }
+  /** 실제 좌표 (X, Z) 에 세우고 H 쪽을 보게 한다(큰길에서 먼 곳은 길 좌표가 어긋나므로 실제 좌표를 기준으로 둔다) */
+  placeAt(X: number, Z: number, H: number) {
+    const l = locate(X, Z)
+    this.d = l.d; this.x = this.targetX = l.x
+    this.rp = { X, Z, d: l.d, x: l.x }
+    const w = H - frame(l.d).th; this.yaw = Math.atan2(Math.sin(w), Math.cos(w)); this.camH = H
+  }
+
+  /** v45.4 갇혔을 때(낭떠러지 아래·구석): 가장 가까운 길(오솔길·큰길) 위로 옮긴다. 옮겼으면 true */
+  backToPath() {
+    if (this.room || this.stage !== 1) return false
+    const p = this.pos()
+    let best: { X: number; Z: number; H: number } | null = null, bd = Infinity
+    const g0 = groundAt(p.X, p.Z)
+    const consider = (a: { X: number; Z: number }, b: { X: number; Z: number }) => {
+      const dd = Math.hypot(a.X - p.X, a.Z - p.Z)
+      if (dd < 2 || dd >= bd || !this.canStand(a.X, a.Z)) return
+      // 지금 있는 구덩이와 높이가 비슷한 곳보다 원래 다니던 길 높이를 고르도록, 높이 차는 거리에 조금 더한다
+      const cost = dd + Math.abs(groundAt(a.X, a.Z) - g0) * 0.5
+      if (cost < bd) { bd = cost; best = { X: a.X, Z: a.Z, H: Math.atan2(b.X - a.X, -(b.Z - a.Z)) } }
+    }
+    // 길 꼭짓점 사이가 멀 수 있으므로 1.5m 마다 살핀다(꼭짓점만 보면 100m 넘게 멀리 옮겨지기도 함)
+    for (const pa of this.land.paths) for (let i = 0; i + 1 < pa.pts.length; i++) {
+      const a = pa.pts[i], b = pa.pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.X - a.X, b.Z - a.Z) / 1.5))
+      for (let k = 0; k < n; k++) consider({ X: a.X + (b.X - a.X) * k / n, Z: a.Z + (b.Z - a.Z) * k / n }, b)
+    }
+    for (let d = D_MIN + 2; d < STOP_D - 4; d += 1) consider(toWorld(d, 0), toWorld(d + 1, 0))
+    if (!best) return false
+    const b = best as { X: number; Z: number; H: number }
+    this.goal = null; this.walking = false; this.running = false; this.speed = 0
+    this.placeAt(b.X, b.Z, b.H)
+    return true
+  }
+  /** v44 도반 찾기: 길벗 곁으로 옮긴다. 건물 안이면 그 건물 문 앞, 문 안 경내(2단계)면 천왕문 앞(문은 스스로 지나야 하므로) */
+  warpNear(d: number, x: number, inr: string | null, stage: 1 | 2): 'near' | 'door' | 'gate' {
+    if (this.room) { this.room.obj.visible = false; this.room = null; this.onRoom?.(null) }
+    this.goal = null; this.walking = false; this.running = false; this.speed = 0; this.autoTo = -1
+    if (stage === 2 && this.stage === 1) {
+      this.rp = null; this.d = STOP_D - 9; this.x = this.targetX = 0; this.yaw = 0
+      return 'gate'
+    }
+    if (stage === 2 && this.stage === 2) {   // 둘 다 문 안 경내: 경내 길 위 그 자리 조금 뒤로
+      this.rp = null; this.d = Math.max(d - 1.5, GATE_D + 1); this.x = this.targetX = Math.max(-2, Math.min(2, x)); this.yaw = 0
+      return 'near'
+    }
+    const b = inr && this.land ? this.land.blds[+inr.slice(1)] : null
+    if (b) { const p = toWorldXZ(b, 0, b.dp / 2 + 2.6); this.placeAt(p.X, p.Z, b.rot); return 'door' }
+    // v44.2 「만나도 잘 보이지 않는다」: 바로 앞 2m 에 세우면 내 몸에 가려졌다 → 같은 길 위 3.4m 뒤에서(옆 숲·덤불로 들어가지 않게)
+    //   도반 쪽을 조금 비껴 보아 도반이 화면 가운데 조금 옆, 내 머리 위쪽에 보이게
+    const f = toWorld(d, x), b0 = toWorld(Math.max(D_MIN + 1, d - 3.4), x)
+    const want = Math.atan2(f.X - b0.X, -(f.Z - b0.Z))
+    this.placeAt(b0.X, b0.Z, want + 0.2)
+    return 'near'
+  }
+  /** v44 길 위치(d, x) 근처 곳 이름(이 세계의 땅에서 가장 가까운 곳, 멀면 null) */
+  placeName(d: number, x: number) {
+    if (!this.land) return null
+    const p = toWorld(d, x); let best: { name: string; r: number } | null = null, bd = 1e9
+    for (const q of this.land.pois) { const k = Math.hypot(q.X - p.X, q.Z - p.Z) - q.r; if (k < bd) { bd = k; best = q } }
+    return best && bd < 30 ? best.name : null
+  }
+
+  // ── v42 톡 눌러서 걸어가기: 화면의 한 점 → 땅 위 실제 좌표, 그쪽으로 몸을 돌려 걷는다 ──
+  goal: { X: number; Z: number; room: Bld | null; best: number; stuck: number; run: boolean } | null = null
+  /** 지금 서 있는 실제 좌표 */
+  pos() {
+    if (this.room) return { X: this.roomX, Z: this.roomZ }
+    const rp = this.rp && this.rp.d === this.d && this.rp.x === this.x ? this.rp : null
+    return rp ? { X: rp.X, Z: rp.Z } : toWorld(this.d, this.x)
+  }
+  /** 실제로 몸이 향한 쪽(바깥: 길 방향 + yaw, 방 안: roomH) */
+  heading() { return this.room ? this.roomH : toWorld(this.d, this.x).f.th + this.yaw }
+  /** 화면 좌표(px)가 가리키는 땅 위 점. 하늘·너무 먼 곳이면 null */
+  groundHit(sx: number, sy: number, w: number, h: number) {
+    const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(sx / w * 2 - 1, -(sy / h) * 2 + 1), this.camera)
+    const o = ray.ray.origin, v = ray.ray.direction
+    if (this.room) {   // 방 바닥은 평평하다
+      if (v.y > -0.02) return null
+      const t = (this.room.y - o.y) / v.y; return { X: o.x + v.x * t, Z: o.z + v.z * t }
+    }
+    let prev = 0
+    for (let t = 0.6; t < 140; t += t < 30 ? 0.35 : 0.9) {
+      const X = o.x + v.x * t, Z = o.z + v.z * t, y = o.y + v.y * t
+      if (y <= groundAt(X, Z)) {   // 한 번 더 좁혀 정확히
+        let a = prev, b = t
+        for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (o.y + v.y * m <= groundAt(o.x + v.x * m, o.z + v.z * m)) b = m; else a = m }
+        return { X: o.x + v.x * b, Z: o.z + v.z * b }
+      }
+      prev = t
+    }
+    return null
+  }
+  /** 그 점으로 걸어가기 시작. 건물을 누르면 그 건물 문으로 간다(문에 닿으면 저절로 들어감) */
+  /** v43.1 톡 한 번 = 걸어가기, 두 번 = 달려가기(run) */
+  goTo(X: number, Z: number, run = false) {
+    if (!this.room && this.land) {
+      const b = bldAt(X, Z, 0.6)
+      if (b && b.enter) { const q = toWorldXZ(b, 0, b.dp / 2 - 0.3); X = q.X; Z = q.Z }
+    }
+    const p = this.pos()
+    if (Math.hypot(X - p.X, Z - p.Z) < 0.8) { this.goal = null; return false }
+    this.goal = { X, Z, room: this.room?.b ?? null, best: Infinity, stuck: 0, run }
+    return true
+  }
+  stopGoal() { if (this.goal) { this.goal = null; this.walking = false; this.running = false } }
+  /** 매 프레임: 목표 쪽으로 몸을 돌리고 걷는다. 다 왔거나 막히면 멈춘다 */
+  driveGoal(dt: number) {
+    const g = this.goal
+    if (!g) return
+    if ((this.room?.b ?? null) !== g.room) { this.goal = null; this.walking = false; this.running = false; return }   // 건물에 들어가거나 나오면 끝
+    const p = this.pos(), dist = Math.hypot(g.X - p.X, g.Z - p.Z)
+    if (dist < 0.9) { this.goal = null; this.walking = false; this.running = false; return }
+    if (dist < g.best - 0.05) { g.best = dist; g.stuck = 0 } else if ((g.stuck += dt) > 1.6) { this.goal = null; this.walking = false; this.running = false; return }
+    const want = Math.atan2(g.X - p.X, -(g.Z - p.Z)), left = Math.atan2(Math.sin(want - this.heading()), Math.cos(want - this.heading()))
+    // v45 톡 해서 걸어갈 때도 휙 돌지 않게(초당 최대 약 2.2라디안 × 빠르기)
+    const maxTurn = 2.2 * Math.max(0.5, this.turnMul) * dt
+    this.yaw += Math.max(-maxTurn, Math.min(maxTurn, left * Math.min(1, dt * 5))); this.steered = true
+    this.walking = Math.abs(left) < 1.2; this.running = this.walking && g.run && dist > 1.5
+  }
+  enterRoom(b: Bld) {
+    let r = this.rooms.get(b)
+    if (!r) { r = buildRoom(b, groundAt(b.X, b.Z) + ROOM_DY, this.kitTex, this.innerTex); this.rooms.set(b, r); this.scene.add(r.obj) }
+    r.obj.visible = true
+    this.room = r
+    const p = toWorldXZ(b, 0, Math.max(0, r.D / 2 - 3.2))
+    this.roomX = p.X; this.roomZ = p.Z
+    this.roomH = b.rot              // 문에서 안쪽(-z)을 바라본다(걷는 방향 hd: X+=sin, Z-=cos)
+    this.roomYaw0 = this.yaw
+    this.camH = this.roomH
+    this.onRoom?.(b.name || '집')
+  }
+  leaveRoom() {
+    const r = this.room; if (!r) return
+    const b = r.b
+    r.obj.visible = false
+    this.room = null
+    const p = toWorldXZ(b, 0, b.dp / 2 + 2.6)
+    this.placeAt(p.X, p.Z, b.rot + Math.PI)            // 문 밖으로(+z 쪽)
+    this.onRoom?.(null)
+  }
+  private canRoam(ride: unknown) {
+    if (!this.land || this.stage !== 1 || ride || this.hop || this.arrived || this.autoTo >= 0) return false
+    if (Math.abs(this.x) > sideLimit(this.d) + 3) return true   // 큰길에서 멀면 큰길의 다리·징검다리·길 끝과 상관없다
+    if (onBridge(this.d) || inClimb(this.d, 1)) return false
+    if (this.d < LAND_D0 || this.d > LAND_D1) return false   // 길 끝(일주문 쪽)에서는 길 옆으로 새지 않게
+    if (onStones(this.d) && this.d > RIVER.d0 - 1 && this.d < RIVER.d1 + 1) return false
+    return true
+  }
+  private trunks = new Map<string, { x: number; z: number; r: number }[]>()
+  /** v46 나무 몸통·큰 바위에 부딪히나(그려진 길 위는 막지 않는다) */
+  trunkAt(X: number, Z: number) {
+    const cx = Math.floor(X / 4), cz = Math.floor(Z / 4)
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of this.trunks.get(`${cx + i},${cz + j}`) ?? []) if (Math.hypot(t.x - X, t.z - Z) < t.r + 0.25) return true
+    return false
+  }
+  /** v41 (X, Z) 로 한 걸음 옮겨도 되나: 땅 끝·물·건물·가파른 비탈·일주문 쪽 길 밖은 막힘 */
+  private walkable(X: number, Z: number, g0: number, len: number) {
+    const L = this.land, m = 6
+    if (X < L.x0 + m || X > L.x0 + L.size - m || Z < L.z0 + m || Z > L.z0 + L.size - m) return false
+    if (inPond(X, Z) || bldAt(X, Z)) return false
+    const l = locate(X, Z)
+    if (Math.abs(l.x) > sideLimit(l.d) && Math.abs(l.x) < 30 && (l.d > LAND_D1 || l.d < LAND_D0 - 30)) return false
+    if (l.d > RIVER.d0 - 1.2 && l.d < RIVER.d1 + 1.2 && Math.abs(l.x) < RIVER.half - 1 && PATH.crossing !== 'ice') return false
+    if (this.trunkAt(X, Z) && landPathDist(X, Z) > 0.3 && Math.abs(l.x) > 2.4) return false
+    const g1 = groundAt(X, Z)
+    if (g1 - g0 > len * 0.85 + 0.03 || g0 - g1 > len * 1.6 + 0.05) {
+      // v45 그려진 길 위는 가팔라도 걸어 오르내린다(길이 있는데 못 가는 일 없게)
+      // v46 혜화 님 「교차로인데 앞으로 못 간다」: 길 위·길 둘레 1.2m 안은 비탈이 얼마든 걸어 오르내린다(땅 높이가 갑자기 바뀌는 길 이음매에서 막히던 곳들)
+      if (landPathDist(X, Z) < 1.2) return true
+      return false
+    }
+    return true
+  }
   /** 지금 구간에서 멈추는 곳 */
   get stopD() { return this.stage === 1 ? STOP_D : STOP2_D }
 
   restart() {
+    if (this.room) { this.room.obj.visible = false; this.room = null }
     this.items.reset(); this.boostT = 0; this.shields = 0; this.places.reset()
     this.life.reset(); this.mist.reset(); this.squirrels.reset(); this.hares.reset(); this.pheasants.reset(); this.raccoons.reset()
     this.stage = 1; this.passage = 0; for (const o of this.gateParts) o.visible = true
@@ -844,10 +1330,14 @@ export class World {
   }
 
   update(dt: number) {
+    this.nav?.update(dt)
+    this.signs?.update(dt, this.camera, this.room || this.stage !== 1 ? null : this.pos())
+    { const p = this.room ? null : this.pos(); if (p) playerPos.value.set(p.X, 0, p.Z); else playerPos.value.set(0, 0, 1e5) }
+    if (Math.abs(this.shift - this.shiftGoal) > 0.002) { this.shift += (this.shiftGoal - this.shift) * Math.min(1, dt * 4); this.applyShift() }
     this.time += dt
     windTime.value += dt
     // v31 뗏목·학: 그 구간에서는 앉은 채 저절로 앞으로 건너간다(조작 없음)
-    const ride = rideAt(this.d)
+    const ride = Math.abs(this.x) < sideLimit(this.d) + 3 ? rideAt(this.d) : null   // 뗏목·학은 큰길 위에서만
     if (ride !== this.rideWas) { if (ride) this.player.sit(); else if (this.rideWas && this.player.clip === 'sit') void this.player.stand(); this.rideWas = ride }
     const busy = this.player.clip === 'hapjang' || (this.player.clip === 'sit' && !ride) || !!this.bowPending
     // v32.3 합장 상대 쪽으로 몸을 돌린다(다 돈 뒤에 합장 시작)
@@ -901,9 +1391,47 @@ export class World {
     const wet = (this.inPuddle ? 0.55 : 1) * (this.boostT > 0 ? 1.35 : 1) * this.paceMul   // v13 동행의 바람: 잠시 1.35배
     if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt)
     const step = this.speed * WALK_SPEED * mul * (ride ? 1 : wet) * dt, cy = ride ? 1 : Math.cos(this.yaw), sy = ride ? 0 : Math.sin(this.yaw)
+    // v41 넓은 땅: 큰길 가장자리를 넘어 걸으면 실제 좌표로 걷는다(길 밖 어디든 — 가파른 비탈·물·건물·땅 끝만 막힘)
+    const lim0 = sideLimit(this.d)
+    const roam = this.canRoam(ride) && (Math.abs(this.x) > lim0 + 0.02 || Math.abs(this.x + step * sy) > lim0)
+    this.roaming = roam
+    if (this.room) {
+      // 방 안: 실제 좌표로 걷고 벽에서 멈춘다. 앞벽 가운데(문)로 걸어 나가면 밖으로
+      const r = this.room, b = r.b
+      this.roomH += this.yaw - this.roomYaw0; this.roomYaw0 = this.yaw
+      if (step > 0) {
+        const nX = this.roomX + Math.sin(this.roomH) * step, nZ = this.roomZ - Math.cos(this.roomH) * step
+        const { lx, lz } = toLocal(b, nX, nZ)
+        if (lz > r.D / 2 - 0.5 && Math.abs(lx) < 1.5) { this.leaveRoom() }
+        else {
+          const q = toWorldXZ(b, Math.max(-r.W / 2 + 0.5, Math.min(r.W / 2 - 0.5, lx)), Math.max(-r.D / 2 + 0.5, Math.min(r.D / 2 - 0.5, lz)))
+          this.roomX = q.X; this.roomZ = q.Z
+        }
+      }
+    } else if (roam && step > 0) {
+      const rp = this.rp && this.rp.d === this.d && this.rp.x === this.x ? this.rp : null
+      const T0 = toWorld(this.d, this.x), P0 = rp ? { X: rp.X, Z: rp.Z } : T0, hd = T0.f.th + this.yaw
+      const fx = Math.sin(hd) * step, fz = -Math.cos(hd) * step
+      const g0 = groundAt(P0.X, P0.Z)
+      // 막히면 벽을 따라 미끄러지듯(앞뒤·옆 한쪽만) 움직여 본다
+      for (const [mx, mz] of [[fx, fz], [fx, 0], [0, fz]] as const) {
+        const nX = P0.X + mx, nZ = P0.Z + mz
+        if (!this.walkable(nX, nZ, g0, Math.hypot(mx, mz))) {
+          const db = mx === fx && mz === fz ? this.doorAt(nX, nZ) : null
+          if (db && db === this.seal && !this.sealOpen) { if (this.time - this.sealSaid > 5) { this.sealSaid = this.time; this.onSealed?.() } continue }
+          if (db) { this.enterRoom(db); break }
+          continue
+        }
+        const l = locate(nX, nZ)
+        this.d = l.d; this.x = l.x; this.targetX = l.x
+        this.rp = { X: nX, Z: nZ, d: l.d, x: l.x }
+        const w = hd - frame(l.d).th; this.yaw = Math.atan2(Math.sin(w), Math.cos(w))   // 실제 방향은 그대로(길이 굽어도 몸이 돌지 않게)
+        break
+      }
+    } else if (!roam)   // 길 밖에서 서 있을 때는 길 좌표로 되돌리지 않는다
     {
       // v10 장애물: 넘을 높이보다 낮게 있으면 들어가지 못하고 그 자리에 멈춘다(옆으로는 움직일 수 있음)
-      let nd = Math.max(this.minD, Math.min(this.stopD, this.d + step * cy))
+      let nd = Math.max(this.minD, Math.min(this.stopD, this.d + step * cy / metricAt(this.d, this.x)))   // v41 갈림길·들판(길 옆 멀리)에서도 실제 걸음 빠르기가 같게
       const nx = this.x + step * sy
       this.obBlockT -= dt
       if (this.hop) {   // 건너뛰기: 공중에 있는 동안(약 0.8초) 장애물 너머 자리로 옮겨 간다
@@ -920,6 +1448,8 @@ export class World {
           else if (this.obBlockT <= 0 && this.speed > 0.2) { this.obBlockT = 2.5; this.onBlocked?.(o) }
         }
       }
+      // v41 막다른 오솔길 끝에서는 더 나아가지 않는다
+      for (const b of PATH.branches ?? []) if (b.dead && nd > b.d1 - 0.6 && this.d <= b.d1 && Math.abs(this.x - b.off) < b.w + 0.6) nd = Math.min(nd, b.d1 - 0.6)
       this.d = nd
       for (const o of this.obstacles) {
         const ahead = o.d - this.d
@@ -936,24 +1466,34 @@ export class World {
         if (o.openT >= 1) o.obj.visible = false
       }
     }
-    {
+    if (!roam && !this.room) {
       const lim = sideLimit(this.d)
       this.x += step * sy
-      if (Math.abs(this.x) > lim) this.x -= Math.sign(this.x) * Math.min(Math.abs(this.x) - lim, Math.max(step, dt * 3))
+      // v41 갈림길·들판: 걸을 수 있는 띠 안으로(가장 가까운 띠)
+      const cx = clampBands(this.d, this.x, lim)
+      if (cx !== this.x) this.x += Math.sign(cx - this.x) * Math.min(Math.abs(cx - this.x), Math.max(step, dt * 3))
       this.targetX = this.x
     }
-    if (this.d >= this.stopD && !this.arrived) {
+    if (this.d >= this.stopD && !this.arrived && Math.abs(this.x) < 4) {
       this.arrived = true; this.walking = false
       if (this.stage === 1) this.onArrive?.(); else this.onCourtyard?.()
     }
     const pw = toWorld(this.d, this.x)
-    const py = walkY(this.d)
+    if (this.rp && this.rp.d === this.d && this.rp.x === this.x) { pw.X = this.rp.X; pw.Z = this.rp.Z }
+    let py = Math.abs(this.x) <= sideLimit(this.d) + 0.05 ? walkY(this.d) : groundAt(pw.X, pw.Z)
+    // v45 정자 마루·건물 기단 위에 서면 그 높이로(땅 높이에 서서 다리가 바닥에 묻히던 문제)
+    const deck = this.deckAt(pw.X, pw.Z)
+    this.deckY += ((deck > py ? deck - py : 0) - this.deckY) * Math.min(1, dt * 10)
+    py += this.deckY
     this.player.group.position.set(pw.X, py, pw.Z)
     this.player.setAir(this.jumpY)
     this.player.setClimb(inClimb(this.d, 0) && !this.arrived)
     this.player.group.rotation.y = -pw.f.th - this.yaw
+    if (this.room) { this.player.group.position.set(this.roomX, this.room.y, this.roomZ); this.player.group.rotation.y = -this.roomH }
     // 걷기 영상은 2.2배까지만 빨리 돌린다(그 이상은 다리가 너무 바쁘게 보임). 달리기 전용 영상이 생기면 교체
     this.player.update(dt, ride ? 0 : Math.min(2.2, this.speed) * mul * wet, this.airborne)
+    this.treasures?.update(dt, this.time, this.player.group.position, this.room?.b ?? null)
+    this.npcs?.update(this.time, this.player.group.position, this.room?.b ?? null)
     this.rides.update(dt, this.time, this.d, this.x, this.player.group, this.player.group.rotation.y)
     this.places.update(this.time, this.d, this.x, this.yaw, sideLimit(this.d), this.stage)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
@@ -973,13 +1513,19 @@ export class World {
     // 옆이나 뒤를 볼 때 카메라가 길 밖 숲(나무 둥치) 속으로 들어가지 않게 길 폭 안으로 붙잡는다
     // (카메라를 수행자 바로 뒤 같은 선 위에서 당겨 온다 → 수행자는 항상 화면 가운데)
     const side = Math.min(1, Math.abs(sy) * 2)        // 옆·뒤를 볼수록 카메라가 수행자와 같은 선에 선다
-    const camL = sideLimit(this.d) + 0.8, cx0 = lerp(lerp(this.x * 0.55, this.x, k), this.x, side)
+    const band = walkBands(this.d, sideLimit(this.d)).find(b => this.x >= b.a - 0.05 && this.x <= b.b + 0.05)
+    const camL = sideLimit(this.d) + 0.8
+    const off = smooth((Math.abs(this.x) - sideLimit(this.d)) / 2)   // v41 큰길 밖(갈림길·들판)에서는 카메라가 수행자를 바로 뒤에서 따른다
+    const cx0 = lerp(lerp(lerp(this.x * 0.55, this.x, k), this.x, side), this.x, off)
     let bk = back
-    if (Math.abs(sy) > 1e-3 && back > 0) { const edge = sy > 0 ? -camL : camL; const fit = (cx0 - edge) / sy; if (fit < bk) bk = Math.max(Math.min(back, 2.2), fit) }
+    if (Math.abs(sy) > 1e-3 && back > 0) { const edge = sy > 0 ? (band?.a ?? -camL + 0.8) - 0.8 : (band?.b ?? camL - 0.8) + 0.8; const fit = (cx0 - edge) / sy; if (fit < bk) bk = Math.max(Math.min(back, 2.2), fit) }
     const cp = toWorld(this.d - bk * cy, cx0 - bk * sy + sway * cy)
     const camNear = back > 0 ? bk / back : 1             // 카메라를 당겨 왔으면 시선도 가까이·낮게
     const ah = ahead * lerp(0.45, 1, camNear)
-    const lp = toWorld(this.d + ah * cy, lerp(lerp(this.x * 0.7, this.x, k), this.x, side) + ah * sy + sway * cy)
+    const lp = toWorld(this.d + ah * cy, lerp(lerp(lerp(this.x * 0.7, this.x, k), this.x, side), this.x, off) + ah * sy + sway * cy)
+    { // v41 멀리 보면 굽이에서 수행자가 화면 밖으로 밀리므로, 몸이 향한 곧은 방향과 섞는다
+      const H0 = pw.f.th + this.yaw, sX = pw.X + Math.sin(H0) * ah, sZ = pw.Z - Math.cos(H0) * ah
+      lp.X = lerp(lp.X, sX, 0.6); lp.Z = lerp(lp.Z, sZ, 0.6) }
     const hy = py
     const camY = hy + lerp(lerp(1.95, CAM3.y, camNear) + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k)
     const lookY = lerp(hy, walkY(this.d + ah * cy), 0.75) + lerp(CAM3.lookY + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.3, 0.9, k)
@@ -993,8 +1539,35 @@ export class World {
       this.camera.position.set(lerp(cp.X, bp2.X, cf), cy2, lerp(cp.Z, bp2.Z, cf))
       this.camera.lookAt(lerp(lp.X, wp.X, cf), ly2, lerp(lp.Z, wp.Z, cf))
     } else {
-      this.camera.position.set(cp.X, camY, cp.Z)
-      this.camera.lookAt(lp.X, lookY, lp.Z)
+      // v41 길 밖(넓은 땅)에서는 실제 좌표로 수행자 뒤를 따른다(길 좌표는 멀리서 휘어 보이므로)
+      const H = pw.f.th + this.yaw
+      const dh = Math.atan2(Math.sin(H - this.camH), Math.cos(H - this.camH)); this.camH += dh * Math.min(1, dt * 6)   // v46.4 좌우로 쏠린 아바타가 빨리 가운데로
+      if (off > 0.001) {
+        const sH = Math.sin(this.camH), cH = Math.cos(this.camH)
+        let bkF = back   // 카메라가 건물 벽 안으로 들어가면 수행자 쪽으로 당긴다
+        while (bkF > 1.2 && bldAt(pw.X - sH * bkF, pw.Z + cH * bkF, 2.2)) bkF -= 0.4   // 처마까지
+        const fX = pw.X - sH * bkF, fZ = pw.Z + cH * bkF
+        const fY = Math.max(py + lerp(lerp(1.75, CAM3.y, bkF / back) + this.tall * 0.9, CAM1.y + this.tall * 0.4, k) + bob + this.jumpY * lerp(0.45, 1, k), groundAt(fX, fZ) + 0.9)   // 처마 밑으로 당기면 낮게
+        const near = bkF / back   // 건물 때문에 카메라를 당겼으면 가까이·낮게 본다(수행자가 화면 아래로 빠지지 않게)
+        const aheadF = lerp(ahead * 2, ahead, k) * lerp(0.3, 1, near)   // 넓은 땅에서는 멀리(지평선·하늘이 화면 위 1/4 에 보이게)
+        const aX = pw.X + sH * aheadF, aZ = pw.Z - cH * aheadF
+        const aY = lerp(py, groundAt(aX, aZ), 0.5) + lerp(lerp(0.6, CAM3.lookY + 0.9, near) + this.tall * 0.4, CAM1.lookY + this.tall * 0.4, k) + bob
+        this.camera.position.set(lerp(cp.X, fX, off), lerp(camY, fY, off), lerp(cp.Z, fZ, off))
+        this.camera.lookAt(lerp(lp.X, aX, off), lerp(lookY, aY, off), lerp(lp.Z, aZ, off))
+      } else {
+        this.camera.position.set(cp.X, camY, cp.Z)
+        this.camera.lookAt(lp.X, lookY, lp.Z)
+      }
+    }
+    if (this.room) {
+      // 방 안 카메라: 수행자 뒤 위에서, 벽 밖으로 나가지 않게
+      const r = this.room, b = r.b
+      const dh = Math.atan2(Math.sin(this.roomH - this.camH), Math.cos(this.roomH - this.camH)); this.camH += dh * Math.min(1, dt * 4)
+      const sH = Math.sin(this.camH), cH = Math.cos(this.camH), bkR = lerp(3.4, 0.01, k)
+      const c = toLocal(b, this.roomX - sH * bkR, this.roomZ + cH * bkR)
+      const q = toWorldXZ(b, Math.max(-r.W / 2 + 0.25, Math.min(r.W / 2 - 0.25, c.lx)), Math.max(-r.D / 2 + 0.25, Math.min(r.D / 2 - 0.25, c.lz)))
+      this.camera.position.set(q.X, r.y + lerp(Math.min(2.4, r.H - 0.4), 1.25, k), q.Z)
+      this.camera.lookAt(this.roomX + sH * 4, r.y + lerp(1.3, 1.25, k), this.roomZ - cH * 4)
     }
     this.camera.updateMatrixWorld()
     this.squirrels.update(dt, this.d, this.camera)
@@ -1006,7 +1579,8 @@ export class World {
     const mz = ZONES[Math.max(0, zoneIndex(this.d))].name
     this.mist.update(dt, this.d, this.tier === 'low' ? 0 : (MIST_DENS[mz] ?? 0.4) * 0.5, (this.scene.fog as THREE.Fog).color)   // 화질 낮음에서는 안개를 끈다(draw call 아끼기)
     const hd = Math.hypot(lp.X - cp.X, lp.Z - cp.Z)
-    this.placeSky(Math.atan2(camY - lookY, hd), Math.atan2(lp.X - cp.X, -(lp.Z - cp.Z)))
+    { const e = this.camera.matrixWorld.elements, fx = -e[8], fy = -e[9], fz = -e[10]   // 실제 카메라가 보는 쪽
+      this.placeSky(Math.atan2(-fy, Math.hypot(fx, fz)), Math.atan2(fx, -fz)) }
     this.keeper.update(dt, this.camera.position)
     this.bigmonk.group.visible = this.stage === 2
     if (this.stage === 2) this.bigmonk.update(dt, this.camera.position)
@@ -1015,20 +1589,31 @@ export class World {
     // v8: 일주문 통과 — 카메라가 문에 닿기 전부터 빛이 차오르고, 문을 지나면 걷히며 경내가 보인다
     if (this.stage === 2) {
       const camD = this.d - back * cy, g0 = GATE_D - 0.6
-      this.passage = camD < g0 ? smooth((camD - (g0 - 5.5)) / 5.5) : 1 - smooth((camD - g0) / 4.5)
+      this.passage = 0.55 * (camD < g0 ? smooth((camD - (g0 - 2.5)) / 2.5) : 1 - smooth((camD - g0) / 1.6))   // v41 혜화 님: 문 지나고 하얀 빛에 경내가 안 보임 → 짧고 옅게(전: 앞 5.5m·뒤 4.5m, 진하기 1)
       const past = camD > GATE_D - 0.4
       for (const o of this.gateParts) o.visible = !past
     } else this.passage = 0
 
     // 구역
-    const zi = zoneIndex(this.d)
-    if (zi !== this.zone) { this.zone = zi; this.onZone?.(zi) }
-    if (!this.deer.shown && this.d > this.deer.d - 24) { this.deer.shown = true; this.onDeer?.() }
-    const ob = onBridge(this.d); if (ob && !this.wasOnBridge) this.onBridgeEnter?.(); this.wasOnBridge = ob
-    const cl = inClimb(this.d, 1.2); if (cl && !this.wasClimb && this.d < (PATH.climbs ?? []).find(c => this.d < c[1] + 1.2)![0]) this.onPathNote?.('앞에 절벽 · 위로 밀면 손발로 타고 오릅니다'); this.wasClimb = cl
-    const notes = PATH.notes ?? []
-    while (this.noteI < notes.length && this.d >= notes[this.noteI][0]) { if (this.d - notes[this.noteI][0] < 6) this.onPathNote?.(notes[this.noteI][1]); this.noteI++ }
-    if (this.stage === 1 && !this.keeperSeen && this.d > KEEPER.d - 16) { this.keeperSeen = true; this.onKeeperSeen?.() }
+    // v41 큰길 사건(사슴·다리·안내·문지기)은 큰길 가까이에서만. 넓은 땅에서는 가까운 곳(마을·연못…) 이름을 보여 준다
+    const onRoad = Math.abs(this.x) < sideLimit(this.d) + 6 && !this.room
+    if (onRoad) {
+      if (this.landPlace) { this.landPlace = ''; this.zone = -1 }
+      const zi = zoneIndex(this.d)
+      if (zi !== this.zone) { this.zone = zi; this.onZone?.(zi) }
+      if (!this.deer.shown && this.d > this.deer.d - 24) { this.deer.shown = true; this.onDeer?.() }
+      const ob = onBridge(this.d); if (ob && !this.wasOnBridge) this.onBridgeEnter?.(); this.wasOnBridge = ob
+      const cl = inClimb(this.d, 1.2); if (cl && !this.wasClimb && this.d < (PATH.climbs ?? []).find(c => this.d < c[1] + 1.2)![0]) this.onPathNote?.('앞에 절벽 · 위로 밀면 손발로 타고 오릅니다'); this.wasClimb = cl
+      const notes = PATH.notes ?? []
+      while (this.noteI < notes.length && this.d >= notes[this.noteI][0]) { if (this.d - notes[this.noteI][0] < 6) this.onPathNote?.(notes[this.noteI][1]); this.noteI++ }
+      if (this.stage === 1 && !this.keeperSeen && this.d > KEEPER.d - 16) { this.keeperSeen = true; this.onKeeperSeen?.() }
+    } else if (this.land && !this.room) {
+      const P = this.player.group.position
+      let best = '', bd = Infinity
+      for (const p of this.land.pois) { const q = Math.hypot(P.x - p.X, P.z - p.Z) - p.r; if (q < 14 && q < bd) { bd = q; best = p.name } }
+      const nm = best || '들판'
+      if (nm !== this.landPlace) { this.landPlace = nm; this.onLandPlace?.(nm) }
+    }
 
     // 계곡 물 흐름, 일주문 빛
     this.waterTex.offset.x = (this.waterTex.offset.x + dt * RIVER.flow) % 1          // 길을 가로질러 흐름
@@ -1079,7 +1664,7 @@ export class World {
     if (this.pendingHop) { this.pendingHop = false; this.jump() }
 
     // 꽃잎(카메라 주변 상자 안에서 순환, 구역마다 양이 다름)
-    const n = Math.min(MAX_PETALS, Math.round(this.cfg.petals * ZONES[Math.max(0, zi)].petals))
+    const n = Math.min(MAX_PETALS, Math.round(this.cfg.petals * ZONES[Math.max(0, zoneIndex(this.d))].petals))
     this.petals.geometry.setDrawRange(0, n)
     this.petals.visible = n > 0
     if (n > 0) {
