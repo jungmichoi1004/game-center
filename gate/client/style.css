@@ -938,3 +938,7 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 #lmp-no { background:#e6d6b2 !important; color:#3d2c1c !important; border:0 !important; }
 #landmap .lm-head b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 #lm-list { min-height:150px; }
+#mic-help .mh-note { display:block; color:#a33; font-size:14px; margin-top:4px; }
+#mic-help .mh-note:empty { display:none; }
+#mic-help .mh-info { opacity:.55; font-size:12px; }
+#btn-mh-alt.hide { display:none; }

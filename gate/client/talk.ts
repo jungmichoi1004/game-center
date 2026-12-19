@@ -285,7 +285,10 @@ export class Talk {
     if (id.startsWith('demo') || !serverOn) {
       // 미리보기: 서버가 없어 상대 목소리는 없다. 내 마이크만 켜서 화면을 보여 준다
       this.demoVoice = { stream: null, id }
-      try { this.demoVoice.stream = await (takePrimed() ?? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })) } catch (e) { const k = micFailKind(e); if (k !== 'other') showMicHelp(k, e) }
+      try { this.demoVoice.stream = await (takePrimed() ?? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })) } catch (e) {
+        const k = micFailKind(e)
+        if (k !== 'other') showMicHelp(k, e, () => navigator.mediaDevices.getUserMedia({ audio: true }).then(st => { if (this.demoVoice) { this.demoVoice.stream = st; this.micUi(true) } else st.getTracks().forEach(t => t.stop()); return true }, () => false))
+      }
       if (!this.demoVoice) { this.demoVoice = null; return }
       $('talk-voice').classList.add('on'); $('tv-state').textContent = `${this.with?.name ?? '길벗'}과 목소리로 이야기 중(미리보기: 상대 목소리 없음)`
       return
@@ -312,9 +315,16 @@ export class Talk {
       this.micUi(false); $('btn-tv-mic').textContent = '🎙 눌러서 마이크 켜기'
       // v45.4 앱 안 브라우저·막힘은 단추로 다시 눌러도 안 되므로 바로 할 일을 보여 준다
       const k = micFailKind(lastMicError)
-      if (k === 'inapp' || k === 'denied') showMicHelp(k, lastMicError); else this.o.toast('「마이크 켜기」를 눌러 주세요 · 상대 목소리는 들을 수 있어요', 2600)
+      if (k === 'inapp' || k === 'denied') showMicHelp(k, lastMicError, this.micRetry(v)); else this.o.toast('「마이크 켜기」를 눌러 주세요 · 상대 목소리는 들을 수 있어요', 2600)
     }
     if (!v.peers.size) $('tv-state').textContent = '상대 목소리를 기다리는 중…'
+  }
+  /** v45.5 안내 카드의 「마이크 다시 켜기」: 대화를 끊지 않고 이 손길에서 다시 묻는다 */
+  private micRetry(v: VoiceRoom) {
+    return () => this.voice !== v ? Promise.resolve(false) : v.retryMic().then(r => {
+      if (r !== 'ok' || this.voice !== v) return false
+      this.micUi(true); this.o.toast('마이크가 켜졌어요 · 이제 말해 보세요', 2000); return true
+    })
   }
   /** 목소리 끄기(이야기는 인사말로 이어짐). tell = 상대에게 알림 */
   voiceOff(tell: boolean) {
@@ -340,7 +350,7 @@ export class Talk {
         void v.retryMic().then(r => {
           if (this.voice !== v) return
           if (r === 'ok') { this.micUi(true); this.o.toast('마이크가 켜졌어요 · 이제 말해 보세요', 2000) }
-          else showMicHelp(micFailKind(lastMicError), lastMicError)
+          else showMicHelp(micFailKind(lastMicError), lastMicError, this.micRetry(v))
         })
         return
       }
