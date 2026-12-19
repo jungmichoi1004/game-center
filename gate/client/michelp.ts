@@ -34,10 +34,10 @@ export function showMicHelp(kind: MicFail, err?: unknown) {
   go.onclick = null
   if (kind === 'inapp') {
     t.innerHTML = ''
-    t.append(`지금 ${app === '앱' ? '다른 앱' : app} 안의 브라우저로 열려 있어요. 아이폰은 이런 곳에서는 마이크를 쓸 수 없게 막아요.`, document.createElement('br'),
-      'Safari(사파리)로 열면 목소리로 이야기할 수 있어요.')
-    if (app === '카카오톡') { go.textContent = 'Safari로 열기'; go.onclick = () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.origin + '/') } }
-    else { go.textContent = '주소 복사(사파리에 붙여 넣기)'; go.onclick = () => { void navigator.clipboard?.writeText(location.origin + '/').then(() => { go.textContent = '복사했어요 · 사파리 주소창에 붙여 넣어요' }, () => { go.textContent = location.origin }) } }
+    t.append(`지금 ${app === '앱' ? '다른 앱' : app} 안의 브라우저로 열려 있어요. ${isIOS ? '아이폰은' : '이런 앱은'} 이런 곳에서 마이크를 막는 일이 많아요.`, document.createElement('br'),
+      isIOS ? 'Safari(사파리)로 열면 목소리로 이야기할 수 있어요.' : '크롬 같은 브라우저로 열면 목소리로 이야기할 수 있어요.')
+    if (app === '카카오톡') { go.textContent = isIOS ? 'Safari로 열기' : '브라우저로 열기'; go.onclick = () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href) } }
+    else { go.textContent = '주소 복사(사파리에 붙여 넣기)'; go.onclick = () => { void navigator.clipboard?.writeText(location.href).then(() => { go.textContent = '복사했어요 · 사파리 주소창에 붙여 넣어요' }, () => { go.textContent = location.href }) } }
   } else if (kind === 'denied') {
     t.innerHTML = ''
     t.append(isIOS ? '아이폰이 이 페이지의 마이크를 막아 두었어요(전에 「허용 안 함」을 눌렀거나 설정이 「거부」).' : '브라우저가 이 페이지의 마이크를 막아 두었어요.', document.createElement('br'),

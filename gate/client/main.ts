@@ -1097,7 +1097,7 @@ for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, 
 // 작은 지도: 플레이 중 왼쪽 위, 내가 보는 쪽이 위, 목적지 방향과 남은 거리
 setInterval(() => {
   const mm = $('minimap'), w = world
-  const show = !!w && !!w.land?.n && w.stage === 1 && !w.room && $('landmap').classList.contains('hide')
+  const show = !!w && !!w.land?.n && w.stage === 1 && !w.room && $('landmap').classList.contains('hide') && gate.phase === 'idle' && !learn.busy
   mm.classList.toggle('hide', !show); if (!show || !w) return
   const e = w.camera.matrixWorld.elements, me = w.pos(), H = Math.atan2(-e[8], e[10])
   const on = !!w.nav?.on && !!navDest

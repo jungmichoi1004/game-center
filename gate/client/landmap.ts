@@ -23,7 +23,7 @@ export function mapPan(dx: number, dy: number) { if (ccx == null || ccz == null)
 export function mapZoom(f: number, px?: number, py?: number) {
   const nz = Math.max(1, Math.min(8, zoom * f)); if (nz === zoom) return
   const ax = px ?? view.Wp / 2, ay = py ?? view.Hp / 2, a = mapToWorld(ax, ay)
-  zoom = nz; const k2 = view.k * f
+  const k2 = view.k * nz / zoom; zoom = nz
   ccx = a.X - (ax - view.Wp / 2) / k2; ccz = a.Z - (ay - view.Hp / 2) / k2
 }
 export function mapCenter(X: number, Z: number, z?: number) { ccx = X; ccz = Z; if (z) zoom = z }
@@ -38,7 +38,7 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
   near = zoom >= 2.5
   // 땅 밖으로 너무 나가지 않게
   const cx = Math.max(L.x0 + half * 0.5, Math.min(L.x0 + L.size - half * 0.5, ccx ?? L.x0 + L.size / 2)), cz = Math.max(L.z0 + half * 0.5, Math.min(L.z0 + L.size - half * 0.5, ccz ?? L.z0 + L.size / 2))
-  if (zoom === 1) { ccx = null; ccz = null }
+  if (zoom === 1) { ccx = null; ccz = null } else if (ccx != null && ccz != null) { ccx = cx; ccz = cz }   // 끝까지 끌어도 되돌아올 때 헛도는 일 없게
   const k = Math.min(Wp, Hp) / span
   const P = (X: number, Z: number) => [Wp / 2 + (X - cx) * k, Hp / 2 + (Z - cz) * k] as const
   view = { cx, cz, k, Wp, Hp }
