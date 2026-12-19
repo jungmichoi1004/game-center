@@ -100,7 +100,7 @@ function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.
   })
   return cv
 }
-const CAM3 = { y: 2.7, back: 5.6, lookY: 2.2, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
+const CAM3 = { y: 2.7, back: 5.6, lookY: 2.0, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
 { const c = new URLSearchParams(location.search).get('cam'); if (c) { const [y, back, lookY, ahead] = c.split(',').map(Number); Object.assign(CAM3, { y, back, lookY, ahead }) } }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
@@ -1038,6 +1038,61 @@ export class World {
     this.d = l.d; this.x = this.targetX = l.x
     this.rp = { X, Z, d: l.d, x: l.x }
     const w = H - frame(l.d).th; this.yaw = Math.atan2(Math.sin(w), Math.cos(w)); this.camH = H
+  }
+
+  // ── v42 톡 눌러서 걸어가기: 화면의 한 점 → 땅 위 실제 좌표, 그쪽으로 몸을 돌려 걷는다 ──
+  goal: { X: number; Z: number; room: Bld | null; best: number; stuck: number } | null = null
+  /** 지금 서 있는 실제 좌표 */
+  pos() {
+    if (this.room) return { X: this.roomX, Z: this.roomZ }
+    const rp = this.rp && this.rp.d === this.d && this.rp.x === this.x ? this.rp : null
+    return rp ? { X: rp.X, Z: rp.Z } : toWorld(this.d, this.x)
+  }
+  /** 실제로 몸이 향한 쪽(바깥: 길 방향 + yaw, 방 안: roomH) */
+  heading() { return this.room ? this.roomH : toWorld(this.d, this.x).f.th + this.yaw }
+  /** 화면 좌표(px)가 가리키는 땅 위 점. 하늘·너무 먼 곳이면 null */
+  groundHit(sx: number, sy: number, w: number, h: number) {
+    const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(sx / w * 2 - 1, -(sy / h) * 2 + 1), this.camera)
+    const o = ray.ray.origin, v = ray.ray.direction
+    if (this.room) {   // 방 바닥은 평평하다
+      if (v.y > -0.02) return null
+      const t = (this.room.y - o.y) / v.y; return { X: o.x + v.x * t, Z: o.z + v.z * t }
+    }
+    let prev = 0
+    for (let t = 0.6; t < 140; t += t < 30 ? 0.35 : 0.9) {
+      const X = o.x + v.x * t, Z = o.z + v.z * t, y = o.y + v.y * t
+      if (y <= groundAt(X, Z)) {   // 한 번 더 좁혀 정확히
+        let a = prev, b = t
+        for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (o.y + v.y * m <= groundAt(o.x + v.x * m, o.z + v.z * m)) b = m; else a = m }
+        return { X: o.x + v.x * b, Z: o.z + v.z * b }
+      }
+      prev = t
+    }
+    return null
+  }
+  /** 그 점으로 걸어가기 시작. 건물을 누르면 그 건물 문으로 간다(문에 닿으면 저절로 들어감) */
+  goTo(X: number, Z: number) {
+    if (!this.room && this.land) {
+      const b = bldAt(X, Z, 0.6)
+      if (b && b.enter) { const q = toWorldXZ(b, 0, b.dp / 2 - 0.3); X = q.X; Z = q.Z }
+    }
+    const p = this.pos()
+    if (Math.hypot(X - p.X, Z - p.Z) < 0.8) { this.goal = null; return false }
+    this.goal = { X, Z, room: this.room?.b ?? null, best: Infinity, stuck: 0 }
+    return true
+  }
+  stopGoal() { if (this.goal) { this.goal = null; this.walking = false; this.running = false } }
+  /** 매 프레임: 목표 쪽으로 몸을 돌리고 걷는다. 다 왔거나 막히면 멈춘다 */
+  driveGoal(dt: number) {
+    const g = this.goal
+    if (!g) return
+    if ((this.room?.b ?? null) !== g.room) { this.goal = null; this.walking = false; this.running = false; return }   // 건물에 들어가거나 나오면 끝
+    const p = this.pos(), dist = Math.hypot(g.X - p.X, g.Z - p.Z)
+    if (dist < 0.9) { this.goal = null; this.walking = false; this.running = false; return }
+    if (dist < g.best - 0.05) { g.best = dist; g.stuck = 0 } else if ((g.stuck += dt) > 1.6) { this.goal = null; this.walking = false; this.running = false; return }
+    const want = Math.atan2(g.X - p.X, -(g.Z - p.Z)), left = Math.atan2(Math.sin(want - this.heading()), Math.cos(want - this.heading()))
+    this.yaw += left * Math.min(1, dt * 7); this.steered = true
+    this.walking = Math.abs(left) < 1.2; this.running = this.walking && dist > 14
   }
   enterRoom(b: Bld) {
     let r = this.rooms.get(b)

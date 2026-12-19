@@ -482,13 +482,15 @@ $('btn-hapjang').addEventListener('click', async () => {
   $('btn-hapjang').removeAttribute('disabled')
 })
 const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): 화면 폭(약 390px)을 끌면 약 235°
-const WALK_PX = 22, RUN_PX = 70, KNOB_MAX = 40   // v10.1: 달리기를 더 쉽게(95→70px) · v21 원이 작아져 손잡이 이동 62→40
-// v21: 걷기 원은 화면 아래쪽(STICK_ZONE 아래)에서만 생긴다 → 엄지가 캐릭터를 덜 가림. 위쪽을 끌면 몸만 돈다
-const STICK_ZONE = 0.55
-// v25: 위로 밀 때 엄지가 저절로 조금 옆으로 휘어도 몸이 돌지 않게, 누른 자리에서 옆으로 TURN_DEAD px 까지는 돌지 않는다.
-//       그 안에서 걷는 동안에는 몸이 길 방향으로 살며시 돌아온다(작게 틀어진 경우만)
-const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
-let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean; f: number } | null = null
+// v42 혜화 님 「손가락을 위아래로 움직여 조작하니 불편 · 화면을 많이 가린다」 → 다른 게임처럼 바꾼다
+//  · 왼쪽 아래: 엄지 닿는 곳에 작은 조이스틱(1cm 기울이면 걷기, 끝까지 기울이면 달리기, 기울인 쪽으로 몸이 돈다)
+//  · 그 밖(오른쪽·위): 끌면 둘러보기(몸·시점이 돈다)
+//  · 톡 누르기: 사람이면 말 걸기, 땅·건물이면 그곳으로 걸어가기 · 점프는 점프 단추
+//  · 설정의 「자동 걷기」: 단추 한 번에 길을 따라 계속 걷고, 손가락으로 옆으로 밀어 방향만 바꾼다
+const JOY_X = 0.62, JOY_Y = 0.5          // 화면 왼쪽 62% · 아래 절반에서 누르면 조이스틱
+const JOY_WALK = 10, JOY_RUN = 32, KNOB_MAX = 36
+const TURN_DEAD = 6, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
+let drag: { id: number; ox: number; oy: number; lx: number; t: number; moved: number; turnOnly: boolean; f: number; a: number; mag: number; ref: number } | null = null
 const deadTurn = (kx: number) => Math.sign(kx) * Math.max(0, Math.abs(kx) - TURN_DEAD)
 let hintTimer = 0
 const canDrive = () => !!world && !race.locked && !learn.busy && !social.busy && !coop.busy && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
@@ -498,13 +500,27 @@ function showHint(ms = 7000) {
 }
 function hideHint() { clearTimeout(hintTimer); $('hint').classList.remove('show') }
 const stage = $('scene')
-// v10 점프: 화면을 톡 치면(짧게 눌렀다 떼기) 점프. 한 손가락으로 걷는 중에는 다른 손가락으로 톡
 const tryJump = () => { if (world && canDrive()) world.jump() }
+$('btn-jump').addEventListener('click', tryJump)
+// 자동 걷기(설정에서 켜면 단추가 나온다)
+const AKEY = 'gow.autowalk'
+let autoWalk = false
+const syncAutoUi = () => {
+  const on = localStorage.getItem(AKEY) === '1'
+  $<HTMLInputElement>('opt-autowalk').checked = on
+  $('btn-auto').classList.toggle('hide', !on)
+  $('btn-auto').classList.toggle('on', autoWalk)
+  $('btn-auto').querySelector('span')!.textContent = autoWalk ? '멈추기' : '자동 걷기'
+  if (!on) autoWalk = false
+}
+$<HTMLInputElement>('opt-autowalk').addEventListener('change', e => { localStorage.setItem(AKEY, (e.target as HTMLInputElement).checked ? '1' : '0'); syncAutoUi() })
+$('btn-auto').addEventListener('click', () => { autoWalk = !autoWalk; if (world) world.stopGoal(); if (!autoWalk && world) { world.walking = false; world.running = false }; syncAutoUi() })
+syncAutoUi()
 stage.addEventListener('pointerdown', e => {
   if (!world) return
-  if (drag) { if (e.pointerId !== drag.id) tryJump(); return }
-  const turnOnly = e.clientY < window.innerHeight * STICK_ZONE
-  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX, t: performance.now(), moved: 0, turnOnly, f: 0 }
+  if (drag) return   // 두 번째 손가락은 쓰지 않는다(점프는 단추)
+  const turnOnly = !(e.clientX < window.innerWidth * JOY_X && e.clientY > window.innerHeight * JOY_Y)
+  drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, lx: e.clientX, t: performance.now(), moved: 0, turnOnly, f: 0, a: 0, mag: 0, ref: world.yaw }
   try { stage.setPointerCapture(e.pointerId) } catch {}
   const st = $('stick'); st.style.left = `${e.clientX}px`; st.style.top = `${e.clientY}px`
   $('stick-knob').style.transform = ''; st.classList.remove('walk', 'run'); setWalkUi()
@@ -515,27 +531,41 @@ stage.addEventListener('pointermove', e => {
   drag.lx = e.clientX
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.ox, e.clientY - drag.oy))
   const ok = canDrive()
-  const f = deadTurn(e.clientX - drag.ox)
-  if (ok) { world.yaw += (f - drag.f) * TURN; if (f !== drag.f) world.steered = true }
-  drag.f = f
-  const up = drag.turnOnly ? 0 : drag.oy - e.clientY
-  world.walking = ok && up > WALK_PX
-  world.running = world.walking && up > RUN_PX
+  if (drag.moved > 10) world.stopGoal()
+  if (drag.turnOnly) {   // 둘러보기: 옆으로 끄는 만큼 돈다
+    const f = deadTurn(e.clientX - drag.ox)
+    if (ok) { world.yaw += (f - drag.f) * TURN; if (f !== drag.f) world.steered = true }
+    drag.f = f
+    return
+  }
   let kx = e.clientX - drag.ox, ky = e.clientY - drag.oy; const r = Math.hypot(kx, ky)
+  drag.mag = r; { const a = Math.atan2(kx, -ky); drag.a = Math.abs(a) < 0.26 ? 0 : a }   // 거의 위로 밀면 곧게(엄지가 조금 휘어도)
+  world.walking = ok && r > JOY_WALK
+  world.running = world.walking && r > JOY_RUN
   if (r > KNOB_MAX) { kx *= KNOB_MAX / r; ky *= KNOB_MAX / r }
   $('stick-knob').style.transform = `translate(${kx}px, ${ky}px)`
   $('stick').classList.toggle('walk', world.walking && !world.running); $('stick').classList.toggle('run', world.running)
 })
 const endDrag = (e: PointerEvent) => {
   if (!drag || e.pointerId !== drag.id) return
-  const tap = e.type === 'pointerup' && performance.now() - drag.t < 280 && drag.moved < 14
+  const tap = e.type === 'pointerup' && performance.now() - drag.t < 300 && drag.moved < 12
+  const wasJoy = !drag.turnOnly
   drag = null; setWalkUi()
-  // v35 다른 수행자를 톡 누르면 점프 대신 인연 창(「말 걸기」)
-  if (tap) { const hit = !race.on && world && gate.phase === 'idle' ? together?.hit(e.clientX, e.clientY) : null; if (hit) social.open(hit); else tryJump() }
-  if (world) { world.walking = false; world.running = false }
+  if (world && wasJoy) { world.walking = false; world.running = false }
+  if (!tap || !world) return
+  // 톡: 다른 수행자면 인연 창, 아니면 그곳으로 걸어가기
+  const hit = !race.on && gate.phase === 'idle' ? together?.hit(e.clientX, e.clientY) : null
+  if (hit) { social.open(hit); return }
+  if (!canDrive()) return
+  const g = world.groundHit(e.clientX, e.clientY, window.innerWidth, window.innerHeight)
+  if (g && world.goTo(g.X, g.Z)) showTapMark(e.clientX, e.clientY)
 }
 stage.addEventListener('pointerup', endDrag)
 stage.addEventListener('pointercancel', endDrag)
+function showTapMark(x: number, y: number) {
+  const m = $('tap-mark'); m.style.left = `${x}px`; m.style.top = `${y}px`
+  m.classList.remove('go'); void m.offsetWidth; m.classList.add('go')
+}
 // 키보드(컴퓨터): ↑ 걷기, Shift+↑ 달리기, ←→ 몸 돌리기, h 합장, v 시점
 const keys = new Set<string>()
 window.addEventListener('keydown', e => {
@@ -543,15 +573,34 @@ window.addEventListener('keydown', e => {
   if (e.key === 'h' && gate.phase === 'idle' && !learn.busy) $('btn-hapjang').click()
   else if (e.key === ' ') { tryJump(); e.preventDefault() }
   else if (e.key === 'v') $('btn-view').click()
-  else if (/^Arrow/.test(e.key) || e.key === 'Shift') { keys.add(e.key); e.preventDefault() }
+  else if (/^Arrow/.test(e.key) || e.key === 'Shift') { keys.add(e.key); if (world) world.stopGoal(); e.preventDefault() }
 })
 let keyWalk = false
 window.addEventListener('keyup', e => { keys.delete(e.key) })
 function keyDrive(dt: number) {
-  // v25 곧게 걷기 도움: 손가락이 옆으로 거의 안 움직였고 걷는 중이면, 조금 틀어진 몸을 길 방향으로 되돌린다
-  if (world && drag && !drag.turnOnly && drag.f === 0 && world.walking && Math.abs(world.yaw) < ALIGN_MAX) world.yaw -= world.yaw * Math.min(1, dt * ALIGN_RATE)
-  if (!world || drag) return
+  if (!world) return
   const ok = canDrive()
+  document.body.classList.toggle('moving', !!world.walking)
+  // 조이스틱: 기울인 쪽(누르기 시작했을 때 본 쪽 기준)으로 몸을 돌린다. 기준은 몸을 천천히 따라간다
+  if (drag && !drag.turnOnly) {
+    if (ok && drag.mag > JOY_WALK) {
+      drag.ref += Math.atan2(Math.sin(world.yaw - drag.ref), Math.cos(world.yaw - drag.ref)) * Math.min(1, dt * 0.9)
+      const want = drag.ref + drag.a, left = Math.atan2(Math.sin(want - world.yaw), Math.cos(want - world.yaw))
+      if (Math.abs(left) > 0.02) { world.yaw += left * Math.min(1, dt * 7); world.steered = true }
+      // 곧게 위로 밀 때는 길 방향으로 살며시 맞춘다
+      else if (Math.abs(drag.a) < 0.15 && Math.abs(world.yaw) < ALIGN_MAX && !world.roaming) world.yaw -= world.yaw * Math.min(1, dt * ALIGN_RATE)
+    }
+    return
+  }
+  // 톡 눌러서 가기
+  if (world.goal) { if (ok) world.driveGoal(dt); else world.stopGoal(); return }
+  // 자동 걷기: 길을 따라 계속 걷는다(둘러보기로 방향만 바꾼다)
+  if (autoWalk && !drag) {
+    world.walking = ok; world.running = false
+    if (ok && Math.abs(world.yaw) < ALIGN_MAX && !world.roaming) world.yaw -= world.yaw * Math.min(1, dt * ALIGN_RATE)
+    return
+  }
+  if (drag) return
   if (ok && (keys.has('ArrowRight') || keys.has('ArrowLeft'))) { world.yaw += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * 1.8 * dt; world.steered = true }
   // ↑ 를 누르고 있는 동안만 걷기(키를 떼면 멈춤). 키를 쓰지 않을 때는 걷기 상태를 건드리지 않는다
   const up = ok && keys.has('ArrowUp')

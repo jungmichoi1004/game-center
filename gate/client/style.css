@@ -87,7 +87,7 @@ svg { width:24px; height:24px; display:block; }
 
 /* 하단 조작: 가운데 큰 원 + 양옆 작은 원, 아래에 글씨 */
 #controls { position:absolute; left:0; right:0; bottom:0; padding:28px 22px max(18px, env(safe-area-inset-bottom));
-  display:flex; justify-content:space-between; align-items:flex-end; gap:30px;
+  display:flex; justify-content:flex-end; align-items:flex-end; gap:30px;
   background:linear-gradient(180deg, rgba(20,16,10,0), rgba(20,16,10,.38)); pointer-events:none; }
 .cbtn { position:relative; width:64px; height:64px; border-radius:50%; border:1px solid var(--line); background:var(--glass);
   backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); color:#fff8ea; display:flex; align-items:center; justify-content:center;
@@ -871,3 +871,21 @@ body.racing #lane-ask { display:none !important; }
 #talk-voice.speak .vdot { background:#3fa34d; box-shadow:0 0 0 4px rgba(63,163,77,.28), 0 0 0 9px rgba(63,163,77,.12); }
 #talk-voice.muted #btn-tv-mic { background:#f3d6cc; color:#8a2d1d; }
 #talk-voice.trouble .vdot { background:#d08a2f; }
+
+/* ── v42 조작: 왼쪽 아래 작은 조이스틱 · 톡 눌러 가기 · 오른쪽 두 줄 단추 ── */
+#stick { width:76px; height:76px; margin:-38px 0 0 -38px; }
+#stick-knob { width:32px; height:32px; margin:-16px 0 0 -16px; }
+#controls .cbtn.mini.col2 { right:100px; }
+#btn-jump { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 30px); }
+#btn-view { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 118px); }
+#btn-auto { bottom:calc(max(18px, env(safe-area-inset-bottom)) + 192px); }
+#btn-auto.on { background:radial-gradient(circle at 50% 35%, rgba(255,240,205,.95), rgba(214,170,88,.95)); color:#3b2410; }
+.jump-ico { font-size:22px; line-height:1; font-weight:900; }
+/* 걷는 동안 단추는 흐리게(화면을 덜 가림) */
+#controls .cbtn { transition:transform .12s, opacity .35s; }
+body.moving #controls .cbtn { opacity:.38; }
+body.moving #controls { background:none; }
+#tap-mark { position:fixed; z-index:8; left:0; top:0; width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%; pointer-events:none;
+  border:2px solid rgba(255,240,200,.95); opacity:0; }
+#tap-mark.go { animation:tapmark .7s ease-out; }
+@keyframes tapmark { 0% { opacity:1; transform:scale(.4); } 100% { opacity:0; transform:scale(1.3); } }
