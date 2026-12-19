@@ -331,7 +331,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   // v24 함께 걷기
   together?.stop()
   together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
-    () => { const q = world!.pos(); return { ...world!.presencePos(), stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN, wx: +q.X.toFixed(1), wz: +q.Z.toFixed(1) } },
+    () => { const q = world!.pos(); return { ...world!.presencePos(), stage: world!.stage, clip: talk.open && world!.player.clip !== 'sit' ? 'talk' : world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN, wx: +q.X.toFixed(1), wz: +q.Z.toFixed(1) } },
     $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low', tier === 'low' ? 18 : 36)
   // v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자(최대 7명)를 그린다
   if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
@@ -415,7 +415,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   world.walking = false
   setWalkUi(); syncViewUi()
   setTimeout(() => showHint(), 1600)
-  let wasAuto = false, lastRays = -1
+  let wasAuto = false, lastRays = -1, wasTalk = false
   last = performance.now()
   const prevFps = gov?.fps ?? 0
   gov = new Governor(() => { if (!world) return; world.applyTier(lower(world.tier)); together?.setLimits(race.on ? (world.tier === 'low' ? 4 : 7) : world.tier === 'low' ? 2 : 4, world.tier !== 'low', world.tier === 'low' ? 18 : 36); resize(); syncQualityUi(); syncFx() })
@@ -430,6 +430,12 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
     learn.update(dt)
     social.update(dt)
     talk.update(dt, window.innerWidth, window.innerHeight)
+    // v46.6 이야기가 열리면 멈춰 서서 상대를 마주 본다
+    { const pid = talk.partnerId, pp = pid ? together?.posOf(pid) : null
+      if (pid && !wasTalk) { world.stopGoal(); if (autoWalk) setAuto(false); world.setTalkShift(true) }
+      if (!pid && wasTalk) world.setTalkShift(false)
+      wasTalk = !!pid
+      world.talkFace = pp && !world.room ? _l(pp.x, pp.z) : null }
     coop.update(dt)
     // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
     const isAuto = world.autoTo >= 0

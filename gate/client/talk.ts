@@ -115,6 +115,8 @@ export class Talk {
   private tg() { return this.o.together() }
   private syncKid() { $('talk-form').classList.toggle('hide', this.kid); $('talk-kid').classList.toggle('hide', !this.kid); this.syncVoiceBtn() }
   get open() { return !!this.with }
+  /** v46.6 지금 이야기하는 상대 */
+  get partnerId() { return this.with?.id ?? null }
 
   // ── ② 말 걸기 ──
   /** 인연 창에 보일 말: 말을 걸 수 있나 */
@@ -208,6 +210,7 @@ export class Talk {
     this.syncVoiceBtn()
     document.body.classList.add('talking')
     this.tg()?.botStay(id, true)
+    { const tg = this.tg(); if (tg) tg.talkId = id }
     this.o.sound()?.chime()
     this.o.toast(`${name}과 이야기가 열렸어요 · 가까이 있는 동안 이야기할 수 있어요`, 2800)
   }
@@ -217,6 +220,7 @@ export class Talk {
     if (this.voiceOn) this.voiceOff(false)
     $('talk').classList.add('hide'); document.body.classList.remove('talking'); $('my-say').classList.remove('show')
     this.tg()?.botStay(w.id, false)
+    { const tg = this.tg(); if (tg) tg.talkId = null }
     if (why !== 'theirs' && serverOn && !w.id.startsWith('demo')) void api('POST', '/social', { to: w.id, kind: 'talk_end' })
     this.o.toast(why === 'far' ? '멀어져서 이야기가 끝났어요 · 다시 가까이 가면 말을 걸 수 있어요'
       : why === 'theirs' ? `${w.name}이 이야기를 마쳤어요` : `${w.name}과의 이야기를 마쳤어요`, 3000)

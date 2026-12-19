@@ -305,7 +305,7 @@ app.post('/report', async c => {
 const PRESENCE_LIVE_MS = 9000          // 이보다 오래 소식이 없으면 숲을 떠난 것으로 본다
 const PRESENCE_DROP_MS = 60000         // 이보다 오래된 줄은 지운다
 const PRESENCE_MAX = 40                // v38 한 번에 돌려주는 다른 수행자 수(가까운 순 · 먼 사람은 화면이 작고 단순하게 그림)
-const CLIPS = new Set(['walk', 'hapjang', 'sit'])
+const CLIPS = new Set(['walk', 'hapjang', 'sit', 'talk'])   // v46.6 'talk' = 이야기 중(멈춰 서서 마주 봄)
 const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null
 app.post('/presence', async c => {
   const b = await c.req.json().catch(() => null) as Record<string, unknown> | null

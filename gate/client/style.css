@@ -831,6 +831,7 @@ body[data-hidden="1"] #fx { background:radial-gradient(ellipse at 50% 20%, rgba(
 #talk-form button { border-radius:14px; padding:0 14px; font-weight:800; font-size:15px; }
 #talk-kid { margin:2px 0 0; font-size:12.5px; text-align:center; color:#7a5d35; }
 body.talking #btn-hapjang, body.talking #btn-rest, body.talking #btn-people, body.talking #together-chip { visibility:hidden; }
+body.talking #minimap, body.talking #find-chip { visibility:hidden; }
 #talk-wait { position:fixed; z-index:9; left:50%; transform:translateX(-50%); top:calc(max(12px, env(safe-area-inset-top)) + 118px); display:flex; align-items:center; gap:8px;
   background:rgba(40,32,22,.78); color:#fff8ea; padding:7px 14px; border-radius:16px; font-size:14px; font-weight:700; pointer-events:none; }
 #talk-wait i { width:10px; height:10px; border-radius:50%; background:#ffd27a; animation:breathe 1.6s ease-in-out infinite; }
@@ -1029,3 +1030,5 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 @media (max-width: 360px) { #btn-auto { left:max(52px, calc(env(safe-area-inset-left) + 40px)); bottom:calc(max(18px, env(safe-area-inset-bottom)) + 196px); } }
 /* v46.5 「걷기」는 조이스틱 바로 오른쪽(조이스틱은 배율 없이 왼쪽 40px, 크기만 배율) */
 @media (min-width: 361px) { #btn-auto { left:calc(48px / var(--ui, 1) + 112px); } }
+/* v46.6 이야기하는 무리 위 표시(지나가는 사람도 보임) */
+.talk-sign { position:absolute; left:0; top:0; pointer-events:none; white-space:nowrap; padding:5px 12px; border-radius:13px; background:rgba(255,214,90,.94); color:#4a2c00; font-weight:900; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.35); }

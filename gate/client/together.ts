@@ -58,6 +58,10 @@ export class Together {
   private walkers = new Map<string, Walker>()
   /** v41 땅 지도에 그릴 길벗들(이름·길 좌표·인연인가) */
   /** v45 이름으로 길벗의 지금 실제 자리(보이는 사람만) */
+  /** v46.6 지금 나와 이야기하는 사람(내 화면에서 이 사람은 나를 보고 선다) */
+  talkId: string | null = null
+  private rings: { mesh: THREE.Mesh; sign: HTMLElement }[] = []
+  private ringTex: THREE.Texture | null = null
   posByName(name: string) { for (const w of this.walkers.values()) if (w.name === name) return { X: w.wx, Z: w.wz }; return null }
   mapPeople() { return [...this.walkers.values()].map(w => ({ name: w.name, d: w.d, x: w.x, bond: w.bond, inr: w.inr })) }
   /** v41 길벗이 서 있는 높이(큰길 밖·건물 안) — main 이 world 로 채운다 */
@@ -365,7 +369,14 @@ export class Together {
     this.crowd.update(dt, m.d)
     let i = 0
     const half = 0.5
+    // v46.6 혜화 님 「대화하려면 멈춰서 서로 마주 보고」: 이야기하는 사람들(서버 clip 'talk' + 지금 나와 이야기하는 사람 + 나)
+    const mXZ = m.wx !== undefined && m.wz !== undefined ? { X: m.wx, Z: m.wz } : toWorld(m.d, m.x)
+    const talkers: { id: string; X: number; Z: number }[] = []
+    for (const w of this.walkers.values()) if (w.clip === 'talk' || w.id === this.talkId) talkers.push({ id: w.id, X: w.wx, Z: w.wz })
+    if (this.talkId) talkers.push({ id: '', X: mXZ.X, Z: mXZ.Z })
     for (const w of this.walkers.values()) {
+      const tk = w.clip === 'talk' || w.id === this.talkId
+      if (tk) { w.vx = w.vz = 0; w.gx = w.rx; w.gz = w.rz }
       // 받은 자리를 향해 부드럽게, 그 사이는 걷던 빠르기로 앞으로
       // v32.3 합장하는 동안은 멈춰 섬 · v35 받은 자리로는 계속 다가간다(덜 따라온 자리에 얼어붙지 않게)
       // v44.2 실제 좌표로: 받은 자리를 향해 부드럽게, 그 사이(소식이 3초 넘게 없으면 멈춤)는 걷던 쪽·빠르기로
@@ -381,7 +392,14 @@ export class Together {
       // 걷는 쪽을 본다(서 있으면 길 방향)
       // v45 그림(납작한 판)은 늘 내 카메라를 본다(옆으로 걸을 때 얇아지며 사라지던 문제)
       w.p.group.rotation.y = Math.atan2(this.camera.position.x - pw.X, this.camera.position.z - pw.Z)
-      w.p.update(dt, Math.min(2.2, sp))
+      // 이야기하는 사람: 멈춰 서서, 함께 이야기하는 쪽이 내 카메라 쪽이면 앞모습(나를 보고 선다)
+      if (tk) {
+        let cx = 0, cz = 0, n = 0
+        for (const q of talkers) if (q.id !== w.id && Math.hypot(q.X - w.wx, q.Z - w.wz) < 6) { cx += q.X; cz += q.Z; n++ }
+        if (n) { cx /= n; cz /= n; w.p.frontStand((cx - w.wx) * (this.camera.position.x - w.wx) + (cz - w.wz) * (this.camera.position.z - w.wz) > 0) }
+        else w.p.frontStand(false)
+      } else w.p.frontStand(false)
+      w.p.update(dt, tk ? 0 : Math.min(2.2, sp))
       const dist = this.far(w.d, w.x, m.d, m.x)
       const o = 1 - Math.max(0, Math.min(1, (dist - (SHOW_M - 10)) / 10))
       w.p.setOpacity(o)
@@ -406,7 +424,48 @@ export class Together {
       if (!w.walked && w.nearT >= WALK_TOGETHER_S) { w.walked = true; this.onWalkTogether?.(w.name, w.id) }
       i++
     }
+    this.drawRings(talkers, w0, h0)
     return i
+  }
+  /** v46.6 이야기하는 무리 둘레에 금빛 동그라미 + 「💬 이야기 나누는 중 · N명」(지나가는 사람도 알 수 있게) */
+  private drawRings(talkers: { id: string; X: number; Z: number }[], w0: number, h0: number) {
+    const groups: { X: number; Z: number }[][] = []
+    const used = new Set<number>()
+    for (let a = 0; a < talkers.length; a++) {
+      if (used.has(a)) continue
+      const g = [talkers[a]]; used.add(a)
+      for (let k = 0; k < g.length; k++) for (let b = 0; b < talkers.length; b++) if (!used.has(b) && Math.hypot(talkers[b].X - g[k].X, talkers[b].Z - g[k].Z) < 6) { used.add(b); g.push(talkers[b]) }
+      if (g.length >= 2) groups.push(g)
+    }
+    if (!this.ringTex) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256
+      const c = cv.getContext('2d')!
+      const gr = c.createRadialGradient(128, 128, 60, 128, 128, 126)
+      gr.addColorStop(0, 'rgba(255,220,120,0)'); gr.addColorStop(0.72, 'rgba(255,220,120,.16)'); gr.addColorStop(0.86, 'rgba(255,206,80,.95)'); gr.addColorStop(0.93, 'rgba(255,236,170,.9)'); gr.addColorStop(1, 'rgba(255,206,80,0)')
+      c.fillStyle = gr; c.fillRect(0, 0, 256, 256)
+      this.ringTex = new THREE.CanvasTexture(cv)
+    }
+    while (this.rings.length < groups.length && this.rings.length < 6) {
+      const geo = new THREE.PlaneGeometry(2, 2); geo.rotateX(-Math.PI / 2)
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.ringTex, transparent: true, depthWrite: false, fog: false }))
+      mesh.renderOrder = 4; this.group.add(mesh)
+      const sign = document.createElement('div'); sign.className = 'talk-sign'; this.layer.appendChild(sign)
+      this.rings.push({ mesh, sign })
+    }
+    this.rings.forEach((r, k) => {
+      const g = groups[k]
+      r.mesh.visible = !!g; r.sign.style.display = g ? '' : 'none'
+      if (!g) return
+      let X = 0, Z = 0; for (const q of g) { X += q.X; Z += q.Z } X /= g.length; Z /= g.length
+      let R = 0; for (const q of g) R = Math.max(R, Math.hypot(q.X - X, q.Z - Z))
+      R = Math.max(1.5, R + 0.7)
+      const l = locate(X, Z), y = this.yAt ? this.yAt(l.d, l.x, this.me().inr ?? null) : walkY(l.d)
+      r.mesh.position.set(X, y + 0.06, Z); r.mesh.scale.set(R, 1, R)
+      this.v.set(X, y + 2.35, Z).project(this.camera)
+      const on = this.v.z < 1 && Math.abs(this.v.x) < 1.1 && this.v.y > -1 && this.v.y < 1.1
+      r.sign.style.display = on ? '' : 'none'
+      if (on) { r.sign.textContent = `💬 이야기 나누는 중 · ${g.length}명`; r.sign.style.transform = `translate(${((this.v.x + 1) * 0.5 * w0).toFixed(1)}px, ${((1 - this.v.y) * 0.5 * h0).toFixed(1)}px) translate(-50%, -100%)` }
+    })
   }
   /** v28 가까이(r m 안) 있는 수행자들 */
   nearby(r = 8) {
