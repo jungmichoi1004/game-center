@@ -951,3 +951,18 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 #mic-check #mc-bar { display:block; height:100%; width:0; background:linear-gradient(90deg,#7bc47f,#2f9a4a); transition:width .08s; }
 #mic-check .mc-msg { font-size:14px; color:#6a4c22; margin:6px 0 10px; font-weight:700; }
 #mic-check button { width:100%; margin-top:8px; min-height:46px; }
+/* v45.7 작은 지도 더 크게 · 네비게이션 표시 */
+#minimap { width:150px; height:150px; top:calc(max(10px, env(safe-area-inset-top)) + 128px); box-shadow:0 2px 12px rgba(0,0,0,.4), 0 0 0 4px rgba(255,255,255,.85); }
+#mm-cv { width:150px; height:150px; }
+#minimap[data-turn="ok"] { box-shadow:0 2px 12px rgba(0,0,0,.4), 0 0 0 5px #3fbf5a; }
+#minimap[data-turn="left"], #minimap[data-turn="right"] { box-shadow:0 2px 12px rgba(0,0,0,.4), 0 0 0 5px #f2b400; }
+#minimap[data-turn="back"] { box-shadow:0 2px 12px rgba(0,0,0,.4), 0 0 0 5px #e8432f; animation:mmBack .8s ease-in-out infinite alternate; }
+@keyframes mmBack { to { box-shadow:0 2px 12px rgba(0,0,0,.4), 0 0 0 9px rgba(232,67,47,.55); } }
+#mm-dist { bottom:auto; top:calc(100% + 6px); font-size:13px; padding:5px 9px; }
+#mm-turn { position:absolute; left:50%; top:calc(100% + 32px); transform:translateX(-50%); white-space:nowrap; font:900 14px/1 inherit; font-family:inherit; padding:6px 10px; border-radius:10px; color:#fff; background:rgba(40,28,12,.82); }
+#mm-turn:empty { display:none; }
+#minimap[data-turn="ok"] #mm-turn { background:#2f9a4a; }
+#minimap[data-turn="back"] #mm-turn { background:#d4372b; }
+#minimap[data-turn="left"] #mm-turn, #minimap[data-turn="right"] #mm-turn { background:#c98a00; }
+#mm-dist { left:0; transform:none; }
+#mm-turn { left:0; transform:none; }

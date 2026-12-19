@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import type { Loaded, TerrainImgs } from './assets'
 import { Player, blobTexture, type PlayerChar } from './player'
 import { Batch, windTime, type BB } from './billboard'
+import { Signs } from './signs'
 import type { WorldArt } from './worldart'
 import { Life } from './life'
 import { Mist } from './mist'
@@ -307,6 +308,7 @@ export class World {
   private deckY = 0
   /** v45 길 안내(지도 목적지·도반) */
   nav: Guide | null = null
+  signs: Signs | null = null
   /** 서 있을 수 있는 곳인가(비탈 무시) — 길 안내용 */
   canStand(X: number, Z: number) {
     const L = this.land, m = 6
@@ -562,6 +564,8 @@ export class World {
       : mkTex(img.grass_l, { wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, aniso })
     // v41 넓은 땅(1구간 바깥 길 둘레 약 500m): 곳·길 그물·건물 자리를 정하고, 땅 높이에 언덕을 건다
     const land = buildLand(PATH_N); setLandHook(landAbs); this.land = land
+    // v45.7 교차로 이정표
+    this.signs = new Signs(this.scene, land, [-8, STOP_D - 4])
     this.nav = new Guide({ land, scene: this.scene, canStand: (X, Z) => this.canStand(X, Z), groundY: (X, Z) => Math.max(groundAt(X, Z), this.deckAt(X, Z)), me: () => this.room ? null : this.pos(), roadD: [-8, STOP_D - 2] })
     const splat: LandSplat = { x0: land.x0, z0: land.z0, size: land.size, mask: mkTex(landMaskCanvas(land)), tex: mkTex(surfaceCanvas(surfacesOf(PATH_N)[0]), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso }), tex2: surfacesOf(PATH_N).slice(1).map(k => mkTex(surfaceCanvas(k), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })), tile: 3.2 }
     splat.mask.colorSpace = THREE.NoColorSpace
@@ -1309,6 +1313,7 @@ export class World {
 
   update(dt: number) {
     this.nav?.update(dt)
+    this.signs?.update(dt, this.camera, this.room || this.stage !== 1 ? null : this.pos())
     if (Math.abs(this.shift - this.shiftGoal) > 0.002) { this.shift += (this.shiftGoal - this.shift) * Math.min(1, dt * 4); this.applyShift() }
     this.time += dt
     windTime.value += dt

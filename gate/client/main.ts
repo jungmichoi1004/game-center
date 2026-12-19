@@ -1098,6 +1098,7 @@ $('lmp-go').addEventListener('click', () => {
 // iOS 사파리: 두 손가락 확대가 화면 전체를 키우지 않게
 for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, ev => ev.preventDefault(), { passive: false } as AddEventListenerOptions)
 // 작은 지도: 플레이 중 왼쪽 위, 내가 보는 쪽이 위, 목적지 방향과 남은 거리
+let wrongT = 0, wrongSaid = 0
 setInterval(() => {
   const mm = $('minimap'), w = world
   const show = !!w && !!w.land?.n && w.stage === 1 && !w.room && $('landmap').classList.contains('hide') && gate.phase === 'idle' && !learn.busy
@@ -1105,7 +1106,18 @@ setInterval(() => {
   const e = w.camera.matrixWorld.elements, me = w.pos(), H = Math.atan2(-e[8], e[10])
   const on = !!w.nav?.on && !!navDest
   drawMiniMap($('mm-cv') as HTMLCanvasElement, w.land, { X: me.X, Z: me.Z, H }, on ? w.nav!.route : null, on ? navDest : null, [-8, 140])
-  $('mm-dist').textContent = on && navDest ? `🚩 ${Math.round(Math.hypot(navDest.X - me.X, navDest.Z - me.Z))}m` : ''
+  $('mm-dist').textContent = on && navDest ? `🚩 ${Math.round(w.nav!.left || Math.hypot(navDest.X - me.X, navDest.Z - me.Z))}m` : ''
+  // v45.7 네비게이션처럼: 길을 따라 6m 앞이 내가 보는 쪽에서 어디인지 → 바른 길 / 왼쪽·오른쪽 / 반대로
+  let st = ''
+  const ah = on && !w.nav!.near ? w.nav!.ahead(6) : null
+  if (ah && Math.hypot(ah.X - me.X, ah.Z - me.Z) > 1.2) {
+    const want = Math.atan2(ah.X - me.X, -(ah.Z - me.Z)), rel = Math.atan2(Math.sin(want - H), Math.cos(want - H)), deg = rel * 180 / Math.PI
+    st = Math.abs(deg) < 35 ? 'ok' : Math.abs(deg) > 115 ? 'back' : deg < 0 ? 'left' : 'right'
+  }
+  mm.dataset.turn = st
+  $('mm-turn').textContent = st === 'ok' ? '✓ 바른 길' : st === 'back' ? '↩ 반대로 가요 · 뒤로 돌아요' : st === 'left' ? '⬅ 왼쪽으로' : st === 'right' ? '오른쪽으로 ➡' : ''
+  // 반대로 1.5초 넘게 걸으면 크게 한 번 알려 준다
+  if (st === 'back' && w.walking) { wrongT += 0.25; if (wrongT > 1.5 && performance.now() - wrongSaid > 8000) { wrongSaid = performance.now(); bubble('↩ 반대 방향이에요 · 조이스틱을 아래로 당기면 뒤로 돌아요', 2600) } } else wrongT = 0
 }, 250)
 // v41 보물 칩: 가장 가까운 보물이 어느 쪽에 있는지 알려 준다(소리 나침반 대신 글로)
 $('tr-chip').addEventListener('click', () => {

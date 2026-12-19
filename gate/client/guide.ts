@@ -47,7 +47,8 @@ export class Guide {
     g.beginPath(); g.moveTo(32, 6); g.lineTo(58, 40); g.lineTo(44, 40); g.lineTo(44, 58); g.lineTo(20, 58); g.lineTo(20, 40); g.lineTo(6, 40); g.closePath(); g.stroke(); g.fill()
     this.tex = new THREE.CanvasTexture(cv)
     const geo = new THREE.PlaneGeometry(1.25, 1.25); geo.rotateX(-Math.PI / 2)
-    const mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
+    // v45.7 땅 그물(3.4m 칸)이 실제 높이보다 높은 곳에서 화살표가 묻혀 「끊어져」 보였다 → 늘 보이게(depthTest 끔), 조금 띄움
+    const mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, depthTest: false, opacity: 0.95 })
     this.mesh = new THREE.InstancedMesh(geo, mat, 32); this.mesh.count = 0; this.mesh.renderOrder = 3; this.mesh.frustumCulled = false
     h.scene.add(this.mesh)
   }
@@ -55,6 +56,13 @@ export class Guide {
   start(t: GuideTarget) { this.target = t; this.route = []; this.lastFind = 0; this.lastGoal = null; this.update(0) }
   stop() { this.target = null; this.route = []; this.mesh.count = 0; this.mesh.instanceMatrix.needsUpdate = true }
   get on() { return !!this.target }
+  /** v45.7 길을 따라 앞으로 약 m 미터 간 곳(네비게이션처럼 「어느 쪽으로 가야 하나」) */
+  ahead(m = 6) {
+    const R = this.route; if (R.length < 2) return null
+    let acc = 0
+    for (let i = 1; i < R.length; i++) { const L = Math.hypot(R[i].X - R[i - 1].X, R[i].Z - R[i - 1].Z); if (acc + L >= m) { const f = (m - acc) / L; return { X: R[i - 1].X + (R[i].X - R[i - 1].X) * f, Z: R[i - 1].Z + (R[i].Z - R[i - 1].Z) * f } } acc += L }
+    return R[R.length - 1]
+  }
   /** 지금 남은 거리(m, 길 따라) */
   get left() { let s = 0; for (let i = 1; i < this.route.length; i++) s += Math.hypot(this.route[i].X - this.route[i - 1].X, this.route[i].Z - this.route[i - 1].Z); return s }
 
@@ -148,9 +156,10 @@ export class Guide {
     const now = performance.now()
     // 길에서 6m 넘게 벗어났거나 목적지가 5m 넘게 움직였으면 다시 찾는다(2초에 한 번까지)
     let near = Infinity, ni = 0
-    for (let i = 0; i < this.route.length; i++) { const dd = Math.hypot(this.route[i].X - me.X, this.route[i].Z - me.Z); if (dd < near) { near = dd; ni = i } }
+    // v45.7 가장 가까운 점은 앞쪽 일부(약 40m)에서만 찾는다: 길이 되돌아 굽은 곳에서 멀리 뒤쪽 점에 붙어 화살표가 건너뛰던 일 막기
+    { let acc = 0; for (let i = 0; i < this.route.length && acc < 40; i++) { if (i) acc += Math.hypot(this.route[i].X - this.route[i - 1].X, this.route[i].Z - this.route[i - 1].Z); const dd = Math.hypot(this.route[i].X - me.X, this.route[i].Z - me.Z); if (dd < near) { near = dd; ni = i } } }
     const moved = !this.lastGoal || Math.hypot(goal.X - this.lastGoal.X, goal.Z - this.lastGoal.Z) > 5
-    if ((!this.route.length || near > 6 || moved) && now - this.lastFind > 2000) {
+    if ((!this.route.length || near > 4 || moved) && now - this.lastFind > 1200) {
       this.lastFind = now; this.lastGoal = { ...goal }
       const r = this.find(me, goal)
       if (!r) { if (!this.route.length && !t.keep) { const nm = t.name; this.stop(); this.onFail?.(nm) } return }
@@ -166,7 +175,7 @@ export class Guide {
       while (L > 0 && want <= acc + L && cnt < 32) {
         const f = (want - acc) / L, X = a.X + (b.X - a.X) * f, Z = a.Z + (b.Z - a.Z) * f
         q.setFromAxisAngle(up, Math.atan2(-(b.X - a.X), -(b.Z - a.Z)))
-        p.set(X, this.h.groundY(X, Z) + 0.07, Z)
+        p.set(X, this.h.groundY(X, Z) + 0.12, Z)
         const fade = cnt > 24 ? (32 - cnt) / 8 : 1
         s.setScalar(fade)
         m.compose(p, q, s); this.mesh.setMatrixAt(cnt++, m)
