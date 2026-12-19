@@ -908,3 +908,4 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 /* v45 같은 세계 도반: 화살표 따라 걸어가기 · 바로 옮기기 */
 .ln-list li .fd-btns { grid-area:btn; display:flex; flex-direction:column; gap:6px; }
 .ln-list li .fd-btns button { grid-area:auto; white-space:nowrap; }
+#nav-dir { display:inline-block; font-style:normal; font-size:20px; color:#ffd65a; text-shadow:0 0 6px rgba(0,0,0,.5); transition:transform .15s linear; }

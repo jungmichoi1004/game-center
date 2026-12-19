@@ -199,8 +199,20 @@ export function locate(X: number, Z: number) {
   const lo = Math.max(0, best - 10), hi = Math.min(N - 1, best + 10)
   for (let i = lo; i <= hi; i++) { const dx = X - TX[i], dz = Z - TZ[i], q = dx * dx + dz * dz; if (q < bd) { bd = q; best = i } }
   const th = TH[best], dx = X - TX[best], dz = Z - TZ[best]
-  const along = Math.max(-STEP, Math.min(STEP, dx * Math.sin(th) - dz * Math.cos(th)))
-  return { d: D_MIN + best * STEP + along, x: dx * Math.cos(th) + dz * Math.sin(th) }
+  // v45 길 양 끝 너머(넓은 땅의 먼 곳·건물)는 자르지 않고 그대로 늘인다 → toWorld 로 정확히 되돌아온다
+  //  (전에는 잘려서 길벗 자리가 수십 m 어긋나 같은 건물 안에서도 서로 안 보였다)
+  const a0 = dx * Math.sin(th) - dz * Math.cos(th)
+  const along = best === 0 ? Math.min(STEP, a0) : best === N - 1 ? Math.max(-STEP, a0) : Math.max(-STEP, Math.min(STEP, a0))
+  let d = D_MIN + best * STEP + along, x = dx * Math.cos(th) + dz * Math.sin(th)
+  // v45 몇 번 다듬어 toWorld(d, x) 가 이 점으로 정확히 돌아오게(멀리 떨어진 점도)
+  let p = toWorld(d, x), e2 = (X - p.X) ** 2 + (Z - p.Z) ** 2
+  for (let k = 0, s = 1; k < 8 && e2 > 1e-4; k++) {
+    const ex = X - p.X, ez = Z - p.Z, t = p.f.th
+    const d2 = d + s * (ex * Math.sin(t) - ez * Math.cos(t)), x2 = x + s * (ex * Math.cos(t) + ez * Math.sin(t))
+    const q = toWorld(d2, x2), f2 = (X - q.X) ** 2 + (Z - q.Z) ** 2
+    if (f2 < e2) { d = d2; x = x2; p = q; e2 = f2 } else s *= 0.5   // 나빠지면 덜 움직인다
+  }
+  return { d, x }
 }
 
 /** 옆 비탈: 평평한 폭 바깥으로 산이 솟거나 골짜기로 내려간다 */

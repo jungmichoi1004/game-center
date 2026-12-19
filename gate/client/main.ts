@@ -449,7 +449,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   }
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
-  ;(window as unknown as { __landDbg: unknown }).__landDbg = { bldAt: _bldAt, inPond: _inPond }
+  ;(window as unknown as { __landDbg: unknown }).__landDbg = { bldAt: _bldAt, inPond: _inPond, locate: _l, toWorld }
   ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, get lanes() { return lanesUi }, track: { groundAt: _g, locate: _l, heightAt: _h, frame: _f }, locate: _l, frame: _f }
   ;(window as unknown as { __applyWorld: unknown }).__applyWorld = (n: number) => { setWorld(n); return applyWorld(n) }   // 시험용
 }
@@ -756,33 +756,41 @@ let finding = false
 // ── v45 길 안내: 땅 위 화살표 줄 + 위쪽 칩(남은 거리 · 그만) ──
 let navName = ''
 let navDest: { X: number; Z: number; name: string } | null = null
-function startNav(name: string, at: () => { X: number; Z: number } | null) {
+function startNav(name: string, at: () => { X: number; Z: number } | null, quiet = false) {
   const w = world; if (!w?.nav) return
   if (w.room) { toast('건물 밖으로 나가면 길을 안내할게요', 2600); return }
   if (w.stage !== 1) { toast('문 안 경내에서는 길 안내를 쓰지 않아요', 2600); return }
   navName = name
   const p0 = at(); navDest = p0 ? { ...p0, name } : null
-  w.nav.onArrive = nm => { navDest = null; $('nav-chip').classList.add('hide'); toast(`${nm}에 다 왔어요 🙏`, 2800); sound?.chime() }
+  w.nav.onArrive = nm => { navDest = null; $('nav-chip').classList.add('hide'); if (!quiet) { toast(`${nm}${/님$/.test(nm) ? ' 곁에' : '에'} 다 왔어요 🙏`, 2800); sound?.chime() } }
   w.nav.onFail = nm => { navDest = null; $('nav-chip').classList.add('hide'); toast(`${nm}까지 가는 길을 찾지 못했어요`, 2800) }
   w.nav.start({ name, at: () => { const p = at(); if (p && navDest) { navDest.X = p.X; navDest.Z = p.Z } return p } })
   if (!w.nav.on) return
   hideHint()
   $('nav-chip').classList.remove('hide'); navChip()
-  toast(`🧭 ${name}까지 땅 위 노란 화살표를 따라가요`, 3000)
+  if (!quiet) toast(`🧭 ${name}까지 땅 위 노란 화살표를 따라가요`, 3000)
 }
 function navChip() {
   const n = world?.nav
   if (!n?.on) { $('nav-chip').classList.add('hide'); return }
   const m = Math.round(n.left)
-  $('nav-txt').textContent = `🧭 ${navName} · ${m > 0 ? `${m}m` : '길 찾는 중'}`
+  $('nav-txt').textContent = `${navName} · ${m > 0 ? `${m}m` : '길 찾는 중'}`
+  // v45 위쪽 칩의 화살표: 목적지가 내 앞에서 어느 쪽인지(➤ 가 위를 보면 앞)
+  const w = world!, me = w.pos(), dst = navDest
+  if (dst) {
+    const want = Math.atan2(dst.X - me.X, -(dst.Z - me.Z)), e = w.camera.matrixWorld.elements
+    const camH = Math.atan2(-e[8], e[10])
+    const rel = Math.atan2(Math.sin(want - camH), Math.cos(want - camH))
+    $('nav-dir').style.transform = `rotate(${(rel * 180 / Math.PI - 90).toFixed(0)}deg)`
+  }
 }
-setInterval(navChip, 700)
+setInterval(navChip, 200)
 $('btn-nav-end').addEventListener('click', () => { world?.nav?.stop(); navDest = null; $('nav-chip').classList.add('hide') })
-function startNavFriend(t: GoTarget) {
+function startNavFriend(t: GoTarget, quiet = false) {
   if (!world || t.d === undefined || t.x === undefined) return
   const fixed = toWorld(t.d, t.x), nm = t.name ? `${t.name}님` : '도반'
   if (t.lane && together && together.lane !== t.lane) { if (lanesUi) lanesUi.quietUntil = performance.now() + 8000; together.switchLane(t.lane) }
-  startNav(nm, () => (t.name ? together?.posByName(t.name) : null) ?? fixed)
+  startNav(nm, () => (t.name ? together?.posByName(t.name) : null) ?? fixed, quiet)
 }
 // ── v45 다녀온 길: 3m 마다 내 자리를 세계별로 기억(지도에 빨간 점선) ──
 const TRAIL_MAX = 5000
@@ -826,6 +834,8 @@ async function goFind(t: GoTarget) {
         : nm ? `${nm} 곁으로 왔어요 · 합장으로 인사해 보세요 🙏` : `제${t.world}세계, 사람들이 모인 곳으로 왔어요`)
     } else toast(`제${t.world}세계 ${WORLDS[t.world - 1].name}${josa(WORLDS[t.world - 1].name, '로', '으로')} 왔어요`, 2800)
     if (other) zoneCard(0)
+    // v45 옮긴 뒤에도 도반이 어디 있는지 화살표로 알려 준다(바깥 땅에서)
+    if (t.name && t.d !== undefined && w.stage === 1 && !w.room) setTimeout(() => { if (world === w && !w.nav?.on) startNavFriend(t, true) }, 1600)
     if (t.lane && together && together.lane !== t.lane) { if (lanesUi) lanesUi.quietUntil = performance.now() + 8000; together.switchLane(t.lane) }
     setWalkUi()
   } finally { finding = false }
