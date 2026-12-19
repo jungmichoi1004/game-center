@@ -103,9 +103,9 @@ function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.
   })
   return cv
 }
-const CAM3 = { y: 2.7, back: 5.6, lookY: 2.0, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
+const CAM3 = { y: 2.7, back: 5.6, lookY: 2.4, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
 { const c = new URLSearchParams(location.search).get('cam'); if (c) { const [y, back, lookY, ahead] = c.split(',').map(Number); Object.assign(CAM3, { y, back, lookY, ahead }) } }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
-const VIEW_SHIFT = 0.27, VIEW_SHIFT_MAX = 0.42   // v46.4 아바타를 더 위로(단추와 겹치지 않게) · v47.2 「하늘이 안 보인다, 조금 내려와도 된다」 0.36 → 0.27
+const VIEW_SHIFT = 0.22, VIEW_SHIFT_MAX = 0.42   // v46.4 아바타를 더 위로(단추와 겹치지 않게) · v47.2 「하늘이 안 보인다, 조금 내려와도 된다」 0.36 → 0.27
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }
