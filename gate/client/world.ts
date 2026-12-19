@@ -103,6 +103,7 @@ function plaque(im: HTMLImageElement, text: string, y0 = PLAQUE.y0, y1 = PLAQUE.
 }
 const CAM3 = { y: 2.7, back: 5.6, lookY: 2.0, ahead: 11 }   // v41 혜화 님 「하늘도 안보이고」: 조금 낮게·멀리 보아 화면 위 1/4 쯤 하늘이 보이게
 { const c = new URLSearchParams(location.search).get('cam'); if (c) { const [y, back, lookY, ahead] = c.split(',').map(Number); Object.assign(CAM3, { y, back, lookY, ahead }) } }   // v21·v22: 카메라를 올리고 가까운 땅을 보게 해 캐릭터가 화면 가운데쯤(발 약 67%, 머리 약 48%) → 엄지와 멀리
+const VIEW_SHIFT = 0.13, VIEW_SHIFT_MAX = 0.26
 const CAM1 = { y: 1.62, back: -0.1, lookY: 1.32, ahead: 10 }
 
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }
@@ -903,11 +904,20 @@ export class World {
   resize(w: number, h: number) {
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
-    this.camera.updateProjectionMatrix()
+    // v43.1 혜화 님 「아바타가 너무 아래 있어서 버튼에 가린다」: 같은 시선 그대로 그림을 위로 13% 올린다(발 89% → 약 76%)
+    this.vw = w; this.vh = h; this.applyShift()
     const dist = 200
     this.skyH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(FOV / 2)); this.skyW = this.skyH * this.camera.aspect
     this.hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * this.camera.aspect)
-    this.sky.scale.set(this.skyW, this.skyH, 1); this.sky.position.set(0, 0, -dist)
+    this.sky.scale.set(this.skyW, this.skyH * (1 + 2 * VIEW_SHIFT_MAX), 1); this.sky.position.set(0, -this.skyH * this.shift, -dist)
+  }
+  /** v43.1 관문 물음·숨 고르기처럼 아래쪽에 큰 단추가 뜰 때는 그림을 더 올려(발 약 63%) 아바타가 단추에 가리지 않게 */
+  shift = VIEW_SHIFT; shiftGoal = VIEW_SHIFT; private vw = 1; private vh = 1
+  setLift(on: boolean) { this.shiftGoal = on ? VIEW_SHIFT_MAX : VIEW_SHIFT }
+  private applyShift() {
+    this.camera.setViewOffset(this.vw, this.vh, 0, Math.round(this.vh * this.shift), this.vw, this.vh)
+    this.camera.updateProjectionMatrix()
+    if (this.skyH) this.sky.position.y = -this.skyH * this.shift
   }
 
   /** 그림 속 산 아래 안개선이 실제 지평선(카메라 기울기에 따라 달라짐)에 오도록 하늘 그림을 맞춘다 */
@@ -1067,7 +1077,7 @@ export class World {
   }
 
   // ── v42 톡 눌러서 걸어가기: 화면의 한 점 → 땅 위 실제 좌표, 그쪽으로 몸을 돌려 걷는다 ──
-  goal: { X: number; Z: number; room: Bld | null; best: number; stuck: number } | null = null
+  goal: { X: number; Z: number; room: Bld | null; best: number; stuck: number; run: boolean } | null = null
   /** 지금 서 있는 실제 좌표 */
   pos() {
     if (this.room) return { X: this.roomX, Z: this.roomZ }
@@ -1097,14 +1107,15 @@ export class World {
     return null
   }
   /** 그 점으로 걸어가기 시작. 건물을 누르면 그 건물 문으로 간다(문에 닿으면 저절로 들어감) */
-  goTo(X: number, Z: number) {
+  /** v43.1 톡 한 번 = 걸어가기, 두 번 = 달려가기(run) */
+  goTo(X: number, Z: number, run = false) {
     if (!this.room && this.land) {
       const b = bldAt(X, Z, 0.6)
       if (b && b.enter) { const q = toWorldXZ(b, 0, b.dp / 2 - 0.3); X = q.X; Z = q.Z }
     }
     const p = this.pos()
     if (Math.hypot(X - p.X, Z - p.Z) < 0.8) { this.goal = null; return false }
-    this.goal = { X, Z, room: this.room?.b ?? null, best: Infinity, stuck: 0 }
+    this.goal = { X, Z, room: this.room?.b ?? null, best: Infinity, stuck: 0, run }
     return true
   }
   stopGoal() { if (this.goal) { this.goal = null; this.walking = false; this.running = false } }
@@ -1118,7 +1129,7 @@ export class World {
     if (dist < g.best - 0.05) { g.best = dist; g.stuck = 0 } else if ((g.stuck += dt) > 1.6) { this.goal = null; this.walking = false; this.running = false; return }
     const want = Math.atan2(g.X - p.X, -(g.Z - p.Z)), left = Math.atan2(Math.sin(want - this.heading()), Math.cos(want - this.heading()))
     this.yaw += left * Math.min(1, dt * 7); this.steered = true
-    this.walking = Math.abs(left) < 1.2; this.running = this.walking && dist > 14
+    this.walking = Math.abs(left) < 1.2; this.running = this.walking && g.run && dist > 1.5
   }
   enterRoom(b: Bld) {
     let r = this.rooms.get(b)
@@ -1181,6 +1192,7 @@ export class World {
   }
 
   update(dt: number) {
+    if (Math.abs(this.shift - this.shiftGoal) > 0.002) { this.shift += (this.shiftGoal - this.shift) * Math.min(1, dt * 4); this.applyShift() }
     this.time += dt
     windTime.value += dt
     // v31 뗏목·학: 그 구간에서는 앉은 채 저절로 앞으로 건너간다(조작 없음)

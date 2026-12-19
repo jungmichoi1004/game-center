@@ -55,7 +55,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.screenshot({ path: `${OUT}/${name}_1b_run.png` })
   await page.mouse.move(sc.x + 30, sc.y - 30, { steps: 3 }); const c3a = await W(); await simWait(0.6); const c3 = await W()
   const rate = (c3.yaw - c3a.yaw) / (c3.t - c3a.t)
-  ok(c3.walking && rate > 0.8 && rate < 2.4, `${name}: 대각선이면 돌며 걷기 (${(rate * 57).toFixed(0)}°/초)`)
+  ok(c3.walking && rate > 0.35 && rate < 1.6, `${name}: 대각선이면 돌며 걷기 (${(rate * 57).toFixed(0)}°/초)`)
   await page.mouse.move(sc.x + 2, sc.y + 40, { steps: 3 }); const cba = await W(); await simWait(0.6); const cb = await W()
   ok(!cb.walking && (cb.yaw - cba.yaw) / (cb.t - cba.t) > 1.8, `${name}: 아래로 당기면 걷지 않고 뒤로 돎`)
   await page.mouse.up()
@@ -102,13 +102,26 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   // v42.1 톡 눌러서 걸어가기: 앞쪽 땅을 톡 → 그쪽으로 저절로 걸어간다
   await page.evaluate(() => { const w = window.__gow.world; w.d = 8; w.x = w.targetX = 0; w.yaw = 0; w.walking = false; w.speed = 0 })
   await page.waitForTimeout(600)
-  const tp0 = await page.evaluate(() => window.__gow.world.d)
+  const tp0 = await page.evaluate(() => window.__gow.world.d), pp0 = await page.evaluate(() => window.__gow.world.pos())
   await page.tap('#scene', { position: { x: Math.round(vp.width * 0.62), y: Math.round(vp.height * 0.45) } })
   await page.waitForTimeout(150)
   const tg = await page.evaluate(() => !!window.__gow.world.goal)
-  await page.waitForTimeout(2500)
-  const tp1 = await page.evaluate(() => { const w = window.__gow.world; const r = { d: w.d }; w.goal = null; w.walking = false; w.running = false; return r })
-  ok(tg && tp1.d > tp0 + 0.8, `${name}: 땅을 톡 누르면 그쪽으로 걸어감 (${tp0.toFixed(1)}→${tp1.d.toFixed(1)}m)`)
+  { const t0 = await page.evaluate(() => window.__gow.world.time); await page.waitForFunction(t0 => window.__gow.world.time > t0 + 2.5 || !window.__gow.world.goal, t0, { timeout: 30000 }).catch(() => {}) }
+  const tp1 = await page.evaluate(() => { const w = window.__gow.world; const p = w.pos(); const r = { d: w.d, running0: w.running, X: p.X, Z: p.Z }; w.goal = null; w.walking = false; w.running = false; return r })
+  { const mv = Math.hypot(tp1.X - pp0.X, tp1.Z - pp0.Z); ok(tg && mv > 1.2, `${name}: 땅을 톡 누르면 그쪽으로 걸어감 (${mv.toFixed(1)}m)`) }
+  // v43.1 두 번 톡 = 달려가기
+  await page.evaluate(() => { const w = window.__gow.world; w.d = 8; w.x = w.targetX = 0; w.yaw = 0; w.walking = false; w.speed = 0 })
+  await page.waitForTimeout(800)
+  const pos = { x: Math.round(vp.width * 0.55), y: Math.round(vp.height * 0.5) }
+  await page.evaluate(({ x, y }) => {   // 실제 휴대폰처럼 빠르게 두 번(테스트 브라우저는 page.tap 한 번이 몇 초 걸린다)
+    const el = document.getElementById('scene'), o = { clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', bubbles: true, isPrimary: true }
+    for (let i = 0; i < 2; i++) { el.dispatchEvent(new PointerEvent('pointerdown', o)); el.dispatchEvent(new PointerEvent('pointerup', o)) }
+  }, pos)
+  { const t0 = await page.evaluate(() => window.__gow.world.time); await page.waitForFunction(t0 => window.__gow.world.time > t0 + 0.6, t0, { timeout: 30000 }).catch(() => {}) }
+  const dt2 = await page.evaluate(() => { const w = window.__gow.world; return { goal: !!w.goal, run: !!w.goal?.run, running: w.running } })
+  await page.evaluate(() => { const w = window.__gow.world; w.goal = null; w.walking = false; w.running = false })
+  ok(dt2.run && dt2.running, `${name}: 두 번 톡 누르면 달려감 ${JSON.stringify(dt2)}`)
+  ok(!tp1.running0, `${name}: 한 번 톡은 걷기만`)
   // 바윗돌: 걸어가면 앞에서 멈춤
   await page.evaluate(() => { const w = window.__gow.world; w.d = 19.6; w.x = w.targetX = 0.6; w.yaw = 0; w.walking = true })
   await page.waitForFunction(() => window.__gow.world.d > 20.3, null, { timeout: 15000 }).catch(() => {})

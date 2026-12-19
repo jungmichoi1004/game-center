@@ -485,8 +485,9 @@ const TURN = 0.0105            // 손가락 1px 당 도는 각도(라디안): �
 // · 기울인 쪽으로 몸을 틀며 걷고(옆으로 많이 기울일수록 빨리 돎), 끝까지 기울이면 달리기, 아래로 당기면 제자리에서 뒤로 돎
 // · 그 밖의 곳(오른쪽)을 옆으로 끌면 몸만 돈다(예전과 같음). 두 손가락으로 같이 쓸 수 있다
 // · v42.1 톡: 땅·건물이면 그곳으로 걸어가기, 다른 수행자면 인연 창 · 점프는 점프 단추 · 설정에서 「자동 걷기 단추」
-const KNOB_MAX = 44, JOY_DEAD = 9, RUN_AT = 0.9
-const JOY_TURN = 2.3, JOY_STRAIGHT = 0.22, JOY_BACK = 2.35   // 돌기 빠르기(라디안/초) · 이 각도 안은 곧게 · 이보다 아래로 당기면 제자리 돌기
+// v43.1 혜화 님 「조이스틱이 너무 민감」 → 가운데 쉼 칸을 넓히고(16px), 곧게 가는 각도를 넓히고(±22°), 도는 빠르기를 줄이고 미는 만큼만 돈다
+const KNOB_MAX = 44, JOY_DEAD = 16, RUN_AT = 0.92
+const JOY_TURN = 1.6, JOY_STRAIGHT = 0.38, JOY_BACK = 2.35   // 돌기 빠르기(라디안/초) · 이 각도 안은 곧게 · 이보다 아래로 당기면 제자리 돌기
 const JOY_ZONE_X = 0.5, JOY_ZONE_Y = 0.4, JOY_GRAB = 72
 // v25: 오른쪽을 끌 때 처음 TURN_DEAD px 까지는 돌지 않는다. 곧게 걷는 동안에는 몸이 길 방향으로 살며시 돌아온다(작게 틀어진 경우만)
 const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
@@ -563,12 +564,17 @@ const endDrag = (e: PointerEvent) => {
     const hit = !race.on && gate.phase === 'idle' ? together?.hit(e.clientX, e.clientY) : null
     if (hit) { social.open(hit); return }
     if (!canDrive()) return
+    // v43.1 한 번 톡 = 그곳까지 걷기, 0.5초 안에 같은 곳을 한 번 더 톡 = 달려가기
+    const now = performance.now(), dbl = now - lastTap.t < 500 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 60
+    lastTap = { t: dbl ? 0 : now, x: e.clientX, y: e.clientY }
+    if (dbl && world.goal) { world.goal.run = true; showTapMark(e.clientX, e.clientY, true); return }
     const g = world.groundHit(e.clientX, e.clientY, window.innerWidth, window.innerHeight)
-    if (g && world.goTo(g.X, g.Z)) { showTapMark(e.clientX, e.clientY); setAuto(false) }
+    if (g && world.goTo(g.X, g.Z, dbl)) { showTapMark(e.clientX, e.clientY, dbl); setAuto(false) }
   }
 }
-function showTapMark(x: number, y: number) {
-  const m = $('tap-mark'); m.style.left = `${x}px`; m.style.top = `${y}px`
+let lastTap = { t: 0, x: 0, y: 0 }
+function showTapMark(x: number, y: number, run = false) {
+  const m = $('tap-mark'); m.style.left = `${x}px`; m.style.top = `${y}px`; m.classList.toggle('run', run)
   m.classList.remove('go'); void m.offsetWidth; m.classList.add('go')
 }
 stage.addEventListener('pointerup', endDrag)
@@ -585,6 +591,7 @@ $('btn-auto').addEventListener('click', () => { setAuto(!autoWalk); hideHint() }
 function padDrive(dt: number) {
   if (!world) return
   const ok = canDrive()
+  world.setLift(gate.phase !== 'idle' || learn.busy)
   document.body.classList.toggle('moving', !!world.walking)
   if (world.goal && !joy) { if (ok && !look) world.driveGoal(dt); else if (!ok) world.stopGoal(); return }
   if (autoWalk && (world.arrived || gate.phase !== 'idle' || document.body.dataset.gate === 'finish')) setAuto(false)
@@ -596,7 +603,9 @@ function padDrive(dt: number) {
     world.walking = ok && (autoWalk || (push && !back))
     world.running = world.walking && push && !back && r >= KNOB_MAX * RUN_AT
     if (ok && push && Math.abs(a) > JOY_STRAIGHT) {
-      const s = Math.min(1, (Math.abs(a) - JOY_STRAIGHT) / (Math.PI / 2 - JOY_STRAIGHT))
+      const s0 = Math.min(1, (Math.abs(a) - JOY_STRAIGHT) / (Math.PI / 2 - JOY_STRAIGHT))
+      const amt = Math.min(1, (r - JOY_DEAD) / (KNOB_MAX - JOY_DEAD))   // 살짝 밀면 살살 돈다
+      const s = back ? 1.45 : s0 * (0.45 + 0.55 * amt)   // 아래로 당기면 뒤돌기는 시원하게(약 2.3라디안/초)
       world.yaw += Math.sign(a) * s * JOY_TURN * dt; world.steered = true
     } else straight = true
     const st = $('stick'); st.classList.toggle('walk', world.walking && !world.running); st.classList.toggle('run', world.running)

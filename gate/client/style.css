@@ -884,6 +884,7 @@ body.racing #lane-ask { display:none !important; }
 /* v42.1 톡 눌러 가기 표시 · 걷는 동안 단추 흐리게 */
 #tap-mark { position:fixed; z-index:8; left:0; top:0; width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%; pointer-events:none; border:2px solid rgba(255,240,200,.95); opacity:0; }
 #tap-mark.go { animation:tapmark .7s ease-out; }
+#tap-mark.run { border-color:#f6c25a; box-shadow:0 0 0 4px rgba(246,194,90,.45); }
 @keyframes tapmark { 0% { opacity:1; transform:scale(.4); } 100% { opacity:0; transform:scale(1.3); } }
 #controls .cbtn { transition:transform .12s, opacity .35s; }
 body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
