@@ -21,7 +21,7 @@ import { serverOn, api } from './net'
 import { block } from './bonds'
 import { cleanTalk, TALK_MAX } from '../server/words'
 import { CHAR_HEIGHT } from './player'
-import { VoiceRoom, primeMic, dropPrimed } from './voicecall'
+import { VoiceRoom, primeMic, dropPrimed, takePrimed } from './voicecall'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const TALK_ASK_M = 6       // 「말 걸기」가 되는 거리
@@ -284,7 +284,7 @@ export class Talk {
     if (id.startsWith('demo') || !serverOn) {
       // 미리보기: 서버가 없어 상대 목소리는 없다. 내 마이크만 켜서 화면을 보여 준다
       this.demoVoice = { stream: null, id }
-      try { this.demoVoice.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }) } catch { /* 마이크 없음 */ }
+      try { this.demoVoice.stream = await (takePrimed() ?? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })) } catch { /* 마이크 없음 */ }
       if (!this.demoVoice) { this.demoVoice = null; return }
       $('talk-voice').classList.add('on'); $('tv-state').textContent = `${this.with?.name ?? '길벗'}과 목소리로 이야기 중(미리보기: 상대 목소리 없음)`
       return

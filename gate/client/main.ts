@@ -317,7 +317,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   // v24 함께 걷기
   together?.stop()
   together = new Together(world.scene, world.camera, { walk: l.images.walk, hapjang: l.images.hapjang, sit: l.images.sit }, 4,
-    () => ({ ...world!.presencePos(), stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN }),
+    () => { const q = world!.pos(); return { ...world!.presencePos(), stage: world!.stage, clip: world!.player.clip, moving: world!.walking, char: pickedChar().id, world: worldN, wx: +q.X.toFixed(1), wz: +q.Z.toFixed(1) } },
     $('walkers'), tier === 'low' ? 2 : 4, tier !== 'low', tier === 'low' ? 18 : 36)
   // v30 지혜 경주: 함께 걷기 서버 대신 경기방 참가자(최대 7명)를 그린다
   if (race.on) { together.source = () => race.others(); together.setLimits(tier === 'low' ? 4 : 7, tier !== 'low') }
@@ -772,6 +772,7 @@ function startNav(name: string, at: () => { X: number; Z: number } | null, quiet
 }
 function navChip() {
   const n = world?.nav
+  if (n?.on && world!.stage !== 1) n.stop()   // 문 안 경내에서는 안내 끝
   if (!n?.on) { $('nav-chip').classList.add('hide'); return }
   const m = Math.round(n.left)
   $('nav-txt').textContent = `${navName} · ${m > 0 ? `${m}m` : '길 찾는 중'}`

@@ -309,7 +309,7 @@ const CLIPS = new Set(['walk', 'hapjang', 'sit'])
 const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null
 app.post('/presence', async c => {
   const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
-  const d = num(b?.d, -50, 2000), x = num(b?.x, -320, 320), stage = b?.stage === 2 ? 2 : 1   // v41 넓은 땅: 큰길에서 멀리(±320m)
+  const d = num(b?.d, -400, 2000), x = num(b?.x, -420, 420), stage = b?.stage === 2 ? 2 : 1   // v41 넓은 땅: 큰길에서 멀리 · v45 길 시작 뒤쪽 땅(d -180)·먼 옆(±290m)도 그대로
   if (!b || d === null || x === null) return c.json({ ok: false, error: 'bad_input' }, 400)
   const clip = typeof b.clip === 'string' && CLIPS.has(b.clip) ? b.clip : 'walk'
   const charId = typeof b.char === 'string' && /^[a-z]{2,16}$/.test(b.char) ? b.char : 'monk'
@@ -323,6 +323,8 @@ app.post('/presence', async c => {
   // v41 건물·동굴 안(b + 번호) · 방금 찾은 보물 소식(종류:곳 이름, 30자까지)
   const inr = typeof b.inr === 'string' && /^b\d{1,3}$/.test(b.inr) ? b.inr : null
   const tr = typeof b.tr === 'string' && /^(small|big|gold|map|gem):[^<>&"']{1,24}$/.test(b.tr) ? b.tr : null
+  // v45 실제 좌표(없으면 null → 거리는 (d, x) 로)
+  const wx = num(b.wx, -2000, 2000), wz = num(b.wz, -2000, 2000)
   const db = c.env.DB!, pid = c.get('pid'), t = now(), room = typeof b.room === 'string' && /^h[0-9a-f]{8}$/.test(b.room) ? b.room : 'w' + world
   // v38 길 나누기: 처음 들어올 때·세계가 바뀔 때·길을 골라 옮길 때만 길을 새로 정한다(2초마다 부르므로 평소엔 그대로)
   const wish = int(b.lane, 1, 999)
@@ -337,12 +339,12 @@ app.post('/presence', async c => {
   const name = displayName(p)
   const tag = [...crypto.getRandomValues(new Uint8Array(6))].map(v => v.toString(16).padStart(2, '0')).join('')
   await db.batch([
-    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop, lane, inr, tr, tr_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop, lane, inr, tr, tr_at, wx, wz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(player_id) DO UPDATE SET room = excluded.room, lane = excluded.lane, d = excluded.d, x = excluded.x, stage = excluded.stage, clip = excluded.clip, moving = excluded.moving,
         char_id = excluded.char_id, name = excluded.name, bow_at = CASE WHEN ? THEN excluded.bow_at ELSE presence.bow_at END, at = excluded.at, learn = excluded.learn,
-        say = CASE WHEN ? THEN excluded.say ELSE presence.say END, say_at = CASE WHEN ? THEN excluded.say_at ELSE presence.say_at END, coop = excluded.coop, inr = excluded.inr,
+        say = CASE WHEN ? THEN excluded.say ELSE presence.say END, say_at = CASE WHEN ? THEN excluded.say_at ELSE presence.say_at END, coop = excluded.coop, inr = excluded.inr, wx = excluded.wx, wz = excluded.wz,
         tr = CASE WHEN ? THEN excluded.tr ELSE presence.tr END, tr_at = CASE WHEN ? THEN excluded.tr_at ELSE presence.tr_at END`)
-      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, say, say !== null ? t : null, coop, lane, inr, tr, tr ? t : null, bow ? 1 : 0, say !== null ? 1 : 0, say !== null ? 1 : 0, tr ? 1 : 0, tr ? 1 : 0),
+      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, say, say !== null ? t : null, coop, lane, inr, tr, tr ? t : null, wx, wz, bow ? 1 : 0, say !== null ? 1 : 0, say !== null ? 1 : 0, tr ? 1 : 0, tr ? 1 : 0),
     db.prepare('DELETE FROM presence WHERE at < ?').bind(t - PRESENCE_DROP_MS),
   ])
   const mine = await db.prepare('SELECT tag FROM presence WHERE player_id = ?').bind(pid).first<{ tag: string }>()
@@ -884,8 +886,10 @@ const SOCIAL_KINDS = new Set(['bond_req', 'bond_ok', 'bond_no', 'walk_req', 'wal
 const TALK_ASK_M = 9, TALK_KEEP_M = 14, TALK_ASK_MS = 90e3
 /** 두 사람이 같은 방에서 지금 얼마나 떨어져 있나(m). 한 사람이라도 숲에 없으면 null */
 async function gapOf(db: D1Database, a: number, b: number, t: number) {
-  const r = (await db.prepare('SELECT player_id, d, x, room, lane FROM presence WHERE player_id IN (?, ?) AND at > ?').bind(a, b, t - PRESENCE_LIVE_MS).all<{ player_id: number; d: number; x: number; room: string; lane: number }>()).results ?? []
+  const r = (await db.prepare('SELECT player_id, d, x, room, lane, wx, wz FROM presence WHERE player_id IN (?, ?) AND at > ?').bind(a, b, t - PRESENCE_LIVE_MS).all<{ player_id: number; d: number; x: number; room: string; lane: number; wx: number | null; wz: number | null }>()).results ?? []
   if (r.length < 2 || r[0].room !== r[1].room || r[0].lane !== r[1].lane) return null
+  // v45 둘 다 실제 좌표가 있으면 그것으로(큰길에서 먼 땅에서는 (d, x) 거리가 크게 틀린다)
+  if (r[0].wx != null && r[0].wz != null && r[1].wx != null && r[1].wz != null) return Math.hypot(r[0].wx - r[1].wx, r[0].wz - r[1].wz)
   return Math.hypot(r[0].d - r[1].d, r[0].x - r[1].x)
 }
 const SOCIAL_PER_MIN = 30

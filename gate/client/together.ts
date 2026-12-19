@@ -13,7 +13,7 @@ import { Crowd } from './crowd'
 import { laneName } from '../server/lanes'
 
 type Clips = Record<'walk' | 'hapjang' | 'sit', HTMLImageElement>
-export interface Me { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; world?: number; inr?: string | null }
+export interface Me { d: number; x: number; stage: number; clip: string; moving: boolean; char: string; world?: number; inr?: string | null; wx?: number; wz?: number }
 
 interface Walker {
   id: string; char: string; p: Player; name: string; label: HTMLElement

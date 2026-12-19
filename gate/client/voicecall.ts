@@ -81,7 +81,7 @@ export function primeMic() {
 }
 /** 상대가 싫다고 하면 미리 받은 마이크를 끈다 */
 export function dropPrimed() { const p = takePrimed(); void p?.then(s => s.getTracks().forEach(t => t.stop()), () => {}) }
-function takePrimed() { const p = primed?.p; primed = null; return p }
+export function takePrimed() { const p = primed?.p; primed = null; return p }
 
 export class VoiceRoom {
   private mic?: MediaStreamTrack
