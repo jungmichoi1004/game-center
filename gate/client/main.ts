@@ -22,7 +22,7 @@ import { sage, sageImg } from './sages'
 import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa, raiseOpen, openCount } from './worlds'
 import { loadArt, hasArt } from './worldart'
 import { TR_CREDIT, TR_NAME } from './treasure'
-import { drawLandMap, toggleNear, mapToWorld, mapScale } from './landmap'
+import { drawLandMap, drawMiniMap, mapToWorld, mapScale, mapPan, mapZoom, mapCenter, mapZoomLevel } from './landmap'
 import { foundAt, addMonk } from './places'
 import { setupLibrary } from './library'
 import { setLearnTime } from './learnlog'
@@ -31,6 +31,7 @@ import { initNet, sendJourney, onMe, fetchReview, serverOn } from './net'
 import { Social } from './social'
 import { Talk } from './talk'
 import { keepAwake } from './wake'
+import { setMicReload } from './michelp'
 import { setupTree } from './tree'
 import { setupGarden } from './garden'
 import { setupDaily } from './daily'
@@ -792,6 +793,21 @@ function navChip() {
   }
 }
 setInterval(navChip, 200)
+// v45.4 걸으려는데 2.5초 넘게 거의 못 움직이면(낭떠러지 아래·구석에 갇힘) 「길로 돌아가기」
+let stuckAt = { X: 0, Z: 0, t: 0 }
+setInterval(() => {
+  const w = world, b = $('btn-unstuck')
+  if (!w || w.room || w.stage !== 1 || !canDrive()) { b.classList.add('hide'); return }
+  const p = w.pos(), now = performance.now()
+  if (Math.hypot(p.X - stuckAt.X, p.Z - stuckAt.Z) > 0.8) { stuckAt = { X: p.X, Z: p.Z, t: now }; b.classList.add('hide'); return }
+  if (!w.walking) { stuckAt.t = now; return }   // 서 있을 때는 단추를 그대로(누를 수 있게) 두고 시간만 다시 잰다
+  if (now - stuckAt.t > 2500) b.classList.remove('hide')
+}, 400)
+$('btn-unstuck').addEventListener('click', () => {
+  $('btn-unstuck').classList.add('hide')
+  if (world?.backToPath()) { toast('가까운 길 위로 돌아왔어요', 2200); stuckAt.t = performance.now() }
+  else toast('돌아갈 길을 찾지 못했어요 · 조이스틱을 아래로 당겨 뒤로 돌아 보세요', 2800)
+})
 $('btn-nav-end').addEventListener('click', () => { world?.nav?.stop(); navDest = null; $('nav-chip').classList.add('hide') })
 function startNavFriend(t: GoTarget, quiet = false) {
   if (!world || t.d === undefined || t.x === undefined) return
@@ -978,7 +994,7 @@ function openBag() {
   $('bag').classList.remove('hide')
 }
 $('lotus-chip').addEventListener('click', openBag)
-// v41 이 땅 지도
+// v41 이 땅 지도 · v45.4 지도 안에서만 확대·이동, 고르면 확인 카드, 가까운 곳 목록, 작은 지도
 function landMapNow() {
   if (!world) return
   const e = world.camera.matrixWorld.elements, P = world.player.group.position
@@ -987,24 +1003,107 @@ function landMapNow() {
   const T = world.treasures
   $('lm-info').textContent = `보물 ${T.count}/${T.total} · 지도 조각 ${T.maps}/3${T.goldOpen ? ` · ★ 황금 보물상자: ${T.gold?.where}` : ''} · 노란 줄이 있는 건물과 회색 바위(동굴)는 들어갈 수 있어요`
 }
-let lmTimer = 0
-$('map-chip').addEventListener('click', () => { $('lm-title').textContent = `제${worldN}세계 · 이 땅 지도`; $('landmap').classList.remove('hide'); landMapNow(); clearInterval(lmTimer); lmTimer = window.setInterval(landMapNow, 1000) })
-// v45 지도에서 가고 싶은 곳을 누르면: 가까운 곳 이름·건물 문·보물 자리를 골라 길 안내
-$('lm-cv').addEventListener('click', ev => {
+type Dest = { X: number; Z: number; name: string; ic: string; t: 'place' | 'bld' | 'cave' | 'mark' | 'friend'; live?: () => { X: number; Z: number } | null }
+const POI_IC: Record<string, string> = { temple: '🛕', village: '🏘', field: '🌾', pavilion: '⛩', hermit: '🧘', pond: '💧', tower: '🗼', market: '🏮', grove: '🌳', shrine: '🙏' }
+function mapDests(): Dest[] {
+  if (!world) return []
+  const L = world.land, out: Dest[] = []
+  for (const p of L.pois) out.push({ X: p.X, Z: p.Z, name: p.name, ic: POI_IC[p.kind] ?? '📍', t: 'place' })
+  for (const b of L.blds) if (b.enter && b.name) {
+    const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), lz = b.dp / 2 + 1.6
+    out.push({ X: b.X + lz * sn, Z: b.Z + lz * c, name: b.name, ic: b.kind === 'cave' ? '🪨' : '🏯', t: b.kind === 'cave' ? 'cave' : 'bld' })
+  }
+  for (const m of world.npcs.marks()) out.push({ X: m.X, Z: m.Z, name: m.t === '?' ? '찾아 달라는 물건' : m.t === '♪' ? '특별한 손님' : '부탁하는 사람', ic: m.t === '?' ? '🔎' : m.t === '♪' ? '🎵' : '❗', t: 'mark' })
+  const T = world.treasures, gd = T.gold
+  if (T.goldOpen && gd && !gd.found && !gd.room) out.push({ X: gd.X, Z: gd.Z, name: '황금 보물상자', ic: '🌟', t: 'mark' })
+  for (const p of together?.mapPeople() ?? []) {
+    const nm = p.name, at = together?.posByName(nm) ?? toWorld(p.d, p.x)
+    out.push({ X: at.X, Z: at.Z, name: `${nm}님${p.inr ? ' · 건물 안' : ''}`, ic: p.bond ? '💛' : '🙂', t: 'friend', live: () => together?.posByName(nm) ?? null })
+  }
+  return out
+}
+const seenAt = (X: number, Z: number) => { if (trailW !== worldN) return false; for (let i = 0; i < trail.length; i += 2) if (Math.abs(trail[i] - X) < 10 && Math.abs(trail[i + 1] - Z) < 10) return true; return false }
+let lmTab = 'all', lmPick: Dest | null = null, lmTimer = 0
+function lmShowPick(d: Dest) {
   if (!world) return
-  const r = ($('lm-cv') as HTMLCanvasElement).getBoundingClientRect(), k = mapScale()
-  const at = mapToWorld(ev.clientX - r.left, ev.clientY - r.top)
-  const L = world.land, rad = 26 / k
-  let best: { X: number; Z: number; name: string } | null = null, bd = Infinity
-  const consider = (X: number, Z: number, name: string, bonus = 0) => { const d = Math.hypot(X - at.X, Z - at.Z) - bonus; if (d < rad && d < bd) { bd = d; best = { X, Z, name } } }
-  for (const p of L.pois) consider(p.X, p.Z, p.name, Math.min(p.r, 12) * 0.3)
-  for (const b of L.blds) if (b.enter && b.name) { const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), lz = b.dp / 2 + 1.6; consider(b.X + lz * sn, b.Z + lz * c, b.name) }
-  const pick: { X: number; Z: number; name: string } = best ?? { ...at, name: '고른 곳' }
-  $('landmap').classList.add('hide'); clearInterval(lmTimer)
-  startNav(pick.name, () => ({ X: pick.X, Z: pick.Z }))
+  lmPick = d; const me = world.pos(), m = Math.round(Math.hypot(d.X - me.X, d.Z - me.Z))
+  $('lmp-name').textContent = `${d.ic} ${d.name}`; $('lmp-dist').textContent = ` · ${m}m`
+  $('lm-pickcard').classList.remove('hide'); landMapNow()
+}
+function lmList() {
+  if (!world) return
+  const me = world.pos(), ul = $('lm-list'); ul.textContent = ''
+  const list = mapDests().filter(d => lmTab === 'all' || d.t === lmTab)
+    .map(d => ({ d, m: Math.hypot(d.X - me.X, d.Z - me.Z) })).sort((a, b) => a.m - b.m).slice(0, lmTab === 'all' ? 30 : 80)
+  if (!list.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = lmTab === 'friend' ? '이 세계에 보이는 도반이 없어요' : '없어요'; ul.append(li); return }
+  for (const { d, m } of list) {
+    const li = document.createElement('li'), i = document.createElement('i'), b = document.createElement('b'), sm = document.createElement('small')
+    i.textContent = d.ic; b.textContent = d.name; sm.textContent = m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`
+    li.append(i, b)
+    if (d.t !== 'friend' && d.t !== 'mark' && seenAt(d.X, d.Z)) { const s = document.createElement('small'); s.className = 'seen'; s.textContent = '✓ 가 봄'; li.append(s) }
+    li.append(sm)
+    li.addEventListener('click', () => { mapCenter(d.X, d.Z, Math.max(3, mapZoomLevel())); lmShowPick(d) })
+    ul.append(li)
+  }
+}
+function openMap() {
+  if (!world) return
+  $('lm-title').textContent = `제${worldN}세계 지도`; $('landmap').classList.remove('hide'); $('lm-pickcard').classList.add('hide'); lmPick = null
+  const me = world.pos(); mapCenter(me.X, me.Z, Math.max(2, mapZoomLevel()))
+  landMapNow(); lmList(); clearInterval(lmTimer); lmTimer = window.setInterval(landMapNow, 1000)
+}
+const closeMap = () => { $('landmap').classList.add('hide'); clearInterval(lmTimer) }
+$('map-chip').addEventListener('click', openMap)
+$('minimap').addEventListener('click', openMap)
+$('lm-close').addEventListener('click', closeMap)
+$('lm-in').addEventListener('click', () => { mapZoom(1.6); landMapNow() })
+$('lm-out').addEventListener('click', () => { mapZoom(1 / 1.6); landMapNow() })
+$('lm-me').addEventListener('click', () => { if (!world) return; const me = world.pos(); mapCenter(me.X, me.Z, Math.max(3, mapZoomLevel())); landMapNow() })
+for (const bt of document.querySelectorAll<HTMLButtonElement>('#lm-tabs button')) bt.addEventListener('click', () => {
+  lmTab = bt.dataset.t ?? 'all'; for (const o of document.querySelectorAll('#lm-tabs button')) o.classList.toggle('on', o === bt); lmList()
 })
-$('lm-close').addEventListener('click', () => { $('landmap').classList.add('hide'); clearInterval(lmTimer) })
-$('lm-zoom').addEventListener('click', () => { $('lm-zoom').textContent = toggleNear() ? '전체' : '가까이'; landMapNow() })
+$('lmp-no').addEventListener('click', () => { $('lm-pickcard').classList.add('hide'); lmPick = null })
+$('lmp-go').addEventListener('click', () => {
+  const d = lmPick; if (!d) return
+  closeMap(); $('lm-pickcard').classList.add('hide'); lmPick = null
+  const fx = { X: d.X, Z: d.Z }
+  startNav(d.name, d.live ? () => d.live!() ?? fx : () => fx, false, d.t === 'friend')
+})
+// 지도 손가락: 한 손가락 끌기 = 옮기기, 두 손가락 = 확대, 살짝 누르기 = 고르기(바로 가지 않고 확인 카드)
+{
+  const cv = $('lm-cv') as HTMLCanvasElement, pts = new Map<number, { x: number; y: number }>()
+  let down = { x: 0, y: 0, t: 0, moved: 0 }, pinch = 0
+  const rel = (ev: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top } }
+  cv.addEventListener('pointerdown', ev => { cv.setPointerCapture(ev.pointerId); const p = rel(ev); pts.set(ev.pointerId, p); if (pts.size === 1) down = { ...p, t: performance.now(), moved: 0 }; else { down.moved = 99; const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y) } })
+  cv.addEventListener('pointermove', ev => {
+    const old = pts.get(ev.pointerId); if (!old) return
+    const p = rel(ev); pts.set(ev.pointerId, p)
+    if (pts.size === 1) { down.moved += Math.hypot(p.x - old.x, p.y - old.y); if (down.moved > 6) { mapPan(p.x - old.x, p.y - old.y); landMapNow() } }
+    else if (pts.size === 2) { const [a, b] = [...pts.values()], dd = Math.hypot(a.x - b.x, a.y - b.y); if (pinch > 10) { mapZoom(dd / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); landMapNow() } pinch = dd }
+  })
+  const up = (ev: PointerEvent) => {
+    const had = pts.delete(ev.pointerId); if (!had) return
+    if (pts.size || !world || down.moved > 8 || performance.now() - down.t > 600) return
+    const at = mapToWorld(down.x, down.y), rad = 28 / mapScale()
+    let best: Dest | null = null, bd = Infinity
+    for (const d of mapDests()) { const m = Math.hypot(d.X - at.X, d.Z - at.Z); if (m < rad && m < bd) { bd = m; best = d } }
+    lmShowPick(best ?? { X: at.X, Z: at.Z, name: '고른 곳', ic: '🚩', t: 'place' })
+  }
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', ev => { pts.delete(ev.pointerId) })
+  cv.addEventListener('wheel', ev => { ev.preventDefault(); const p = rel(ev as unknown as PointerEvent); mapZoom(ev.deltaY < 0 ? 1.25 : 0.8, p.x, p.y); landMapNow() }, { passive: false })
+}
+// iOS 사파리: 두 손가락 확대가 화면 전체를 키우지 않게
+for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, ev => ev.preventDefault(), { passive: false } as AddEventListenerOptions)
+// 작은 지도: 플레이 중 왼쪽 위, 내가 보는 쪽이 위, 목적지 방향과 남은 거리
+setInterval(() => {
+  const mm = $('minimap'), w = world
+  const show = !!w && !!w.land?.n && w.stage === 1 && !w.room && $('landmap').classList.contains('hide')
+  mm.classList.toggle('hide', !show); if (!show || !w) return
+  const e = w.camera.matrixWorld.elements, me = w.pos(), H = Math.atan2(-e[8], e[10])
+  const on = !!w.nav?.on && !!navDest
+  drawMiniMap($('mm-cv') as HTMLCanvasElement, w.land, { X: me.X, Z: me.Z, H }, on ? w.nav!.route : null, on ? navDest : null, [-8, 140])
+  $('mm-dist').textContent = on && navDest ? `🚩 ${Math.round(Math.hypot(navDest.X - me.X, navDest.Z - me.Z))}m` : ''
+}, 250)
 // v41 보물 칩: 가장 가까운 보물이 어느 쪽에 있는지 알려 준다(소리 나침반 대신 글로)
 $('tr-chip').addEventListener('click', () => {
   if (!world) return
@@ -1065,6 +1164,7 @@ $<HTMLInputElement>('opt-autowalk').addEventListener('change', e => {
 syncAutoUi()
 // v34 다시 열어도 걷던 자리·세계에서 이어 간다(전에는 제1세계 처음으로 돌아갔다)
 $('btn-reload').addEventListener('click', () => { saveCp(); location.reload() })
+setMicReload(() => { saveCp(); location.reload() })   // v45.4 마이크 허락을 바꾼 뒤 새로고침(걷던 자리 그대로)
 // v31 설정: 시간·계절(자동 = 한국 시각·날짜를 따름)
 function syncSkyUi() {
   const t = todSetting(), se = seasonSetting()

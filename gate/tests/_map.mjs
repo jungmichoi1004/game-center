@@ -17,7 +17,7 @@ await page.evaluate(() => { const w = window.__gow.world, p = w.land.pois[1]; w.
 await page.waitForTimeout(1500)
 await page.tap('#map-chip'); await page.waitForTimeout(800)
 await page.screenshot({ path: `${OUT}/map_all.png` })
-await page.tap('#lm-zoom'); await page.waitForTimeout(800)
+await page.tap('#lm-in'); await page.waitForTimeout(800)
 await page.screenshot({ path: `${OUT}/map_near.png` })
 console.log(await page.evaluate(() => document.getElementById('lm-info').textContent), errs.join(' | '))
 await browser.close()

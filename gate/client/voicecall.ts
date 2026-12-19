@@ -66,11 +66,19 @@ export interface VoiceEvents {
 }
 
 /** 말소리용 마이크(울림·잡음 줄이기·음량 고르게, 일상토크 'clean' 과 같음) */
+// v45.4 함께성장 일상토크처럼 가장 단순한 조건({ audio: true })을 먼저 묻는다(아이폰은 이 조건이 가장 잘 된다).
+//  울림 줄이기·잡음 줄이기는 브라우저가 목소리 통화에서 기본으로 켜 둔다. 받은 뒤 되는 만큼 더 건다.
 function getMic(): Promise<MediaStream> {
-  const voice = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } as MediaTrackConstraints
-  if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error('no_media'))
-  return navigator.mediaDevices.getUserMedia({ audio: voice, video: false })
+  if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(Object.assign(new Error('no_media'), { name: 'NoMedia' }))
+  const p = navigator.mediaDevices.getUserMedia({ audio: true })
+  return p.then(s => {
+    const tr = s.getAudioTracks()[0]
+    void tr?.applyConstraints?.({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }).catch(() => {})
+    return s
+  })
 }
+/** 마지막으로 마이크를 못 받은 까닭(안내용) */
+export let lastMicError: unknown = null
 let primed: { p: Promise<MediaStream>; at: number } | null = null
 /** v45 「목소리로」·「좋아요」를 누른 그 순간 마이크를 미리 묻는다(허락 창이 손길 안에서 뜨게). 2분 안에 목소리가 열리면 그대로 쓴다 */
 export function primeMic() {
@@ -134,16 +142,19 @@ export class VoiceRoom {
     void this.ice(); void this.openRx().catch(() => {})
     let stream: MediaStream
     try { stream = await capture }
-    catch {
+    catch (e) {
+      lastMicError = e
       // 마이크를 못 쓰면(허락 안 함 등) 듣기만 한다
       this.noMic = true; this.micOn = false
       window.addEventListener('online', this.wake); document.addEventListener('visibilitychange', this.wake)
+      window.addEventListener('pointerdown', this.touchResume, { passive: true })
       void this.poll(); return
     }
     if (this.closed) { stream.getTracks().forEach(t => t.stop()); return }
     this.useStream(stream)
     window.addEventListener('online', this.wake)
     document.addEventListener('visibilitychange', this.wake)
+    window.addEventListener('pointerdown', this.touchResume, { passive: true })
     await this.queue(() => this.publish()).catch(() => { /* poll 이 다시 보낸다 */ })
     void this.poll()
   }
@@ -159,7 +170,7 @@ export class VoiceRoom {
   async retryMic(): Promise<'ok' | 'denied' | 'none'> {
     this.resume()
     let stream: MediaStream
-    try { stream = await getMic() } catch (e) { return (e as Error)?.name === 'NotAllowedError' ? 'denied' : 'none' }
+    try { stream = await getMic() } catch (e) { lastMicError = e; return (e as Error)?.name === 'NotAllowedError' ? 'denied' : 'none' }
     if (this.closed) { stream.getTracks().forEach(t => t.stop()); return 'none' }
     this.noMic = false; this.micOn = true
     this.useStream(stream)
@@ -171,6 +182,8 @@ export class VoiceRoom {
 
   /** 아이폰: 소리가 막혀 있으면 누를 때 다시 틀기 */
   resume() { for (const { el } of this.incoming.values()) void el.play().catch(() => {}) }
+  /** v45.4 아이폰은 손길 없이 소리 재생을 막기도 한다 → 화면을 만질 때마다 멈춘 상대 목소리를 다시 튼다(일상토크 startAudio 와 같은 일) */
+  private touchResume = () => { for (const { el } of this.incoming.values()) if (el.paused) void el.play().catch(() => {}) }
 
   /** 상대 목소리 크기(0~1): 가까울수록 크게 */
   setVolume(id: string, v: number) {
@@ -381,6 +394,7 @@ export class VoiceRoom {
     clearInterval(this.timer)
     window.removeEventListener('online', this.wake)
     document.removeEventListener('visibilitychange', this.wake)
+    window.removeEventListener('pointerdown', this.touchResume)
     this.rawStream?.getTracks().forEach(t => t.stop()); this.mic = undefined
     this.tx?.close(); this.clearRx()
     if (tell) await this.send({ op: 'leave' }).catch(() => {})

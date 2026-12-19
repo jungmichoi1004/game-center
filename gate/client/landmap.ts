@@ -14,14 +14,31 @@ let view = { cx: 0, cz: 0, k: 1, Wp: 1, Hp: 1 }
 /** v45 지도 위 한 점(px) → 땅 좌표 */
 export function mapToWorld(px: number, py: number) { return { X: view.cx + (px - view.Wp / 2) / view.k, Z: view.cz + (py - view.Hp / 2) / view.k } }
 export function mapScale() { return view.k }
+// v45.4 지도 안에서만 확대·이동(혜화 님 「확대하면 휴대폰 화면 전체가 커진다」): zoom 1 = 땅 전체, 8 = 약 60m
+let zoom = 1, ccx: number | null = null, ccz: number | null = null
 let near = false
+/** 손가락으로 끈 만큼(px) 지도를 옮긴다 */
+export function mapPan(dx: number, dy: number) { if (ccx == null || ccz == null) { ccx = view.cx; ccz = view.cz } ccx -= dx / view.k; ccz -= dy / view.k }
+/** px 자리를 붙잡고 f 배 확대 */
+export function mapZoom(f: number, px?: number, py?: number) {
+  const nz = Math.max(1, Math.min(8, zoom * f)); if (nz === zoom) return
+  const ax = px ?? view.Wp / 2, ay = py ?? view.Hp / 2, a = mapToWorld(ax, ay)
+  zoom = nz; const k2 = view.k * f
+  ccx = a.X - (ax - view.Wp / 2) / k2; ccz = a.Z - (ay - view.Hp / 2) / k2
+}
+export function mapCenter(X: number, Z: number, z?: number) { ccx = X; ccz = Z; if (z) zoom = z }
+export function mapZoomLevel() { return zoom }
 export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
   const dpr = Math.min(2, window.devicePixelRatio || 1)
   const Wp = cv.clientWidth || 340, Hp = cv.clientHeight || 340
   cv.width = Wp * dpr; cv.height = Hp * dpr
   const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0)
   const L = m.land
-  const span = near ? 160 : L.size, cx = near ? m.me.X : L.x0 + L.size / 2, cz = near ? m.me.Z : L.z0 + L.size / 2
+  const span = L.size / zoom, half = span / 2
+  near = zoom >= 2.5
+  // 땅 밖으로 너무 나가지 않게
+  const cx = Math.max(L.x0 + half * 0.5, Math.min(L.x0 + L.size - half * 0.5, ccx ?? L.x0 + L.size / 2)), cz = Math.max(L.z0 + half * 0.5, Math.min(L.z0 + L.size - half * 0.5, ccz ?? L.z0 + L.size / 2))
+  if (zoom === 1) { ccx = null; ccz = null }
   const k = Math.min(Wp, Hp) / span
   const P = (X: number, Z: number) => [Wp / 2 + (X - cx) * k, Hp / 2 + (Z - cz) * k] as const
   view = { cx, cz, k, Wp, Hp }
@@ -102,4 +119,33 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
   g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 7); g.lineTo(0, 3); g.lineTo(-7, 7); g.closePath(); g.fill(); g.stroke()
   g.restore()
 }
-export function toggleNear() { near = !near; return near }
+/** v45.4 플레이 중 작은 원형 지도: 내 둘레 70m, 내가 보는 쪽이 위. 목적지가 원 밖이면 테두리에 깃발 */
+export function drawMiniMap(cv: HTMLCanvasElement, L: Land, me: { X: number; Z: number; H: number }, route: { X: number; Z: number }[] | null, dest: { X: number; Z: number } | null, roadD: [number, number]) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 88
+  if (cv.width !== W * dpr) { cv.width = cv.height = W * dpr }
+  const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, W)
+  const R = W / 2, k = R / 70
+  g.save(); g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.clip()
+  g.fillStyle = 'rgba(205,224,172,.92)'; g.fillRect(0, 0, W, W)
+  g.translate(R, R); g.rotate(-me.H); g.scale(k, k); g.translate(-me.X, -me.Z)
+  g.fillStyle = '#7fb9d8'; for (const p of L.ponds) { g.beginPath(); g.arc(p.X, p.Z, p.r, 0, 7); g.fill() }
+  g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#a98257'
+  for (const pa of L.paths) { g.lineWidth = Math.max(pa.w, 2 / k); g.beginPath(); pa.pts.forEach((q, i) => i ? g.lineTo(q.X, q.Z) : g.moveTo(q.X, q.Z)); g.stroke() }
+  g.strokeStyle = '#8a5a2b'; g.lineWidth = 4.4; g.beginPath()
+  for (let d = roadD[0], i = 0; d <= roadD[1]; d += 2, i++) { const w = toWorld(d, 0); if (i) g.lineTo(w.X, w.Z); else g.moveTo(w.X, w.Z) }
+  g.stroke()
+  for (const b of L.blds) { g.save(); g.translate(b.X, b.Z); g.rotate(b.rot); g.fillStyle = b.kind === 'cave' ? '#7d7a86' : '#8a5a40'; g.fillRect(-b.w / 2, -b.dp / 2, b.w, b.dp); g.restore() }
+  if (route && route.length > 1) { g.strokeStyle = '#f2b400'; g.lineWidth = 3.2 / k * 1.2; g.beginPath(); route.forEach((q, i) => i ? g.lineTo(q.X, q.Z) : g.moveTo(q.X, q.Z)); g.stroke() }
+  g.restore()
+  // 목적지: 안이면 깃발, 밖이면 테두리에
+  if (dest) {
+    const dx = dest.X - me.X, dz = dest.Z - me.Z, c = Math.cos(-me.H), s = Math.sin(-me.H)
+    let x = (dx * c - dz * s) * k, y = (dx * s + dz * c) * k
+    const r = Math.hypot(x, y); if (r > R - 9) { x *= (R - 9) / r; y *= (R - 9) / r }
+    g.font = '700 15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🚩', R + x + 3, R + y - 4)
+  }
+  // 나(가운데, 위를 봄)
+  g.fillStyle = '#e8432f'; g.strokeStyle = '#fff'; g.lineWidth = 1.6
+  g.beginPath(); g.moveTo(R, R - 7); g.lineTo(R + 5, R + 5); g.lineTo(R, R + 2); g.lineTo(R - 5, R + 5); g.closePath(); g.fill(); g.stroke()
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.stroke()
+}

@@ -35,6 +35,15 @@
     <button id="m-settings" data-icon="gear"><span>설정</span></button>
   </nav>
 </section>
+<!-- v45.4 마이크가 막혔을 때 할 일 -->
+<section id="mic-help" class="sheet-bg hide">
+  <div class="sheet" role="dialog" aria-label="마이크 켜는 법">
+    <h2 class="sf-sheet-t">🎙 마이크가 막혀 있어요</h2>
+    <p id="mh-text" class="mh-text"></p>
+    <button id="btn-mh-go" class="gold big"></button>
+    <button id="btn-mh-close" class="ghost">닫기</button>
+  </div>
+</section>
 <section id="worldmap" class="sheet-bg hide">
   <div class="sheet map-sheet" role="dialog" aria-label="세계지도">
     <h2>세계지도 <button id="btn-close-map" data-icon="close" aria-label="닫기"></button></h2>
@@ -73,9 +82,13 @@
   <button id="find-chip" class="glass hide" aria-label="도반 찾기: 도반이 어느 세계에 있는지 보고 옮겨 가기">도반 찾기</button>
   <div id="landmap" class="hide" role="dialog" aria-label="이 땅 지도">
     <div class="lm-card">
-      <div class="lm-head"><b id="lm-title">이 땅 지도</b><button id="lm-zoom">가까이</button><button id="lm-close" aria-label="닫기">닫기</button></div>
-      <canvas id="lm-cv"></canvas>
-      <p id="lm-pick">🚩 가고 싶은 곳을 지도에서 누르면 길 위에 화살표로 안내해요</p>
+      <div class="lm-head"><b id="lm-title">이 땅 지도</b><button id="lm-in" aria-label="크게">＋</button><button id="lm-out" aria-label="작게">－</button><button id="lm-me" aria-label="내 위치">📍</button><button id="lm-close" aria-label="닫기">닫기</button></div>
+      <div class="lm-wrap"><canvas id="lm-cv"></canvas>
+        <div id="lm-pickcard" class="hide"><div class="lmp-t"><b id="lmp-name"></b><span id="lmp-dist"></span></div><div class="lmp-b"><button id="lmp-go" class="gold">🧭 길 안내</button><button id="lmp-no" class="ghost">취소</button></div></div>
+      </div>
+      <p id="lm-pick">두 손가락으로 벌리면 커지고, 끌면 움직여요 · 가고 싶은 곳을 누르거나 아래 목록에서 골라요</p>
+      <div id="lm-tabs"><button data-t="all" class="on">가까운 곳</button><button data-t="place">쉼터·마당</button><button data-t="bld">건물</button><button data-t="cave">동굴</button><button data-t="mark">보물·부탁</button><button data-t="friend">도반</button></div>
+      <ul id="lm-list"></ul>
       <p id="lm-info"></p>
     </div>
   </div>
@@ -85,6 +98,8 @@
   <!-- v32 동행 · 함께 앉기 -->
   <div id="walk-chip" class="glass hide" role="status"><span>동행 · <b id="walk-name"></b></span><button id="btn-walk-end">그만</button></div>
   <div id="sit-chip" class="glass hide" role="status"><i aria-hidden="true"></i><span>숨 고르는 중 <b id="sit-left">30</b>초</span><button id="btn-sit-up">일어나기</button></div>
+  <button id="minimap" class="hide" aria-label="작은 지도 · 누르면 큰 지도"><canvas id="mm-cv"></canvas><span id="mm-dist"></span></button>
+  <button id="btn-unstuck" class="glass hide">↩ 길로 돌아가기</button>
   <div id="nav-chip" class="glass hide" role="status"><i id="nav-dir" aria-hidden="true">➤</i><span id="nav-txt"></span><button id="btn-nav-end">그만</button></div>
   <!-- v30 지혜 경주: 경기 시간 · 순위 · 작은 길 -->
   <div id="race-hud" class="glass hide" aria-live="polite">

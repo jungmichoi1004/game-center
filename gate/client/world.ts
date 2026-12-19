@@ -1132,6 +1132,27 @@ export class World {
     const w = H - frame(l.d).th; this.yaw = Math.atan2(Math.sin(w), Math.cos(w)); this.camH = H
   }
 
+  /** v45.4 갇혔을 때(낭떠러지 아래·구석): 가장 가까운 길(오솔길·큰길) 위로 옮긴다. 옮겼으면 true */
+  backToPath() {
+    if (this.room || this.stage !== 1) return false
+    const p = this.pos()
+    let best: { X: number; Z: number; H: number } | null = null, bd = Infinity
+    const g0 = groundAt(p.X, p.Z)
+    const consider = (a: { X: number; Z: number }, b: { X: number; Z: number }) => {
+      const dd = Math.hypot(a.X - p.X, a.Z - p.Z)
+      if (dd < 2 || dd >= bd || !this.canStand(a.X, a.Z)) return
+      // 지금 있는 구덩이와 높이가 비슷한 곳보다 원래 다니던 길 높이를 고르도록, 높이 차는 거리에 조금 더한다
+      const cost = dd + Math.abs(groundAt(a.X, a.Z) - g0) * 0.5
+      if (cost < bd) { bd = cost; best = { X: a.X, Z: a.Z, H: Math.atan2(b.X - a.X, -(b.Z - a.Z)) } }
+    }
+    for (const pa of this.land.paths) for (let i = 0; i + 1 < pa.pts.length; i++) consider(pa.pts[i], pa.pts[i + 1])
+    for (let d = D_MIN + 2; d < STOP_D - 4; d += 2) consider(toWorld(d, 0), toWorld(d + 1, 0))
+    if (!best) return false
+    const b = best as { X: number; Z: number; H: number }
+    this.goal = null; this.walking = false; this.running = false; this.speed = 0
+    this.placeAt(b.X, b.Z, b.H)
+    return true
+  }
   /** v44 도반 찾기: 길벗 곁으로 옮긴다. 건물 안이면 그 건물 문 앞, 문 안 경내(2단계)면 천왕문 앞(문은 스스로 지나야 하므로) */
   warpNear(d: number, x: number, inr: string | null, stage: 1 | 2): 'near' | 'door' | 'gate' {
     if (this.room) { this.room.obj.visible = false; this.room = null; this.onRoom?.(null) }

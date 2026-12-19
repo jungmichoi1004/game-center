@@ -3,7 +3,7 @@
 //  · 내 자리에서 앞으로 40m 만큼 화살표가 흐르듯 움직인다. 길에서 벗어나거나 목적지가 움직이면 다시 찾는다
 //  · 가까이(4m) 오면 끝
 import * as THREE from 'three'
-import type { Land } from './land'
+import { landPathDist, type Land } from './land'
 import { toWorld, D_MIN } from './track'
 
 type P2 = { X: number; Z: number }
@@ -27,6 +27,9 @@ export class Guide {
   /** 목적지까지 곧은 거리(m) */
   direct = 0
   private cost: Float32Array | null = null
+  /** 칸 가운데 땅 높이(낭떠러지 피하기) */
+  private hgt: Float32Array | null = null
+  private onp: Uint8Array | null = null
   private nx = 0
   private x0 = 0; private z0 = 0
   private mesh: THREE.InstancedMesh
@@ -67,6 +70,13 @@ export class Guide {
     for (const p of L.paths) for (let k = 1; k < p.pts.length; k++) line(p.pts[k - 1], p.pts[k])
     for (let d = Math.max(D_MIN + 1, this.h.roadD[0]); d < this.h.roadD[1]; d += 1) mark(toWorld(d, 0).X, toWorld(d, 0).Z)
     this.cost = cost
+    const hgt = new Float32Array(n * n)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (cost[j * n + i]) hgt[j * n + i] = this.h.groundY(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C)
+    this.hgt = hgt
+    // 칸 가운데가 정말 길 위인지(걷기는 길 위에서만 가파른 곳을 오르내릴 수 있다)
+    const onp = new Uint8Array(n * n)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (cost[j * n + i] === 1) onp[j * n + i] = landPathDist(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C) < 0.2 ? 1 : 0
+    this.onp = onp
   }
   private cell(p: P2) { return { i: Math.max(0, Math.min(this.nx - 1, Math.floor((p.X - this.x0) / C))), j: Math.max(0, Math.min(this.nx - 1, Math.floor((p.Z - this.z0) / C))) } }
   /** 막히지 않은 가장 가까운 칸 */
@@ -104,6 +114,9 @@ export class Guide {
         const a2 = i + di, b2 = j + dj; if (a2 < 0 || b2 < 0 || a2 >= n || b2 >= n) continue
         const q = b2 * n + a2, cq = cost[q]; if (!cq) continue
         if (di && dj && (!cost[j * n + a2] || !cost[b2 * n + i])) continue   // 모서리 끼어 지나가지 않게
+        // v45.4 낭떠러지·가파른 비탈은 건너지 않는다(그려진 길 위만 가파라도 됨) — 혜화 님 「화살표 따라가다 낭떠러지에 빠짐」
+        { const dh = this.hgt![q] - this.hgt![k], len = (di && dj ? 1.414 : 1) * C, onPath = this.onp![q] === 1 && this.onp![k] === 1
+          if (onPath ? Math.abs(dh) > len * 2 : dh > len * 0.6 || -dh > len * 0.8) continue }
         const c = g[k] + (di && dj ? 1.414 : 1) * (cq + cost[k]) / 2
         if (c < g[q]) { g[q] = c; from[q] = k; push(c + hh(q), q) }
       }

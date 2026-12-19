@@ -21,7 +21,8 @@ import { serverOn, api } from './net'
 import { block } from './bonds'
 import { cleanTalk, TALK_MAX } from '../server/words'
 import { CHAR_HEIGHT } from './player'
-import { VoiceRoom, primeMic, dropPrimed, takePrimed } from './voicecall'
+import { VoiceRoom, primeMic, dropPrimed, takePrimed, lastMicError } from './voicecall'
+import { showMicHelp, micFailKind } from './michelp'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const TALK_ASK_M = 6       // 「말 걸기」가 되는 거리
@@ -307,7 +308,12 @@ export class Talk {
     this.voice = v
     await v.start()
     if (this.voice !== v) return
-    if (v.noMic) { this.micUi(false); $('btn-tv-mic').textContent = '🎙 눌러서 마이크 켜기'; this.o.toast('「마이크 켜기」를 눌러 주세요', 2600) }
+    if (v.noMic) {
+      this.micUi(false); $('btn-tv-mic').textContent = '🎙 눌러서 마이크 켜기'
+      // v45.4 앱 안 브라우저·막힘은 단추로 다시 눌러도 안 되므로 바로 할 일을 보여 준다
+      const k = micFailKind(lastMicError)
+      if (k === 'inapp' || k === 'denied') showMicHelp(k, lastMicError); else this.o.toast('「마이크 켜기」를 눌러 주세요 · 상대 목소리는 들을 수 있어요', 2600)
+    }
     if (!v.peers.size) $('tv-state').textContent = '상대 목소리를 기다리는 중…'
   }
   /** 목소리 끄기(이야기는 인사말로 이어짐). tell = 상대에게 알림 */
@@ -334,7 +340,7 @@ export class Talk {
         void v.retryMic().then(r => {
           if (this.voice !== v) return
           if (r === 'ok') { this.micUi(true); this.o.toast('마이크가 켜졌어요 · 이제 말해 보세요', 2000) }
-          else this.o.toast(r === 'denied' ? '마이크가 막혀 있어요 · 주소창의 aA(또는 자물쇠) → 마이크 「허용」 뒤 다시 눌러 주세요' : '이 기기에서는 마이크를 쓸 수 없어 듣기만 해요', 3600)
+          else showMicHelp(micFailKind(lastMicError), lastMicError)
         })
         return
       }
