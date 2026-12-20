@@ -127,14 +127,18 @@ export function drawMiniMap(cv: HTMLCanvasElement, L: Land, me: { X: number; Z: 
   const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, W)
   const R = W / 2, k = R / 70
   g.save(); g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.clip()
-  g.fillStyle = 'rgba(205,224,172,.3)'; g.fillRect(0, 0, W, W)   // v47.8 혜화 님 「작은 지도 바탕을 어느 정도 투명하게」
+  g.fillStyle = 'rgba(196,218,160,.66)'; g.fillRect(0, 0, W, W)   // v47.8 혜화 님 「작은 지도 바탕을 어느 정도 투명하게」 · v47.9 「너무 비쳐 길이 안 보임 → 조금만 투명」
   g.translate(R, R); g.rotate(-me.H); g.scale(k, k); g.translate(-me.X, -me.Z)
   g.fillStyle = '#7fb9d8'; for (const p of L.ponds) { g.beginPath(); g.arc(p.X, p.Z, p.r, 0, 7); g.fill() }
-  g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#a98257'
-  for (const pa of L.paths) { g.lineWidth = Math.max(pa.w, 2 / k); g.beginPath(); pa.pts.forEach((q, i) => i ? g.lineTo(q.X, q.Z) : g.moveTo(q.X, q.Z)); g.stroke() }
-  g.strokeStyle = '#8a5a2b'; g.lineWidth = 4.4; g.beginPath()
-  for (let d = roadD[0], i = 0; d <= roadD[1]; d += 2, i++) { const w = toWorld(d, 0); if (i) g.lineTo(w.X, w.Z); else g.moveTo(w.X, w.Z) }
-  g.stroke()
+  g.lineCap = g.lineJoin = 'round'
+  // v47.9 혜화 님 「길 색이 바탕과 비슷해 잘 안 보인다」: 흰 테두리 + 진한 밤색 길(모래·풀 바탕 어디서나 또렷하게)
+  const paths = () => { for (const pa of L.paths) { g.lineWidth = Math.max(pa.w, 2 / k) + lw; g.beginPath(); pa.pts.forEach((q, i) => i ? g.lineTo(q.X, q.Z) : g.moveTo(q.X, q.Z)); g.stroke() } }
+  const road = () => { g.beginPath(); for (let d = roadD[0], i = 0; d <= roadD[1]; d += 2, i++) { const w = toWorld(d, 0); if (i) g.lineTo(w.X, w.Z); else g.moveTo(w.X, w.Z) } g.stroke() }
+  let lw = 2.2 / k
+  g.strokeStyle = 'rgba(255,252,240,.95)'; paths(); g.lineWidth = 4.4 + lw; road()
+  lw = 0
+  g.strokeStyle = '#6b3f16'; paths()
+  g.strokeStyle = '#4a2a0c'; g.lineWidth = 4.4; road()
   for (const b of L.blds) { g.save(); g.translate(b.X, b.Z); g.rotate(b.rot); g.fillStyle = b.kind === 'cave' ? '#7d7a86' : '#8a5a40'; g.fillRect(-b.w / 2, -b.dp / 2, b.w, b.dp); g.restore() }
   if (route && route.length > 1) {
     // v46.5 혜화 님 「네비게이션에 방향 길표시」: 굵은 노란 길 + 진한 테두리 + 가는 쪽 꺾쇠(›)를 일정 간격으로
