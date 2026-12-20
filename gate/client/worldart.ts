@@ -87,3 +87,11 @@ export const FACADES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 export function loadFacade(n: number): Promise<HTMLImageElement | null> {
   return FACADES.includes(n) ? img(`facade${n}.webp`).catch(() => null) : Promise.resolve(null)
 }
+
+/** v47.17 혜화 님 「자연을 더 정교하게」: 세계마다 큰 나무 8그루를 더 크고 자세하게 다시 그린 그림(treeN.webp, 칸 512x1024 · treeart.json) */
+import treeMeta from './treeart.json'
+export function loadTrees(n: number): Promise<{ img: HTMLImageElement; uv: number[][] } | null> {
+  const uv = (treeMeta as unknown as Record<string, number[][]>)[String(n)]
+  if (!uv) return Promise.resolve(null)
+  return img(`tree${n}.webp`).then(im => ({ img: im, uv })).catch(() => null)
+}

@@ -21,7 +21,7 @@ import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
 import { Treasures } from './treasure'
 import { Npcs } from './npc'
 import { regionAt, palette, fix } from './variety'
-import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps, loadCaveRock, loadSurf, loadFacade } from './worldart'
+import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps, loadCaveRock, loadSurf, loadFacade, loadTrees } from './worldart'
 import { Guide } from './guide'
 import { buildLand, makePads, padGround, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
 import { setLandHook, setPadHook, locate, type LandSplat } from './track'
@@ -860,11 +860,24 @@ export class World {
     // v41.2 넓은 땅 나무·바위: 세계 그림(landN)이 오면 구역마다 다른 디자인으로 바꾼다
     const bLand = new Batch(this.scene, tex(img.props2), course.land, 6, 0, 0, 0.012)
     this.batches.push(bLand)
-    void loadLand(PATH_N).then(a => {
+    void Promise.all([loadLand(PATH_N), loadTrees(PATH_N)]).then(([a, hi]) => {
       if (!a) return
       const T = [...(a.uv.tree ?? []), ...(a.uv.treeb ?? [])], Rk = [...(a.uv.rock ?? []), ...(a.uv.rockb ?? [])]
       const lt = mkTex(a.img, { aniso: 2 })
+      // v47.17 큰 나무 8가지는 더 자세한 그림(treeN)으로 따로 그린다 — 원래 판은 크기 0
+      const isHi = (it: BB) => !!hi && T.length > 0 && (it.li ?? 0) < 100 && ((it.li ?? 0) % T.length) < hi.uv.length
+      const sizeOf = (it: BB, uv: number[], rock: boolean) => {
+        const rel = uv[5] ?? 0.72, j = 0.85 + ((it.x * 7.1 + it.z * 3.3) % 1 + 1) % 1 * 0.3
+        let h = rock ? 2.4 * (rel / 0.72) * j : 8.5 * Math.pow(rel / 0.72, 2) * j
+        h = Math.min(h, (rock ? 4.2 : 7.5) / uv[4])
+        return { w: h * uv[4], h, uv }
+      }
+      if (hi && T.length) {
+        const items = course.land.filter(isHi).map(it => ({ ...it, ...sizeOf(it, hi.uv[(it.li ?? 0) % T.length], false) }))
+        if (items.length) { const b = new Batch(this.scene, mkTex(hi.img, { aniso: 4 }), items, 6, 0, 0, 0.012); b.setDensity(this.cfg.density); b.setFar(this.cfg.far); this.batches.push(b) }
+      }
       if (T.length && Rk.length) bLand.restyle(lt, course.land.map(it => {
+        if (isHi(it)) return { w: 0, h: 0, uv: [0, 0, 0, 0] }
         const li = it.li ?? 0, rock = li >= 100, L = rock ? Rk : T, uv = L[(li % 100) % L.length]
         // 시트 안에서 그려진 키(uv[5])를 따라: 떨기나무는 작게, 큰 나무는 크게
         const rel = uv[5] ?? 0.72, j = 0.85 + ((it.x * 7.1 + it.z * 3.3) % 1 + 1) % 1 * 0.3
