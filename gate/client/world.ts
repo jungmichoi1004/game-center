@@ -21,7 +21,7 @@ import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
 import { Treasures } from './treasure'
 import { Npcs } from './npc'
 import { regionAt, palette, fix } from './variety'
-import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps, loadCaveRock } from './worldart'
+import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps, loadCaveRock, loadSurf } from './worldart'
 import { Guide } from './guide'
 import { buildLand, makePads, padGround, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
 import { setLandHook, setPadHook, locate, type LandSplat } from './track'
@@ -182,9 +182,11 @@ function landMaskCanvas(L: Land) {
     gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)')
     g.fillStyle = gr; g.beginPath(); g.arc(px(p.X), pz(p.Z), rr, 0, Math.PI * 2); g.fill()
   }
-  for (const pass of [0, 1]) for (const p of L.paths) {
-    g.strokeStyle = pass ? '#fff' : 'rgba(255,255,255,0.45)'
-    g.lineWidth = (p.w + (pass ? 0 : 1.2)) * m
+  // v47.14 혜화 님 「길이 정말 길처럼 보이지 않는다」: 세 겹(바깥 흙 테두리 .3 · 길 폭 .72 · 가운데 닳은 곳 1)으로 그려
+  //   셰이더가 길 가장자리를 또렷하게 자르고, 테두리 풀을 어둡게, 가운데를 밝게(많이 밟힌 곳) 칠한다
+  for (const pass of [0, 1, 2]) for (const p of L.paths) {
+    g.strokeStyle = pass === 2 ? '#fff' : pass ? 'rgb(184,184,184)' : 'rgb(77,77,77)'
+    g.lineWidth = (pass === 2 ? p.w * 0.45 : p.w + (pass ? 0 : 1.4)) * m
     g.beginPath()
     p.pts.forEach((q, i) => i ? g.lineTo(px(q.X), pz(q.Z)) : g.moveTo(px(q.X), pz(q.Z)))
     g.stroke()
@@ -193,13 +195,19 @@ function landMaskCanvas(L: Land) {
   const sv = document.createElement('canvas'); sv.width = sv.height = W
   const h = sv.getContext('2d')!; h.fillStyle = '#000'; h.fillRect(0, 0, W, W); h.lineCap = h.lineJoin = 'round'
   for (const [i, p] of L.paths.entries()) {
-    const gk = pathStyle(L.n, i) * 85; h.strokeStyle = `rgb(${gk},${gk},${gk})`; h.lineWidth = (p.w + 2) * m
+    const gk = pathStyle(L.n, i) * 85; h.strokeStyle = `rgb(${gk},${gk},${gk})`; h.lineWidth = (p.w + 5) * m
     h.beginPath(); p.pts.forEach((q, j) => j ? h.lineTo(px(q.X), pz(q.Z)) : h.moveTo(px(q.X), pz(q.Z))); h.stroke()
   }
   h.fillStyle = '#000'
   for (const p of L.pois) { const rr = p.r * 0.9 * m; h.beginPath(); h.arc(px(p.X), pz(p.Z), rr, 0, Math.PI * 2); h.fill() }
   const A = g.getImageData(0, 0, W, W), B = h.getImageData(0, 0, W, W)
-  for (let i = 1; i < A.data.length; i += 4) A.data[i] = B.data[i]
+  // v47.14 종류 경계의 흐린(안티에일리어싱) 칸은 이웃의 바른 값으로(중간 값이면 엉뚱한 바닥이 줄로 비친다)
+  const ok = (v: number) => v === 0 || v === 85 || v === 170 || v === 255, D = B.data
+  for (let i = 1; i < A.data.length; i += 4) {
+    let v = D[i]
+    if (!ok(v)) { v = 0; for (const o of [4, -4, W * 4, -W * 4, 8, -8, W * 8, -W * 8]) { const u = D[i + o]; if (u !== undefined && ok(u) && u > 0) { v = u; break } } }
+    A.data[i] = v
+  }
   g.putImageData(A, 0, 0)
   return cv
 }
@@ -207,9 +215,10 @@ function landMaskCanvas(L: Land) {
 export const pathStyle = (n: number, i: number) => (i * 3 + n + (i >> 2)) % 4
 /** 세계마다 길 바닥 네 가지 */
 // v45 혜화 님 「돌길이 너무 많다」 → 돌 박석은 9세계 한 가지만, 나머지는 흙·풀·자갈·징검돌·나무 널·마사토
+// v47.14 땅 위 길(world XZ 로 깔리는 무늬)은 방향이 없는 바닥만: 징검돌·나무 널·벽돌은 길 방향과 어긋나 보여서 뺐다
 const SURF: string[][] = [
-  ['dirt', 'gravel', 'steps', 'board'], ['mossdirt', 'gravel', 'steps', 'board'], ['dirt', 'board', 'grass', 'petal'], ['sand', 'brick', 'gravel', 'steps'], ['cave', 'crystal', 'gravel', 'dirt'],
-  ['masa', 'dirt', 'grass', 'steps'], ['masa', 'grass', 'board', 'gravel'], ['petal', 'grass', 'board', 'steps'], ['masa', 'brick', 'grass', 'stone'], ['cloud', 'petal', 'grass', 'crystal']]
+  ['dirt', 'pine', 'gravel', 'petal'], ['mossdirt', 'gravel', 'dirt', 'pine'], ['dirt', 'masa', 'gravel', 'petal'], ['sand', 'masa', 'gravel', 'dirt'], ['cave', 'crystal', 'gravel', 'dirt'],
+  ['masa', 'leaf', 'dirt', 'pine'], ['masa', 'gravel', 'pine', 'dirt'], ['petal', 'masa', 'grass', 'gravel'], ['masa', 'gravel', 'dirt', 'leaf'], ['cloud', 'petal', 'crystal', 'masa']]
 /** v45 세계마다 연못 가운데 길 · 안마당 바닥(회색 박석 대신) */
 const POND_WALK = ['board', 'steps', 'board', 'gravel', 'steps', 'board', 'board', 'board', 'steps', 'petal']
 const PLAZA_FLOOR = ['masa', 'masa', 'masa', 'sand', 'cave', 'masa', 'masa', 'petal', 'masa', 'cloud']
@@ -243,7 +252,7 @@ function surfaceCanvas(kind: string) {
     }
     return cv
   }
-  const P: Record<string, [number[], number[]]> = { masa: [[214, 196, 166], [186, 166, 134]], mossdirt: [[128, 116, 82], [96, 112, 70]], gravel: [[170, 164, 150], [120, 114, 104]], petal: [[200, 160, 150], [236, 196, 200]], crystal: [[150, 130, 190], [190, 180, 230]], dirt: [[150, 118, 82], [112, 86, 60]], sand: [[226, 196, 140], [196, 160, 104]], snow: [[236, 240, 246], [206, 214, 226]], cave: [[132, 120, 140], [96, 86, 104]], cloud: [[252, 236, 196], [236, 210, 150]] }
+  const P: Record<string, [number[], number[]]> = { leaf: [[150, 104, 62], [196, 120, 52]], pine: [[118, 86, 58], [150, 112, 72]], masa: [[214, 196, 166], [186, 166, 134]], mossdirt: [[128, 116, 82], [96, 112, 70]], gravel: [[170, 164, 150], [120, 114, 104]], petal: [[200, 160, 150], [236, 196, 200]], crystal: [[150, 130, 190], [190, 180, 230]], dirt: [[150, 118, 82], [112, 86, 60]], sand: [[226, 196, 140], [196, 160, 104]], snow: [[236, 240, 246], [206, 214, 226]], cave: [[132, 120, 140], [96, 86, 104]], cloud: [[252, 236, 196], [236, 210, 150]] }
   const [a, b] = P[kind] ?? P.dirt
   const cv = document.createElement('canvas'); cv.width = cv.height = 256
   const g = cv.getContext('2d')!; g.fillStyle = `rgb(${a})`; g.fillRect(0, 0, 256, 256)
@@ -578,8 +587,10 @@ export class World {
     // v45.7 교차로 이정표
     this.signs = new Signs(this.scene, land, [-8, STOP_D - 4])
     this.nav = new Guide({ land, scene: this.scene, canStand: (X, Z) => this.canStand(X, Z), groundY: (X, Z) => Math.max(groundAt(X, Z), this.deckAt(X, Z)), me: () => this.room ? null : this.pos(), roadD: [-1, STOP_D - 2] })
-    const splat: LandSplat = { x0: land.x0, z0: land.z0, size: land.size, mask: mkTex(landMaskCanvas(land)), tex: mkTex(surfaceCanvas(surfacesOf(PATH_N)[0]), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso }), tex2: surfacesOf(PATH_N).slice(1).map(k => mkTex(surfaceCanvas(k), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })), tile: 3.2 }
+    const splat: LandSplat = { x0: land.x0, z0: land.z0, size: land.size, mask: mkTex(landMaskCanvas(land)), tex: mkTex(surfaceCanvas(surfacesOf(PATH_N)[0]), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso }), tex2: surfacesOf(PATH_N).slice(1).map(k => mkTex(surfaceCanvas(k), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })), tile: 2.2, rim: PATH_N === 5 || PATH_N === 10 ? 0.25 : 1 }
     splat.mask.colorSpace = THREE.NoColorSpace
+    // v47.14 그림 길 바닥이 오면 바꿔 끼운다(오기 전에는 그려 둔 임시 바닥)
+    for (const [i, k] of surfacesOf(PATH_N).entries()) { const t = i ? splat.tex2![i - 1] : splat.tex; void loadSurf(k).then(im => { if (im && this.land === land) { t.image = im; t.needsUpdate = true } }) }
     this.scene.add(buildTerrain(groundTex, this.land.n ? 3.4 : 2.5, 62, rockTex, terr?.ground ? terr.tile : undefined, splat))
     this.pathN = PATH_N; this.fogMul = PATH.fog ?? 1
     // 흙길: 다리 구간은 비우고 앞뒤 두 토막(무늬가 이어지도록 v 오프셋 맞춤)
@@ -602,6 +613,7 @@ export class World {
       })
       const src = !rt ? img.path : rt[0] === 'paving' ? pavingCanvas() : rt[0].startsWith('g_') ? surfaceCanvas(rt[0].slice(2)) : terr?.road ?? img.path
       const t = mkTex(src, { wrapS: rt ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: THREE.RepeatWrapping, aniso })
+      if (rt?.[0].startsWith('g_')) void loadSurf(rt[0].slice(2)).then(im => { if (im) { t.image = im; t.needsUpdate = true } })   // v47.14 그림 바닥
       const road = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshBasicMaterial({
         map: t, color: PATH.roadTint ?? '#ffffff', transparent: true, alphaMap: roadMask, depthWrite: false, opacity: PATH.road ?? 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
       road.renderOrder = 0
@@ -760,6 +772,7 @@ export class World {
     const wi = Math.max(0, Math.min(9, PATH_N - 1))
     const pave = mkTex(surfaceCanvas(PLAZA_FLOOR[wi]), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })
     pave.repeat.set(PLAZA.half * 2 / 3.2, (PLAZA.d1 - PLAZA.d0) / 3.2)
+    void loadSurf(PLAZA_FLOOR[wi]).then(im => { if (im) { pave.image = im; pave.needsUpdate = true } })
     const plaza = new THREE.Mesh(ribbon(PLAZA.d0 - 0.6, PLAZA.d1, -PLAZA.half, PLAZA.half, 0.03, 0.5), new THREE.MeshBasicMaterial({
       map: pave, transparent: true, alphaMap: edgeMask(128, 64, 0.06, 0.05), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
     plaza.renderOrder = 0

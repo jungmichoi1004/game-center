@@ -72,3 +72,13 @@ export function loadCaveRock(): Promise<{ img: HTMLImageElement; uv: number[][] 
   if (!uv) return Promise.resolve(null)
   return img('caverock.webp').then(im => ({ img: im, uv })).catch(() => null)
 }
+
+/** v47.14 혜화 님 「길이 정말 길처럼 완성도가 높아야」: ChatGPT 로 그린 위에서 본 길 바닥(surf_<종류>.webp, 512 이음새 없는 타일) */
+export const SURF_ART = ['dirt', 'gravel', 'mossdirt', 'masa', 'sand', 'petal', 'leaf', 'pine', 'cave', 'crystal', 'cloud', 'grass'] as const
+const scache = new Map<string, Promise<HTMLImageElement | null>>()
+export function loadSurf(kind: string): Promise<HTMLImageElement | null> {
+  if (!(SURF_ART as readonly string[]).includes(kind)) return Promise.resolve(null)
+  let p = scache.get(kind)
+  if (!p) { p = img(`surf_${kind}.webp`).catch(() => { scache.delete(kind); return null }); scache.set(kind, p) }
+  return p
+}
