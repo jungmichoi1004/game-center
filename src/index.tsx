@@ -29,6 +29,10 @@ app.get('/', (c) => {
   return c.html(renderPortal())
 })
 
+// 불사의 문: 따로 있는 게임이라 첫 화면의 안내 창에서 입장권을 받아 들어가요
+app.get('/games/gate', (c) => c.redirect('/', 302))
+app.get('/games/gate/', (c) => c.redirect('/', 302))
+
 // BRAIN TOUCH : BLOCK FLOW
 app.get('/games/block-flow', (c) => {
   c.header('Cache-Control', 'no-cache')

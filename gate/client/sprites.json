@@ -1,42 +1,48 @@
 {
  "walk": {
-  "fw": 224,
+  "fw": 204,
   "fh": 468,
-  "cols": 6,
-  "rows": 3,
-  "frames": 18,
-  "fps": 12.0,
-  "anchorX": 0.4711,
+  "cols": 4,
+  "rows": 2,
+  "frames": 8,
+  "fps": 5.333,
+  "anchorX": 0.4879,
   "feetY": 0.0214,
   "charH": 0.9402,
-  "atlasW": 1344,
-  "atlasH": 1404
+  "atlasW": 816,
+  "atlasH": 936,
+  "steps": [
+   0,
+   4
+  ],
+  "air": 2
  },
  "hapjang": {
-  "fw": 208,
-  "fh": 488,
-  "cols": 7,
-  "rows": 5,
-  "frames": 29,
-  "fps": 6.0,
-  "anchorX": 0.5106,
-  "feetY": 0.0205,
-  "charH": 0.9016,
-  "atlasW": 1456,
-  "atlasH": 2440
+  "fw": 188,
+  "fh": 464,
+  "cols": 4,
+  "rows": 2,
+  "frames": 8,
+  "fps": 2.6,
+  "anchorX": 0.4873,
+  "feetY": 0.0216,
+  "charH": 0.9483,
+  "atlasW": 752,
+  "atlasH": 928
  },
  "sit": {
-  "fw": 332,
-  "fh": 528,
-  "cols": 7,
-  "rows": 4,
-  "frames": 26,
-  "fps": 8.0,
-  "anchorX": 0.3958,
-  "feetY": 0.0189,
-  "charH": 0.8333,
-  "atlasW": 2324,
-  "atlasH": 2112
+  "fw": 260,
+  "fh": 460,
+  "cols": 4,
+  "rows": 2,
+  "frames": 8,
+  "fps": 3.2,
+  "anchorX": 0.4881,
+  "feetY": 0.0217,
+  "charH": 0.9565,
+  "atlasW": 1040,
+  "atlasH": 920,
+  "hold": 2
  },
  "keeper_bow": {
   "fw": 240,
@@ -50,5 +56,31 @@
   "charH": 0.9483,
   "atlasW": 1680,
   "atlasH": 2784
+ },
+ "bigmonk_bow": {
+  "fw": 272,
+  "fh": 460,
+  "cols": 4,
+  "rows": 2,
+  "frames": 8,
+  "fps": 2.4,
+  "anchorX": 0.4434,
+  "feetY": 0.0217,
+  "charH": 0.9565,
+  "atlasW": 1088,
+  "atlasH": 920
+ },
+ "climb": {
+  "fw": 264,
+  "fh": 480,
+  "cols": 4,
+  "rows": 2,
+  "frames": 8,
+  "fps": 4.0,
+  "anchorX": 0.5178,
+  "feetY": 0.0208,
+  "charH": 0.7769,
+  "atlasW": 1056,
+  "atlasH": 960
  }
 }

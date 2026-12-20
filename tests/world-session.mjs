@@ -86,7 +86,7 @@ try{
  if(process.env.SESSION_BROWSER){
    elapsed+=601000
    const {checkFrames}=await import('./world-session-browser.mjs')
-   await checkFrames({api,env,bundle,device,ticket,worldCall,world,center})
+   await checkFrames({api,env,bundle,device,ticket,worldCall,world,center,setWorldDown:v=>{unavailable=v}})
  }
 }finally{globalThis.fetch=originalFetch;Date.now=clock}
 

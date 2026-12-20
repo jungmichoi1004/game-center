@@ -7,7 +7,7 @@
     "dev:sandbox": "wrangler pages dev dist --local --ip 0.0.0.0 --port 3000",
     "preview": "wrangler pages dev dist --local",
     "deploy": "npm run build && wrangler pages deploy dist --project-name brain-touch-games --branch main",
-    "test": "vitest run tests/engine.test.ts tests/bubble.test.ts tests/stroop.test.ts tests/memory.test.ts tests/hidden.test.ts && node tests/training-regression.mjs && node tests/rankings.mjs && node tests/identity.mjs",
+    "test": "vitest run tests/engine.test.ts tests/gate-ticket.test.ts tests/bubble.test.ts tests/stroop.test.ts tests/memory.test.ts tests/hidden.test.ts && node tests/training-regression.mjs && node tests/rankings.mjs && node tests/identity.mjs && node tests/gate-entry.mjs && node --experimental-strip-types tests/world-plays.mjs",
     "test:training": "node tests/training-queue.mjs && node tests/training-e2e.mjs && node tests/training-cache.mjs && node tests/goals-e2e.mjs && node tests/payouts-e2e.mjs",
     "test:ranking:ui": "node tests/rankings-e2e.mjs",
     "test:simulate": "node tests/simulate.mjs",

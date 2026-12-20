@@ -1,4 +1,5 @@
 import { startActivity, setPlaying, activeMs } from './activity'
+import { logEvent } from './events'
 /**
  * App controller: screens, game flow, auto-save, server sync, sheets.
  */
@@ -323,7 +324,7 @@ async function startNewGameInner(mode: Mode, busy: () => void, skipConfirm = fal
   if (mode !== 'practice' && token && online) {
     busy()
     try {
-      const r = await api<{ sessionId: string; seed: number; challengeDate: string | null; engineVersion: string }>('/sessions', { body: { mode }, timeout: 5000 })
+      const r = await api<{ sessionId: string; seed: number; challengeDate: string | null; engineVersion: string }>('/sessions', { body: { mode }, timeout: 8000 })
       if (r.engineVersion === ENGINE_VERSION) {
         sessionId = r.sessionId
         seed = r.seed
@@ -431,6 +432,10 @@ function doMove(slot: number, r: number, c: number): MoveResult | null {
   schedulePersist()
   renderUndo()
   if (res.gameOver) onGameOver()
+  else if (game.tray.some(Boolean) && !game.tray.some((p, i) => p && pieceFits(game!, i))) {
+    // should never happen: no piece fits but the engine did not end the game
+    logEvent('blockflow', 'stuck', { mode: currentMode, score: game.score, moves: moves.length, tray: game.tray.map((p) => p?.shape ?? null) })
+  }
   else if (!lsGet('nofitHint', { done: false }).done && game.tray.some((p, i) => p && !pieceFits(game!, i))) {
     lsSet('nofitHint', { done: true })
     setTimeout(() => toast('흐린 블록은 지금 놓을 자리가 없어요. 줄을 지워 공간을 만드세요', 3400), lines ? 900 : 300)
@@ -537,6 +542,13 @@ async function onGameOver() {
   save = null
   const final = JSON.parse(JSON.stringify(game)) as GameState
   const mode = currentMode
+  logEvent('blockflow', 'gameover', {
+    mode, score: final.score, moves: moves.length, ranked: !!sessionId,
+    tray: final.tray.map((p) => p?.shape ?? null),
+    anyFits: final.tray.some((p, i) => !!p && pieceFits(final, i)),
+    empty: final.cells.filter((v) => v === 0).length,
+    playedMs: Date.now() - startedAt,
+  })
   const prevBest = bestAtStart
   const isBest = final.score > prevBest
   localBest[mode] = Math.max(localBest[mode] || 0, final.score)
@@ -561,6 +573,8 @@ async function onGameOver() {
     try { await queueSubmit(pending) }
     catch { fallback = pending }
   }
+  // say why the game ended before the result card covers the board
+  view.banner('놓을 곳이 없어요', '남은 블록이 들어갈 자리가 없어요')
   setTimeout(() => {
     audio.gameOver()
     showResult(final, mode, isBest && prevBest > 0, !!sid, prevLast, prevBest)
@@ -569,7 +583,7 @@ async function onGameOver() {
         if (sid === resultSession) $('result-server').textContent = '기록을 저장하지 못했어요. 인터넷 연결과 기기 저장 공간을 확인해 주세요.'
       })
     } else if (sid) flushQueue(onSubmitResult, profile?.id)
-  }, 1150)
+  }, 2000)
 }
 
 let resultSession: string | null = null
@@ -714,6 +728,7 @@ function handleBack(): boolean {
 }
 
 function goHome() {
+  if (game && !game.over && $('screen-game').classList.contains('is-active')) logEvent('blockflow', 'exit', { mode: currentMode, score: game.score, moves: moves.length })
   setPlaying(false)
   closeExitDialog()
   view.stopDemo()

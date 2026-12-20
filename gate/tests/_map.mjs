@@ -1,0 +1,23 @@
+// v41 이 땅 지도 사진: 전체·가까이. 사용: W=1 node tests/_map.mjs
+import { chromium, devices } from '../../node_modules/playwright/index.mjs'
+const BASE = process.env.BASE || 'http://localhost:3101/'
+const OUT = process.env.OUT || '/tmp/map', W = +(process.env.W || 1)
+const fs = await import('fs'); fs.mkdirSync(OUT, { recursive: true })
+const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const ctx = await browser.newContext({ ...devices['iPhone 13'] })
+await ctx.addInitScript(w => { localStorage.setItem('gow.open', '10'); localStorage.setItem('gow.world', String(w)); window.__noAutoFp = true }, W)
+const page = await ctx.newPage()
+const errs = []; page.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 300)))
+await page.goto(BASE + '?learn=0&crowd=0', { waitUntil: 'load' })
+await page.waitForFunction(() => !document.getElementById('btn-start').disabled, null, { timeout: 90000 })
+await page.tap('#btn-start')
+await page.waitForFunction(() => document.getElementById('title').classList.contains('hide'), null, { timeout: 30000 })
+await page.waitForTimeout(1500)
+await page.evaluate(() => { const w = window.__gow.world, p = w.land.pois[1]; w.placeAt(p.X + 20, p.Z + 20, -2.3) })
+await page.waitForTimeout(1500)
+await page.tap('#map-chip'); await page.waitForTimeout(800)
+await page.screenshot({ path: `${OUT}/map_all.png` })
+await page.tap('#lm-in'); await page.waitForTimeout(800)
+await page.screenshot({ path: `${OUT}/map_near.png` })
+console.log(await page.evaluate(() => document.getElementById('lm-info').textContent), errs.join(' | '))
+await browser.close()

@@ -4,9 +4,10 @@ export type QualityMode = 'auto' | Tier
 /** pr: 최대 픽셀 배율, density: 풀·나무 표시 비율(0~1), petals: 꽃잎 수, far: 그리는 거리 */
 export interface TierCfg { pr: number; density: number; petals: number; aniso: number; far: number }
 export const TIERS: Record<Tier, TierCfg> = {
+  // v8.1: 대표님 폰이 「낮음」(배율 1)에서 60fps → 보통·높음의 화면 배율을 올려 선명하게(휴대폰 화면은 보통 2~3배 배율)
   low: { pr: 1, density: 0.5, petals: 0, aniso: 2, far: 70 },
-  mid: { pr: 1.5, density: 0.78, petals: 60, aniso: 4, far: 85 },
-  high: { pr: 2, density: 1, petals: 130, aniso: 8, far: 95 },
+  mid: { pr: 2, density: 0.85, petals: 80, aniso: 4, far: 90 },
+  high: { pr: 2.5, density: 1, petals: 130, aniso: 8, far: 100 },
 }
 export const MAX_PETALS = 160
 export const TIER_LABEL: Record<QualityMode, string> = { auto: '자동', low: '낮음', mid: '보통', high: '높음' }
@@ -16,8 +17,11 @@ export function initialTier(): Tier {
   const nav = navigator as Navigator & { deviceMemory?: number }
   const mem = nav.deviceMemory ?? 4
   const cores = nav.hardwareConcurrency ?? 4
-  if (mem <= 2 || cores <= 4) return 'low'
-  if (mem >= 8 && cores >= 8) return 'high'
+  // v8.1: 아이폰은 메모리·코어 값을 알려 주지 않아(코어 4로 보임) 예전엔 「낮음」으로 시작 → 화면이 1/3 해상도로 뿌옇게 보였다.
+  // 이제는 「보통」 이상으로 시작하고, 실제로 느리면(2초 평균 26fps 미만) 자동으로 한 단계씩 낮춘다.
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  if (mem <= 2 && !ios) return 'low'
+  if (ios || (mem >= 6 && cores >= 6)) return 'high'
   return 'mid'
 }
 

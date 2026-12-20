@@ -37,6 +37,10 @@ export type Env = {
     TRAINING_TOKEN_SECRET?: string
     /** 원브레인월드 입장권 서명 키 (월드 haa-mail 과 같은 값, 뉴로메트릭 키와 다른 값) */
     TRAINING_TOKEN_SECRET_WORLD?: string
+    /** 불사의 문 입장권 서명 키 (gate-of-wisdom 프로젝트와 같은 값, ≥ 32자) */
+    GATE_TICKET_SECRET?: string
+    /** 불사의 문 주소 (기본 https://gate-of-wisdom.pages.dev/) */
+    GATE_URL?: string
     /** 원브레인월드 지급 전용 키 (월드 haa-pay 와 같은 값) — x-service-key 로 보냄 */
     TRAINING_CREDIT_KEY?: string
     /** 월드 지급 서버 주소 (기본 https://haa-pay.danhobeats.workers.dev) */

@@ -5,7 +5,8 @@ import * as THREE from 'three'
 import sprites from './sprites.json'
 import { blobTexture } from './player'
 
-const cfg = sprites.keeper_bow
+/** v43 base: 아틀라스 안의 첫 칸(세계마다 다른 스승 그림 sageN.webp 은 한 칸짜리 정지 그림) */
+type Cfg = typeof sprites.keeper_bow & { base?: number }
 const SPEED = 1.15            // 영상보다 조금 빠르게(약 4.5초)
 
 export class Keeper {
@@ -19,8 +20,12 @@ export class Keeper {
   /** 허리를 가장 깊이 굽힌 순간(종소리 맞추기용) */
   onDeepest: (() => void) | null = null
   private deepFired = false
+  private cfg: Cfg
+  private speed: number
 
-  constructor(image: HTMLImageElement, height: number, aniso: number) {
+  /** v17: 천왕문 큰스님도 같은 방식(그림 설정 cfg, 빠르기 speed만 다름) */
+  constructor(image: HTMLImageElement, height: number, aniso: number, cfg: Cfg = sprites.keeper_bow, speed = SPEED) {
+    this.cfg = cfg; this.speed = speed
     this.tex = new THREE.Texture(image)
     this.tex.colorSpace = THREE.SRGBColorSpace
     this.tex.repeat.set(1 / cfg.cols, 1 / cfg.rows)
@@ -38,12 +43,20 @@ export class Keeper {
   }
 
   private setFrame(i: number) {
+    const cfg = this.cfg
     if (i === this.frame) return
-    const col = i % cfg.cols, row = Math.floor(i / cfg.cols)
+    const j = i + (cfg.base ?? 0), col = j % cfg.cols, row = Math.floor(j / cfg.cols)
     this.tex.offset.set(col / cfg.cols, 1 - (row + 1) / cfg.rows)
     this.frame = i
   }
 
+  /** v28 가르침 스님이 나타나고 사라질 때 */
+  setOpacity(o: number) {
+    (this.mesh.material as THREE.MeshBasicMaterial).opacity = o
+    ;((this.group.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.5 * o
+    this.group.visible = o > 0.01
+  }
+  dispose() { this.tex.dispose(); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose() }
   get bowing() { return this.state === 'bow' }
   get greeted() { return this.state !== 'idle' }
 
@@ -60,8 +73,20 @@ export class Keeper {
     // 카메라 쪽으로 몸을 돌림(세로축만)
     const p = this.group.position
     this.mesh.rotation.y = Math.atan2(cam.x - p.x, cam.z - p.z)
+    const cfg = this.cfg
+    // v43 한 칸짜리 그림: 몸을 앞으로 살짝 숙였다 일으키는 것으로 답례(약 1.8초)
+    if (cfg.frames <= 1) {
+      if (this.state === 'bow') {
+        this.t += dt / 1.8 * this.speed
+        if (!this.deepFired && this.t >= 0.5) { this.deepFired = true; this.onDeepest?.() }
+        if (this.t >= 1) { this.state = 'held'; this.mesh.rotation.x = 0; this.mesh.scale.y = 1; const w = this.waiters; this.waiters = []; w.forEach(fn => fn()); return }
+        const k = Math.sin(Math.PI * this.t)
+        this.mesh.rotation.order = 'YXZ'; this.mesh.rotation.x = -0.32 * k; this.mesh.scale.y = 1 - 0.05 * k
+      }
+      return
+    }
     if (this.state === 'bow') {
-      this.t += dt * cfg.fps * SPEED
+      this.t += dt * cfg.fps * this.speed
       const f = Math.floor(this.t)
       if (!this.deepFired && f >= Math.round(cfg.frames * 0.6)) { this.deepFired = true; this.onDeepest?.() }
       if (f >= cfg.frames - 1) {

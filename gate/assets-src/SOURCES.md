@@ -53,3 +53,43 @@
 | bridge_deck.webp (다리 널판) | https://www.genspark.ai/api/files/s/g6nWvpxd | build_images.py |
 | bridge_rail.webp (다리 난간, 그린스크린) | https://www.genspark.ai/api/files/s/4v1MTgkx | build_images.py (기둥 가운데에서 잘라 반복) |
 | sfx_steps_wood.mp3 (나무다리 발소리) | https://www.genspark.ai/api/files/s/2OT0RshN | build_audio.py (8개 샘플) |
+
+## v16 (2026-12-17) — ChatGPT 이미지 생성(대표님 계정, Claude 앱 안 브라우저)
+원본: `/home/user/gate-src/ai` (프로젝트 파일 `gate-v8/ai-art` 사본). 프롬프트는 프로젝트 파일 `gate-v8/그림-주문서.md` 기반.
+| 파일 | 내용 |
+|---|---|
+| monk.webp / girl.webp / boy.webp / runner.webp / nun.webp / woodboy.webp / bigmonk.webp | 캐릭터 앞·뒤 시트(후보 7명) |
+| monk_walk.webp · monk_hap.webp · monk_sit.webp | 동자승 뒷모습 걷기·합장·앉기 8장(4x2) |
+| squirrel.webp | 다람쥐 앉음·달림 |
+| cheonwang.webp · cheonwang_open.webp | 천왕문 닫힘·열림(같은 구도) |
+| trees_a.webp · trees_b.webp · props.webp | 새 나무 8종 · 바위/소품 6종 |
+
+## v17 (ChatGPT, 2026-12-16)
+| 파일 | 내용 |
+|---|---|
+| tigergirl/hikergirl/scholar/islandgirl(+_walk/_hap/_sit).webp | 아이 4명 앞뒤 시트와 뒤에서 본 걷기·합장·앉기 8장 |
+| floor.webp | 숲 바닥 소품 8종 |
+| hare.webp | 산토끼(앉음·뜀) |
+모두 녹색(#00B140) 배경, 저장소 밖 원본은 프로젝트 파일 gate-v8/ai-art.
+
+## v18 (ChatGPT, 2026-12-16)
+| 파일 | 내용 |
+|---|---|
+| girl/boy/runner/nun/woodboy/kiteboy/bigmonk(_walk/_hap/_sit).webp | 7명 뒤에서 본 걷기·합장·앉기 8장 |
+| bigmonk_bow.webp | 큰스님 앞모습 답례 8장(천왕문 문지기) |
+모두 녹색(#00B140) 배경, 원본은 프로젝트 파일 gate-v8/ai-art.
+
+## v19 (ChatGPT, 2026-12-16)
+| 파일 | 내용 |
+|---|---|
+| obstacles.webp | 장애물 3종(이끼 통나무 · 바위 두 개 · 큰 쓰러진 나무) |
+| pheasant.webp | 꿩(서 있음 · 날아오름) |
+| raccoon.webp | 너구리(앉음 · 종종걸음) |
+모두 녹색(#00B140) 배경, 원본은 프로젝트 파일 gate-v8/ai-art.
+
+## v33 아바타 기념사진 (`build_selfie.py`)
+| 결과 | 원본 |
+|---|---|
+| pose_{아이}.webp · pose_danho.webp | 아이 12명 정면 그림(왼쪽 절반) · keepers/keeper_danho.webp — 프로젝트 파일 gate-v8/ai-art |
+| selfie_bg.webp | world3/bg_far.webp + terrain/moss_stone.webp + cheonwang.webp + 현판 「천불암」(나눔명조 ExtraBold, OFL) |
+얼굴 보정(client/beautify.ts)은 GPUPixel(github.com/pixpark/gpupixel, Apache-2.0)의 미용 필터 방식을 참고해 새로 쓴 코드.
