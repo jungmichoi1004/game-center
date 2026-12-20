@@ -6,9 +6,12 @@ export const SOUNDS = ['bgm_forest', 'amb_forest', 'amb_stream', 'amb_bamboo', '
   'sfx_gate_open', 'sfx_moktak', 'sfx_steps_wood'] as const
 export type ImageName = typeof IMAGES[number]
 export type SoundName = typeof SOUNDS[number]
-export const assetUrl = (file: string) => `assets/${file}?v=${__VER__}`
+/** v48.1 파일마다 내용 지문(?v=)을 붙인다 — 배포해도 바뀌지 않은 그림·소리는 휴대폰에 받아 둔 것을 그대로 쓴다(로그인·입장 빠르게) */
+export const assetUrl = (file: string) => `assets/${file}?v=${__HASH__[file] ?? __VER__}`
+/** v48.1 배경 음악·숲 소리(약 1.8MB)는 「여행 시작」을 막지 않고, 처음 받기가 끝난 뒤 뒤에서 받는다 */
+export const LATE_SOUNDS: readonly SoundName[] = ['bgm_forest', 'amb_forest', 'amb_stream', 'amb_bamboo']
 
-export interface Loaded { images: Record<ImageName, HTMLImageElement>; sounds: Record<SoundName, ArrayBuffer> }
+export interface Loaded { images: Record<ImageName, HTMLImageElement>; sounds: Partial<Record<SoundName, ArrayBuffer>>; lateSounds: Promise<Partial<Record<SoundName, ArrayBuffer>>> }
 
 async function loadImage(file: string): Promise<HTMLImageElement> {
   const img = new Image()
@@ -26,7 +29,7 @@ async function loadBuf(file: string): Promise<ArrayBuffer> {
 export async function loadAll(onProgress: (p: number) => void): Promise<Loaded> {
   const jobs: { file: string; run: () => Promise<unknown>; key: string; kind: 'img' | 'snd' }[] = [
     ...IMAGES.map(n => ({ file: `${n}.webp`, key: n, kind: 'img' as const, run: () => loadImage(`${n}.webp`) })),
-    ...SOUNDS.map(n => ({ file: `${n}.mp3`, key: n, kind: 'snd' as const, run: () => loadBuf(`${n}.mp3`) })),
+    ...SOUNDS.filter(n => !LATE_SOUNDS.includes(n)).map(n => ({ file: `${n}.mp3`, key: n, kind: 'snd' as const, run: () => loadBuf(`${n}.mp3`) })),
   ]
   const size = (f: string) => __MANIFEST__[f] ?? 50000
   const total = jobs.reduce((s, j) => s + size(j.file), 0)
@@ -50,7 +53,10 @@ export async function loadAll(onProgress: (p: number) => void): Promise<Loaded> 
     }
   }
   await Promise.all([worker(), worker(), worker(), worker()])
-  return { images, sounds }
+  // 늦게 받을 소리: 하나가 실패해도 나머지는 쓴다(소리 없이도 걸을 수 있음)
+  const lateSounds = Promise.all(LATE_SOUNDS.map(n => loadBuf(`${n}.mp3`).catch(() => loadBuf(`${n}.mp3`)).then(b => [n, b] as const, () => null)))
+    .then(list => Object.fromEntries(list.filter(Boolean) as [SoundName, ArrayBuffer][]) as Partial<Record<SoundName, ArrayBuffer>>)
+  return { images, sounds, lateSounds }
 }
 
 /** v27 세계별 땅·바위·징검돌 무늬(세계에 들어갈 때 받는다) */

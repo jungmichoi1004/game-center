@@ -19,7 +19,7 @@ export class Sound {
   private stepIdx = 0
   private woodIdx = 0
 
-  constructor(private raw: Record<SoundName, ArrayBuffer>) {
+  constructor(private raw: Partial<Record<SoundName, ArrayBuffer>>, private late?: Promise<Partial<Record<SoundName, ArrayBuffer>>>) {
     let saved: Partial<Record<Channel, number>> = {}
     try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') } catch { /* 무시 */ }
     this.vol = { ...DEFAULT_VOL, ...saved }
@@ -38,8 +38,13 @@ export class Sound {
       const g = ctx.createGain(); g.gain.value = this.vol[c]; g.connect(this.master); this.gains[c] = g
     }
     await Promise.all((Object.keys(this.raw) as SoundName[]).map(async n => {
-      this.bufs[n] = await ctx.decodeAudioData(this.raw[n].slice(0))
+      this.bufs[n] = await ctx.decodeAudioData(this.raw[n]!.slice(0))
     }))
+    // v48.1 배경 음악·숲 소리는 나중에 도착하면 그때 풀어서 이어 튼다
+    void this.late?.then(r => Promise.all((Object.keys(r) as SoundName[]).map(async n => {
+      try { this.bufs[n] = await ctx.decodeAudioData(r[n]!.slice(0)) } catch { return }
+      if (this.looping) this.startLoop(n)
+    })))
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return
       if (document.hidden) this.ctx.suspend().catch(() => {})
@@ -61,15 +66,22 @@ export class Sound {
   }
 
   private looping = false
+  private loopOn = new Set<SoundName>()
+  private static readonly AMB_OF: Partial<Record<SoundName, Amb>> = { amb_forest: 'forest', amb_stream: 'stream', amb_bamboo: 'bamboo' }
   startLoops() {
     const ctx = this.ctx; if (!ctx || this.looping) return
     this.looping = true
-    this.play('bgm_forest', this.gains.music, { loop: true, fadeIn: 4 })
-    for (const [k, name] of [['forest', 'amb_forest'], ['stream', 'amb_stream'], ['bamboo', 'amb_bamboo']] as [Amb, SoundName][]) {
+    for (const [k] of [['forest'], ['stream'], ['bamboo']] as [Amb][]) {
       const g = ctx.createGain(); g.gain.value = k === 'forest' ? 1 : 0; g.connect(this.gains.nature); this.amb[k] = g
-      const buf = this.bufs[name]
-      this.play(name, g, { loop: true, fadeIn: 2, offset: buf ? Math.random() * buf.duration * 0.8 : 0 })
     }
+    for (const n of ['bgm_forest', 'amb_forest', 'amb_stream', 'amb_bamboo'] as SoundName[]) this.startLoop(n)
+  }
+  /** 받아 둔 반복 소리 하나를 튼다(아직 안 왔으면 도착할 때 다시 불림) */
+  private startLoop(name: SoundName) {
+    const buf = this.bufs[name]; if (!buf || this.loopOn.has(name)) return
+    if (name === 'bgm_forest') { if (this.play(name, this.gains.music, { loop: true, fadeIn: 4 })) this.loopOn.add(name); return }
+    const k = Sound.AMB_OF[name]; if (!k || !this.amb[k]) return
+    if (this.play(name, this.amb[k], { loop: true, fadeIn: 2, offset: Math.random() * buf.duration * 0.8 })) this.loopOn.add(name)
   }
   /** v34 세계마다 다른 주변 소리(amb_w{n}.mp3, 그 세계에 들어갈 때 받아서 숲 소리 위에 겹침) */
   private worldN = 1

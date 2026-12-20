@@ -229,7 +229,7 @@ window.addEventListener('gow-voice', ev => {
 })
 function unlockSound() {
   if (!loaded || unlocking) return
-  sound ??= new Sound(loaded.sounds)
+  sound ??= new Sound(loaded.sounds, loaded.lateSounds)
   voice.unlock()
   unlocking = sound.unlock()
 }
