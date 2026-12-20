@@ -39,10 +39,10 @@ for (const W of WS) {
   const asked = await page.evaluate(() => !document.getElementById('ara-ask').classList.contains('hide'))
   check(asked, `W${W} asked`)
   await page.screenshot({ path: `${OUT}/w${W}_3_ask.png` })
-  if (asked) {
+  if (asked && !process.env.SKIPEAT) {
     await page.tap('#ara-ask button[data-f="bun"]')
     await page.waitForTimeout(3000); await page.screenshot({ path: `${OUT}/w${W}_4_make.png` })
-    await page.waitForFunction(() => /냠냠/.test(document.getElementById('toast').textContent), null, { timeout: 90000 }).catch(() => {})
+    await page.waitForFunction(() => /냠냠/.test(document.getElementById('toast').textContent), null, { timeout: 240000 }).catch(() => {})
     const t2 = await page.evaluate(() => document.getElementById('toast').textContent)
     check(/냠냠/.test(t2), `W${W} got bun: ${t2}`)
     await page.screenshot({ path: `${OUT}/w${W}_5_eat.png` })

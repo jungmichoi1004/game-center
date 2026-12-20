@@ -251,7 +251,7 @@ export class AraShop {
       if (o.step === 0) { this.say(sh, o.food === 'rice' ? '연잎밥 하나요~!' : o.food === 'both' ? '찐빵·연잎밥 하나씩이요~!' : '찐빵 하나요~!', 2.6); sh.to = this.st.counter; sh.wait = 2; dh.to = this.st.steam; dh.wait = 2.6; (dh as Staff & { carry?: number }).carry = 2; this.say(dh, '찜기 번쩍! 영차~', 2.4); bm.to = this.st.steamFront; bm.wait = 2.2; o.step = 1 }
       else if (o.step === 1 && t > 2.6) { this.burst(); this.say(bm, '따끈따끈 나왔어요!', 2.4); o.step = 2 }
       else if (o.step === 2 && t > 4.0) { (bm as Staff & { carry?: number }).carry = 2; bm.to = by(bm); bm.wait = 99; o.step = 3 }
-      else if (o.step === 3 && (Math.hypot(bm.X - P.x, bm.Z - P.z) < 1.8 || t > 11)) {
+      else if (o.step === 3 && (Math.hypot(bm.X - P.x, bm.Z - P.z) < 1.8 || t > 8)) {
         (bm as Staff & { carry?: number }).carry = 3; this.say(bm, '맛있게 드세요!', 2.6)
         this.say(sh, '또 오세요~!', 2.6); this.say(dh, '하하, 많이 드세요!', 2.6)
         this.showFood(P, o.food)
@@ -268,7 +268,7 @@ export class AraShop {
     for (const s of this.staff) {
       const S = s as Staff & { carry?: number }
       if (s.to) {
-        const dx = s.to.X - s.X, dz = s.to.Z - s.Z, L = Math.hypot(dx, dz), v = s.speed * rush * dt
+        const dx = s.to.X - s.X, dz = s.to.Z - s.Z, L = Math.hypot(dx, dz), v = s.speed * rush * dt * (o && o.step === 3 && s === bm ? 1.5 : 1)
         if (L > 0.08) {
           const k = Math.min(1, v / L); s.X += dx * k; s.Z += dz * k
           const sr = dx * camRight.X + dz * camRight.Z; if (Math.abs(sr) > 0.05) s.flip = sr < 0
