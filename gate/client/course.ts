@@ -474,6 +474,7 @@ export function landScatter(c: Course, L: Land) {
     if (Math.abs(l.x) < 24 && l.d > -45 && l.d < GATE_D + 90) continue          // 큰길 둘레는 원래 배치가 있다
     if (l.d > RIVER.d0 - 3 && l.d < RIVER.d1 + 3 && Math.abs(l.x) < RIVER.half + 1) continue
     if (inPond(X, Z) || bldAt(X, Z, 3)) continue
+    if (L.ara && Math.hypot(X - L.ara.X, Z - L.ara.Z) < L.ara.r + 2) continue   // v49 찐빵집 마당(탁자·평상 자리)
     const pd = landPathDist(X, Z)
     if (pd < 1.6) continue
     let poi: Poi | null = null, pq = Infinity
@@ -514,6 +515,7 @@ export function landScatter(c: Course, L: Land) {
       if (Math.abs(l.x) < 7 && l.d > -45 && l.d < GATE_D + 90) continue
       if (inPond(X, Z) || bldAt(X, Z, 1.5) || landPathDist(X, Z) < p.w * 0.1 + 0.2) continue
       if (L.pois.some(q => Math.hypot(X - q.X, Z - q.Z) < q.r * 0.6)) continue
+      if (L.ara && Math.hypot(X - L.ara.X, Z - L.ara.Z) < L.ara.r) continue
       const y = groundAt(X, Z)
       if (R() < 0.05) { const u = atlas.props2.rocks3, hh = r(0.35, 0.6); c.land.push({ x: X, z: Z, y, w: hh * u[4], h: hh, uv: u, lod: R() * 0.8, tint: r(0.88, 1.02), r: 'big', li: 100 + palette(regionAt(X, Z), 16, 2, 1)[0] }); continue }
       const kk = EDGE[Math.floor(R() * EDGE.length)], u = atlas.smalls[kk], [lo, hi] = SMALL_H[kk], hh = r(lo, hi) * 0.85

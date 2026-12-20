@@ -1046,3 +1046,8 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 #minimap { backdrop-filter:blur(2.5px); -webkit-backdrop-filter:blur(2.5px); }
 /* v47.10 자동 달리기(자동 걷기 단추 두 번째): 주황빛 */
 #btn-auto.on.run { border-color:rgba(255,190,120,.98); background:radial-gradient(circle at 50% 35%, rgba(255,214,170,.98), rgba(226,120,52,.98)); color:#3a1606; }
+
+/* v49 아라연잎찐빵 주문 고르기: 화면을 가리지 않게 가운데 아래 작은 단추 넷 */
+#ara-ask { position:absolute; left:50%; top:58%; transform:translateX(-50%); z-index:41; display:flex; flex-wrap:wrap; justify-content:center; gap:8px; width:min(92vw, 420px); }
+#ara-ask button { min-height:44px; padding:8px 14px; border-radius:22px; border:2px solid #b07a46; background:rgba(255,248,234,.94); color:#4a2a12; font-size:16px; font-weight:700; box-shadow:0 4px 12px rgba(40,25,10,.25); }
+#ara-ask button:active { transform:scale(.95); background:#fbe3c0; }

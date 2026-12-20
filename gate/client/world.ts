@@ -20,6 +20,7 @@ import { buildHanok, Mesher, meshOf } from './hanok'
 import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
 import { Treasures } from './treasure'
 import { Npcs } from './npc'
+import { AraShop } from './ara'
 import { regionAt, palette, fix } from './variety'
 import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps, loadCaveRock, loadSurf, loadFacade, loadTrees } from './worldart'
 import { Guide } from './guide'
@@ -182,6 +183,12 @@ function landMaskCanvas(L: Land) {
     gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)')
     g.fillStyle = gr; g.beginPath(); g.arc(px(p.X), pz(p.Z), rr, 0, Math.PI * 2); g.fill()
   }
+  // v49 찐빵집 넓은 마당(다져진 흙 마당)
+  if (L.ara) {
+    const A = L.ara, rr = A.r * m, gr = g.createRadialGradient(px(A.X), pz(A.Z), rr * 0.75, px(A.X), pz(A.Z), rr)
+    gr.addColorStop(0, 'rgba(255,255,255,0.92)'); gr.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = gr; g.beginPath(); g.arc(px(A.X), pz(A.Z), rr, 0, Math.PI * 2); g.fill()
+  }
   // v47.14 혜화 님 「길이 정말 길처럼 보이지 않는다」: 세 겹(바깥 흙 테두리 .3 · 길 폭 .72 · 가운데 닳은 곳 1)으로 그려
   //   셰이더가 길 가장자리를 또렷하게 자르고, 테두리 풀을 어둡게, 가운데를 밝게(많이 밟힌 곳) 칠한다
   for (const pass of [0, 1, 2]) for (const p of L.paths) {
@@ -200,6 +207,7 @@ function landMaskCanvas(L: Land) {
   }
   h.fillStyle = '#000'
   for (const p of L.pois) { const rr = p.r * 0.9 * m; h.beginPath(); h.arc(px(p.X), pz(p.Z), rr, 0, Math.PI * 2); h.fill() }
+  if (L.ara) { h.beginPath(); h.arc(px(L.ara.X), pz(L.ara.Z), L.ara.r * 0.95 * m, 0, Math.PI * 2); h.fill() }
   const A = g.getImageData(0, 0, W, W), B = h.getImageData(0, 0, W, W)
   // v47.14 종류 경계의 흐린(안티에일리어싱) 칸은 이웃의 바른 값으로(중간 값이면 엉뚱한 바닥이 줄로 비친다)
   const ok = (v: number) => v === 0 || v === 85 || v === 170 || v === 255, D = B.data
@@ -834,6 +842,9 @@ export class World {
     }
     this.treasures = new Treasures(this.scene, mkTex(img.treasure), this.land, PATH_N, groundAt)
     this.npcs = new Npcs(this.scene, mkTex(img.lost), this.land, PATH_N, groundAt)
+    // v49 아라연잎찐빵 함안본점(큰길에서 가장 먼 깊은 마당)
+    this.ara = this.land.ara ? new AraShop(this.scene, this.land, groundAt, mkTex(radial(64, [[0, 'rgba(255,255,255,.95)'], [0.45, 'rgba(255,255,255,.55)'], [1, 'rgba(255,255,255,0)']]))) : null
+    if (this.ara) for (const b of this.ara.blocks) addTrunk(b.X, b.Z, b.r)
     // v41 함께 여는 돌문: 세계마다 동굴 하나는 큰 돌로 막혀 있다(두 사람 이상 함께 합장하면 열림)
     this.seal = this.land.blds.find(b => b.kind === 'cave') ?? null
     this.sealOpen = !this.seal || localStorage.getItem(`gow.seal.${PATH_N}`) === '1'
@@ -1166,6 +1177,7 @@ export class World {
   room: Room | null = null
   treasures!: Treasures
   npcs!: Npcs
+  ara: AraShop | null = null
   /** 넓은 땅에서 지금 있는 곳 이름 */
   landPlace = ''
   onLandPlace: ((name: string) => void) | null = null
@@ -1590,6 +1602,7 @@ export class World {
     this.player.update(dt, ride ? 0 : Math.min(2.2, this.speed) * mul * wet, this.airborne)
     this.treasures?.update(dt, this.time, this.player.group.position, this.room?.b ?? null)
     this.npcs?.update(this.time, this.player.group.position, this.room?.b ?? null)
+    if (this.ara) { const e = this.camera.matrixWorld.elements; this.ara.update(dt, this.time, this.player.group.position, !!this.room, { X: e[0], Z: e[2] }) }
     this.rides.update(dt, this.time, this.d, this.x, this.player.group, this.player.group.rotation.y)
     this.places.update(this.time, this.d, this.x, this.yaw, sideLimit(this.d), this.stage)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
@@ -1738,6 +1751,8 @@ export class World {
       const P = this.player.group.position
       let best = '', bd = Infinity
       for (const p of this.land.pois) { const q = Math.hypot(P.x - p.X, P.z - p.Z) - p.r; if (q < 14 && q < bd) { bd = q; best = p.name } }
+      const A = this.land.ara
+      if (A && Math.hypot(P.x - A.X, P.z - A.Z) < A.r + 6) best = A.name
       const nm = best || '들판'
       if (nm !== this.landPlace) { this.landPlace = nm; this.onLandPlace?.(nm) }
     }

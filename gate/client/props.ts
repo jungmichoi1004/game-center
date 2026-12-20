@@ -29,6 +29,7 @@ export function propSpots(L: Land): PropSpot[] {
   const out: PropSpot[] = []
   const ok = (X: number, Z: number, pad = 1.5) => {
     if (inPond(X, Z) || bldAt(X, Z, 0.9)) return false
+    if (L.ara && Math.hypot(X - L.ara.X, Z - L.ara.Z) < L.ara.r + 4) return false   // v49 찐빵집 마당은 따로 꾸민다
     if (landPathDist(X, Z) < pad) return false
     const l = locate(X, Z)
     if (Math.abs(l.x) < 5 && l.d > -45 && l.d < GATE_D + 90) return false        // 큰길 위·바로 옆은 비운다

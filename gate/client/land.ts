@@ -8,11 +8,15 @@ const STOP_D = 114, GATE_D = 133
 
 export type PoiKind = 'temple' | 'village' | 'pavilion' | 'hermit' | 'field' | 'pond' | 'market' | 'tower' | 'shrine' | 'grove'
 export interface Poi { id: number; kind: PoiKind; name: string; X: number; Z: number; r: number; d: number; x: number }
-export interface LandPath { pts: { X: number; Z: number }[]; w: number; kind: 'road' | 'trail' }
+export interface LandPath { pts: { X: number; Z: number }[]; w: number; kind: 'road' | 'trail'; hidden?: boolean }
 export type BldKind = 'hall' | 'house' | 'pavilion' | 'gatehouse' | 'tower' | 'stall' | 'pagoda' | 'cave'
 export interface Bld { kind: BldKind; X: number; Z: number; rot: number; w: number; dp: number; h: number; enter: boolean; name: string; poi: number; tiled?: boolean }
 export interface Pond { X: number; Z: number; r: number }
-export interface Land { n: number; pois: Poi[]; paths: LandPath[]; blds: Bld[]; ponds: Pond[]; x0: number; z0: number; size: number; amp: number }
+/** v49 아라연잎찐빵 함안본점: 큰길에서 가장 먼 쪽 깊은 곳의 넓은 마당(곳 목록에는 넣지 않는다 — 이정표·지도에 안 나와서 직접 찾아야 한다).
+ *  (ux, uz) = 마당 가운데에서 가게 쪽 방향, ent = 숨은 오솔길이 마당에 닿는 자리 */
+export interface Ara { X: number; Z: number; r: number; ux: number; uz: number; name: string; shop: Bld; ent: { X: number; Z: number } }
+export const ARA_NAME = '아라연잎찐빵 함안본점'
+export interface Land { n: number; pois: Poi[]; paths: LandPath[]; blds: Bld[]; ponds: Pond[]; x0: number; z0: number; size: number; amp: number; ara?: Ara }
 
 /** 세계마다 땅의 성격: 언덕 높이, 곳 이름들, 길 바닥 */
 interface Theme { amp: number; surface: 'dirt' | 'stone' | 'sand' | 'snow' | 'cave' | 'cloud'; names: [PoiKind, string][] }
@@ -154,13 +158,29 @@ export function buildLand(n: number): Land {
   }
   const ponds: Pond[] = pois.filter(p => p.kind === 'pond').map(p => ({ X: p.X, Z: p.Z, r: p.r * 0.75 }))
   if (n > 1) for (const b of blds) if (b.kind === 'house') b.tiled = true   // 2세계부터 초가 대신 그 세계 지붕
+  // v49 아라연잎찐빵(혜화 님 「메인길에서 멀리 떨어진 곳 · 힘들게 찾아가 보니 넓은 공간 · 테이블과 넓은 마당」):
+  //  다른 곳·길·건물과 떨어진 자리 중 큰길에서 가장 먼 곳. 따로 쓰는 난수라 다른 배치는 그대로다
+  const ara = placeAra(n, pois, paths, blds, ponds, inside, clearOf)
+  if (ara) {
+    blds.push(ara.shop)
+    // 숨은 오솔길 한 갈래: 가장 가까운 곳에서만(큰길로 바로 이어지지 않음, 이정표 없음)
+    const near = pois.filter(p => p.kind !== 'pond').sort((a, b) => Math.hypot(a.X - ara.ent.X, a.Z - ara.ent.Z) - Math.hypot(b.X - ara.ent.X, b.Z - ara.ent.Z))[0]
+    if (near) {
+      const a = { X: near.X, Z: near.Z }, b = ara.ent, L = Math.hypot(b.X - a.X, b.Z - a.Z), nseg = Math.max(3, Math.round(L / 9))
+      const nx = -(b.Z - a.Z) / L, nz = (b.X - a.X) / L, wig = Math.min(18, L * 0.16)
+      const pts = []
+      for (let i = 0; i <= nseg; i++) { const t = i / nseg, s2 = Math.sin(t * Math.PI) * Math.sin(t * Math.PI * 2.6 + n) * wig; pts.push({ X: a.X + (b.X - a.X) * t + nx * s2, Z: a.Z + (b.Z - a.Z) * t + nz * s2 }) }
+      pts.push({ X: ara.X, Z: ara.Z })
+      paths.push({ pts, w: 1.5, kind: 'trail', hidden: true })
+    }
+  }
   // v45 혜화 님 「길은 있는데 앞으로 못 가지는 길이 많다」: 곳과 곳을 잇는 길이 곳 가운데 건물 벽·연못을 그대로 지나가
   //   보이는 길 끝이 벽·물에 막혔다(길 걸음의 약 13%) → 건물·연못을 비켜 돌아가게 하고, 들어가는 건물이면 문 앞에서 끝낸다
   const tR = performance.now()
   for (let i = 0; i < paths.length; i++) paths[i] = routeAround(paths[i], blds, ponds)
   for (let i = paths.length - 1; i >= 0; i--) if (paths[i].pts.length < 2) paths.splice(i, 1)
   ;(globalThis as { __routeMs?: number }).__routeMs = performance.now() - tR
-  LAND = { n, pois, paths, blds, ponds, x0, z0, size, amp: T.amp }
+  LAND = { n, pois, paths, blds, ponds, x0, z0, size, amp: T.amp, ara: ara ?? undefined }
   buildBase()
   return LAND
 }
@@ -239,6 +259,8 @@ export function landRel(X: number, Z: number) {
     const q = Math.hypot(X - p.X, Z - p.Z)
     if (q < p.r + 12) h *= sstep(p.r * 0.85, p.r + 12, q)
   }
+  const A = LAND.ara
+  if (A) { const q = Math.hypot(X - A.X, Z - A.Z); if (q < A.r + 14) h *= sstep(A.r, A.r + 14, q) }
   // 건물(동굴 포함) 둘레도 평평하게: 문 앞에서 비탈에 막히지 않게
   for (const b of LAND.blds) {
     const R = Math.max(b.w, b.dp) / 2 + 2, q = Math.hypot(X - b.X, Z - b.Z)
@@ -442,4 +464,31 @@ function astar(a: P2, b: P2, hit: (p: P2) => unknown): P2[] | null {
   for (let k = G; k >= 0; k = from[k]) { way.push(P(k)); if (k === S) break }
   way.reverse(); way[0] = a; way[way.length - 1] = b
   return way
+}
+
+/** v49 아라연잎찐빵 자리 고르기 */
+function placeAra(n: number, pois: Poi[], paths: LandPath[], blds: Bld[], ponds: Pond[], inside: (X: number, Z: number, m?: number) => boolean, clearOf: (X: number, Z: number, rad: number) => boolean): Ara | null {
+  const R = mulberry(77000 + n * 313), rad = 21
+  let best: { X: number; Z: number; s: number } | null = null
+  for (let tries = 0; tries < 900; tries++) {
+    const d = -10 + R() * (STOP_D - 4), x = (R() < 0.5 ? -1 : 1) * (110 + R() * 140)
+    const p = toWorld(d, x)
+    if (!inside(p.X, p.Z, rad + 12) || !clearOf(p.X, p.Z, rad)) continue
+    if (pois.some(q => Math.hypot(q.X - p.X, q.Z - p.Z) < q.r + rad + 16)) continue
+    if (blds.some(b => Math.hypot(b.X - p.X, b.Z - p.Z) < Math.max(b.w, b.dp) / 2 + rad + 8)) continue
+    if (ponds.some(q => Math.hypot(q.X - p.X, q.Z - p.Z) < q.r + rad + 6)) continue
+    let pd = Infinity
+    for (const pa of paths) for (let i = 0; i < pa.pts.length - 1; i++) pd = Math.min(pd, segDist(p.X, p.Z, pa.pts[i], pa.pts[i + 1]))
+    if (pd < rad + 6) continue
+    const l = locate(p.X, p.Z), sc = Math.abs(l.x) + Math.min(pd, 60) * 0.5
+    if (!best || sc > best.s) best = { X: p.X, Z: p.Z, s: sc }
+  }
+  if (!best) return null
+  // 가게는 큰길에서 먼 쪽(마당 안쪽), 문은 마당 쪽. 오솔길은 큰길 쪽(가까운 곳 쪽)에서 들어온다
+  const near = pois.filter(p => p.kind !== 'pond').sort((a, b) => Math.hypot(a.X - best!.X, a.Z - best!.Z) - Math.hypot(b.X - best!.X, b.Z - best!.Z))[0]
+  let ux = 0, uz = 1
+  if (near) { const dx = best.X - near.X, dz = best.Z - near.Z, L = Math.hypot(dx, dz) || 1; ux = dx / L; uz = dz / L }
+  const sx = best.X + ux * 12, sz = best.Z + uz * 12
+  const shop: Bld = { kind: 'house', X: sx, Z: sz, rot: Math.atan2(ux, -uz), w: 13, dp: 7, h: 5.6, enter: false, name: ARA_NAME, poi: -1, tiled: true }
+  return { X: best.X, Z: best.Z, r: rad, ux, uz, name: ARA_NAME, shop, ent: { X: best.X - ux * (rad - 1), Z: best.Z - uz * (rad - 1) } }
 }

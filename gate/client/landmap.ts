@@ -9,6 +9,8 @@ export interface MapInput {
   people: { name: string; d: number; x: number; bond: boolean }[]; roadD: [number, number]
   /** v45 다녀온 길 [X,Z,X,Z…] · 길 안내 중인 길 · 목적지 */
   trail?: number[]; route?: { X: number; Z: number }[]; dest?: { X: number; Z: number; name: string } | null
+  /** v49 아라연잎찐빵을 찾았나(찾기 전에는 숨은 오솔길·가게가 지도에 없다) */
+  ara?: boolean
 }
 let view = { cx: 0, cz: 0, k: 1, Wp: 1, Hp: 1 }
 /** v45 지도 위 한 점(px) → 땅 좌표 */
@@ -52,6 +54,7 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
   // 오솔길
   g.lineCap = 'round'; g.lineJoin = 'round'
   for (const pa of L.paths) {
+    if (pa.hidden && !m.ara) continue
     g.strokeStyle = pa.kind === 'road' ? '#b58d5c' : '#a98257'; g.lineWidth = Math.max(1.2, pa.w * k)
     g.beginPath(); pa.pts.forEach((q, i) => { const [x, y] = P(q.X, q.Z); if (i) g.lineTo(x, y); else g.moveTo(x, y) }); g.stroke()
   }
@@ -101,6 +104,13 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
     const [x, y] = P(p.X, p.Z); if (x < -40 || y < -10 || x > Wp + 40 || y > Hp + 10) continue
     g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeText(p.name, x, y - Math.max(6, p.r * k) - 4)
     g.fillStyle = '#3d2c1c'; g.fillText(p.name, x, y - Math.max(6, p.r * k) - 4)
+  }
+  if (L.ara && m.ara) {
+    const [x, y] = P(L.ara.X, L.ara.Z)
+    g.fillStyle = '#f3e2c0'; g.beginPath(); g.arc(x, y, Math.max(4, L.ara.r * k), 0, 7); g.fill()
+    g.font = '600 13px sans-serif'; g.fillText('🥟', x, y + 4)
+    g.font = `700 ${near ? 12 : 10}px sans-serif`; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(L.ara.name, x, y - Math.max(8, L.ara.r * k) - 4)
+    g.fillStyle = '#7a2e12'; g.fillText(L.ara.name, x, y - Math.max(8, L.ara.r * k) - 4)
   }
   if (near) for (const b of L.blds) if (b.enter && b.name) {
     const [x, y] = P(b.X, b.Z); g.font = '500 10px sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.8)'; g.strokeText(b.name, x, y + 9); g.fillStyle = '#5a3020'; g.fillText(b.name, x, y + 9)

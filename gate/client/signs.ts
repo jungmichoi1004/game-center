@@ -52,7 +52,7 @@ export function findSigns(L: Land, roadD: [number, number]): Sign[] {
     return best
   }
   const lines: Line[] = [mkLine(road, '큰길 들머리', '큰 문', true)]
-  for (const pa of L.paths) if (pa.pts.length > 1) lines.push(mkLine(pa.pts, nameAt(pa.pts[0]), nameAt(pa.pts[pa.pts.length - 1])))
+  for (const pa of L.paths) if (pa.pts.length > 1 && !pa.hidden) lines.push(mkLine(pa.pts, nameAt(pa.pts[0]), nameAt(pa.pts[pa.pts.length - 1])))
   // 갈림 후보: 오솔길 끝 + 길끼리 엇갈리는 곳
   const cand: P[] = []
   for (const l of lines) if (!l.road) cand.push(l.pts[0], l.pts[l.pts.length - 1])

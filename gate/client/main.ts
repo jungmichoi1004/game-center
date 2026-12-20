@@ -1,5 +1,6 @@
 // 불사의 문 v5 — 타이틀 → 알아차림의 숲 1구간(약 114m, 6구역) → 일주문 문지기의 물음
 import { loadAll, loadTerrain, type Loaded } from './assets'
+import { ARA_CREDIT, type AraFood } from './ara'
 import { setPath, PATH_N, groundAt as _g, locate as _l, heightAt as _h, frame as _f, toWorld } from './track'
 import { PATHS } from './paths'
 import { Sound, type Channel } from './audio'
@@ -177,6 +178,11 @@ function showFind(title: string, text: string) {
   $('find').classList.remove('hide'); void voice.say(text.replace(/ · 크레딧 \+\d+/, ''), false, 'n')
 }
 $('btn-find-close').addEventListener('click', () => $('find').classList.add('hide'))
+// v49 아라연잎찐빵 주문 단추(누른 손가락이 땅 누르기·조이스틱으로 넘어가지 않게)
+for (const b of Array.from($('ara-ask').querySelectorAll('button'))) {
+  for (const ev of ['pointerdown', 'touchstart'] as const) b.addEventListener(ev, e => e.stopPropagation(), { passive: true })
+  b.addEventListener('click', e => { e.stopPropagation(); world?.ara?.choose(((b as HTMLElement).dataset.f || null) as AraFood | null) })
+}
 const RAY_MUL: Record<Tod, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0 }
 setInterval(() => { const k = skyLabel(worldN); if (k !== skyKey) { skyKey = k; syncSky(); $('title-world').textContent = `제${worldN}세계 · ${WORLDS[worldN - 1].name} · ${k}` } }, 60000)
 const enterLine = () => { const w = WORLDS[worldN - 1]; return `${w.name}${josa(w.name, '로', '으로')} 들어갑니다` }
@@ -306,6 +312,14 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   // v41 마을 사람의 말·부탁·선물
   world.npcs.onSay = (who, text) => { toast(`${who}: ${text}`, 4200); toastHold = performance.now() + 4200 }
   world.npcs.onReward = (c, text) => { sound?.chime(); if (!race.on) addCredit(c); toast(text, 4000) }
+  // v49 아라연잎찐빵 함안본점
+  $('ara-ask').classList.add('hide')
+  if (world.ara) {
+    const A = world.ara
+    A.onFound = () => { sound?.chime(); if (!race.on) addCredit(ARA_CREDIT); toast(`숨은 가게 「${A.A.name}」를 찾았어요! 먼 길 오셨네요 · 크레딧 +${ARA_CREDIT}`, 4600); toastHold = performance.now() + 4600 }
+    A.onAsk = on => $('ara-ask').classList.toggle('hide', !on)
+    A.onSay = text => { sound?.chime(); toast(text, 3200) }
+  }
   world.onLandPlace = name => { $('place').textContent = name; $('dist').textContent = '' }
   world.onSealed = () => toast(`「${world!.seal?.name}」 입구가 큰 돌로 막혀 있어요 · 친구와 함께 문 앞에서 합장하면 열려요`, 4000)
   // v41 보물찾기
@@ -1135,7 +1149,7 @@ function landMapNow() {
   if (!world) return
   const e = world.camera.matrixWorld.elements, P = world.player.group.position
   const me = world.room ? { X: world.room.b.X, Z: world.room.b.Z } : { X: P.x, Z: P.z }
-  drawLandMap($('lm-cv') as HTMLCanvasElement, { land: world.land, tr: world.treasures, marks: world.npcs.marks(), me: { ...me, H: Math.atan2(-e[8], e[10]) }, inRoom: world.room?.b.name ?? null, people: together?.mapPeople() ?? [], roadD: [-8, 140], trail: trailW === worldN ? trail : [], route: world.nav?.on ? world.nav.route : undefined, dest: world.nav?.on ? navDest : null })
+  drawLandMap($('lm-cv') as HTMLCanvasElement, { land: world.land, tr: world.treasures, marks: world.npcs.marks(), me: { ...me, H: Math.atan2(-e[8], e[10]) }, inRoom: world.room?.b.name ?? null, people: together?.mapPeople() ?? [], ara: !!world.ara?.found, roadD: [-8, 140], trail: trailW === worldN ? trail : [], route: world.nav?.on ? world.nav.route : undefined, dest: world.nav?.on ? navDest : null })
   const T = world.treasures
   $('lm-info').textContent = `보물 ${T.count}/${T.total} · 지도 조각 ${T.maps}/3${T.goldOpen ? ` · ★ 황금 보물상자: ${T.gold?.where}` : ''} · 노란 줄이 있는 건물과 회색 바위(동굴)는 들어갈 수 있어요`
 }
@@ -1155,6 +1169,7 @@ function mapDests(): Dest[] {
     const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), lz = b.dp / 2 + 1.6
     out.push({ X: b.X + lz * sn, Z: b.Z + lz * c, name: b.name, ic: b.kind === 'cave' ? '🪨' : '🏯', t: b.kind === 'cave' ? 'cave' : 'bld' })
   }
+  if (world.ara?.found && L.ara) out.push({ X: L.ara.ent.X, Z: L.ara.ent.Z, name: L.ara.name, ic: '🥟', t: 'place' })
   for (const m of world.npcs.marks()) out.push({ X: m.X, Z: m.Z, name: m.t === '?' ? '찾아 달라는 물건' : m.t === '♪' ? '특별한 손님' : '부탁하는 사람', ic: m.t === '?' ? '🔎' : m.t === '♪' ? '🎵' : '❗', t: 'mark' })
   const T = world.treasures, gd = T.gold
   if (T.goldOpen && gd && !gd.found && !gd.room) out.push({ X: gd.X, Z: gd.Z, name: '황금 보물상자', ic: '🌟', t: 'mark' })
