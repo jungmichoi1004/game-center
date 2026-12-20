@@ -1114,6 +1114,8 @@ export class World {
   // 길 밖에서는 실제 좌표가 기준(길 좌표로 되돌리면 굽은 길 안쪽에서 어긋남). d·x 가 그대로일 때만 쓴다
   private rp: { X: number; Z: number; d: number; x: number } | null = null
   camH = 0
+  /** v47.10 화살표 따라 저절로 걷는 중: 화면 방향을 천천히 따라간다(몸이 조금씩 고쳐 돌 때마다 화면이 흔들렸다) */
+  followCam = false
   // v41 큰 건물 안
   room: Room | null = null
   treasures!: Treasures
@@ -1589,7 +1591,7 @@ export class World {
     } else {
       // v41 길 밖(넓은 땅)에서는 실제 좌표로 수행자 뒤를 따른다(길 좌표는 멀리서 휘어 보이므로)
       const H = pw.f.th + this.yaw
-      const dh = Math.atan2(Math.sin(H - this.camH), Math.cos(H - this.camH)); this.camH += dh * Math.min(1, dt * 6)   // v46.4 좌우로 쏠린 아바타가 빨리 가운데로
+      const dh = Math.atan2(Math.sin(H - this.camH), Math.cos(H - this.camH)); this.camH += dh * Math.min(1, dt * (this.followCam ? 2.2 : 6))   // v46.4 좌우로 쏠린 아바타가 빨리 가운데로 · v47.10 화살표 따라 저절로 걸을 때는 천천히(화면 흔들림)
       if (off > 0.001) {
         const sH = Math.sin(this.camH), cH = Math.cos(this.camH)
         let bkF = back   // 카메라가 건물 벽 안으로 들어가면 수행자 쪽으로 당긴다

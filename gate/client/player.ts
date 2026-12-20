@@ -55,6 +55,8 @@ export class Player {
   setFront(img: HTMLImageElement, cfg: Cfg, aniso = 1) { if (!this.clips.hapf) this.addClip('hapf', img, cfg, aniso) }
   /** 키(m) — 머리 위 말풍선 자리 */
   get h() { return this.height }
+  /** v47.10 앉았다 일어서는 중(이때 몸을 돌리거나 걸으면 앉은 그림째 빙글 돌아 화면이 흔들렸다) */
+  get standingUp() { return this.cur === 'sit' && this.sitDir < 0 }
   get hasFront() { return !!this.clips.hapf }
   /** v46.6 대화할 때 서서 이쪽(카메라)을 보는 앞모습: 합장(앞) 그림의 첫 장면으로 멈춰 선다 */
   private standF = false

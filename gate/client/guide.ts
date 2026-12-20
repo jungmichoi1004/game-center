@@ -181,7 +181,7 @@ export class Guide {
     if (way.length > 2) way.splice(1, 1)
    ; if (E === G && this.h.canStand(b.X, b.Z)) way.push({ ...b })   // 건물 안 등 막힌 곳이면 가장 가까운 열린 칸까지
     // 부드럽게(두 번)
-    for (let r = 0; r < 2; r++) for (let i = 1; i < way.length - 1; i++) way[i] = { X: (way[i - 1].X + way[i].X * 2 + way[i + 1].X) / 4, Z: (way[i - 1].Z + way[i].Z * 2 + way[i + 1].Z) / 4 }
+    for (let r = 0; r < 4; r++) for (let i = 1; i < way.length - 1; i++) way[i] = { X: (way[i - 1].X + way[i].X * 2 + way[i + 1].X) / 4, Z: (way[i - 1].Z + way[i].Z * 2 + way[i + 1].Z) / 4 }
     return way
   }
 

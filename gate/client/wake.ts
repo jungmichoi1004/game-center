@@ -23,6 +23,10 @@ function videoOn() {
     //   → 화면 맨 위 구석에 4px, 거의 투명하게. 소리 없는 소리 줄도 넣은 10초 영상(NoSleep 방식)
     video.style.cssText = 'position:fixed;right:0;bottom:0;width:4px;height:4px;opacity:0.02;pointer-events:none;z-index:2147483000'
     video.src = url
+    // v47.10 혜화 님 「화면이 어두워지며 꺼진다」(다시): 소리·말소리·다른 영상이 이 영상을 멈추면 30초 뒤에야 다시 틀어서 그 사이 화면이 꺼졌다
+    //  → 멈추는 즉시 다시 틀고, NoSleep 방식대로 재생 위치를 계속 움직여 「재생 중」으로 남게 한다
+    video.addEventListener('pause', () => { if (want && !document.hidden) setTimeout(() => { if (want && video?.paused) void video.play().catch(() => {}) }, 250) })
+    video.addEventListener('timeupdate', () => { if (video && video.currentTime > 0.5) video.currentTime = Math.random() * 0.4 })
     document.body.appendChild(video)
   }
   void video.play().catch(() => {})
@@ -47,6 +51,7 @@ export function letSleep() {
 export const awake = () => want && (!!(lock && !lock.released) || !!(video && !video.paused))
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void apply() })
 // 아이폰은 화면을 다시 만질 때에만 영상 재생이 허용되기도 한다
+addEventListener('touchend', () => { if (want && (!lock || lock.released || !video || video.paused)) void apply() }, { passive: true })
 addEventListener('pointerdown', () => { if (want && (!lock || lock.released || !video || video.paused)) void apply() }, { passive: true })
 // v45.3 30초마다 확인(목소리·소리 재생이 영상을 멈추게 하는 경우 등)
-setInterval(() => { if (want && !document.hidden && (!lock || lock.released || !video || video.paused)) void apply() }, 30e3)
+setInterval(() => { if (want && !document.hidden && (!lock || lock.released || !video || video.paused)) void apply() }, 5e3)   // v47.10 30초 → 5초(아이폰 자동 잠금은 최소 30초)

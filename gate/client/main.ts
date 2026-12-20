@@ -526,7 +526,7 @@ const JOY_ZONE_X = 0.5, JOY_ZONE_Y = 0.4, JOY_GRAB = 72
 const TURN_DEAD = 24, ALIGN_MAX = 0.35, ALIGN_RATE = 1.6
 type Touch = { id: number; ox: number; oy: number; sx: number; sy: number; t: number; moved: number; f: number; kx: number; ky: number; spun?: number; goal?: number | null; base?: number }
 let joy: Touch | null = null, look: Touch | null = null
-let autoWalk = false
+let autoWalk = false, autoRun = false
 const deadTurn = (kx: number) => Math.sign(kx) * Math.max(0, Math.abs(kx) - TURN_DEAD)
 let hintTimer = 0
 const canDrive = () => !!world && !race.locked && !learn.busy && !social.busy && !coop.busy && gate.phase === 'idle' && document.body.dataset.gate !== 'finish' && world.autoTo < 0 && !world.arrived
@@ -536,11 +536,13 @@ function showHint(ms = 7000) {
 }
 function hideHint() { clearTimeout(hintTimer); $('hint').classList.remove('show') }
 let follow = { X: 0, Z: 0, t: 0 }
-function setAuto(on: boolean) {
+function setAuto(on: boolean, run = false) {
   const was = autoWalk
-  autoWalk = on
-  const b = $('btn-auto'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on))
-  b.querySelector('span')!.textContent = on ? '멈추기' : '자동 걷기'
+  autoWalk = on; autoRun = on && run
+  const b = $('btn-auto'); b.classList.toggle('on', on); b.classList.toggle('run', autoRun); b.setAttribute('aria-pressed', String(on))
+  // v47.10 혜화 님: 한 번 누르면 자동 걷기 → 한 번 더 누르면 달리기 → 한 번 더 누르면 끄기(단추 글씨는 지금 하는 것)
+  b.querySelector('span')!.textContent = !on ? '자동 걷기' : autoRun ? '달리는 중' : '걷는 중'
+  if (world && on && !autoRun) world.running = false
   if (!on && world && !joy) { if (was) world.stopGoal(); world.walking = false; world.running = false }   // 화살표 따라 걷던 목표만 지운다(톡 해서 걸어가는 목표는 그대로)
   if (on && world?.nav?.on) { follow = { X: 0, Z: 0, t: performance.now() }; toast('🧭 화살표를 따라 저절로 걸어가요 · 조이스틱을 쓰면 잠깐 직접 걸어요', 2600) }
 }
@@ -653,23 +655,32 @@ function setWalkUi() {
 }
 $('btn-jump').addEventListener('pointerdown', e => { e.preventDefault(); tryJump(); hideHint() })
 $('btn-auto').addEventListener('pointerdown', () => world?.stopGoal())
-$('btn-auto').addEventListener('click', () => { setAuto(!autoWalk); hideHint() })
+$('btn-auto').addEventListener('click', () => {
+  if (!autoWalk) { setAuto(true); toast('🚶 자동 걷기 · 한 번 더 누르면 달려요', 1800) }
+  else if (!autoRun) { setAuto(true, true); toast('🏃 자동 달리기 · 한 번 더 누르면 멈춰요', 1800) }
+  else setAuto(false)
+  hideHint()
+})
 /** v42 조이스틱·자동 걷기 → 걷기·달리기·몸 돌리기(매 장면) */
 let treeBowAt = 0, detour: { X: number; Z: number; until: number } | null = null
 function padDrive(dt: number) {
   if (!world) return
-  const ok = canDrive()
+  const ok = canDrive() && !world.player.standingUp
   world.setLift(gate.phase !== 'idle' || learn.busy)
   document.body.classList.toggle('moving', !!world.walking)
   // v47.2 혜화 님 「목적지를 정하고 자동 걷기를 하면 화살표를 따라 목적지까지」: 길 안내 중 자동 걷기 = 화살표 길을 따라 저절로 걷는다
+  world.followCam = false
   if (autoWalk && ok && !joy && !look && world.nav?.on && !world.nav.near && world.stage === 1 && !world.room) {
-    let a = world.nav.ahead(2.5)
+    world.followCam = true
+    // v47.10 혜화 님 「자동 걷기 중 화면이 흔들리고, 화살표를 따라가다 딴 데로 갔다 돌아오기를 반복」: 2.5m 앞 점을 쫓으면 길이 조금만 꺾여도 몸이 홱 돌았다 → 4m 앞
+    let a = world.nav.ahead(4)
     // v47.8 화살표 길이 나무 밑동·바위·소품에 걸리면(2m 칸 길 찾기가 칸 모서리 장애물을 못 봄) 1초 안에 옆으로 비켜 돌아간다
     if (a && detour && performance.now() < detour.until) a = { X: detour.X, Z: detour.Z }
     else detour = null
     if (a) {
       const g = world.goal
-      if (!g || Math.hypot(g.X - a.X, g.Z - a.Z) > 0.4) world.goTo(a.X, a.Z)
+      if (!g || Math.hypot(g.X - a.X, g.Z - a.Z) > 0.4) world.goTo(a.X, a.Z, autoRun)
+      if (world.goal) world.goal.run = autoRun
       if (world.goal) { world.goal.stuck = 0; world.driveGoal(dt) }
       // v47.8 화살표 길 위 낮은 장애물(바윗돌·통나무)은 저절로 뛰어넘는다 · 큰 나무는 합장하면 열린다
       { const o = world.walking ? world.obAhead() : null
@@ -677,10 +688,11 @@ function padDrive(dt: number) {
         // 길을 막은 큰 나무 앞: 저절로 걷기 중이면 대신 합장해서 길을 연다(합장 단추와 같은 동작)
         if (o && o.kind === 'bigtree' && performance.now() - treeBowAt > 6000 && !$('btn-hapjang').hasAttribute('disabled')) { treeBowAt = performance.now(); $('btn-hapjang').click() } }
       const p = world.pos()
-      if (Math.hypot(p.X - follow.X, p.Z - follow.Z) > 0.6) follow = { X: p.X, Z: p.Z, t: performance.now() }
+      // 막힘은 걸으려는데 못 나갈 때만 잰다(몸을 돌리느라 잠깐 서 있는 동안 옆으로 비켜 가기·길 다시 찾기가 끼어들어 딴 데로 갔다 돌아왔다)
+      if (Math.hypot(p.X - follow.X, p.Z - follow.Z) > 0.6 || !world.walking) follow = { X: p.X, Z: p.Z, t: performance.now() }
       else if (performance.now() - follow.t > 2200) { follow.t = performance.now(); world.nav.reroute() }   // 막히면 지금 자리에서 길을 다시 찾는다
       else if (!detour && performance.now() - follow.t > 900) {
-        const want = world.nav.ahead(2.5)
+        const want = world.nav.ahead(4)
         if (want) {
           const dx = want.X - p.X, dz = want.Z - p.Z, L = Math.hypot(dx, dz) || 1
           for (const off of [0.6, -0.6, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2]) {
@@ -718,7 +730,7 @@ function padDrive(dt: number) {
       world.yaw += dy; world.steered = true
     } else straight = true
     const st = $('stick'); st.classList.toggle('walk', world.walking && !world.running); st.classList.toggle('run', world.running)
-  } else if (autoWalk) { world.walking = ok; world.running = false }
+  } else if (autoWalk) { world.walking = ok; world.running = ok && autoRun }
   // v25 곧게 걷기 도움: 조금 틀어진 몸을 길 방향으로 되돌린다
   if (ok && world.walking && straight && (joy || autoWalk) && !(look && look.f !== 0) && Math.abs(world.yaw) < ALIGN_MAX) world.yaw -= world.yaw * Math.min(1, dt * ALIGN_RATE)
 }
@@ -808,7 +820,11 @@ const garden = setupGarden({ toast, chime: () => sound?.chime(), did: k => daily
 const tree = setupTree({ toast, garden })
 const social = new Social({
   world: () => world, together: () => together, sound: () => sound, toast, bubble, addCredit, did: k => daily.did(k),
-  onBusy: b => { releaseDrive(b); if (b) hideHint() },
+  onBusy: b => {
+    releaseDrive(b); if (b) hideHint()
+    $('btn-rest').querySelector('span')!.textContent = b ? '일어나기' : '쉬기'; $('btn-rest').classList.toggle('on', b)
+    if (!b && restAuto) { const r = restAuto; restAuto = null; const go = (n: number) => { if (!world || social.busy || n > 40) return; if (world.player.clip === 'sit') { setTimeout(() => go(n + 1), 150); return } setAuto(true, r[1]) }; go(0) }   // 다 일어선 뒤에 이어 걷기
+  },
 })
 const coop = new Coop({
   world: () => world, together: () => together, sound: () => sound, toast, bubble, addCredit, worldN: () => worldN,
@@ -817,7 +833,15 @@ const coop = new Coop({
   enterHidden: seed => enterHidden(seed),
 })
 learn.onLearned = (tid, ids) => { daily.did('learn'); for (const id of ids) bondEvent(id, 'learn', { t: tid }) }
-$('btn-rest').addEventListener('click', () => { if (canDrive() || social.busy) social.sit() })
+// v47.10 혜화 님 「쉬기를 누른 뒤 일어나기가 안 된다」: 앉아 있을 때 쉬기 단추를 다시 누르면 일어난다(글씨도 「일어나기」) · 자동 걷기 중이었으면 일어나서 이어 간다
+let restAuto: [boolean, boolean] | null = null
+$('btn-rest').addEventListener('click', () => {
+  if (social.busy) { social.standUp(); return }
+  if (!canDrive()) return
+  restAuto = autoWalk ? [true, autoRun] : null
+  if (world) { world.speed = 0; world.stopGoal() }
+  social.sit()
+})
 $('m-friends').addEventListener('click', () => void tree.open())
 $('m-box').addEventListener('click', () => void garden.open())
 $('btn-j-tree').addEventListener('click', () => { $('journal').classList.add('hide'); void tree.open() })

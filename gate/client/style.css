@@ -1037,3 +1037,5 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 .talk-sign { position:absolute; left:0; top:0; pointer-events:none; white-space:nowrap; padding:5px 12px; border-radius:13px; background:rgba(255,214,90,.94); color:#4a2c00; font-weight:900; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.35); }
 /* v47.8 동그란 작은 지도: 바탕이 비쳐 보이게(지도 칠은 반투명, 뒤는 살짝 흐리게) */
 #minimap { backdrop-filter:blur(2.5px); -webkit-backdrop-filter:blur(2.5px); }
+/* v47.10 자동 달리기(자동 걷기 단추 두 번째): 주황빛 */
+#btn-auto.on.run { border-color:rgba(255,190,120,.98); background:radial-gradient(circle at 50% 35%, rgba(255,214,170,.98), rgba(226,120,52,.98)); color:#3a1606; }
