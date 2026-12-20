@@ -539,7 +539,7 @@ function showHint(ms = 7000) {
   clearTimeout(hintTimer); hintTimer = window.setTimeout(() => el.classList.remove('show'), ms)
 }
 function hideHint() { clearTimeout(hintTimer); $('hint').classList.remove('show') }
-let follow = { X: 0, Z: 0, t: 0 }
+let follow = { X: 0, Z: 0, t: 0, n: 0 }
 function setAuto(on: boolean, run = false) {
   const was = autoWalk
   autoWalk = on; autoRun = on && run
@@ -548,7 +548,7 @@ function setAuto(on: boolean, run = false) {
   b.querySelector('span')!.textContent = !on ? '자동 걷기' : autoRun ? '달리는 중' : '걷는 중'
   if (world && on && !autoRun) world.running = false
   if (!on && world && !joy) { if (was) world.stopGoal(); world.walking = false; world.running = false }   // 화살표 따라 걷던 목표만 지운다(톡 해서 걸어가는 목표는 그대로)
-  if (on && world?.nav?.on) { follow = { X: 0, Z: 0, t: performance.now() }; toast('🧭 화살표를 따라 저절로 걸어가요 · 조이스틱을 쓰면 잠깐 직접 걸어요', 2600) }
+  if (on && world?.nav?.on) { follow = { X: 0, Z: 0, t: performance.now(), n: 0 }; toast('🧭 화살표를 따라 저절로 걸어가요 · 조이스틱을 쓰면 잠깐 직접 걸어요', 2600) }
 }
 /** 다른 창이 열리는 등 조작을 멈춰야 할 때 */
 function releaseDrive(busy = true) {
@@ -703,8 +703,14 @@ function padDrive(dt: number) {
         if (o && o.kind === 'bigtree' && performance.now() - treeBowAt > 6000 && !$('btn-hapjang').hasAttribute('disabled')) { treeBowAt = performance.now(); $('btn-hapjang').click() } }
       const p = world.pos()
       // 막힘은 걸으려는데 못 나갈 때만 잰다(몸을 돌리느라 잠깐 서 있는 동안 옆으로 비켜 가기·길 다시 찾기가 끼어들어 딴 데로 갔다 돌아왔다)
-      if (Math.hypot(p.X - follow.X, p.Z - follow.Z) > 0.6 || !world.walking) follow = { X: p.X, Z: p.Z, t: performance.now() }
-      else if (performance.now() - follow.t > 2200) { follow.t = performance.now(); world.nav.reroute() }   // 막히면 지금 자리에서 길을 다시 찾는다
+      if (Math.hypot(p.X - follow.X, p.Z - follow.Z) > 0.6 || !world.walking) follow = { X: p.X, Z: p.Z, t: performance.now(), n: Math.hypot(p.X - follow.X, p.Z - follow.Z) > 3 ? 0 : follow.n }
+      else if (performance.now() - follow.t > 2200) {
+        follow.t = performance.now(); follow.n++
+        // v47.20 혜화 님 「목적지 자동 달리기를 했는데 길로 돌아가기 단추만 나오고 제자리에서만 움직임」:
+        //  길 밖 가파른 비탈에서는 길을 다시 찾아도 같은 곳에 막혔다 → 두 번 막히면 가까운 길 위로 옮겨 이어 간다
+        if (follow.n >= 2 && world.backToPath()) { follow.n = 0; detour = null; toast('🧭 막혀서 가까운 길 위로 옮겨 이어 갈게요', 2400) }
+        world.nav.reroute()   // 막히면 지금 자리에서 길을 다시 찾는다
+      }
       else if (!detour && performance.now() - follow.t > 900) {
         const want = world.nav.ahead(4)
         if (want) {

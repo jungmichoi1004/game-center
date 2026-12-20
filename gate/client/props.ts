@@ -75,7 +75,9 @@ export function propSpots(L: Land): PropSpot[] {
       acc = 0
       const nx = -(b.Z - a.Z) / (len || 1), nz = (b.X - a.X) / (len || 1), side = R() < 0.5 ? -1 : 1, off = path.w / 2 + 1.9
       const X = (a.X + b.X) / 2 + nx * off * side, Z = (a.Z + b.Z) / 2 + nz * off * side
-      if (ok(X, Z, 1.3)) out.push({ X, Z, k: Math.floor(R() * 8) })
+      // v47.20 혜화 님 「길을 가다 보면 같은 조형물이 여러 번 나온다」: 같은 소품은 70m 안에 다시 두지 않는다
+      if (!ok(X, Z, 1.3)) continue
+      for (let t = 0; t < 8; t++) { const k = Math.floor(R() * 8); if (!out.some(o => o.k === k && Math.hypot(o.X - X, o.Z - Z) < 70)) { out.push({ X, Z, k }); break } }
     }
   }
   return out

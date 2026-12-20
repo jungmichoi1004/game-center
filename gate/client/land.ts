@@ -278,14 +278,18 @@ export function makePads(ground: (X: number, Z: number) => number) {
     hs.sort((a, z) => a - z)
     pads.push({ b, y: hs[hs.length >> 1], hw, hd, R: Math.hypot(hw, hd) + PAD_SKIRT, c, s })
   }
-  // 같은 곳(절 마당·마을·장터)의 건물끼리 가까우면 한 높이로 맞춘다(자리끼리 둑이 생기지 않게)
-  for (const p of pads) {
-    const near = pads.filter(o => o.b.poi === p.b.poi && Math.hypot(o.b.X - p.b.X, o.b.Z - p.b.Z) < p.R + o.R - PAD_SKIRT)
-    if (near.length < 2) continue
-    const ys = near.map(o => o.y).sort((a, z) => a - z), m = ys[ys.length >> 1]
-    ;(p as { yy?: number }).yy = m
+  // 같은 곳(절 마당·마을·장터)의 건물끼리 자리가 겹치면 한 높이로 맞춘다(자리끼리 둑이 생기지 않게)
+  // v47.20 혜화 님 사진(뱃사공 마을 큰집이 언덕에 묻혀 깨져 보임): 예전에는 건물마다 「가까운 이웃」만 보고 따로 가운데 값을 골라
+  //  이웃끼리 높이가 1~2m 달라졌고, 겹친 자리가 섞이며 벽 앞에 비탈이 생겼다 → 겹치는 무리를 통째로 묶어 한 높이(가운데 값)로
+  const grp = pads.map((_, i) => i)
+  const root = (i: number): number => grp[i] === i ? i : (grp[i] = root(grp[i]))
+  for (let i = 0; i < pads.length; i++) for (let j = i + 1; j < pads.length; j++) {
+    const p = pads[i], o = pads[j]
+    if (p.b.poi === o.b.poi && Math.hypot(o.b.X - p.b.X, o.b.Z - p.b.Z) < p.R + o.R) grp[root(i)] = root(j)
   }
-  for (const p of pads) { const yy = (p as { yy?: number }).yy; if (yy !== undefined) p.y = yy }
+  const byRoot = new Map<number, number[]>()
+  pads.forEach((p, i) => { const r = root(i); const a = byRoot.get(r) ?? []; a.push(p.y); byRoot.set(r, a) })
+  pads.forEach((p, i) => { const ys = byRoot.get(root(i))!; if (ys.length > 1) { const s2 = [...ys].sort((a, z) => a - z); p.y = s2[s2.length >> 1] } })
 }
 export function clearPads() { pads = [] }
 /** 땅 높이 g 를 건물 자리 높이로 끌어당긴다(자리 안 = 그 높이, 둘레 PAD_SKIRT m 에 걸쳐 원래 땅으로) */

@@ -195,7 +195,7 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number], dm
   }
   // v47.16 혜화 님 「건물을 더 정교하게」: 세계마다 ChatGPT 가 그린 앞면 그림(facadeN.webp, 위에서부터 0 큰 법당 · 1 작은 절집 · 2 기와 민가 · 3 초가)을 앞벽 한 장으로
   const fc = fm && b.kind !== 'gatehouse' ? (thatch ? 3 : b.kind === 'house' ? 2 : b.kind === 'hall' && b.w >= 12 ? 0 : 1) : -1
-  if (fm && fc >= 0) fm.quad([P(-b.w / 2, wy, b.dp / 2 + 0.03), P(b.w / 2, wy, b.dp / 2 + 0.03), P(b.w / 2, wy + wallH, b.dp / 2 + 0.03), P(-b.w / 2, wy, b.dp / 2 + 0.03).setY(wy + wallH)], 1, 1, fc, 1.0)
+  if (fm && fc >= 0) fm.quad([P(-b.w / 2, wy, b.dp / 2 + 0.03), P(b.w / 2, wy, b.dp / 2 + 0.03), P(b.w / 2, wy + wallH, b.dp / 2 + 0.03), P(-b.w / 2, wy + wallH, b.dp / 2 + 0.03)], 1, 1, fc, 1.0)   // v47.20 왼쪽 위 꼭짓점: 바뀐 뒤 좌표에 setY 를 해서 높은 땅의 건물은 앞면이 비스듬히 깨졌다
   // v47.17 옆벽도 같은 그림의 왼쪽 한 칸(창·기둥)을 이어 붙인다(문은 앞에만)
   if (fm && fc >= 0) {
     const fr = fc === 0 ? 0.2 : 0.33, seg = b.w * fr, n = Math.max(1, Math.round(b.dp / seg)), sl = b.dp / n, X = b.w / 2 + 0.03

@@ -309,6 +309,8 @@ export interface KeeperArt { img: HTMLImageElement; cfg: unknown; h: number }
 
 interface Lotus { g: THREE.Group; flower: THREE.Sprite; glow: THREE.Sprite; d: number; x: number; state: 0 | 1 | 2; f: number }
 
+/** v47.20 세계별 땅 바위 그림(landN rock 8칸) 중 들판에 흩뿌리면 어색한 조형물 칸(폭포·석등·사당·계단·다리·탑·불상·과녁 등) */
+const ODD_ROCK: Record<number, number[]> = { 1: [7], 2: [6], 3: [2], 4: [7], 5: [4, 6, 7], 6: [1], 7: [2, 7], 8: [1, 3, 4, 7], 9: [1, 2, 3, 4, 6], 10: [2] }
 export class World {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 260)
@@ -878,7 +880,12 @@ export class World {
       }
       if (T.length && Rk.length) bLand.restyle(lt, course.land.map(it => {
         if (isHi(it)) return { w: 0, h: 0, uv: [0, 0, 0, 0] }
-        const li = it.li ?? 0, rock = li >= 100, L = rock ? Rk : T, uv = L[(li % 100) % L.length]
+        const li = it.li ?? 0, rock = li >= 100, L = rock ? Rk : T
+        let ix = (li % 100) % L.length
+        // v47.20 혜화 님 「폭포 같은 바위가 작게 여러 번, 어울리지 않는다」: 바위 칸 중 폭포·석등·다리·탑·불상 같은 조형물은
+        //  들판 바위로 흩뿌리지 않는다 → 같은 세계의 보통 바위 칸으로 바꾼다
+        if (rock && ODD_ROCK[PATH_N]?.includes(ix % 8)) { const ok = [0, 1, 2, 3, 4, 5, 6, 7].filter(k => k < L.length && !ODD_ROCK[PATH_N].includes(k)); ix = ok[(li * 7 + 3) % ok.length] }
+        const uv = L[ix]
         // 시트 안에서 그려진 키(uv[5])를 따라: 떨기나무는 작게, 큰 나무는 크게
         const rel = uv[5] ?? 0.72, j = 0.85 + ((it.x * 7.1 + it.z * 3.3) % 1 + 1) % 1 * 0.3
         let h = rock ? 2.4 * (rel / 0.72) * j : 8.5 * Math.pow(rel / 0.72, 2) * j
