@@ -291,6 +291,8 @@ export function installShell(o: ShellOpts) {
   onBack = o.onBack
   window.addEventListener('message', e => {
     if (window === parent || e.source !== parent || e.origin !== 'https://world.ilovebrain.kr' || e.data?.type !== 'obw:app-home') return
+    // 받았다고 바로 알린다(종료 확인 창을 띄우는 동안 허브가 다시 열지 않도록).
+    window.parent.postMessage({ type: 'obw:app-home-ack' }, 'https://world.ilovebrain.kr')
     // 이미 열린 훈련 종료 창과 저장 처리를 유지한다.
     confirmWorldHome(() => {
       if (!dlg && onBack) onBack()
