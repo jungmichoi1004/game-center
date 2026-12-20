@@ -2,6 +2,7 @@
 //   1) Screen Wake Lock(아이폰 Safari 16.4+, 안드로이드 Chrome) 2) 안 되면 소리 없는 아주 작은 영상을 반복 재생(옛 아이폰·인앱 브라우저)
 //   화면이 다시 보이면(다른 앱 갔다 오기·잠금 해제) 다시 요청한다. 반드시 터치 안에서 처음 켠다.
 type Sentinel = { released: boolean; release: () => Promise<void>; addEventListener: (t: 'release', f: () => void) => void }
+let pending: Promise<boolean> | null = null
 let want = false, lock: Sentinel | null = null, video: HTMLVideoElement | null = null, url = '', lockErr = '', vidErr = ''
 
 async function lockOn(): Promise<boolean> {
@@ -40,7 +41,9 @@ async function apply() {
   // v45.3 아이폰 일부 버전은 Wake Lock 을 받아도 화면이 꺼진다 → 소리 없는 영상도 늘 함께 돌린다
   videoOn()
   if (lock && !lock.released) return
-  await lockOn()
+  // v47.12 한 터치에 여러 번 불려도 요청은 하나만
+  if (!pending) pending = lockOn().finally(() => { pending = null })
+  await pending
 }
 /** 걷기 시작(터치 안에서 부르기) */
 export function keepAwake(videoUrl: string) {
