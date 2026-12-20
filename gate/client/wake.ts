@@ -17,11 +17,13 @@ function videoOn() {
   if (!url) return
   if (!video) {
     video = document.createElement('video')
-    video.setAttribute('playsinline', ''); video.setAttribute('muted', ''); video.muted = true; video.loop = true
+    // v47.11 혜화 님 「자동 걷기·달리기 중 화면을 안 만지면 꺼진다」: 아이폰은 소리 끈(muted) 영상을 「재생 중인 미디어」로 치지 않아 자동 잠금이 그대로 왔다
+    //  → NoSleep.js 와 같이 소리 켠(소리 줄은 무음) 영상을 터치 안에서 튼다. 아이폰 홈 화면 앱(18.4 전)은 Wake Lock 이 듣지 않아 이 영상이 유일한 방법
+    video.setAttribute('playsinline', ''); video.setAttribute('title', '불사의 문'); video.muted = false; video.loop = true
     video.setAttribute('aria-hidden', 'true')
     // v46.5 홈 화면 앱(아이폰 18.4 전)은 Wake Lock 이 듣지 않아 영상에 기대는데, 화면 뒤(z-index -1)·1px 영상은 「안 보이는 영상」으로 쳐서 멈추기도 한다
     //   → 화면 맨 위 구석에 4px, 거의 투명하게. 소리 없는 소리 줄도 넣은 10초 영상(NoSleep 방식)
-    video.style.cssText = 'position:fixed;right:0;bottom:0;width:4px;height:4px;opacity:0.02;pointer-events:none;z-index:2147483000'
+    video.style.cssText = 'position:fixed;left:-100%;top:-100%;width:2px;height:2px;pointer-events:none'
     video.src = url
     // v47.10 혜화 님 「화면이 어두워지며 꺼진다」(다시): 소리·말소리·다른 영상이 이 영상을 멈추면 30초 뒤에야 다시 틀어서 그 사이 화면이 꺼졌다
     //  → 멈추는 즉시 다시 틀고, NoSleep 방식대로 재생 위치를 계속 움직여 「재생 중」으로 남게 한다
