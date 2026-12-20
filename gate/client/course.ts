@@ -502,4 +502,22 @@ export function landScatter(c: Course, L: Land) {
       for (let j = 0; j < n; j++) { const hh = r(a, b), xx = X + r(-1.4, 1.4), zz = Z + r(-1.4, 1.4); c.smalls.push({ x: xx, z: zz, y: groundAt(xx, zz), w: hh * u[4], h: hh, uv: u, lod: R() * 0.9, tint: r(0.88, 1.05), r: 'small' }) }
     }
   }
+  // v47.14 혜화 님 「길이 정말 길처럼」: 길 가장자리를 따라 풀포기·풀꽃(길 경계가 풀에 묻혀 진짜 오솔길처럼), 가끔 작은 돌
+  const EDGE: SmallKind[] = ['grass', 'grass', 'fern2', 'clover', 'grass', 'whiteflower', 'violet', 'dandelion']
+  for (const p of L.paths) for (let i = 0; i < p.pts.length - 1; i++) {
+    const a = p.pts[i], b = p.pts[i + 1], len = Math.hypot(b.X - a.X, b.Z - a.Z); if (len < 0.1) continue
+    const tx = (b.X - a.X) / len, tz = (b.Z - a.Z) / len
+    for (let s = R() * 1.3; s < len; s += 1.3) for (const side of [-1, 1]) {
+      if (R() > 0.75) continue
+      const off = p.w / 2 + r(0.25, 0.8), X = a.X + tx * s - tz * off * side, Z = a.Z + tz * s + tx * off * side
+      const l = locate(X, Z)
+      if (Math.abs(l.x) < 7 && l.d > -45 && l.d < GATE_D + 90) continue
+      if (inPond(X, Z) || bldAt(X, Z, 1.5) || landPathDist(X, Z) < p.w * 0.1 + 0.2) continue
+      if (L.pois.some(q => Math.hypot(X - q.X, Z - q.Z) < q.r * 0.6)) continue
+      const y = groundAt(X, Z)
+      if (R() < 0.05) { const u = atlas.props2.rocks3, hh = r(0.35, 0.6); c.land.push({ x: X, z: Z, y, w: hh * u[4], h: hh, uv: u, lod: R() * 0.8, tint: r(0.88, 1.02), r: 'big', li: 100 + palette(regionAt(X, Z), 16, 2, 1)[0] }); continue }
+      const kk = EDGE[Math.floor(R() * EDGE.length)], u = atlas.smalls[kk], [lo, hi] = SMALL_H[kk], hh = r(lo, hi) * 0.85
+      c.smalls.push({ x: X, z: Z, y, w: hh * u[4], h: hh, uv: u, lod: R() * 0.9, tint: r(0.88, 1.05), r: 'small' })
+    }
+  }
 }
