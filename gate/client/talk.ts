@@ -20,7 +20,6 @@ import type { Inbox } from './net'
 import { serverOn, api } from './net'
 import { block } from './bonds'
 import { cleanTalk, TALK_MAX } from '../server/words'
-import { CHAR_HEIGHT } from './player'
 import { VoiceRoom, primeMic, dropPrimed, takePrimed, lastMicError } from './voicecall'
 import { showMicHelp, micFailKind } from './michelp'
 /** v47 혜화 님 「이제 목소리 대화 사용하지 않아요」: 글로만 이야기한다(목소리 코드는 남겨 두고 끈다) */
@@ -463,7 +462,8 @@ export class Talk {
     // 내 말풍선을 내 머리 위에
     if (this.myBubbleT > 0) {
       this.myBubbleT -= dt
-      const p = tg.headOf(w.player.group.position, CHAR_HEIGHT, w0, h0), el = $('my-say')
+      // v47.7 고른 아이의 실제 키(동자승 1.32m 고정이 아님) · 앉으면 내려옴 · 머리에 바짝(가까운 내 머리 위 0.25m는 화면에서 너무 떠 보였다)
+      const pl = w.player, p = tg.headOf(pl.group.position, pl.h * (pl.clip === 'sit' ? 0.62 : 1) - 0.13, w0, h0), el = $('my-say')
       if (p) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`
       if (this.myBubbleT <= 0) el.classList.remove('show')
     }
