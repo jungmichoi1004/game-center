@@ -105,12 +105,27 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
     g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeText(p.name, x, y - Math.max(6, p.r * k) - 4)
     g.fillStyle = '#3d2c1c'; g.fillText(p.name, x, y - Math.max(6, p.r * k) - 4)
   }
+  // v49.2 혜화 님 「지도에 아라연잎찐빵이 안 보인다」: 찾기 전에는 대강 어디쯤(반지름 약 45m 점선 원)만, 찾으면 정확한 자리
+  if (L.ara && !m.ara) {
+    const A = L.ara, ox = Math.sin(L.n * 2.3) * 22, oz = Math.cos(L.n * 1.7) * 22, [x, y] = P(A.X + ox, A.Z + oz), rr = Math.max(14, 45 * k)
+    g.save(); g.setLineDash([5, 4]); g.lineWidth = 2; g.strokeStyle = 'rgba(122,46,18,.85)'; g.fillStyle = 'rgba(243,226,192,.35)'
+    g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); g.stroke(); g.restore()
+    g.font = '600 13px sans-serif'; g.fillText('🥟', x, y + 4)
+    g.font = '700 11px sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.9)'
+    // 글씨는 원 아래, 지도 밖으로 안 나가게 가로 위치를 당김
+    const t2 = '이 근처 어딘가 숨어 있어요', bw = Math.max(g.measureText(A.name).width, g.measureText(t2).width) + 12
+    const tx = Math.min(Wp - bw / 2 - 2, Math.max(bw / 2 + 2, x)), by = y + rr + 3
+    g.fillStyle = 'rgba(255,248,232,.93)'; g.strokeStyle = 'rgba(122,46,18,.6)'; g.lineWidth = 1
+    g.beginPath(); g.roundRect(tx - bw / 2, by, bw, 30, 6); g.fill(); g.stroke()
+    g.fillStyle = '#7a2e12'; g.fillText(A.name, tx, by + 13); g.font = '600 10px sans-serif'; g.fillText(t2, tx, by + 26)
+  }
   if (L.ara && m.ara) {
     const [x, y] = P(L.ara.X, L.ara.Z)
     g.fillStyle = '#f3e2c0'; g.beginPath(); g.arc(x, y, Math.max(4, L.ara.r * k), 0, 7); g.fill()
     g.font = '600 13px sans-serif'; g.fillText('🥟', x, y + 4)
-    g.font = `700 ${near ? 12 : 10}px sans-serif`; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(L.ara.name, x, y - Math.max(8, L.ara.r * k) - 4)
-    g.fillStyle = '#7a2e12'; g.fillText(L.ara.name, x, y - Math.max(8, L.ara.r * k) - 4)
+    g.font = `700 ${near ? 12 : 10}px sans-serif`; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.9)'
+    const hw = g.measureText(L.ara.name).width / 2 + 4, tx = Math.min(Wp - hw, Math.max(hw, x)), ty = y + Math.max(8, L.ara.r * k) + 13
+    g.strokeText(L.ara.name, tx, ty); g.fillStyle = '#7a2e12'; g.fillText(L.ara.name, tx, ty)
   }
   if (near) for (const b of L.blds) if (b.enter && b.name) {
     const [x, y] = P(b.X, b.Z); g.font = '500 10px sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.8)'; g.strokeText(b.name, x, y + 9); g.fillStyle = '#5a3020'; g.fillText(b.name, x, y + 9)

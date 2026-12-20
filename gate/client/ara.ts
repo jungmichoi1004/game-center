@@ -111,9 +111,10 @@ export class AraShop {
     this.steamAt = this.st.steam
     // 간판: 가게 앞벽 위쪽
     const shop = A.shop, sy = this.groundAt(shop.X, shop.Z)
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.2), new THREE.MeshBasicMaterial({ map: smoothTex(signCanvas(A.name)), transparent: true }))
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.99), new THREE.MeshBasicMaterial({ map: smoothTex(signCanvas(A.name)), transparent: true }))
     const fx = -Math.sin(shop.rot), fz = Math.cos(shop.rot)
-    sign.position.set(shop.X + fx * (shop.dp / 2 + 0.35), sy + 3.55, shop.Z + fz * (shop.dp / 2 + 0.35))
+    // v49.2 혜화 님 「간판 글씨가 지붕에 잘려 보인다」: 처마 아래 앞벽(벽 높이 약 3.1m)에 붙인다
+    sign.position.set(shop.X + fx * (shop.dp / 2 + 0.12), sy + 2.5, shop.Z + fz * (shop.dp / 2 + 0.12))
     sign.rotation.y = -shop.rot; sign.renderOrder = 5
     this.group.add(sign)
     // 멀리서도 보이는 하얀 김 기둥(찾아오는 첫 힌트)
