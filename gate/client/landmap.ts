@@ -127,7 +127,7 @@ export function drawMiniMap(cv: HTMLCanvasElement, L: Land, me: { X: number; Z: 
   const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, W)
   const R = W / 2, k = R / 70
   g.save(); g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.clip()
-  g.fillStyle = 'rgba(205,224,172,.92)'; g.fillRect(0, 0, W, W)
+  g.fillStyle = 'rgba(205,224,172,.3)'; g.fillRect(0, 0, W, W)   // v47.8 혜화 님 「작은 지도 바탕을 어느 정도 투명하게」
   g.translate(R, R); g.rotate(-me.H); g.scale(k, k); g.translate(-me.X, -me.Z)
   g.fillStyle = '#7fb9d8'; for (const p of L.ponds) { g.beginPath(); g.arc(p.X, p.Z, p.r, 0, 7); g.fill() }
   g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#a98257'

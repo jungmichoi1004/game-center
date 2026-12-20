@@ -32,6 +32,7 @@ export class Guide {
   /** 칸 가운데 땅 높이(낭떠러지 피하기) */
   private hgt: Float32Array | null = null
   private onp: Uint8Array | null = null
+  private road: Uint8Array | null = null
   private nx = 0
   private x0 = 0; private z0 = 0
   private mesh: THREE.InstancedMesh
@@ -87,15 +88,33 @@ export class Guide {
     const mark = (X: number, Z: number) => { const i = Math.floor((X - this.x0) / C), j = Math.floor((Z - this.z0) / C); if (i >= 0 && j >= 0 && i < n && j < n) { const k = j * n + i; if (cost[k] > 0 || this.h.canStand(X, Z)) cost[k] = 1 } }
     const line = (a: P2, b: P2) => { const s = Math.ceil(Math.hypot(b.X - a.X, b.Z - a.Z) / (C * 0.5)); for (let k = 0; k <= s; k++) mark(a.X + (b.X - a.X) * k / s, a.Z + (b.Z - a.Z) * k / s) }
     for (const p of L.paths) for (let k = 1; k < p.pts.length; k++) line(p.pts[k - 1], p.pts[k])
-    for (let d = Math.max(D_MIN + 1, this.h.roadD[0]); d < this.h.roadD[1]; d += 1) mark(toWorld(d, 0).X, toWorld(d, 0).Z)
+    // v47.8 큰길 칸은 따로 기억(아래 비탈 검사에서 큰길도 「길 위」 — 개울 징검돌·다리에서 칸 높이 차로 끊겨 강 건너로 길을 못 냈다)
+    const road = new Uint8Array(n * n)
+    for (let d = Math.max(D_MIN + 1, this.h.roadD[0]); d < this.h.roadD[1]; d += 0.5) { const p = toWorld(d, 0); mark(p.X, p.Z); const c = this.cell(p); road[c.j * n + c.i] = 1 }
     this.cost = cost
     const hgt = new Float32Array(n * n)
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (cost[j * n + i]) hgt[j * n + i] = this.h.groundY(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C)
     this.hgt = hgt
     // 칸 가운데가 정말 길 위인지(걷기는 길 위에서만 가파른 곳을 오르내릴 수 있다)
     const onp = new Uint8Array(n * n)
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (cost[j * n + i] === 1) onp[j * n + i] = landPathDist(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C) < 1.0 ? 1 : 0   // v46.5 걷기와 같이 길 둘레 1m 안은 비탈 상관없음
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (cost[j * n + i] === 1) onp[j * n + i] = road[j * n + i] || landPathDist(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C) < 1.0 ? 1 : 0   // v46.5 걷기와 같이 길 둘레 1m 안은 비탈 상관없음
     this.onp = onp
+    // v47.8 칸 가운데 높이만 보면 칸 안의 둔덕·턱(걸어서는 못 오르는 비탈)을 몰라 화살표가 그쪽으로 났다 → 0.5m 간격으로 재서
+    //  걷기(walkable: 오르막 0.85/m, 내리막 1.6/m)로 못 넘는 턱이 있는 칸은 아주 비싸게(다른 길이 있으면 피함)
+    const q = 0.5, gy = this.h.groundY
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i; if (!cost[k] || road[k] || onp[k]) continue
+      const X0 = this.x0 + i * C + q / 2, Z0 = this.z0 + j * C + q / 2, m = Math.round(C / q)
+      let steep = false
+      const H: number[] = []; for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) H.push(gy(X0 + a * q, Z0 + b * q))
+      for (let b = 0; b < m && !steep; b++) for (let a = 0; a < m; a++) {
+        const h = H[b * m + a]
+        if (a + 1 < m && Math.abs(H[b * m + a + 1] - h) > q * 0.85) { steep = true; break }
+        if (b + 1 < m && Math.abs(H[(b + 1) * m + a] - h) > q * 0.85) { steep = true; break }
+      }
+      if (steep) cost[k] += 14
+    }
+    this.road = road
   }
   private cell(p: P2) { return { i: Math.max(0, Math.min(this.nx - 1, Math.floor((p.X - this.x0) / C))), j: Math.max(0, Math.min(this.nx - 1, Math.floor((p.Z - this.z0) / C))) } }
   /** 막히지 않은 가장 가까운 칸 */
@@ -139,7 +158,7 @@ export class Guide {
         if (di && dj && (!cost[j * n + a2] || !cost[b2 * n + i])) continue   // 모서리 끼어 지나가지 않게
         // v45.4 낭떠러지·가파른 비탈은 건너지 않는다(그려진 길 위만 가파라도 됨) — 혜화 님 「화살표 따라가다 낭떠러지에 빠짐」
         { const dh = this.hgt![q] - this.hgt![k], len = (di && dj ? 1.414 : 1) * C, onPath = this.onp![q] === 1 && this.onp![k] === 1
-          if (onPath ? Math.abs(dh) > len * 2 : dh > len * 0.6 || -dh > len * 0.8) continue }
+          if (this.road![q] && this.road![k]) { /* 큰길 따라는 늘 걸을 수 있다(징검돌·구름다리 높이는 땅 높이와 다름) */ } else if (onPath ? Math.abs(dh) > len * 2 : dh > len * 0.6 || -dh > len * 0.8) continue }
         const c = g[k] + (di && dj ? 1.414 : 1) * (cq + cost[k]) / 2
         if (c < g[q]) { g[q] = c; from[q] = k; push(c + hh(q), q) }
       }

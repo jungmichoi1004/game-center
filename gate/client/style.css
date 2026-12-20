@@ -1035,3 +1035,5 @@ body.moving #controls .cbtn:not(#btn-auto):not(#btn-jump) { opacity:.45; }
 @media (min-width: 361px) { #btn-auto { left:calc(48px / var(--ui, 1) + 112px); } }
 /* v46.6 이야기하는 무리 위 표시(지나가는 사람도 보임) */
 .talk-sign { position:absolute; left:0; top:0; pointer-events:none; white-space:nowrap; padding:5px 12px; border-radius:13px; background:rgba(255,214,90,.94); color:#4a2c00; font-weight:900; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.35); }
+/* v47.8 동그란 작은 지도: 바탕이 비쳐 보이게(지도 칠은 반투명, 뒤는 살짝 흐리게) */
+#minimap { backdrop-filter:blur(2.5px); -webkit-backdrop-filter:blur(2.5px); }

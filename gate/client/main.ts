@@ -655,6 +655,7 @@ $('btn-jump').addEventListener('pointerdown', e => { e.preventDefault(); tryJump
 $('btn-auto').addEventListener('pointerdown', () => world?.stopGoal())
 $('btn-auto').addEventListener('click', () => { setAuto(!autoWalk); hideHint() })
 /** v42 조이스틱·자동 걷기 → 걷기·달리기·몸 돌리기(매 장면) */
+let treeBowAt = 0, detour: { X: number; Z: number; until: number } | null = null
 function padDrive(dt: number) {
   if (!world) return
   const ok = canDrive()
@@ -662,14 +663,32 @@ function padDrive(dt: number) {
   document.body.classList.toggle('moving', !!world.walking)
   // v47.2 혜화 님 「목적지를 정하고 자동 걷기를 하면 화살표를 따라 목적지까지」: 길 안내 중 자동 걷기 = 화살표 길을 따라 저절로 걷는다
   if (autoWalk && ok && !joy && !look && world.nav?.on && !world.nav.near && world.stage === 1 && !world.room) {
-    const a = world.nav.ahead(2.5)
+    let a = world.nav.ahead(2.5)
+    // v47.8 화살표 길이 나무 밑동·바위·소품에 걸리면(2m 칸 길 찾기가 칸 모서리 장애물을 못 봄) 1초 안에 옆으로 비켜 돌아간다
+    if (a && detour && performance.now() < detour.until) a = { X: detour.X, Z: detour.Z }
+    else detour = null
     if (a) {
       const g = world.goal
       if (!g || Math.hypot(g.X - a.X, g.Z - a.Z) > 0.4) world.goTo(a.X, a.Z)
       if (world.goal) { world.goal.stuck = 0; world.driveGoal(dt) }
+      // v47.8 화살표 길 위 낮은 장애물(바윗돌·통나무)은 저절로 뛰어넘는다 · 큰 나무는 합장하면 열린다
+      { const o = world.walking ? world.obAhead() : null
+        if (o && o.kind !== 'bigtree' && Math.cos(world.yaw) > 0.5) world.jump()
+        // 길을 막은 큰 나무 앞: 저절로 걷기 중이면 대신 합장해서 길을 연다(합장 단추와 같은 동작)
+        if (o && o.kind === 'bigtree' && performance.now() - treeBowAt > 6000 && !$('btn-hapjang').hasAttribute('disabled')) { treeBowAt = performance.now(); $('btn-hapjang').click() } }
       const p = world.pos()
       if (Math.hypot(p.X - follow.X, p.Z - follow.Z) > 0.6) follow = { X: p.X, Z: p.Z, t: performance.now() }
       else if (performance.now() - follow.t > 2200) { follow.t = performance.now(); world.nav.reroute() }   // 막히면 지금 자리에서 길을 다시 찾는다
+      else if (!detour && performance.now() - follow.t > 900) {
+        const want = world.nav.ahead(2.5)
+        if (want) {
+          const dx = want.X - p.X, dz = want.Z - p.Z, L = Math.hypot(dx, dz) || 1
+          for (const off of [0.6, -0.6, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2]) {
+            const c = Math.cos(off), s = Math.sin(off), ux = (dx * c - dz * s) / L, uz = (dx * s + dz * c) / L
+            if (world.canWalkLine(p.X, p.Z, p.X + ux * 1.8, p.Z + uz * 1.8)) { detour = { X: p.X + ux * 1.8, Z: p.Z + uz * 1.8, until: performance.now() + 1100 }; break }
+          }
+        }
+      }
       return
     }
   }

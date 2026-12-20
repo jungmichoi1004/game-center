@@ -319,6 +319,13 @@ export class World {
     if (this.trunkAt(X, Z) && landPathDist(X, Z) > 0.3) return false
     const l = locate(X, Z)
     if (Math.abs(l.x) > sideLimit(l.d) && Math.abs(l.x) < 30 && (l.d > LAND_D1 || l.d < LAND_D0 - 30)) return false
+    // v47.8 혜화 님 「목적지를 정하면 화살표를 따라 앞으로 나갈 수 없다」: 출발선 뒤 큰길(minD 뒤)은 걸어 들어갈 수 없는데
+    //  길 안내는 그쪽으로 길을 냈다 → 출발에서 화살표가 뒤로 가고 아바타는 제자리걸음. 큰길 띠의 출발선 뒤는 못 서는 곳
+    if (Math.abs(l.x) <= sideLimit(l.d) + 0.3 && l.d < this.minD + 0.8) return false
+    { const ax = Math.abs(l.x), lim = sideLimit(l.d)   // canRoam 과 같게: 길 양 끝(LAND_D0 앞·LAND_D1 뒤)에서는 큰길 곁(3m 안) 길 밖으로 못 나감
+      if (this.stage === 1 && ax > lim + 0.3 && ax <= lim + 3 && (l.d < LAND_D0 + 0.5 || l.d > LAND_D1 - 0.5)) return false }
+    // 큰길 반쪽을 막은 바윗돌 자리는 피해서 길을 낸다(통나무는 저절로 뛰어넘고, 큰 나무는 합장하면 열린다)
+    for (const o of this.obstacles) if (o.kind === 'rock' && o.stage === this.stage && Math.abs(l.d - o.d) < o.depth / 2 + 0.4 && l.x > o.x0 - 0.4 && l.x < o.x1 + 0.4) return false
     if (l.d > RIVER.d0 - 1.2 && l.d < RIVER.d1 + 1.2 && Math.abs(l.x) < RIVER.half - 1 && PATH.crossing !== 'ice') return Math.abs(l.x) < 1.2
     return true
   }
@@ -569,7 +576,7 @@ export class World {
     const land = buildLand(PATH_N); setLandHook(landAbs); this.land = land
     // v45.7 교차로 이정표
     this.signs = new Signs(this.scene, land, [-8, STOP_D - 4])
-    this.nav = new Guide({ land, scene: this.scene, canStand: (X, Z) => this.canStand(X, Z), groundY: (X, Z) => Math.max(groundAt(X, Z), this.deckAt(X, Z)), me: () => this.room ? null : this.pos(), roadD: [-8, STOP_D - 2] })
+    this.nav = new Guide({ land, scene: this.scene, canStand: (X, Z) => this.canStand(X, Z), groundY: (X, Z) => Math.max(groundAt(X, Z), this.deckAt(X, Z)), me: () => this.room ? null : this.pos(), roadD: [-1, STOP_D - 2] })
     const splat: LandSplat = { x0: land.x0, z0: land.z0, size: land.size, mask: mkTex(landMaskCanvas(land)), tex: mkTex(surfaceCanvas(surfacesOf(PATH_N)[0]), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso }), tex2: surfacesOf(PATH_N).slice(1).map(k => mkTex(surfaceCanvas(k), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, aniso })), tile: 3.2 }
     splat.mask.colorSpace = THREE.NoColorSpace
     this.scene.add(buildTerrain(groundTex, this.land.n ? 3.4 : 2.5, 62, rockTex, terr?.ground ? terr.tile : undefined, splat))
@@ -1080,6 +1087,11 @@ export class World {
     this.onJump?.(); return true
   }
   /** 합장 앞에 큰 쓰러진 나무가 있으면(앞 6m 안) 길을 연다 */
+  /** v47.8 바로 앞(1.6m 안) 큰길 장애물 — 화살표 따라 걷기에서 저절로 넘거나 합장 안내 */
+  obAhead() {
+    if (this.roaming || this.room || this.stage !== 1) return null
+    return this.obstacles.find(o => o.kind !== 'puddle' && !o.open && o.stage === this.stage && this.x > o.x0 - 0.3 && this.x < o.x1 + 0.3 && o.d - this.d > 0 && o.d - this.d < o.depth / 2 + 1.6) ?? null
+  }
   nearTree() { return this.obstacles.find(o => o.kind === 'bigtree' && !o.open && o.d - this.d > -0.5 && o.d - this.d < 6.5) ?? null }
   openTree() { const o = this.nearTree(); if (!o) return false; o.open = true; o.openT = 0; this.onTreeOpen?.(); return true }
 
@@ -1305,6 +1317,17 @@ export class World {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of this.trunks.get(`${cx + i},${cz + j}`) ?? []) if (Math.hypot(t.x - X, t.z - Z) < t.r + 0.25) return true
     return false
   }
+  /** v47.8 (X0,Z0)에서 (X1,Z1)까지 곧게 걸어갈 수 있나(0.3m 걸음마다 walkable) — 화살표 따라가다 막힐 때 비켜 갈 쪽 고르기 */
+  canWalkLine(X0: number, Z0: number, X1: number, Z1: number) {
+    const n = Math.max(1, Math.ceil(Math.hypot(X1 - X0, Z1 - Z0) / 0.3))
+    let px = X0, pz = Z0
+    for (let k = 1; k <= n; k++) {
+      const X = X0 + (X1 - X0) * k / n, Z = Z0 + (Z1 - Z0) * k / n
+      if (!this.walkable(X, Z, Math.max(groundAt(px, pz), this.deckAt(px, pz)), Math.hypot(X - px, Z - pz))) return false
+      px = X; pz = Z
+    }
+    return true
+  }
   /** v41 (X, Z) 로 한 걸음 옮겨도 되나: 땅 끝·물·건물·가파른 비탈·일주문 쪽 길 밖은 막힘 */
   private walkable(X: number, Z: number, g0: number, len: number) {
     const L = this.land, m = 6
@@ -1436,7 +1459,12 @@ export class World {
       // 막히면 벽을 따라 미끄러지듯(앞뒤·옆 한쪽만) 움직여 본다
       for (const [mx, mz] of [[fx, fz], [fx, 0], [0, fz]] as const) {
         const nX = P0.X + mx, nZ = P0.Z + mz
-        if (!this.walkable(nX, nZ, g0, Math.hypot(mx, mz))) {
+        // v47.8 비탈은 0.5m 앞 땅으로 잰다: 한 장면 걸음(2~3cm)으로 재면 땅 이음매의 작은 턱(30cm대)도 「낭떠러지」로 보여 그 자리에서 영영 막혔다
+        const ml = Math.hypot(mx, mz), la = ml > 1e-6 ? 0.5 / ml : 0
+        //  (전처럼 한 장면 걸음으로 잰 것과 같은 정도: 0.5m에 오르막 1.0m·내리막 1.9m까지, 그려진 길 둘레는 상관없음)
+        const rise = groundAt(P0.X + mx * la, P0.Z + mz * la) - g0
+        const slopeOk = (rise <= 1.0 && -rise <= 1.9) || landPathDist(nX, nZ) < 1.2
+        if (!this.walkable(nX, nZ, g0, 1e3) || !slopeOk) {
           const db = mx === fx && mz === fz ? this.doorAt(nX, nZ) : null
           if (db && db === this.seal && !this.sealOpen) { if (this.time - this.sealSaid > 5) { this.sealSaid = this.time; this.onSealed?.() } continue }
           if (db) { this.enterRoom(db); break }
