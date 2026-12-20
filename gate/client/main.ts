@@ -1169,7 +1169,7 @@ function mapDests(): Dest[] {
     const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), lz = b.dp / 2 + 1.6
     out.push({ X: b.X + lz * sn, Z: b.Z + lz * c, name: b.name, ic: b.kind === 'cave' ? '🪨' : '🏯', t: b.kind === 'cave' ? 'cave' : 'bld' })
   }
-  if (world.ara?.found && L.ara) out.push({ X: L.ara.ent.X, Z: L.ara.ent.Z, name: L.ara.name, ic: '🥟', t: 'place' })
+  if (L.ara) out.push({ X: L.ara.ent.X, Z: L.ara.ent.Z, name: L.ara.name, ic: '🥟', t: 'place' })
   for (const m of world.npcs.marks()) out.push({ X: m.X, Z: m.Z, name: m.t === '?' ? '찾아 달라는 물건' : m.t === '♪' ? '특별한 손님' : '부탁하는 사람', ic: m.t === '?' ? '🔎' : m.t === '♪' ? '🎵' : '❗', t: 'mark' })
   const T = world.treasures, gd = T.gold
   if (T.goldOpen && gd && !gd.found && !gd.room) out.push({ X: gd.X, Z: gd.Z, name: '황금 보물상자', ic: '🌟', t: 'mark' })

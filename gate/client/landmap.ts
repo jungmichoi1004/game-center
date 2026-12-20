@@ -54,7 +54,6 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
   // 오솔길
   g.lineCap = 'round'; g.lineJoin = 'round'
   for (const pa of L.paths) {
-    if (pa.hidden && !m.ara) continue
     g.strokeStyle = pa.kind === 'road' ? '#b58d5c' : '#a98257'; g.lineWidth = Math.max(1.2, pa.w * k)
     g.beginPath(); pa.pts.forEach((q, i) => { const [x, y] = P(q.X, q.Z); if (i) g.lineTo(x, y); else g.moveTo(x, y) }); g.stroke()
   }
@@ -105,27 +104,16 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
     g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeText(p.name, x, y - Math.max(6, p.r * k) - 4)
     g.fillStyle = '#3d2c1c'; g.fillText(p.name, x, y - Math.max(6, p.r * k) - 4)
   }
-  // v49.2 혜화 님 「지도에 아라연잎찐빵이 안 보인다」: 찾기 전에는 대강 어디쯤(반지름 약 45m 점선 원)만, 찾으면 정확한 자리
-  if (L.ara && !m.ara) {
-    const A = L.ara, ox = Math.sin(L.n * 2.3) * 22, oz = Math.cos(L.n * 1.7) * 22, [x, y] = P(A.X + ox, A.Z + oz), rr = Math.max(14, 45 * k)
-    g.save(); g.setLineDash([5, 4]); g.lineWidth = 2; g.strokeStyle = 'rgba(122,46,18,.85)'; g.fillStyle = 'rgba(243,226,192,.35)'
-    g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); g.stroke(); g.restore()
-    g.font = '600 13px sans-serif'; g.fillText('🥟', x, y + 4)
-    g.font = '700 11px sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.9)'
-    // 글씨는 원 아래, 지도 밖으로 안 나가게 가로 위치를 당김
-    const t2 = '이 근처 어딘가 숨어 있어요', bw = Math.max(g.measureText(A.name).width, g.measureText(t2).width) + 12
-    const tx = Math.min(Wp - bw / 2 - 2, Math.max(bw / 2 + 2, x)), by = y + rr + 3
-    g.fillStyle = 'rgba(255,248,232,.93)'; g.strokeStyle = 'rgba(122,46,18,.6)'; g.lineWidth = 1
-    g.beginPath(); g.roundRect(tx - bw / 2, by, bw, 30, 6); g.fill(); g.stroke()
-    g.fillStyle = '#7a2e12'; g.fillText(A.name, tx, by + 13); g.font = '600 10px sans-serif'; g.fillText(t2, tx, by + 26)
-  }
-  if (L.ara && m.ara) {
-    const [x, y] = P(L.ara.X, L.ara.Z)
-    g.fillStyle = '#f3e2c0'; g.beginPath(); g.arc(x, y, Math.max(4, L.ara.r * k), 0, 7); g.fill()
-    g.font = '600 13px sans-serif'; g.fillText('🥟', x, y + 4)
-    g.font = `700 ${near ? 12 : 10}px sans-serif`; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.9)'
-    const hw = g.measureText(L.ara.name).width / 2 + 4, tx = Math.min(Wp - hw, Math.max(hw, x)), ty = y + Math.max(8, L.ara.r * k) + 13
-    g.strokeText(L.ara.name, tx, ty); g.fillStyle = '#7a2e12'; g.fillText(L.ara.name, tx, ty)
+  // v49.3 혜화 님 「지도에 아라연잎찐빵 위치는 명확해야 한다」: 처음부터 정확한 자리 + 이름 상자(지도 밖으로 안 나가게)
+  if (L.ara) {
+    const A = L.ara, [x, y] = P(A.X, A.Z), rr = Math.max(9, A.r * k)
+    g.lineWidth = 2.5; g.strokeStyle = '#b0461c'; g.fillStyle = 'rgba(255,236,200,.92)'
+    g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); g.stroke()
+    g.font = `600 ${Math.round(Math.min(22, Math.max(14, rr * 1.1)))}px sans-serif`; g.fillText('🥟', x, y + 1)
+    g.font = '800 12px sans-serif'
+    const bw = g.measureText(A.name).width + 14, tx = Math.min(Wp - bw / 2 - 2, Math.max(bw / 2 + 2, x)), by = y + rr + 4
+    g.fillStyle = '#b0461c'; g.beginPath(); g.roundRect(tx - bw / 2, by, bw, 19, 7); g.fill()
+    g.fillStyle = '#fff'; g.fillText(A.name, tx, by + 10)
   }
   if (near) for (const b of L.blds) if (b.enter && b.name) {
     const [x, y] = P(b.X, b.Z); g.font = '500 10px sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.8)'; g.strokeText(b.name, x, y + 9); g.fillStyle = '#5a3020'; g.fillText(b.name, x, y + 9)
@@ -184,6 +172,13 @@ export function drawMiniMap(cv: HTMLCanvasElement, L: Land, me: { X: number; Z: 
     }
   }
   g.restore()
+  // v49.3 아라연잎찐빵: 작은 지도에도 늘 🥟 (멀면 테두리에)
+  if (L.ara) {
+    const dx = L.ara.X - me.X, dz = L.ara.Z - me.Z, c = Math.cos(-me.H), s = Math.sin(-me.H)
+    let x = (dx * c - dz * s) * k, y = (dx * s + dz * c) * k
+    const r = Math.hypot(x, y); if (r > R - 8) { x *= (R - 8) / r; y *= (R - 8) / r }
+    g.font = '600 13px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🥟', R + x, R + y)
+  }
   // 목적지: 안이면 깃발, 밖이면 테두리에
   if (dest) {
     const dx = dest.X - me.X, dz = dest.Z - me.Z, c = Math.cos(-me.H), s = Math.sin(-me.H)
