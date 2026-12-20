@@ -30,7 +30,7 @@ import { skyFilter, skyClass, skyLabel, seasonIn, tod, todSetting, seasonSetting
 import { initNet, sendJourney, onMe, fetchReview, serverOn } from './net'
 import { Social } from './social'
 import { Talk } from './talk'
-import { keepAwake } from './wake'
+import { keepAwake, wakeInfo } from './wake'
 import { setMicReload } from './michelp'
 import { shouldOfferMic, openMicCheck } from './miccheck'
 import { micPerm } from './voicecall'
@@ -206,6 +206,7 @@ $('btn-start').addEventListener('click', () => {
   if ($('btn-start').dataset.retry) { location.reload(); return }
   if (!loaded) return
   unlockSound()
+  keepAwake(assetUrl('keepawake.mp4'))   // v47.12 기념사진·마이크 창을 거쳐도 화면 유지는 바로 이 터치 안에서 켠다
   // v33 처음 들어갈 때 한 번: 아바타와 기념사진을 권한다(건너뛰기 = 닫기 ✕ → 다시 「여행 시작」)
   const go = () => { if (shouldOfferSelfie()) { selfie.open({ enter: () => void beginJourney(), char: pickedChar().id }); return } void beginJourney() }
   // v45.6 들어가기 전에 마이크 먼저(일상토크 입장 화면처럼)
@@ -216,7 +217,7 @@ $('btn-start').addEventListener('click', () => {
 })
 // v33 아바타 기념사진(타이틀의 「기념사진」에서 언제든)
 const selfie = setupSelfie()
-$('btn-selfie').addEventListener('click', () => { unlockSound(); selfie.open({ enter: () => { if (loaded) void beginJourney() }, char: pickedChar().id }) })
+$('btn-selfie').addEventListener('click', () => { unlockSound(); keepAwake(assetUrl('keepawake.mp4')); selfie.open({ enter: () => { if (loaded) void beginJourney() }, char: pickedChar().id }) })
 let unlocking: Promise<unknown> | null = null
 /** 터치 이벤트 안에서 바로 호출(아이폰 소리·음성 허용) */
 // v46 설정 「마이크 점검」: 언제든 허락 창·소리 막대로 마이크를 확인
@@ -660,6 +661,9 @@ $('btn-auto').addEventListener('click', () => {
   else if (!autoRun) { setAuto(true, true); toast('🏃 자동 달리기 · 한 번 더 누르면 멈춰요', 1800) }
   else setAuto(false)
   hideHint()
+  // v47.12 자동 걷기는 화면을 안 만지는 때라 화면 유지가 꼭 켜져 있어야 한다 → 이 터치 안에서 다시 켜고, 안 켜지면 알려 준다
+  keepAwake(assetUrl('keepawake.mp4'))
+  if (autoWalk) setTimeout(() => { const w = wakeInfo(); if (autoWalk && !w.ok) toast('⚠️ 이 휴대폰에서 화면 유지가 켜지지 않았어요 · 설정에서 상태를 볼 수 있어요', 3200) }, 1500)
 })
 /** v42 조이스틱·자동 걷기 → 걷기·달리기·몸 돌리기(매 장면) */
 let treeBowAt = 0, detour: { X: number; Z: number; until: number } | null = null
@@ -1084,7 +1088,7 @@ function syncAsk(p: Phase) {
 $('btn-ask').addEventListener('click', () => { gate.reopen(); syncAsk(gate.phase) })
 
 // ── 설정(소리·화질) ──
-$('btn-settings').addEventListener('click', () => { syncSoundUi(); syncQualityUi(); $('perf-now').textContent = '지금: 측정 중…'; $('settings').classList.remove('hide') })
+$('btn-settings').addEventListener('click', () => { { const w = wakeInfo(); $('wake-now').textContent = (w.ok ? '🔆 ' : '⚠️ ') + w.text }; syncSoundUi(); syncQualityUi(); $('perf-now').textContent = '지금: 측정 중…'; $('settings').classList.remove('hide') })
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hide'))
 // ── v13 수행 주머니 · 크레딧(지금은 이 기기에만 저장. 서버 연결은 나중에) ──
 const journeyCredit = () => world ? world.lotusCount + world.items.credits + (world.places.awarded ? HIDDEN_CREDIT : 0) : 0
