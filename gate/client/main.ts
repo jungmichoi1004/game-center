@@ -46,7 +46,7 @@ import { ZONES, STOP_D, GATE_D, STOP2_D, PAGODA_D, INNER_ZONE, zoneIndex } from 
 /** 구역별 햇살 세기(숲길 입구·벚꽃길·계곡·대숲·쉼터·일주문 길·전나무·연못·돌계단·석탑 마당) */
 const ZONES_SUN = [0.55, 0.4, 0.25, 0.5, 0.3, 0.45, 0.6, 0.25, 0.3, 0.25]
 import { ICON } from './icons'
-import { setupSelfie, shouldOffer as shouldOfferSelfie } from './selfie'
+import { setupSelfie } from './selfie'
 import { createGateUi, type Phase } from './gateui'
 import { Governor, initialTier, lower, TIER_LABEL, type QualityMode, type Tier } from './quality'
 
@@ -208,7 +208,8 @@ $('btn-start').addEventListener('click', () => {
   unlockSound()
   keepAwake(assetUrl('keepawake.mp4'))   // v47.12 기념사진·마이크 창을 거쳐도 화면 유지는 바로 이 터치 안에서 켠다
   // v33 처음 들어갈 때 한 번: 아바타와 기념사진을 권한다(건너뛰기 = 닫기 ✕ → 다시 「여행 시작」)
-  const go = () => { if (shouldOfferSelfie()) { selfie.open({ enter: () => void beginJourney(), char: pickedChar().id }); return } void beginJourney() }
+  // v47.18 혜화 님 「시작할 때 사진 찍는 페이지는 필요 없다 · 바로 입장」: 기념사진은 타이틀의 「기념사진」 단추로 원하는 사람만
+  const go = () => { void beginJourney() }
   // v45.6 들어가기 전에 마이크 먼저(일상토크 입장 화면처럼)
   if (shouldOfferMic()) { openMicCheck(go); return }
   // v46.2 이미 허락된 기기는 창 없이 들어가되, 마이크가 준비됐다고 알려 준다
@@ -226,6 +227,7 @@ $('btn-miccheck').classList.add('hide')   // v47 목소리 대화를 쓰지 않�
 // v46 목소리 대화 중에는 게임 소리를 멈추고(아이폰 무음 버그 피하기), 끝나면 다시
 window.addEventListener('gow-voice', ev => {
   const on = (ev as CustomEvent<boolean>).detail
+  if (sound) sound.held = on
   if (on) { voice.stop(); void sound?.ctx?.suspend().catch(() => {}) } else void sound?.ctx?.resume().catch(() => {})
 })
 function unlockSound() {

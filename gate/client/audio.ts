@@ -50,7 +50,21 @@ export class Sound {
       if (document.hidden) this.ctx.suspend().catch(() => {})
       else this.ctx.resume().catch(() => {})
     })
+    // v47.18 혜화 님 「배경음악이 대부분 안 나오고, 화면이 꺼졌다 켜지면 나온다」: 아이폰은 화면 유지용 영상이 재생을 시작하거나
+    //  다시 틀릴 때 소리판(AudioContext)을 멈춤(suspended·interrupted)으로 돌려놓는다. 화면이 다시 켜질 때만 깨웠으므로
+    //  → 멈춘 걸 보면 바로, 터치할 때마다, 2초마다 다시 깨운다
+    ctx.addEventListener('statechange', () => { if (ctx.state !== 'running' && !document.hidden) setTimeout(() => this.wake(), 300) })
+    for (const ev of ['touchend', 'pointerdown', 'click'] as const) addEventListener(ev, () => this.wake(), { passive: true, capture: true })
+    setInterval(() => this.wake(), 2000)
   }
+  /** v47.18 멈춰 있으면 다시 틀기(화면이 보이는 동안만) */
+  wake() {
+    const ctx = this.ctx
+    if (!ctx || document.hidden || this.held || ctx.state === 'running') return
+    void ctx.resume().catch(() => {})
+  }
+  /** 목소리 대화 등 일부러 멈춘 동안은 깨우지 않는다 */
+  held = false
 
   private play(name: SoundName, dest: AudioNode | null, opts: { loop?: boolean; offset?: number; dur?: number; rate?: number; gain?: number; fadeIn?: number } = {}) {
     const ctx = this.ctx; const buf = this.bufs[name]

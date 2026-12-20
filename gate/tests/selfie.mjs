@@ -52,9 +52,15 @@ async function album(page, file = PHOTO) {
 // 1) 처음 「여행 시작」 → 기념사진 권하기 → 5단계
 {
   const { ctx, page, errs } = await open()
+  // v47.18 혜화 님 「시작할 때 사진 페이지는 필요 없다 · 바로 입장」 → 「여행 시작」은 바로 들어가고, 사진은 「기념사진」 단추로
   await click(page, '#btn-start')
+  await page.waitForTimeout(1500)
+  ok(await page.evaluate(() => document.getElementById('selfie').classList.contains('hide')), '처음 「여행 시작」은 기념사진 없이 바로 입장')
+  await page.goto(BASE + '?learn=0&selfie=1', { waitUntil: 'load' })
+  await page.waitForFunction(() => !document.getElementById('btn-start').disabled, null, { timeout: 90000 })
+  await click(page, '#btn-selfie')
   await page.waitForFunction(() => !document.getElementById('selfie').classList.contains('hide'), null, { timeout: 10000 })
-  ok(true, '처음 「여행 시작」을 누르면 기념사진 화면이 열림')
+  ok(true, '「기념사진」 단추로 기념사진 화면이 열림')
   ok((await page.textContent('#sf-title')).includes('배경 고르기'), '① 배경 고르기')
   ok(await page.locator('#sf-bgs button').count() === 1 && await page.locator('#sf-bgs .sf-soon').count() === 1, '배경은 천불암 1개 + 「곧 열려요」 자리')
   await page.waitForTimeout(800); await page.screenshot({ path: `${SHOTS}/1-배경.png` })
