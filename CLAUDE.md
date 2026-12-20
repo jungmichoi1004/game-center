@@ -9,7 +9,8 @@
 |---|---|---|---|
 | 불사의 문 v49.6.1 | `a1d3776` | `claude/gate-ara-shop` | `game-center-deploy` (`gate-v49-deploy`) |
 | 트레이닝센터 | `a6343ca` | `claude/project-thread-p660rx` (PR #48) | `game-center-statsfix` |
-- 두 줄기는 갈라져 있다. **불사의 문 줄기에는 트레이닝 게임 기록 전송(`a6343ca`)이 없다** → 이 폴더에서 루트(트레이닝)를 배포하지 않는다.
+- **12-20 저녁: 두 운영 커밋이 모두 GitHub `master` 에 합쳐졌다**(PR #48 → `90f01d7`, PR #49 → `abc8f9f`). **새 작업은 `master` 에서 시작한다.**
+- 단 Mac 폴더 `game-center-deploy`(`gate-v49-deploy`)에는 트레이닝 `a6343ca` 가 없다 → 그 폴더에서 루트(트레이닝)를 배포하지 않는다. 배포는 `master`(또는 그 뒤 커밋)를 새 폴더에 풀어서.
 - 배포 전 `git merge-base --is-ancestor <운영 커밋> HEAD` 확인.
 
 ## 규칙 (꼭)
