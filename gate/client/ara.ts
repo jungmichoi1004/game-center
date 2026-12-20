@@ -86,13 +86,14 @@ export class AraShop {
   private group = new THREE.Group()
   private things: Thing[] = []
   /** v49.5 마당 동물(닭·오리·진돗개·염소): 줄 = 종류, 칸 = 걷기1·걷기2·쉬는 몸짓·정면 */
-  private animals: { kind: number; sp: THREE.Sprite; tex: THREE.Texture[]; texR: THREE.Texture[]; X: number; Z: number; to: V2 | null; wait: number; idle: number; flip: boolean; dist: number; speed: number; stride: number; h: number }[] = []
+  private animals: { kind: number; sp: THREE.Sprite; tex: THREE.Texture[]; texR: THREE.Texture[]; X: number; Z: number; to: V2 | null; wait: number; idle: number; flip: boolean; dist: number; speed: number; stride: number; h: number; dir: number }[] = []
   private puffs: { sp: THREE.Sprite; t: number; big: boolean }[] = []
   private column: THREE.Sprite
   private food: THREE.Sprite | null = null
   private foodUntil = 0
   private steamAt: V2
   private stoves: V2[] = []
+  private cam: V2 | null = null
   private flames: { sp: THREE.Sprite; glow: THREE.Sprite; at: V2; ph: number }[] = []
   private flameTex: THREE.Texture[] = []
   private st: Record<string, V2> = {}
@@ -132,6 +133,13 @@ export class AraShop {
     sign.position.set(shop.X + fx * (shop.dp / 2 + 0.12), sy + 2.5, shop.Z + fz * (shop.dp / 2 + 0.12))
     sign.rotation.y = -shop.rot; sign.renderOrder = 5
     this.group.add(sign)
+    // v49.6 혜화 님 「개점 중이니 가운데 문을 열어 안이 보이게」: 활짝 열린 문 + 불 켜진 부엌(ChatGPT 그림)을 앞벽 가운데에
+    {
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(1.85 * 1004 / 762, 1.85), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.2 }))
+      door.position.set(shop.X + fx * (shop.dp / 2 + 0.08), sy + 0.12 + 1.85 / 2, shop.Z + fz * (shop.dp / 2 + 0.08))
+      door.rotation.y = -shop.rot; door.renderOrder = 4; door.visible = false; this.group.add(door)
+      void load('ara_door.webp').then(im => { const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; const m = door.material as THREE.MeshBasicMaterial; m.map = t; m.needsUpdate = true; door.visible = true }).catch(() => {})
+    }
     // 멀리서도 보이는 하얀 김 기둥(찾아오는 첫 힌트)
     const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256
     const g = cv.getContext('2d')!, gr = g.createLinearGradient(0, 256, 0, 0)
@@ -271,16 +279,23 @@ export class AraShop {
     const kinds: [number, number, number, number, number][] = [[0, 0.5, 0.8, 0.14, 3], [1, 0.55, 0.6, 0.12, 2], [2, 0.72, 1.5, 0.3, 1], [3, 0.95, 0.7, 0.3, 2]]
     let n = 0
     for (const [kind, h, speed, stride, cnt] of kinds) for (let i = 0; i < cnt; i++, n++) {
-      const tex = [0, 1, 2, 3].map(c => cellTex(nt, NM, kind * 4 + c))
-      const texR = [0, 1, 2].map(c => { const t = cellTex(nt, NM, kind * 4 + c); t.repeat.x *= -1; t.offset.x += 1 / NM.cols; return t })
-      const cellH = h / Math.max(0.3, NM.h[kind * 4 + 3])
+      // 칸: 0·1 옆 걷기(왼쪽) · 2 쉬는 몸짓 · 3 정면 · 4·5 앞으로 걷기 · 6·7 뒤로 걷기
+      const tex = [0, 1, 2, 3, 4, 5, 6, 7].map(c => cellTex(nt, NM, kind * 8 + c))
+      const texR = [0, 1, 2].map(c => { const t = cellTex(nt, NM, kind * 8 + c); t.repeat.x *= -1; t.offset.x += 1 / NM.cols; return t })
+      const cellH = h / Math.max(0.3, NM.h[kind * 8 + 3])
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[3], transparent: true, alphaTest: 0.15 }))
       sp.scale.set(cellH * NM.cw / NM.ch, cellH, 1); sp.center.set(0.5, 0.03); sp.renderOrder = 3; this.group.add(sp)
       const a = n * 2.39 + 0.5, r = 5 + (n * 3.7) % 11
       const X = A.X + Math.cos(a) * r, Z = A.Z + Math.sin(a) * r
-      this.animals.push({ kind, sp, tex, texR, X, Z, to: null, wait: Math.random() * 3, idle: 3, flip: false, dist: 0, speed, stride, h })
+      this.animals.push({ kind, sp, tex, texR, X, Z, to: null, wait: Math.random() * 3, idle: 3, flip: false, dist: 0, speed, stride, h, dir: 2 })
     }
     void rx; void rz
+  }
+  /** 동물 그림 바꾸기: 앞뒤 걷기 그림(두 번째 시트)은 그림 크기 기준이 달라 키를 다시 맞춘다 */
+  private animalTex(c: { sp: THREE.Sprite; h: number; kind: number }, t: THREE.Texture, fb: boolean) {
+    const m = c.sp.material as THREE.SpriteMaterial
+    if (m.map !== t) { m.map = t; m.needsUpdate = true }
+    const cellH = c.h / Math.max(0.3, NM.h[c.kind * 8 + (fb ? 4 : 3)]); c.sp.scale.set(cellH * NM.cw / NM.ch, cellH, 1)
   }
   /** 마당 안, 막힘 밖의 아무 곳 */
   private yardSpot(near: V2, far: number): V2 {
@@ -312,7 +327,8 @@ export class AraShop {
   }
   get busy() { return !!this.order }
   /** 매 장면: P = 내 자리, camRight = 화면 오른쪽 방향(x,z) */
-  update(dt: number, _t: number, P: THREE.Vector3, inRoom: boolean, camRight: V2) {
+  update(dt: number, _t: number, P: THREE.Vector3, inRoom: boolean, camRight: V2, cam?: V2) {
+    this.cam = cam ?? null
     // 세계 시각(world.time)은 음수에서 시작할 수 있어 따로 센다
     const time = this.time += Math.max(0, Math.min(0.1, dt))
     const A = this.A, dMe = Math.hypot(P.x - A.X, P.z - A.Z)
@@ -376,7 +392,7 @@ export class AraShop {
           // v49.5 혜화 님 「걷다가 앞뒤로 못 움직이는 버그」: 가까워지지 않으면(막힘·맴돌기) 2.5초 뒤 그 자리에서 멈추고 다음 일로
           if (s.bestTo !== s.to) { s.bestTo = s.to; s.best = 1e9; s.stuck = 0 }
           if (L < s.best - 0.05) { s.best = L; s.stuck = 0 } else if ((s.stuck += dt) > 2.5) { s.to = null; s.v = 0; s.stuck = 0; s.best = 1e9 }
-          this.face(s, ux * camRight.X + uz * camRight.Z, ux * fwX + uz * fwZ)
+          this.face(s, ...this.view(s.X, s.Z, ux, uz, camRight))
           this.walkFrame(s)
         } else { s.to = null; s.v = 0 }
         if (!s.to) s.best = 1e9
@@ -432,14 +448,15 @@ export class AraShop {
         if (L < 0.08) { c.to = null; c.wait = 1.5 + Math.random() * 4; c.idle = Math.random() < 0.6 ? 2 : 3 }
         else {
           const st = Math.min(L, c.speed * dt); c.X += dx / L * st; c.Z += dz / L * st; c.dist += st
-          const sr = dx * camRight.X + dz * camRight.Z
-          if (Math.abs(sr) > L * 0.15) c.flip = sr > 0
-          const k = Math.floor(c.dist / c.stride) % 2, m = c.sp.material as THREE.SpriteMaterial, t = c.flip ? c.texR[k] : c.tex[k]
-          if (m.map !== t) { m.map = t; m.needsUpdate = true }
+          // v49.6 혜화 님 「동물이 앞뒤옆으로 움직이지 않고 이상하게」: 다가오면 앞모습, 멀어지면 뒷모습, 옆으로 가면 옆모습
+          const [sr, sf] = this.view(c.X, c.Z, dx / L, dz / L, camRight), ar = Math.abs(sr), af = Math.abs(sf)
+          if (af > ar * (c.dir === 2 ? 1.15 : 0.87)) c.dir = sf > 0 ? 1 : 0
+          else if (ar > af) { c.dir = 2; c.flip = sr > 0 }
+          const k = Math.floor(c.dist / c.stride) % 2
+          this.animalTex(c, c.dir === 2 ? (c.flip ? c.texR[k] : c.tex[k]) : c.tex[(c.dir === 0 ? 4 : 6) + k], c.dir !== 2)
         }
       } else {
-        const m = c.sp.material as THREE.SpriteMaterial, t = c.idle === 2 ? (c.flip ? c.texR[2] : c.tex[2]) : c.tex[3]
-        if (m.map !== t) { m.map = t; m.needsUpdate = true }
+        this.animalTex(c, c.idle === 2 ? (c.flip ? c.texR[2] : c.tex[2]) : c.tex[3], false)
         if ((c.wait -= dt) <= 0) {
           const dog = c.kind === 2 && inYard
           c.to = dog ? this.yardSpot({ X: P.x, Z: P.z }, 1.5) : this.yardSpot({ X: c.X, Z: c.Z }, c.kind === 2 ? 9 : 4)
@@ -472,10 +489,20 @@ export class AraShop {
     this.setTex(s, s.tex[k], SM, s.row * 4)
   }
   /** 가는 방향: sr = 화면 오른쪽 성분, sf = 화면 안쪽(멀어지는) 성분. 경계에서 그림이 떨리지 않게 여유를 둔다 */
+  /** v49.6 혜화 님 「아바타가 옆으로 움직인다」: 앞·뒤·옆은 '그 사람에게서 카메라 쪽' 기준으로 잰다
+   *  (화면 가장자리의 사람은 카메라 정면 방향과 실제로 보이는 방향이 달라 옆모습으로 비스듬히 다가오는 것처럼 보였다) */
+  private view(X: number, Z: number, ux: number, uz: number, camRight: V2): [number, number] {
+    let tx = -camRight.Z, tz = camRight.X   // 카메라 쪽(뒤)
+    if (this.cam) { const dx = this.cam.X - X, dz = this.cam.Z - Z, L = Math.hypot(dx, dz); if (L > 0.5) { tx = dx / L; tz = dz / L } }
+    // 오른쪽 = 카메라 쪽을 보는 사람이 볼 때 화면 오른쪽
+    const rx = tz, rz = -tx
+    return [ux * rx + uz * rz, -(ux * tx + uz * tz)]
+  }
   private face(s: Staff, sr: number, sf: number) {
     const ar = Math.abs(sr), af = Math.abs(sf)
-    if (af > ar * 1.25) s.dir = sf > 0 ? 1 : 0
-    else if (ar > af * 1.25) { s.dir = 2; s.flip = sr > 0 }
+    const keep = s.dir === 2 ? 1.15 : 0.87
+    if (af > ar * keep) s.dir = sf > 0 ? 1 : 0
+    else if (ar > af * 1.0) { s.dir = 2; s.flip = sr > 0 }
     else if (s.dir === 2) s.flip = sr > 0
   }
   private walkFrame(s: Staff) {

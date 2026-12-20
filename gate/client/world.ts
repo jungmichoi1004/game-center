@@ -1602,7 +1602,7 @@ export class World {
     this.player.update(dt, ride ? 0 : Math.min(2.2, this.speed) * mul * wet, this.airborne)
     this.treasures?.update(dt, this.time, this.player.group.position, this.room?.b ?? null)
     this.npcs?.update(this.time, this.player.group.position, this.room?.b ?? null)
-    if (this.ara) { const e = this.camera.matrixWorld.elements; this.ara.update(dt, this.time, this.player.group.position, !!this.room, { X: e[0], Z: e[2] }) }
+    if (this.ara) { const e = this.camera.matrixWorld.elements; this.ara.update(dt, this.time, this.player.group.position, !!this.room, { X: e[0], Z: e[2] }, { X: e[12], Z: e[14] }) }
     this.rides.update(dt, this.time, this.d, this.x, this.player.group, this.player.group.rotation.y)
     this.places.update(this.time, this.d, this.x, this.yaw, sideLimit(this.d), this.stage)
     this.player.setOpacity(1 - smooth((this.fp - 0.5) / 0.35))
