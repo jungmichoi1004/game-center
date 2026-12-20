@@ -33,6 +33,27 @@ export class Guide {
   private hgt: Float32Array | null = null
   private onp: Uint8Array | null = null
   private road: Uint8Array | null = null
+  /** v47.8 칸 안 턱 검사 결과(0 아직, 1 괜찮음, 2 턱 있음) — 길 찾기에서 지나갈 칸만 그때그때 잰다(처음 한 번에 다 재면 1초 넘게 멈췄다) */
+  private steep: Uint8Array | null = null
+  /** 칸 가운데 높이만 보면 칸 안의 둔덕·턱(걸어서는 못 오르는 비탈)을 몰라 화살표가 그쪽으로 났다 → 0.5m 간격으로 재서 턱 있는 칸은 아주 비싸게 */
+  private steepCost(k: number) {
+    const st = this.steep!
+    if (!st[k]) {
+      if (this.road![k] || this.onp![k]) st[k] = 1
+      else {
+        const n = this.nx, i = k % n, j = Math.floor(k / n), q = 0.5, m = Math.round(C / q), gy = this.h.groundY
+        const X0 = this.x0 + i * C + q / 2, Z0 = this.z0 + j * C + q / 2, H: number[] = []
+        for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) H.push(gy(X0 + a * q, Z0 + b * q))
+        let bad = false
+        for (let b = 0; b < m && !bad; b++) for (let a = 0; a < m; a++) {
+          const h = H[b * m + a]
+          if ((a + 1 < m && Math.abs(H[b * m + a + 1] - h) > q * 0.85) || (b + 1 < m && Math.abs(H[(b + 1) * m + a] - h) > q * 0.85)) { bad = true; break }
+        }
+        st[k] = bad ? 2 : 1
+      }
+    }
+    return st[k] === 2 ? 14 : 0
+  }
   private nx = 0
   private x0 = 0; private z0 = 0
   private mesh: THREE.InstancedMesh
@@ -99,21 +120,7 @@ export class Guide {
     const onp = new Uint8Array(n * n)
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (cost[j * n + i] === 1) onp[j * n + i] = road[j * n + i] || landPathDist(this.x0 + (i + 0.5) * C, this.z0 + (j + 0.5) * C) < 1.0 ? 1 : 0   // v46.5 걷기와 같이 길 둘레 1m 안은 비탈 상관없음
     this.onp = onp
-    // v47.8 칸 가운데 높이만 보면 칸 안의 둔덕·턱(걸어서는 못 오르는 비탈)을 몰라 화살표가 그쪽으로 났다 → 0.5m 간격으로 재서
-    //  걷기(walkable: 오르막 0.85/m, 내리막 1.6/m)로 못 넘는 턱이 있는 칸은 아주 비싸게(다른 길이 있으면 피함)
-    const q = 0.5, gy = this.h.groundY
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i; if (!cost[k] || road[k] || onp[k]) continue
-      const X0 = this.x0 + i * C + q / 2, Z0 = this.z0 + j * C + q / 2, m = Math.round(C / q)
-      let steep = false
-      const H: number[] = []; for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) H.push(gy(X0 + a * q, Z0 + b * q))
-      for (let b = 0; b < m && !steep; b++) for (let a = 0; a < m; a++) {
-        const h = H[b * m + a]
-        if (a + 1 < m && Math.abs(H[b * m + a + 1] - h) > q * 0.85) { steep = true; break }
-        if (b + 1 < m && Math.abs(H[(b + 1) * m + a] - h) > q * 0.85) { steep = true; break }
-      }
-      if (steep) cost[k] += 14
-    }
+    this.steep = new Uint8Array(n * n)
     this.road = road
   }
   private cell(p: P2) { return { i: Math.max(0, Math.min(this.nx - 1, Math.floor((p.X - this.x0) / C))), j: Math.max(0, Math.min(this.nx - 1, Math.floor((p.Z - this.z0) / C))) } }
@@ -159,7 +166,7 @@ export class Guide {
         // v45.4 낭떠러지·가파른 비탈은 건너지 않는다(그려진 길 위만 가파라도 됨) — 혜화 님 「화살표 따라가다 낭떠러지에 빠짐」
         { const dh = this.hgt![q] - this.hgt![k], len = (di && dj ? 1.414 : 1) * C, onPath = this.onp![q] === 1 && this.onp![k] === 1
           if (this.road![q] && this.road![k]) { /* 큰길 따라는 늘 걸을 수 있다(징검돌·구름다리 높이는 땅 높이와 다름) */ } else if (onPath ? Math.abs(dh) > len * 2 : dh > len * 0.6 || -dh > len * 0.8) continue }
-        const c = g[k] + (di && dj ? 1.414 : 1) * (cq + cost[k]) / 2
+        const c = g[k] + (di && dj ? 1.414 : 1) * (cq + this.steepCost(q) + cost[k] + this.steepCost(k)) / 2
         if (c < g[q]) { g[q] = c; from[q] = k; push(c + hh(q), q) }
       }
     }

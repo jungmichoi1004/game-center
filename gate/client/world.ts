@@ -321,7 +321,7 @@ export class World {
     if (Math.abs(l.x) > sideLimit(l.d) && Math.abs(l.x) < 30 && (l.d > LAND_D1 || l.d < LAND_D0 - 30)) return false
     // v47.8 혜화 님 「목적지를 정하면 화살표를 따라 앞으로 나갈 수 없다」: 출발선 뒤 큰길(minD 뒤)은 걸어 들어갈 수 없는데
     //  길 안내는 그쪽으로 길을 냈다 → 출발에서 화살표가 뒤로 가고 아바타는 제자리걸음. 큰길 띠의 출발선 뒤는 못 서는 곳
-    if (Math.abs(l.x) <= sideLimit(l.d) + 0.3 && l.d < this.minD + 0.8) return false
+    if (this.stage === 1 && Math.abs(l.x) <= sideLimit(l.d) + 0.3 && l.d < this.minD + 0.8) return false
     { const ax = Math.abs(l.x), lim = sideLimit(l.d)   // canRoam 과 같게: 길 양 끝(LAND_D0 앞·LAND_D1 뒤)에서는 큰길 곁(3m 안) 길 밖으로 못 나감
       if (this.stage === 1 && ax > lim + 0.3 && ax <= lim + 3 && (l.d < LAND_D0 + 0.5 || l.d > LAND_D1 - 0.5)) return false }
     // 큰길 반쪽을 막은 바윗돌 자리는 피해서 길을 낸다(통나무는 저절로 뛰어넘고, 큰 나무는 합장하면 열린다)
