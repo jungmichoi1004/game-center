@@ -109,7 +109,7 @@ export function drawLandMap(cv: HTMLCanvasElement, m: MapInput) {
     const A = L.ara, [x, y] = P(A.X, A.Z), rr = Math.max(9, A.r * k)
     g.lineWidth = 2.5; g.strokeStyle = '#b0461c'; g.fillStyle = 'rgba(255,236,200,.92)'
     g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); g.stroke()
-    g.font = `600 ${Math.round(Math.min(22, Math.max(14, rr * 1.1)))}px sans-serif`; g.fillText('🥟', x, y + 1)
+    drawBun(g, x, y + 1, Math.min(11, Math.max(7, rr * 0.55)))
     g.font = '800 12px sans-serif'
     const bw = g.measureText(A.name).width + 14, tx = Math.min(Wp - bw / 2 - 2, Math.max(bw / 2 + 2, x)), by = y + rr + 4
     g.fillStyle = '#b0461c'; g.beginPath(); g.roundRect(tx - bw / 2, by, bw, 19, 7); g.fill()
@@ -172,12 +172,12 @@ export function drawMiniMap(cv: HTMLCanvasElement, L: Land, me: { X: number; Z: 
     }
   }
   g.restore()
-  // v49.3 아라연잎찐빵: 작은 지도에도 늘 🥟 (멀면 테두리에)
+  // v49.3 아라연잎찐빵: 작은 지도에도 늘 찐빵 표시 (멀면 테두리에)
   if (L.ara) {
     const dx = L.ara.X - me.X, dz = L.ara.Z - me.Z, c = Math.cos(-me.H), s = Math.sin(-me.H)
     let x = (dx * c - dz * s) * k, y = (dx * s + dz * c) * k
     const r = Math.hypot(x, y); if (r > R - 8) { x *= (R - 8) / r; y *= (R - 8) / r }
-    g.font = '600 13px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🥟', R + x, R + y)
+    drawBun(g, R + x, R + y, 6)
   }
   // 목적지: 안이면 깃발, 밖이면 테두리에
   if (dest) {
@@ -190,4 +190,28 @@ export function drawMiniMap(cv: HTMLCanvasElement, L: Land, me: { X: number; Z: 
   g.fillStyle = '#e8432f'; g.strokeStyle = '#fff'; g.lineWidth = 1.6
   g.beginPath(); g.moveTo(R, R - 7); g.lineTo(R + 5, R + 5); g.lineTo(R, R + 2); g.lineTo(R - 5, R + 5); g.closePath(); g.fill(); g.stroke()
   g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.stroke()
+}
+
+/** v49.4 혜화 님 「지도 표시가 만두 → 찐빵으로」: 둥글고 하얀 찐빵(아래는 평평, 위는 봉긋) + 김 두 줄 */
+export function drawBun(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.save()
+  g.fillStyle = 'rgba(80,40,10,.28)'; g.beginPath(); g.ellipse(x, y + r * 0.62, r * 1.05, r * 0.28, 0, 0, 7); g.fill()
+  const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.45, r * 0.1, x, y, r * 1.15)
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.6, '#fbf3e2'); gr.addColorStop(1, '#e2cfa8')
+  g.fillStyle = gr; g.strokeStyle = '#a88452'; g.lineWidth = Math.max(1, r * 0.12)
+  g.beginPath(); g.moveTo(x - r, y + r * 0.55)
+  g.bezierCurveTo(x - r * 1.08, y - r * 0.55, x - r * 0.5, y - r * 0.95, x, y - r * 0.95)
+  g.bezierCurveTo(x + r * 0.5, y - r * 0.95, x + r * 1.08, y - r * 0.55, x + r, y + r * 0.55)
+  g.quadraticCurveTo(x, y + r * 0.78, x - r, y + r * 0.55); g.closePath(); g.fill(); g.stroke()
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.ellipse(x - r * 0.38, y - r * 0.45, r * 0.22, r * 0.13, -0.5, 0, 7); g.fill()
+  g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = Math.max(1, r * 0.13); g.lineCap = 'round'
+  for (const dx of [-0.3, 0.3]) { g.beginPath(); g.moveTo(x + r * dx, y - r * 1.15); g.bezierCurveTo(x + r * (dx - 0.25), y - r * 1.45, x + r * (dx + 0.25), y - r * 1.6, x + r * dx, y - r * 1.95); g.stroke() }
+  g.restore()
+}
+let bunUrl = ''
+/** 목록에 쓰는 작은 찐빵 그림 */
+export function bunIconUrl() {
+  if (bunUrl) return bunUrl
+  const cv = document.createElement('canvas'); cv.width = cv.height = 48
+  drawBun(cv.getContext('2d')!, 24, 30, 15); return (bunUrl = cv.toDataURL())
 }

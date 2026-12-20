@@ -23,7 +23,7 @@ import { sage, sageImg } from './sages'
 import { WORLDS, WORLD_N, KEEPERS, currentWorld, setWorld, unlockAfter, josa, raiseOpen, openCount } from './worlds'
 import { loadArt, hasArt } from './worldart'
 import { TR_CREDIT, TR_NAME } from './treasure'
-import { drawLandMap, drawMiniMap, mapToWorld, mapScale, mapPan, mapZoom, mapCenter, mapZoomLevel } from './landmap'
+import { drawLandMap, drawMiniMap, bunIconUrl, mapToWorld, mapScale, mapPan, mapZoom, mapCenter, mapZoomLevel } from './landmap'
 import { foundAt, addMonk } from './places'
 import { setupLibrary } from './library'
 import { setLearnTime } from './learnlog'
@@ -1169,7 +1169,7 @@ function mapDests(): Dest[] {
     const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), lz = b.dp / 2 + 1.6
     out.push({ X: b.X + lz * sn, Z: b.Z + lz * c, name: b.name, ic: b.kind === 'cave' ? '🪨' : '🏯', t: b.kind === 'cave' ? 'cave' : 'bld' })
   }
-  if (L.ara) out.push({ X: L.ara.ent.X, Z: L.ara.ent.Z, name: L.ara.name, ic: '🥟', t: 'place' })
+  if (L.ara) out.push({ X: L.ara.ent.X, Z: L.ara.ent.Z, name: L.ara.name, ic: 'BUN', t: 'place' })
   for (const m of world.npcs.marks()) out.push({ X: m.X, Z: m.Z, name: m.t === '?' ? '찾아 달라는 물건' : m.t === '♪' ? '특별한 손님' : '부탁하는 사람', ic: m.t === '?' ? '🔎' : m.t === '♪' ? '🎵' : '❗', t: 'mark' })
   const T = world.treasures, gd = T.gold
   if (T.goldOpen && gd && !gd.found && !gd.room) out.push({ X: gd.X, Z: gd.Z, name: '황금 보물상자', ic: '🌟', t: 'mark' })
@@ -1184,7 +1184,7 @@ let lmTab = 'all', lmPick: Dest | null = null, lmTimer = 0
 function lmShowPick(d: Dest) {
   if (!world) return
   lmPick = d; const me = world.pos(), m = Math.round(Math.hypot(d.X - me.X, d.Z - me.Z))
-  $('lmp-name').textContent = `${d.ic} ${d.name}`; $('lmp-dist').textContent = ` · ${m}m`
+  $('lmp-name').textContent = d.ic === 'BUN' ? d.name : `${d.ic} ${d.name}`; $('lmp-dist').textContent = ` · ${m}m`
   $('lm-pickcard').classList.remove('hide'); landMapNow()
 }
 function lmList() {
@@ -1195,7 +1195,8 @@ function lmList() {
   if (!list.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = lmTab === 'friend' ? '이 세계에 보이는 도반이 없어요' : '없어요'; ul.append(li); return }
   for (const { d, m } of list) {
     const li = document.createElement('li'), i = document.createElement('i'), b = document.createElement('b'), sm = document.createElement('small')
-    i.textContent = d.ic; b.textContent = d.name; sm.textContent = m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`
+    if (d.ic === 'BUN') { const im = document.createElement('img'); im.src = bunIconUrl(); im.style.cssText = 'width:1.2em;height:1.2em;vertical-align:-0.2em'; i.append(im) } else i.textContent = d.ic
+    b.textContent = d.name; sm.textContent = m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`
     li.append(i, b)
     if (d.t !== 'friend' && d.t !== 'mark' && seenAt(d.X, d.Z)) { const s = document.createElement('small'); s.className = 'seen'; s.textContent = '✓ 가 봄'; li.append(s) }
     li.append(sm)
