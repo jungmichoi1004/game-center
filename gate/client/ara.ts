@@ -11,10 +11,13 @@ import staffMeta from './ara_staff.json'
 import propMeta from './ara_props.json'
 import walkMeta from './ara_walk.json'
 import stallMeta from './ara_stall.json'
+import bigStallMeta from './ara_bigstall.json'
+import stoveMeta from './ara_stove.json'
+import animalMeta from './ara_animals.json'
 
 type V2 = { X: number; Z: number }
 interface Meta { cols: number; rows: number; cw: number; ch: number; h: number[] }
-const SM = staffMeta as Meta, PM = propMeta as Meta, WM = walkMeta as Meta, TM = stallMeta as Meta
+const SM = staffMeta as Meta, PM = propMeta as Meta, WM = walkMeta as Meta, TM = stallMeta as Meta, NM = animalMeta as Meta
 export type AraFood = 'bun' | 'rice' | 'both'
 const FOOD_NAME: Record<AraFood, string> = { bun: '찐빵', rice: '연잎밥', both: '찐빵과 연잎밥' }
 export const ARA_CREDIT = 3
@@ -25,7 +28,7 @@ interface Staff {
   X: number; Z: number; to: V2 | null; wait: number; pose: number; job: (s: Staff) => void; flip: boolean
   bub: THREE.Sprite; bubUntil: number; bubText: string; speed: number
   /** v49.4 걷기: 앞·뒤·옆 그림(줄마다 4동작, 옆은 왼쪽을 본 그림 · 오른쪽은 뒤집은 그림) */
-  walk: THREE.Texture[][] | null; walkR: THREE.Texture[] | null; dir: number; dist: number; v: number; carry?: number; hold?: THREE.Sprite
+  walk: THREE.Texture[][] | null; walkR: THREE.Texture[] | null; dir: number; dist: number; v: number; best: number; stuck: number; bestTo?: V2 | null; carry?: number; hold?: THREE.Sprite
 }
 interface Thing { sp: THREE.Sprite; X: number; Z: number; y: number; k: number }
 
@@ -82,12 +85,16 @@ export class AraShop {
   onSay: ((text: string) => void) | null = null
   private group = new THREE.Group()
   private things: Thing[] = []
-  private critters: (Thing & { home: V2; to: V2; wait: number; flip: boolean; tex: THREE.Texture })[] = []
+  /** v49.5 마당 동물(닭·오리·진돗개·염소): 줄 = 종류, 칸 = 걷기1·걷기2·쉬는 몸짓·정면 */
+  private animals: { kind: number; sp: THREE.Sprite; tex: THREE.Texture[]; texR: THREE.Texture[]; X: number; Z: number; to: V2 | null; wait: number; idle: number; flip: boolean; dist: number; speed: number; stride: number; h: number }[] = []
   private puffs: { sp: THREE.Sprite; t: number; big: boolean }[] = []
   private column: THREE.Sprite
   private food: THREE.Sprite | null = null
   private foodUntil = 0
   private steamAt: V2
+  private stoves: V2[] = []
+  private flames: { sp: THREE.Sprite; glow: THREE.Sprite; at: V2; ph: number }[] = []
+  private flameTex: THREE.Texture[] = []
   private st: Record<string, V2> = {}
   private tables: V2[] = []
   private order: { food: AraFood; t0: number; step: number } | null = null
@@ -110,11 +117,13 @@ export class AraShop {
     const rx = -A.uz, rz = A.ux
     const P = (r: number, f: number): V2 => ({ X: A.X + rx * r + A.ux * f, Z: A.Z + rz * r + A.uz * f })
     this.st = {
-      counter: P(4.4, 6.0), front: P(0.4, 4.4), steam: P(-5.2, 7.2), steamFront: P(-5.2, 5.6), door: P(0.6, 8.0), dough: P(8.6, 4.2),
-      shout: P(1.6, 3.6), behind: P(1.8, 4.6), steamSide: P(-3.6, 7.4),
+      counter: P(11.5, 10), front: P(0.4, 4.4), steam: P(-11.3, 10), steamFront: P(-11.3, 8.4), door: P(0.6, 8.0), dough: P(6.2, 4.2),
+      shout: P(1.6, 3.6), behind: P(9.8, 8.3), steamSide: P(-8.2, 8.4),
     }
     this.tables = [P(-8.5, -1.5), P(-3.6, -5.5), P(4.2, -4.8), P(9.2, -0.8), P(-11, -9), P(-5, -13), P(6.5, -12), P(12, -7)]
     this.steamAt = this.st.steam
+    // v49.5 혜화 님 「진열대는 건물 옆으로 2단까지만 길게 · 아궁이 5개를 건물 옆에 모아 · 불꽃이 움직이게」
+    this.stoves = [0, 1, 2, 3, 4].map(i => P(-8.2 - i * 1.55, 10 - Math.abs(i - 2) * 0.25))
     // 간판: 가게 앞벽 위쪽
     const shop = A.shop, sy = this.groundAt(shop.X, shop.Z)
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.99), new THREE.MeshBasicMaterial({ map: smoothTex(signCanvas(A.name)), transparent: true }))
@@ -139,9 +148,9 @@ export class AraShop {
     // 막힘(그림이 늦게 와도 자리는 먼저)
     for (const t of this.tables) this.blocks.push({ ...t, r: 1.25 })
     // v49.4 혜화 님 「집 앞 찐빵 진열대가 작다 → 크게, 찐빵 많이」: 큰 진열대(약 5m)라 막힘도 셋으로
-    { const rx = -A.uz, rz = A.ux; for (const r of [-2.5, -1.2, 0, 1.2, 2.5]) this.blocks.push({ X: this.st.counter.X + rx * r, Z: this.st.counter.Z + rz * r, r: 0.9 }) }
-    this.blocks.push({ ...this.st.steam, r: 1.0 })
-    void Promise.all([load('ara_staff.webp'), load('ara_props.webp').catch(() => null), load('ara_walk.webp').catch(() => null), load('ara_stall.webp').catch(() => null)]).then(([si, pi, wi, ti]) => this.build(si, pi, wi, ti))
+    { const rx = -A.uz, rz = A.ux; for (const r of [-2.3, -0.8, 0.8, 2.3]) this.blocks.push({ X: this.st.counter.X + rx * r, Z: this.st.counter.Z + rz * r, r: 0.85 }) }
+    for (const s of this.stoves) this.blocks.push({ ...s, r: 0.8 })
+    void Promise.all([load('ara_staff.webp'), load('ara_props.webp').catch(() => null), load('ara_walk.webp').catch(() => null), load('ara_stall.webp').catch(() => null), load('ara_animals.webp').catch(() => null), load('ara_bigstall.webp').catch(() => null), load('ara_stove.webp').catch(() => null)]).then(([si, pi, wi, ti, ni, bi, vi]) => { this.build(si, pi, wi, ti); if (ni) this.buildAnimals(ni); this.buildYardKit(bi, vi, glow) })
   }
 
   private build(si: HTMLImageElement, pi: HTMLImageElement | null, wi: HTMLImageElement | null, ti: HTMLImageElement | null) {
@@ -159,7 +168,7 @@ export class AraShop {
       // 걷기 그림: 줄 = 사람×3 + (0 앞 · 1 뒤 · 2 옆-왼쪽)
       const walk = wbase ? [0, 1, 2].map(d => [0, 1, 2, 3].map(c => cellTex(wbase, WM, (row * 3 + d) * 4 + c))) : null
       const walkR = wbase ? [0, 1, 2, 3].map(c => { const t = cellTex(wbase, WM, (row * 3 + 2) * 4 + c); t.repeat.x *= -1; t.offset.x += 1 / WM.cols; return t }) : null
-      return { name, row, h, sp, tex, X: at.X, Z: at.Z, to: null, wait: 0, pose: 0, job, flip: false, bub, bubUntil: 0, bubText: '', speed, walk, walkR, dir: 0, dist: 0, v: 0 }
+      return { name, row, h, sp, tex, X: at.X, Z: at.Z, to: null, wait: 0, pose: 0, job, flip: false, bub, bubUntil: 0, bubText: '', speed, walk, walkR, dir: 0, dist: 0, v: 0, best: 1e9, stuck: 0 }
     }
     const st = this.st, tables = this.tables
     let bi = 0, si2 = 0
@@ -205,20 +214,12 @@ export class AraShop {
         const th = { sp, X: at.X, Z: at.Z, y, k }; this.things.push(th); return { th, t }
       }
       tables.forEach((t, i) => put(i % 3 === 2 ? 1 : 0, t, i % 2 === 1))
-      if (!ti) put(3, st.counter)
-      put(2, st.steam)
+
       const A = this.A, rx = -A.uz, rz = A.ux
       put(4, { X: A.X + rx * 13.5 + A.ux * 4, Z: A.Z + rz * 13.5 + A.uz * 4 })
       this.blocks.push({ X: A.X + rx * 13.5 + A.ux * 4, Z: A.Z + rz * 13.5 + A.uz * 4, r: 1.2 })
       this.plateTex = [cellTex(pt, PM, 5)]
       this.plateH = PM.h[5]
-      // 닭 둘, 진돗개 하나: 마당을 돌아다닌다
-      for (const [k, r, f] of [[6, -6, -3], [6, 6, -8], [7, -14, -14]] as [number, number, number][]) {
-        const home = { X: A.X + rx * r + A.ux * f, Z: A.Z + rz * r + A.uz * f }
-        const { th, t } = put(k, home)
-        this.things.pop()
-        this.critters.push({ ...th, home, to: home, wait: 0, flip: false, tex: t })
-      }
     }
     // 큰 찐빵 진열대 · 나를 때 드는 것(법모니 찐빵 바구니, 덕현 찜기) · 건네는 찐빵 접시
     if (ti) {
@@ -229,15 +230,69 @@ export class AraShop {
         sp.scale.set(cellH * TM.cw / TM.ch, cellH, 1); sp.center.set(0.5, 0.02); sp.renderOrder = ro; this.group.add(sp); return sp
       }
       const c = this.st.counter, A = this.A, rx = -A.uz, rz = A.ux
-      const stall = spr(0, 3.0); stall.position.set(c.X, this.groundAt(c.X, c.Z), c.Z)
-      // 진열대 양옆 땅에도 찐빵 소쿠리
-      for (const r of [-2.5, 2.5]) { const X = c.X + rx * r - A.ux * 0.6, Z = c.Z + rz * r - A.uz * 0.6, b = spr(1, 0.75); b.position.set(X, this.groundAt(X, Z), Z) }
+      // 긴 진열대 양끝 땅에 찐빵 소쿠리
+      for (const r of [-3.4, 3.4]) { const X = c.X + rx * r - A.ux * 0.4, Z = c.Z + rz * r - A.uz * 0.4, b = spr(1, 0.7); b.position.set(X, this.groundAt(X, Z), Z) }
       const bmS = this.staff[0], dhS = this.staff[2]
       bmS.hold = spr(1, 0.5, 5); bmS.hold.center.set(0.5, 0.5); bmS.hold.visible = false
       dhS.hold = spr(2, 0.72, 5); dhS.hold.center.set(0.5, 0.5); dhS.hold.visible = false
       this.plateTex = [cellTex(tt, TM, 3)]; this.plateH = TM.h[3]; this.plateMeta = TM
     }
     this.ready = true
+  }
+  /** 건물 옆 긴 2단 진열대(약 5.8m × 1.7m) · 아궁이 5개(찜기 3단) · 일렁이는 불꽃 */
+  private buildYardKit(bi: HTMLImageElement | null, vi: HTMLImageElement | null, glow: THREE.Texture) {
+    const texOf = (im: HTMLImageElement) => { const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t }
+    if (bi) {
+      const B = bigStallMeta as { w: number; h: number }, H = 1.7, c = this.st.counter
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: texOf(bi), transparent: true, alphaTest: 0.12 }))
+      sp.scale.set(H * B.w / B.h, H, 1); sp.center.set(0.5, 0.02); sp.renderOrder = 3
+      sp.position.set(c.X, this.groundAt(c.X, c.Z), c.Z); this.group.add(sp)
+    }
+    if (vi) {
+      const VM = stoveMeta as Meta, base = texOf(vi), H = 1.9, cellH = H / VM.h[0]
+      this.flameTex = [1, 2, 3].map(k => cellTex(base, VM, k))
+      for (const [i, at] of this.stoves.entries()) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cellTex(base, VM, 0), transparent: true, alphaTest: 0.12 }))
+        sp.scale.set(cellH * VM.cw / VM.ch, cellH, 1); sp.center.set(0.5, 0.012); sp.renderOrder = 3
+        sp.position.set(at.X, this.groundAt(at.X, at.Z), at.Z); this.group.add(sp)
+        // 불꽃: 아궁이 입구(그림 기준 아래에서 약 17%, 가운데보다 조금 오른쪽)
+        const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flameTex[i % 3], transparent: true, depthWrite: false, alphaTest: 0.05 }))
+        fl.center.set(0.5, 0.0); fl.renderOrder = 4
+        const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffa040, transparent: true, depthWrite: false, opacity: 0.6, blending: THREE.AdditiveBlending }))
+        gl.renderOrder = 4; this.group.add(fl, gl)
+        this.flames.push({ sp: fl, glow: gl, at, ph: i * 1.7 })
+      }
+    }
+  }
+  private buildAnimals(ni: HTMLImageElement) {
+    const nt = new THREE.Texture(ni); nt.colorSpace = THREE.SRGBColorSpace; nt.anisotropy = 2; nt.needsUpdate = true
+    const A = this.A, rx = -A.uz, rz = A.ux
+    // [종류, 키(m), 빠르기, 한 걸음, 마릿수]
+    const kinds: [number, number, number, number, number][] = [[0, 0.5, 0.8, 0.14, 3], [1, 0.55, 0.6, 0.12, 2], [2, 0.72, 1.5, 0.3, 1], [3, 0.95, 0.7, 0.3, 2]]
+    let n = 0
+    for (const [kind, h, speed, stride, cnt] of kinds) for (let i = 0; i < cnt; i++, n++) {
+      const tex = [0, 1, 2, 3].map(c => cellTex(nt, NM, kind * 4 + c))
+      const texR = [0, 1, 2].map(c => { const t = cellTex(nt, NM, kind * 4 + c); t.repeat.x *= -1; t.offset.x += 1 / NM.cols; return t })
+      const cellH = h / Math.max(0.3, NM.h[kind * 4 + 3])
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[3], transparent: true, alphaTest: 0.15 }))
+      sp.scale.set(cellH * NM.cw / NM.ch, cellH, 1); sp.center.set(0.5, 0.03); sp.renderOrder = 3; this.group.add(sp)
+      const a = n * 2.39 + 0.5, r = 5 + (n * 3.7) % 11
+      const X = A.X + Math.cos(a) * r, Z = A.Z + Math.sin(a) * r
+      this.animals.push({ kind, sp, tex, texR, X, Z, to: null, wait: Math.random() * 3, idle: 3, flip: false, dist: 0, speed, stride, h })
+    }
+    void rx; void rz
+  }
+  /** 마당 안, 막힘 밖의 아무 곳 */
+  private yardSpot(near: V2, far: number): V2 {
+    const A = this.A
+    for (let k = 0; k < 8; k++) {
+      const a = Math.random() * 6.283, r = 1.5 + Math.random() * far
+      const X = near.X + Math.cos(a) * r, Z = near.Z + Math.sin(a) * r
+      if (Math.hypot(X - A.X, Z - A.Z) > A.r - 2) continue
+      if (this.blocks.some(b => Math.hypot(X - b.X, Z - b.Z) < b.r + 0.5)) continue
+      return { X, Z }
+    }
+    return { X: A.X + (Math.random() - 0.5) * 8, Z: A.Z + (Math.random() - 0.5) * 8 }
   }
   private say(s: Staff, text: string, sec: number, p = 1) {
     if (Math.random() > p) return
@@ -308,7 +363,7 @@ export class AraShop {
           s.v = Math.min(vmax, s.v + dt * 2.4, L * 1.8 + 0.35)
           let ux = dx / L, uz = dz / L
           for (const b of this.blocks) {
-            if (Math.hypot(s.to.X - b.X, s.to.Z - b.Z) < b.r + 0.4) continue
+            if (Math.hypot(s.to.X - b.X, s.to.Z - b.Z) < b.r + 1.7 || L < 1.6) continue
             const ox = s.X - b.X, oz = s.Z - b.Z, dd = Math.hypot(ox, oz) || 1, rr = b.r + 0.45
             if (dd > rr + 1.2 || ox * ux + oz * uz > 0) continue
             // 옆으로 비켜 돌아간다(가는 길 쪽 바깥으로)
@@ -318,9 +373,13 @@ export class AraShop {
           }
           const n = Math.hypot(ux, uz) || 1; ux /= n; uz /= n
           const step = Math.min(L, s.v * dt); s.X += ux * step; s.Z += uz * step; s.dist += step
+          // v49.5 혜화 님 「걷다가 앞뒤로 못 움직이는 버그」: 가까워지지 않으면(막힘·맴돌기) 2.5초 뒤 그 자리에서 멈추고 다음 일로
+          if (s.bestTo !== s.to) { s.bestTo = s.to; s.best = 1e9; s.stuck = 0 }
+          if (L < s.best - 0.05) { s.best = L; s.stuck = 0 } else if ((s.stuck += dt) > 2.5) { s.to = null; s.v = 0; s.stuck = 0; s.best = 1e9 }
           this.face(s, ux * camRight.X + uz * camRight.Z, ux * fwX + uz * fwZ)
           this.walkFrame(s)
         } else { s.to = null; s.v = 0 }
+        if (!s.to) s.best = 1e9
       } else {
         // 서 있을 때: 나르는 중이면 드는 그림, 인사할 땐 인사, 아니면 가던 쪽을 보고 선 그림
         const speaking = s.bubUntil > time
@@ -346,28 +405,49 @@ export class AraShop {
       s.bub.position.set(s.X, y + s.h + 0.35 + (s.carry === 2 && s.row === 2 ? 0.7 : 0), s.Z)
     }
     // 김(찜기 위로 피어오르는 덩어리)
-    const sy = this.groundAt(this.steamAt.X, this.steamAt.Z) + 2.3
-    for (const p of this.puffs) {
+    // 불꽃: 세 장을 엇갈려 바꾸고 크기·밝기가 일렁인다. 아궁이 입구 바로 앞(카메라 쪽)에 둔다
+    const camF = { X: -camRight.Z, Z: camRight.X }
+    for (const f of this.flames) {
+      const y0 = this.groundAt(f.at.X, f.at.Z), k = Math.floor(time * 9 + f.ph * 3) % 3, m = f.sp.material as THREE.SpriteMaterial
+      if (m.map !== this.flameTex[k]) { m.map = this.flameTex[k]; m.needsUpdate = true }
+      const fl = 1 + Math.sin(time * 13 + f.ph) * 0.08 + Math.sin(time * 7.3 + f.ph * 2) * 0.06
+      const ox = camRight.X * 0.06 + camF.X * 0.3, oz = camRight.Z * 0.06 + camF.Z * 0.3
+      f.sp.scale.set(0.5 * (2 - fl), 0.5 * fl, 1); f.sp.position.set(f.at.X + ox, y0 + 0.08, f.at.Z + oz)
+      f.glow.position.set(f.at.X + ox * 1.1, y0 + 0.32, f.at.Z + oz * 1.1); f.glow.scale.setScalar(1.0 + (fl - 1) * 3)
+      ;(f.glow.material as THREE.SpriteMaterial).opacity = 0.45 + (fl - 1) * 2
+    }
+    const sy = this.groundAt(this.steamAt.X, this.steamAt.Z) + 1.95
+    for (const [pi, p] of this.puffs.entries()) {
+      const at = this.stoves.length ? this.stoves[pi % this.stoves.length] : this.steamAt
       p.t += dt * (p.big ? 0.9 : 0.45); if (p.t > 1) { p.t -= 1; p.big = false }
       const m = p.sp.material as THREE.SpriteMaterial, k = p.big ? 1.8 : 1
       m.opacity = Math.sin(p.t * Math.PI) * (p.big ? 0.85 : 0.5)
-      p.sp.scale.setScalar((0.5 + p.t * 1.6) * k)
-      p.sp.position.set(this.steamAt.X + Math.sin(p.t * 5 + p.sp.id) * 0.3, sy + p.t * (p.big ? 3.4 : 2.2), this.steamAt.Z + Math.cos(p.t * 4 + p.sp.id) * 0.3)
+      p.sp.scale.setScalar((0.4 + p.t * 1.2) * k)
+      p.sp.position.set(at.X + Math.sin(p.t * 5 + p.sp.id) * 0.3, sy + p.t * (p.big ? 3.4 : 2.2), at.Z + Math.cos(p.t * 4 + p.sp.id) * 0.3)
     }
-    // 닭·개
-    for (const c of this.critters) {
-      if (c.wait > 0) c.wait -= dt
-      else {
-        const dx = c.to.X - c.X, dz = c.to.Z - c.Z, L = Math.hypot(dx, dz), sp = c.k === 7 ? 1.4 : 0.9
-        if (L < 0.1) { c.wait = 1 + Math.random() * 3; const a = Math.random() * 6.3, r = 1 + Math.random() * 4; c.to = { X: c.home.X + Math.cos(a) * r, Z: c.home.Z + Math.sin(a) * r } }
+    // 동물: 걷다가(옆모습 두 동작, 가는 쪽을 봄) 멈추면 쪼기·퍼덕·앉기·풀 뜯기 또는 정면 보기. 진돗개는 손님이 오면 따라다닌다
+    for (const c of this.animals) {
+      if (c.to) {
+        const dx = c.to.X - c.X, dz = c.to.Z - c.Z, L = Math.hypot(dx, dz)
+        if (L < 0.08) { c.to = null; c.wait = 1.5 + Math.random() * 4; c.idle = Math.random() < 0.6 ? 2 : 3 }
         else {
-          const k = Math.min(1, sp * dt / L); c.X += dx * k; c.Z += dz * k
-          const sr = dx * camRight.X + dz * camRight.Z, f = sr > 0
-          if (f !== c.flip && Math.abs(sr) > 0.02) { c.flip = f; c.tex.repeat.x *= -1; c.tex.offset.x += c.tex.repeat.x < 0 ? 1 / PM.cols : -1 / PM.cols }
+          const st = Math.min(L, c.speed * dt); c.X += dx / L * st; c.Z += dz / L * st; c.dist += st
+          const sr = dx * camRight.X + dz * camRight.Z
+          if (Math.abs(sr) > L * 0.15) c.flip = sr > 0
+          const k = Math.floor(c.dist / c.stride) % 2, m = c.sp.material as THREE.SpriteMaterial, t = c.flip ? c.texR[k] : c.tex[k]
+          if (m.map !== t) { m.map = t; m.needsUpdate = true }
+        }
+      } else {
+        const m = c.sp.material as THREE.SpriteMaterial, t = c.idle === 2 ? (c.flip ? c.texR[2] : c.tex[2]) : c.tex[3]
+        if (m.map !== t) { m.map = t; m.needsUpdate = true }
+        if ((c.wait -= dt) <= 0) {
+          const dog = c.kind === 2 && inYard
+          c.to = dog ? this.yardSpot({ X: P.x, Z: P.z }, 1.5) : this.yardSpot({ X: c.X, Z: c.Z }, c.kind === 2 ? 9 : 4)
+          if (dog) c.speed = 1.9; else if (c.kind === 2) c.speed = 1.5
         }
       }
-      c.y = this.groundAt(c.X, c.Z)
-      c.sp.position.set(c.X, c.y + (c.wait > 0 ? 0 : Math.abs(Math.sin(time * 12)) * 0.05), c.Z)
+      const y = this.groundAt(c.X, c.Z), hop = c.to ? Math.abs(Math.sin(c.dist / c.stride * Math.PI)) * c.h * 0.05 : 0
+      c.sp.position.set(c.X, y + hop, c.Z)
     }
     // 손에 받은 찐빵(머리 위에 잠깐)
     if (this.food) {
