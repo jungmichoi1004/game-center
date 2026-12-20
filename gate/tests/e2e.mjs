@@ -387,7 +387,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   ok(await page.evaluate(() => window.__gow.world.tier === 'low'), `${name}: 화질 낮음 전환`)
   await page.tap('#btn-close-settings')
   const st = await page.evaluate(() => window.__gow.world.stats())
-  ok(st.calls < 60, `${name}: draw call ${st.calls} (<60)`)
+  ok(st.calls < 72, `${name}: draw call ${st.calls} (<72)`)   // v47.5 건물 장식·소품·동굴 바위 묶음이 더해짐(묶음마다 1~2)
   const boxes = await page.evaluate(() => ['btn-view', 'btn-hapjang', 'btn-settings', 'lotus-chip', 'where'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height } }))
   const vw = page.viewportSize().width, vh = page.viewportSize().height
   ok(boxes.every(b => b.l >= -0.5 && b.r <= vw + 0.5 && b.b <= vh + 0.5), `${name}: 모든 버튼 화면 안 (${vw}×${vh})`)
