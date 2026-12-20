@@ -196,6 +196,20 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number], dm
   // v47.16 혜화 님 「건물을 더 정교하게」: 세계마다 ChatGPT 가 그린 앞면 그림(facadeN.webp, 위에서부터 0 큰 법당 · 1 작은 절집 · 2 기와 민가 · 3 초가)을 앞벽 한 장으로
   const fc = fm && b.kind !== 'gatehouse' ? (thatch ? 3 : b.kind === 'house' ? 2 : b.kind === 'hall' && b.w >= 12 ? 0 : 1) : -1
   if (fm && fc >= 0) fm.quad([P(-b.w / 2, wy, b.dp / 2 + 0.03), P(b.w / 2, wy, b.dp / 2 + 0.03), P(b.w / 2, wy + wallH, b.dp / 2 + 0.03), P(-b.w / 2, wy, b.dp / 2 + 0.03).setY(wy + wallH)], 1, 1, fc, 1.0)
+  // v47.17 옆벽도 같은 그림의 왼쪽 한 칸(창·기둥)을 이어 붙인다(문은 앞에만)
+  if (fm && fc >= 0) {
+    const fr = fc === 0 ? 0.2 : 0.33, seg = b.w * fr, n = Math.max(1, Math.round(b.dp / seg)), sl = b.dp / n, X = b.w / 2 + 0.03
+    for (let i = 0; i < n; i++) {
+      const z1 = b.dp / 2 - i * sl, z0 = z1 - sl
+      fm.quad([P(X, wy, z1), P(X, wy, z0), P(X, wy + wallH, z0), P(X, wy + wallH, z1)], fr, 1, fc, 0.86)
+      fm.quad([P(-X, wy, z0), P(-X, wy, z1), P(-X, wy + wallH, z1), P(-X, wy + wallH, z0)], fr, 1, fc, 0.8)
+    }
+    const nb = Math.max(1, Math.round(b.w / seg)), bl = b.w / nb, Zb = -b.dp / 2 - 0.03
+    for (let i = 0; i < nb; i++) {
+      const x1 = b.w / 2 - i * bl, x0 = x1 - bl
+      fm.quad([P(x1, wy, Zb), P(x0, wy, Zb), P(x0, wy + wallH, Zb), P(x1, wy + wallH, Zb)], fr, 1, fc, 0.72)
+    }
+  }
   if (dm) details(m, dm, b, P, T, wy, wallH, base, bays, bw, thatch, fc >= 0)
   // 처마 밑 단청 띠
   m.box(T(0, wy + wallH, 0), b.w + 0.2, 0.7, b.dp + 0.2, thatch ? 5 : 3, thatch ? 5 : 6, 0.7)
