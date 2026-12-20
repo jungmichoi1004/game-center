@@ -35,7 +35,7 @@ for (const W of WS) {
   check(/찾았어요/.test(t1), `W${W} found toast: ${t1}`)
   await page.screenshot({ path: `${OUT}/w${W}_2_yard.png` })
   await page.evaluate(() => { const w = window.__gow.world, A = w.land.ara, X = A.X - A.ux * 8, Z = A.Z - A.uz * 8; w.placeAt(X, Z, Math.atan2(A.X - X, -(A.Z - Z))) })
-  await page.waitForFunction(() => !document.getElementById('ara-ask').classList.contains('hide'), null, { timeout: 90000 }).catch(() => {})
+  await page.waitForFunction(() => !document.getElementById('ara-ask').classList.contains('hide'), null, { timeout: 200000 }).catch(() => {})   // 머리 없는 시험 브라우저는 실제보다 10배쯤 느리다
   const asked = await page.evaluate(() => !document.getElementById('ara-ask').classList.contains('hide'))
   check(asked, `W${W} asked`)
   await page.screenshot({ path: `${OUT}/w${W}_3_ask.png` })

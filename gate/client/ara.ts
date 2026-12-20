@@ -28,7 +28,7 @@ interface Staff {
   X: number; Z: number; to: V2 | null; wait: number; pose: number; job: (s: Staff) => void; flip: boolean
   bub: THREE.Sprite; bubUntil: number; bubText: string; speed: number
   /** v49.4 걷기: 앞·뒤·옆 그림(줄마다 4동작, 옆은 왼쪽을 본 그림 · 오른쪽은 뒤집은 그림) */
-  walk: THREE.Texture[][] | null; walkR: THREE.Texture[] | null; dir: number; dist: number; v: number; best: number; stuck: number; bestTo?: V2 | null; carry?: number; hold?: THREE.Sprite
+  walk: THREE.Texture[][] | null; walkR: THREE.Texture[] | null; dir: number; dist: number; v: number; best: number; stuck: number; bestTo?: V2 | null; run?: boolean; carry?: number; hold?: THREE.Sprite
 }
 interface Thing { sp: THREE.Sprite; X: number; Z: number; y: number; k: number }
 
@@ -365,8 +365,8 @@ export class AraShop {
     } else if (inYard && time - this.asked > 24 && dMe < A.r - 2) {
       // 소향이 뛰어나와 묻는다
       const dx = sh.X - P.x, dz = sh.Z - P.z, L = Math.hypot(dx, dz) || 1
-      if (L > 2.2) { sh.to = { X: P.x + dx / L * 1.6, Z: P.z + dz / L * 1.6 }; sh.wait = 0.2 }
-      else { this.say(sh, '찐빵 드릴까요? 연잎밥 드릴까요?', 6); this.onAsk?.(true); this.asked = time + 1e6 }
+      if (L > 2.2) { sh.to = { X: P.x + dx / L * 1.6, Z: P.z + dz / L * 1.6 }; sh.wait = 0.2; sh.run = true }
+      else { sh.run = false; this.say(sh, '찐빵 드릴까요? 연잎밥 드릴까요?', 6); this.onAsk?.(true); this.asked = time + 1e6 }
     } else if (!inYard && this.asked > time) { this.asked = time; this.onAsk?.(false) }
     // 사람 움직임 — v49.4 혜화 님 「옆으로·뒤로 걸어 다닌다, 진짜 아바타처럼 걸어야」:
     //   가는 방향(화면 기준)에 맞춰 앞·뒤·옆 걷기 그림, 걸음 수는 실제 걸은 거리로, 천천히 출발·멈춤, 탁자·계산대는 돌아서 간다
@@ -375,7 +375,7 @@ export class AraShop {
       if (s.to) {
         const dx = s.to.X - s.X, dz = s.to.Z - s.Z, L = Math.hypot(dx, dz)
         if (L > 0.1) {
-          const vmax = s.speed * rush * (o && o.step === 3 && s === bm ? 1.35 : 1)
+          const vmax = s.speed * rush * (o && o.step === 3 && s === bm ? 1.35 : 1) * (s.run ? 1.8 : 1)   // 손님에게는 뛰어나온다
           s.v = Math.min(vmax, s.v + dt * 2.4, L * 1.8 + 0.35)
           let ux = dx / L, uz = dz / L
           for (const b of this.blocks) {
@@ -395,7 +395,7 @@ export class AraShop {
           this.face(s, ...this.view(s.X, s.Z, ux, uz, camRight))
           this.walkFrame(s)
         } else { s.to = null; s.v = 0 }
-        if (!s.to) s.best = 1e9
+        if (!s.to) { s.best = 1e9; s.run = false }
       } else {
         // 서 있을 때: 나르는 중이면 드는 그림, 인사할 땐 인사, 아니면 가던 쪽을 보고 선 그림
         const speaking = s.bubUntil > time
