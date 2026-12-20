@@ -465,7 +465,7 @@ export class Talk {
       // v47.7 고른 아이의 실제 키(동자승 1.32m 고정이 아님) · 앉으면 내려옴 · 머리에 바짝(가까운 내 머리 위 0.25m는 화면에서 너무 떠 보였다)
       const pl = w.player, p = tg.headOf(pl.group.position, pl.h * (pl.clip === 'sit' ? 0.62 : 1) - 0.13, w0, h0), el = $('my-say')
       // 1인칭(내 아바타가 사라짐)에서는 화면 가운데 아래쪽 고정 자리 — 보이지 않는 머리 위·화면 밖에 뜨지 않게
-      const q = w.fp > 0.6 ? { x: w0 / 2, y: h0 * 0.62 } : p
+      const q = w.fp > 0.6 ? { x: w0 / 2, y: h0 * 0.84 } : p
       if (q) el.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -100%)`
       if (this.myBubbleT <= 0) el.classList.remove('show')
     }
