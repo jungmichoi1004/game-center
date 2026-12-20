@@ -429,7 +429,7 @@ export class Together {
   }
   /** v46.6 이야기하는 무리 둘레에 금빛 동그라미 + 「💬 이야기 나누는 중 · N명」(지나가는 사람도 알 수 있게) */
   private drawRings(talkers: { id: string; X: number; Z: number }[], w0: number, h0: number) {
-    const groups: { X: number; Z: number }[][] = []
+    const groups: { id: string; X: number; Z: number }[][] = []
     const used = new Set<number>()
     for (let a = 0; a < talkers.length; a++) {
       if (used.has(a)) continue
@@ -463,7 +463,8 @@ export class Together {
       r.mesh.position.set(X, y + 0.06, Z); r.mesh.scale.set(R, 1, R)
       this.v.set(X, y + 2.35, Z).project(this.camera)
       const on = this.v.z < 1 && Math.abs(this.v.x) < 1.1 && this.v.y > -1 && this.v.y < 1.1
-      r.sign.style.display = on ? '' : 'none'
+      // v47.19 내가 든 무리는 아래 「이야기 나누는 중」 줄이 이미 알려 준다 → 머리 위 팻말이 상대 말풍선을 가리지 않게 숨김
+      r.sign.style.display = on && !g.some(q => q.id === '') ? '' : 'none'
       if (on) { r.sign.textContent = `💬 이야기 나누는 중 · ${g.length}명`; r.sign.style.transform = `translate(${((this.v.x + 1) * 0.5 * w0).toFixed(1)}px, ${((1 - this.v.y) * 0.5 * h0).toFixed(1)}px) translate(-50%, -100%)` }
     })
   }
@@ -527,6 +528,8 @@ export class Together {
   /** 거리(m) — 나와 이 수행자 사이 */
   gap(id: string) { const w = this.walkers.get(id); if (!w) return null; const m = this.me(); return this.far(w.td, w.tx, m.d, m.x) }
   /** 이 수행자 그림의 3D 자리 */
+  /** v47.19 (X,Z)에서 r m 안에 보이는 다른 수행자 자리 */
+  around(X: number, Z: number, r = 7) { const o: { X: number; Z: number }[] = []; for (const w of this.walkers.values()) { const p = w.p.group.position; if (w.p.group.visible && Math.hypot(p.x - X, p.z - Z) < r) o.push({ X: p.x, Z: p.z }) } return o.slice(0, 8) }
   posOf(id: string) { return this.walkers.get(id)?.p.group.position ?? null }
   /** 화면 위 내 머리 자리(px) */
   headOf(pos: THREE.Vector3, h: number, w0: number, h0: number) {

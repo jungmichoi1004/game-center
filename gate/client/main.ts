@@ -439,7 +439,8 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
       if (pid && !wasTalk) { world.stopGoal(); if (autoWalk) setAuto(false); world.setTalkShift(true) }
       if (!pid && wasTalk) world.setTalkShift(false)
       wasTalk = !!pid
-      world.talkFace = pp && !world.room ? _l(pp.x, pp.z) : null }
+      world.talkFace = pp && !world.room ? _l(pp.x, pp.z) : null
+      { const me = world.player.group.position; world.talkGroup = pp && together ? together.around((me.x + pp.x) / 2, (me.z + pp.z) / 2, 7) : [] } }
     coop.update(dt)
     // 일주문을 저절로 지나고 나면 다시 손가락으로 걷도록 안내
     const isAuto = world.autoTo >= 0
@@ -566,11 +567,18 @@ function syncKb() {
   // v47.2 혜화 님 「말하기 채팅이 잘 안 되고 대화 중 아바타·말풍선이 안 보인다」: 아이폰은 입력칸에 손을 넣으면 화면 전체를 위로 밀어 올려
   //  게임 그림 위쪽(아바타·말풍선)이 화면 밖으로 나갔다 → 밀린 만큼 되돌리고, 그래도 밀려 있으면 그림·말풍선을 보이는 곳으로 내린다
   if (typing && (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop)) { window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0 }
-  const top = vv && typing ? Math.max(0, Math.round(vv.offsetTop)) : 0
+  const vtop = vv && typing ? Math.max(0, Math.round(vv.offsetTop)) : 0
   const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0
   document.documentElement.style.setProperty('--kb', `${kb}px`)
-  let h = 0
-  if (typing) { const r = $('talk').getBoundingClientRect(); if (r.top - top > 120 && r.top < window.innerHeight - 4) h = Math.round(r.top - top) }
+  document.documentElement.style.setProperty('--vv0', `${vtop}px`)
+  // v47.19 A안(혜화 님 고름): 글 쓰는 칸은 보이는 화면 맨 위 → 키보드 높이를 잘못 재도 가려지지 않는다.
+  //  게임 그림은 그 칸 바로 아래부터 키보드 위까지(보이는 곳만) 그린다
+  let h = 0, top = 0
+  if (typing) {
+    const r = $('talk').getBoundingClientRect(), bottom = vv ? vv.offsetTop + vv.height : window.innerHeight
+    top = Math.max(0, Math.round(r.bottom))
+    if (bottom - top > 120) h = Math.round(bottom - top); else top = vtop
+  }
   if (h === viewH0 && top === topOff) return
   viewH0 = h; topOff = top
   document.documentElement.style.setProperty('--vvtop', `${top}px`)
@@ -619,7 +627,7 @@ stage.addEventListener('pointermove', e => {
     look.moved = Math.max(look.moved, Math.hypot(e.clientX - look.sx, e.clientY - look.sy))
     if (look.moved > 10) world.stopGoal()
     const f = deadTurn(e.clientX - look.ox)
-    if (canDrive()) { world.yaw += (f - look.f) * TURN * turnMul; if (f !== look.f) world.steered = true }
+    if (canDrive()) { world.yaw += (f - look.f) * TURN * turnMul * dragSign(); if (f !== look.f) world.steered = true }
     look.f = f
   }
 })
@@ -1285,6 +1293,15 @@ $<HTMLInputElement>('opt-bob').addEventListener('change', e => {
   const on = (e.target as HTMLInputElement).checked
   localStorage.setItem(BKEY, on ? '1' : '0'); if (world) world.bobScale = on ? 1 : 0
 })
+// v47.19 화면 끌어 돌리는 방향: 기본 = 사진·거리보기처럼 풍경을 손으로 잡아 끈다(오른쪽으로 끌면 왼쪽이 보임), 'game' = 게임처럼
+function dragDir(): 'photo' | 'game' { try { return localStorage.getItem('gow.dragdir') === 'game' ? 'game' : 'photo' } catch { return 'photo' } }
+function dragSign() { return dragDir() === 'game' ? 1 : -1 }
+function syncDragUi() { for (const b of document.querySelectorAll<HTMLButtonElement>('#pick-drag button')) b.classList.toggle('on', b.dataset.v === dragDir()) }
+for (const b of document.querySelectorAll<HTMLButtonElement>('#pick-drag button')) b.addEventListener('click', () => {
+  try { localStorage.setItem('gow.dragdir', b.dataset.v!) } catch { /* */ }
+  syncDragUi()
+})
+syncDragUi()
 // v45 몸 돌리는 빠르기
 function syncTurnUi() { for (const b of document.querySelectorAll<HTMLButtonElement>('#pick-turn button')) b.classList.toggle('on', Math.abs(+b.dataset.v! - turnMul) < 0.01) }
 for (const b of document.querySelectorAll<HTMLButtonElement>('#pick-turn button')) b.addEventListener('click', () => {

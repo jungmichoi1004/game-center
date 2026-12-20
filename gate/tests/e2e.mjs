@@ -78,7 +78,7 @@ for (const [name, dev] of [['iphone13', devices['iPhone 13']], ['galaxyS9', devi
   await page.mouse.move(cxR + 90, cyTop - 80, { steps: 6 }); await page.waitForTimeout(400)
   const ct = await W()
   await page.mouse.up()
-  ok(!ct.walking && !ct.stick && ct.yaw > 0.4, `${name}: 오른쪽을 끌면 몸만 돎 (걷지 않음)`)
+  ok(!ct.walking && !ct.stick && ct.yaw < -0.4, `${name}: 오른쪽을 끌면 사진처럼 왼쪽이 보이게 몸만 돎 (걷지 않음)`)
   await page.evaluate(() => { window.__gow.world.yaw = 0 })
   // 뒤돌아 걷기: 한 바퀴 반 돌려 뒤를 보고 걸으면 왔던 길로 돌아간다
   const back0 = await page.evaluate(() => { const w = window.__gow.world; w.d = 20; w.x = w.targetX = 0; w.yaw = Math.PI; w.walking = true; return w.d })

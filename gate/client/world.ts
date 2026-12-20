@@ -1094,6 +1094,8 @@ export class World {
   /** v32.3 합장할 상대(스님·다른 수행자)를 마주 본다: 몸(과 뒤따르는 카메라)을 그쪽으로 돌림 */
   /** v46.6 이야기하는 상대 자리(길 좌표). 서 있는 동안 그쪽을 보고, 카메라는 내 어깨 너머로 비켜선다 */
   talkFace: { d: number; x: number } | null = null
+  /** v47.19 이야기 무리에 곁에 선 다른 사람들(넓은 대화 화면에 함께 담기) */
+  talkGroup: { X: number; Z: number }[] = []
   private talkSide = 0
   faceTo(d: number, x: number) { if (!this.faceT && this.turnBack === null) this.turnBack0 = this.yaw; this.faceT = { d, x } }
   private faceT: { d: number; x: number } | null = null
@@ -1672,12 +1674,19 @@ export class World {
         const k = smooth(this.talkSide), me = this.player.group.position, q = toWorld(this.talkFace.d, this.talkFace.x)
         let ux = q.X - me.x, uz = q.Z - me.z; const L = Math.hypot(ux, uz) || 1; ux /= L; uz /= L
         const rx = -uz, rz = ux   // 내 오른쪽
+        // v47.19 혜화 님 「대화할 때 아바타들이 전부 보여야 하고 말풍선도 보여야 한다 · 여러 명이어도 작게」:
+        //  어깨 너머 가까운 화면 → 높고 넓게 물러나 이야기하는 사람 모두(나·상대·곁에 선 사람)가 작게 한 화면에 들어오게
+        const pts = [{ X: me.x, Z: me.z }, { X: q.X, Z: q.Z }, ...this.talkGroup]
+        let mx = 0, mz = 0; for (const o of pts) { mx += o.X; mz += o.Z } mx /= pts.length; mz /= pts.length
+        let R = 0; for (const o of pts) R = Math.max(R, Math.hypot(o.X - mx, o.Z - mz))
+        let bx = -ux * 0.85 + rx * 0.5, bz = -uz * 0.85 + rz * 0.5; const bl = Math.hypot(bx, bz) || 1; bx /= bl; bz /= bl
+        const D = 3.9 + R * 1.8, H = D * 0.7
         const c = this.camera.position
-        const tx = me.x - ux * 2.6 + rx * 1.3, tz = me.z - uz * 2.6 + rz * 1.3, ty = me.y + 1.9 + this.tall * 0.5
+        const tx = mx + bx * D, tz = mz + bz * D, ty = me.y + 1 + H
         c.set(c.x + (tx - c.x) * k, c.y + (ty - c.y) * k, c.z + (tz - c.z) * k)
         this.camera.updateMatrixWorld()
         const e = this.camera.matrixWorld.elements, T = { x: c.x - e[8] * 5, y: c.y - e[9] * 5, z: c.z - e[10] * 5 }
-        const M = { x: me.x + (q.X - me.x) * 0.55, y: me.y + 1.7, z: me.z + (q.Z - me.z) * 0.55 }
+        const M = { x: mx, y: me.y + 0.9, z: mz }
         this.camera.lookAt(T.x + (M.x - T.x) * k, T.y + (M.y - T.y) * k, T.z + (M.z - T.z) * k)
       } }
     this.camera.updateMatrixWorld()
