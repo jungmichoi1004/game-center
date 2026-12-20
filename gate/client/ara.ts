@@ -284,7 +284,11 @@ export class AraShop {
     const wy = rim - 0.3
     const wt = new THREE.Texture(wi); wt.colorSpace = THREE.SRGBColorSpace; wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(pd.r / 1.6, pd.r / 1.6); wt.needsUpdate = true
     this.pondTex = wt
-    const water = new THREE.Mesh(new THREE.CircleGeometry(pd.r + 1.6, 48), new THREE.MeshBasicMaterial({ map: wt, color: '#cfe6dc', transparent: true, opacity: 0.94, depthWrite: false }))
+    // 물 가장자리는 땅에 스며들듯 흐리게(딱 잘린 테두리가 보이지 않게)
+    const ac = document.createElement('canvas'); ac.width = ac.height = 128
+    const ag = ac.getContext('2d')!, gr = ag.createRadialGradient(64, 64, 0, 64, 64, 64)
+    gr.addColorStop(0, '#fff'); gr.addColorStop(0.8, '#fff'); gr.addColorStop(0.93, '#777'); gr.addColorStop(1, '#000'); ag.fillStyle = gr; ag.fillRect(0, 0, 128, 128)
+    const water = new THREE.Mesh(new THREE.CircleGeometry(pd.r + 1.2, 64), new THREE.MeshBasicMaterial({ map: wt, color: '#cfe6dc', transparent: true, opacity: 0.94, depthWrite: false, alphaMap: new THREE.CanvasTexture(ac) }))
     water.rotation.x = -Math.PI / 2; water.position.set(pd.X, wy, pd.Z); water.renderOrder = 2
     this.group.add(water)
     const LM = lotusMeta as Meta, base = new THREE.Texture(li); base.colorSpace = THREE.SRGBColorSpace; base.anisotropy = 4; base.needsUpdate = true
