@@ -16,12 +16,15 @@ await page.waitForFunction(() => window.__gow.together.count >= 2, null, { timeo
 const T = () => page.evaluate(() => document.getElementById('toast').textContent)
 // ① 아주 가까이 → 빛 · 마주 합장
 await page.evaluate(() => { const w = window.__gow.world; w.d = 20; w.x = w.targetX = 0; w.yaw = 0; const tg = window.__gow.together; tg.bots.forEach((b, i) => { b.d = 20 + (i ? 16 : 2.2); b.x = i ? -1 : 0.9; b.v = 0; b.wait = 1e6 }); tg.applyBots() })
-await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 30000 })
-const g1 = await page.evaluate(() => ({ b: document.getElementById('bubble').textContent }))
-ok(/마주 보고 합장/.test(g1.b), `가까이 가면 저절로 마주 보고 합장 「${g1.b}」`)
 await page.waitForFunction(() => +getComputedStyle(document.documentElement).getPropertyValue('--near-glow') > 0.4, null, { timeout: 20000 })
 ok(true, '둘 사이가 환하게 밝아짐(--near-glow > 0.4)')
 ok(await page.evaluate(() => !!document.querySelector('.walker-name.glow')), '가까운 길벗 이름표가 빛남')
+// v46 가까이 가도 저절로 합장하지 않는다(사람이 많아도 막히지 않게)
+await page.waitForTimeout(3000)
+ok(await page.evaluate(() => window.__gow.world.player.clip !== 'hapjang'), '가까이 가도 저절로 합장하지 않음')
+await page.tap('#btn-hapjang')
+await page.waitForFunction(() => window.__gow.world.player.clip === 'hapjang', null, { timeout: 30000 })
+ok(true, '합장 단추로 합장')
 await page.waitForFunction(() => window.__gow.together.bots[0].bowAt > 0, null, { timeout: 20000 })
 ok(true, '길벗도 답례 합장')
 await page.waitForTimeout(2500)
@@ -55,12 +58,18 @@ const rep = await page.evaluate(() => ({ log: document.querySelector('#talk-log 
 ok(rep.log === rep.say && rep.say.length > 0, `길벗의 답이 머리 위 말풍선으로 「${rep.say}」`)
 await page.waitForTimeout(600)
 await page.screenshot({ path: SHOT + '/3_talk.png' })
+// v47 아래는 한 줄(말하기·인연·그만)뿐, 목소리 단추 없음
+ok(await page.evaluate(() => { const v = id => { const e = document.getElementById(id); return !!e && e.offsetParent !== null }; return v('btn-talk-say') && v('btn-talk-bond') && v('btn-talk-end') && !v('talk-input') && !v('btn-talk-voice') && !v('btn-p-voice') }), '대화 중 아래는 한 줄(말하기·인연·그만), 목소리 단추 없음')
+// 「말하기…」 → 자주 쓰는 말 + 입력칸
+await page.evaluate(() => document.getElementById('btn-talk-say').click())
+ok(await page.evaluate(() => document.body.classList.contains('typing') && document.getElementById('talk-input').offsetParent !== null && document.activeElement?.id === 'talk-input'), '「말하기…」 → 입력칸이 열리고 글쓰기 준비')
 // 직접 쓰기 + 나쁜 말 거르기
 await page.fill('#talk-input', '시.발 경치 좋다 010-1234-5678')
 await page.evaluate(() => document.getElementById('talk-form').requestSubmit())
 await page.waitForTimeout(800)
 const mine = await page.evaluate(() => [...document.querySelectorAll('#talk-log p.me')].pop().textContent)
 ok(/🙏/.test(mine) && !/발|010/.test(mine) && /경치 좋다/.test(mine), `나쁜 말·전화번호는 🙏 「${mine}」`)
+ok(await page.evaluate(() => !document.body.classList.contains('typing') && document.getElementById('btn-talk-say').offsetParent !== null), '보내면 입력칸이 닫히고 한 줄로 돌아감')
 // 어린이: 인사말만
 await page.evaluate(() => { const k = document.getElementById('opt-kidtalk'); k.checked = true; k.dispatchEvent(new Event('change')) })
 ok(await page.evaluate(() => document.getElementById('talk-form').classList.contains('hide') && !document.getElementById('talk-kid').classList.contains('hide')), '인사말만 쓰기: 직접 쓰기 칸이 사라짐')

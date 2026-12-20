@@ -3,7 +3,7 @@
 // · 도서관: 모든 가르침을 분야별 서가에서 고르고 읽기·듣기·물음 풀기(보상 없음). 길에서 배운 가르침은 「두루마리」 표시
 // · 오답 복습: 틀렸던 물음의 정답·풀이·참고문헌을 보고, 같은 개념의 새 물음으로 다시 풀기(같은 문제를 되풀이하지 않음)
 // · 학습 기록은 인지기능·수행 수준·정신건강 평가로 보이지 않게 「기록」으로만 보여 준다(§45 마지막 줄)
-import { TEACHINGS, TEACHERS, learnedIds, type Teaching } from './learnlog'
+import { TEACHINGS, teacherDef, teacherFor, learnedIds, type Teaching } from './learnlog'
 import { wrongList, markReviewed, sameConcept, present, isRight, answerText, typeOf, stats, ALL_QUESTIONS, isDraft, type Question, type Shown } from './quiz'
 import type { Voice } from './voice'
 
@@ -38,7 +38,7 @@ export function setupLibrary(voice: Voice, did: (k: string) => void = () => {}) 
     $('lib-tabs').innerHTML = ['전체', ...FIELDS].map(f => `<button data-f="${f}" class="${f === tab ? 'on' : ''}">${f}</button>`).join('')
     const list = TEACHINGS.filter(t => tab === '전체' || fieldOf(t.field) === tab)
     $('lib-list').innerHTML = list.map(t => `<li><button data-t="${t.id}" class="${done.has(t.id) ? 'got' : ''}">
-      <b>${done.has(t.id) ? '📜 ' : ''}${esc(t.title)}</b><span>${esc(TEACHERS[t.teacher]?.name ?? '')} · ${esc(t.field)} · ${LEVEL[t.level ?? 1]}${t.kind ? ` · ${KIND_NAME[t.kind] ?? t.kind}` : ''}</span></button></li>`).join('')
+      <b>${done.has(t.id) ? '📜 ' : ''}${esc(t.title)}</b><span>${esc(teacherDef(teacherFor(t, t.worlds[0] ?? 1)).name)} · ${esc(t.field)} · ${LEVEL[t.level ?? 1]}${t.kind ? ` · ${KIND_NAME[t.kind] ?? t.kind}` : ''}</span></button></li>`).join('')
   }
   $('lib-tabs').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; tab = b.dataset.f!; drawShelf() })
   $('lib-list').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b?.dataset.t) openBook(b.dataset.t) })
@@ -48,7 +48,7 @@ export function setupLibrary(voice: Voice, did: (k: string) => void = () => {}) 
     const done = learnedIds().includes(t.id)
     $('book-kicker').textContent = `${t.field} · ${LEVEL[t.level ?? 1]}${done ? ' · 길에서 배운 두루마리' : ' · 아직 길에서 만나지 못함'}`
     $('book-title').textContent = t.title
-    $('book-who').textContent = `${TEACHERS[t.teacher]?.role ?? ''}의 가르침`
+    $('book-who').textContent = `${teacherDef(teacherFor(t, t.worlds[0] ?? 1)).role}의 가르침`
     $('book-lines').innerHTML = t.lines.map(l => `<p>${esc(l)}</p>`).join('')
     $('book-sum').textContent = t.summary
     $('book-refs').innerHTML = t.refs.map(r => `<li>${esc(r)}</li>`).join('')
@@ -60,7 +60,7 @@ export function setupLibrary(voice: Voice, did: (k: string) => void = () => {}) 
   $('btn-book-listen').addEventListener('click', async () => {
     if (!cur) return
     const t = cur; voice.stop()
-    for (const l of t.lines) { if (cur !== t || $('book').classList.contains('hide')) break; await voice.say(l, true) }
+    for (const l of t.lines) { if (cur !== t || $('book').classList.contains('hide')) break; await voice.say(l, true, teacherDef(teacherFor(t, t.worlds[0] ?? 1)).g) }
   })
   $('btn-book-quiz').addEventListener('click', () => {
     if (!cur) return

@@ -20,8 +20,16 @@ import type { Inbox } from './net'
 import { serverOn, api } from './net'
 import { block } from './bonds'
 import { cleanTalk, TALK_MAX } from '../server/words'
-import { CHAR_HEIGHT } from './player'
-import { VoiceRoom } from './voicecall'
+import { VoiceRoom, primeMic, dropPrimed, takePrimed, lastMicError } from './voicecall'
+import { showMicHelp, micFailKind } from './michelp'
+/** v47 혜화 님 「이제 목소리 대화 사용하지 않아요」: 글로만 이야기한다(목소리 코드는 남겨 두고 끈다) */
+export const VOICE_ON = false
+/** v47 말풍선은 8초 */
+const SAY_S = 8
+/** v47 자주 쓰는 말 단추는 짧게(보내는 말은 그대로) */
+const CHIP: Record<number, string> = { 0: '반가워요', 1: '합장 🙏', 2: '어디 가요?', 3: '함께 가요', 4: '쉬어 가요', 5: '같이 공부해요', 6: '좋은 가르침', 7: '배웠어요',
+  8: '도와줄까요?', 9: '감사해요', 10: '다음에 봐요', 14: '힘내요 💪', 17: '좋은 하루 ☀️', 19: '천천히 가요', 20: '먼저 가세요', 21: '경치 좋아요', 22: '예뻐요',
+  23: '문제 같이 풀어요', 24: '정답 찾았어요', 25: '축하해요 🎉', 26: '고마워요', 29: '응원해요', 30: '또 만나요 👋', 31: '수고했어요' }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const TALK_ASK_M = 6       // 「말 걸기」가 되는 거리
@@ -78,13 +86,17 @@ export class Talk {
   constructor(private o: TalkDeps) {
     const chips = $('talk-chips')
     QUICK.forEach((i, k) => {
-      const b = document.createElement('button'); b.className = 'chip' + (k >= 8 ? ' more' : ''); b.textContent = PHRASES[i]
-      b.addEventListener('click', () => void this.send({ phrase: i })); chips.appendChild(b)
+      const b = document.createElement('button'); b.className = 'chip' + (k >= 8 ? ' more' : ''); b.textContent = CHIP[i] ?? PHRASES[i]
+      b.addEventListener('click', () => { void this.send({ phrase: i }); this.typing(false) }); chips.appendChild(b)
     })
     const more = document.createElement('button'); more.className = 'chip tog'; more.textContent = '더보기'
     more.addEventListener('click', () => { const on = chips.classList.toggle('all'); more.textContent = on ? '접기' : '더보기' }); chips.appendChild(more)
     const inp = $<HTMLInputElement>('talk-input'); inp.maxLength = TALK_MAX
-    $('talk-form').addEventListener('submit', e => { e.preventDefault(); const v = inp.value; inp.value = ''; if (v.trim()) void this.send({ text: v }) })
+    $('talk-form').addEventListener('submit', e => { e.preventDefault(); const v = inp.value; inp.value = ''; this.count(); if (v.trim()) { void this.send({ text: v }); this.typing(false) } })
+    inp.addEventListener('input', () => this.count()); this.count()
+    // v47 「말하기…」: 누르는 이 손길에서 바로 입력칸에 손을 넣어야 아이폰 키보드가 올라온다
+    $('btn-talk-say').addEventListener('click', () => this.typing(true))
+    $('btn-talk-close').addEventListener('click', () => this.typing(false))
     $('btn-talk-end').addEventListener('click', () => this.end('mine'))
     $('btn-talk-bond').addEventListener('click', () => { const w = this.with; if (w) void this.o.askBond(w.id).then(m => m && this.o.toast(m, 3000)) })
     $('btn-tm-report').addEventListener('click', () => void this.report())
@@ -105,15 +117,28 @@ export class Talk {
     $('btn-tv-off').addEventListener('click', () => this.voiceOff(true))
     // 아이폰: 소리가 막혀 있으면 화면을 누를 때 다시 튼다
     document.addEventListener('pointerdown', () => this.voice?.resume(), { passive: true })
-    if (serverOn) void api('GET', '/voice').then(r => { this.voiceReady = !!r?.ready; this.syncVoiceBtn() })
+    if (serverOn && VOICE_ON) void api('GET', '/voice').then(r => { this.voiceReady = !!r?.ready; this.syncVoiceBtn() })
   }
   /** 목소리 단추를 보일까(서버가 켜져 있고 어린이 안전이 꺼져 있고 마이크를 쓸 수 있는 기기) */
-  get voiceOk() { return this.voiceReady && !this.kid && !!navigator.mediaDevices?.getUserMedia && typeof RTCPeerConnection !== 'undefined' }
+  get voiceOk() { return VOICE_ON && this.voiceReady && !this.kid && !!navigator.mediaDevices?.getUserMedia && typeof RTCPeerConnection !== 'undefined' }
   get voiceOn() { return !!this.voice || !!this.demoVoice }
   private syncVoiceBtn() { $('btn-talk-voice').classList.toggle('hide', !this.voiceOk || !this.with) }
   private tg() { return this.o.together() }
   private syncKid() { $('talk-form').classList.toggle('hide', this.kid); $('talk-kid').classList.toggle('hide', !this.kid); this.syncVoiceBtn() }
   get open() { return !!this.with }
+  /** v47 글 쓰는 칸(자주 쓰는 말 + 입력칸)을 키보드 바로 위에 연다/닫는다 */
+  typing(on: boolean) {
+    if (on && !this.with) return
+    const t = $('talk'), inp = $<HTMLInputElement>('talk-input')
+    t.classList.toggle('typing', on); document.body.classList.toggle('typing', on)
+    if (on && !this.kid) inp.focus({ preventScroll: true })
+    if (!on) inp.blur()
+    window.dispatchEvent(new CustomEvent('gow-typing', { detail: on }))
+  }
+  get isTyping() { return $('talk').classList.contains('typing') }
+  private count() { const n = $<HTMLInputElement>('talk-input').value.length; $('talk-count').textContent = n ? `${n}/${TALK_MAX}` : '' }
+  /** v46.6 지금 이야기하는 상대 */
+  get partnerId() { return this.with?.id ?? null }
 
   // ── ② 말 걸기 ──
   /** 인연 창에 보일 말: 말을 걸 수 있나 */
@@ -136,6 +161,7 @@ export class Talk {
       this.asking = { id, name: w.name, t: 0 }
       setTimeout(() => { if (this.asking?.id === id) { this.asking = null; this.begin(id, w.name); if (voice) void this.voiceStart(id) } }, 1600)
     } else {
+      if (voice && this.voiceOk) primeMic()
       const r = await api('POST', '/social', { to: id, kind: 'talk_req', ...(voice ? { voice: true } : {}) })
       if (!r?.ok) return r?.error === 'far' ? '조금 더 가까이 가면 말을 걸 수 있어요' : r?.error === 'gone' ? '그 수행자가 숲을 떠났습니다' : '연결되지 않습니다. 잠시 뒤 다시 해 주세요'
       if (r.quiet) return `${w.name}에게 말을 걸었어요`
@@ -151,6 +177,7 @@ export class Talk {
     if (!yes) { if (serverOn && !m.from.startsWith('demo')) void api('POST', '/social', { to: m.from, kind: 'talk_no' }); return }
     if (this.with) this.end('mine')
     const wantVoice = m.v === 'voice' && this.voiceOk
+    if (wantVoice) primeMic()
     let voice = wantVoice
     if (serverOn && !m.from.startsWith('demo')) {
       const r = await api('POST', '/social', { to: m.from, kind: 'talk_ok', voice: wantVoice })
@@ -164,6 +191,7 @@ export class Talk {
   answerVoice(m: Inbox, yes: boolean) {
     const demo = m.from.startsWith('demo') || !serverOn
     if (!yes || !this.voiceOk || this.with?.id !== m.from) { if (!demo) void api('POST', '/social', { to: m.from, kind: 'voice_no' }); return }
+    primeMic()
     if (demo) { void this.voiceStart(m.from); return }
     void api('POST', '/social', { to: m.from, kind: 'voice_ok' }).then(r => {
       if (r?.ok) void this.voiceStart(m.from); else this.o.toast('목소리를 잇지 못했어요 · 잠시 뒤 다시 해 주세요', 2600)
@@ -174,6 +202,7 @@ export class Talk {
     const w = this.with; if (!w || this.voiceOn || !this.voiceOk) return
     if (Date.now() - this.voiceAsked < 15e3) { this.o.toast('목소리로 하자고 했어요 · 대답을 기다려요', 2200); return }
     this.voiceAsked = Date.now()
+    primeMic()
     if (w.id.startsWith('demo') || !serverOn) { this.o.toast(`${w.name}에게 목소리로 하자고 했어요`, 1800); setTimeout(() => { if (this.with?.id === w.id) void this.voiceStart(w.id) }, 1400); return }
     const r = await api('POST', '/social', { to: w.id, kind: 'voice_req' })
     if (r?.voice) { void this.voiceStart(w.id); return }
@@ -185,9 +214,9 @@ export class Talk {
     const name = m.name ?? '길벗'
     if (m.kind === 'talk_ok') { if (this.asking?.id === m.from) { this.asking = null; this.begin(m.from, name); if (m.v === 'voice' && this.voiceOk) void this.voiceStart(m.from) } return }
     if (m.kind === 'voice_ok') { if (this.with?.id === m.from && !this.voiceOn) void this.voiceStart(m.from); return }
-    if (m.kind === 'voice_no') { if (this.with?.id === m.from) this.o.toast(`${name}은 지금은 글로 이야기하고 싶어 해요`, 2600); return }
+    if (m.kind === 'voice_no') { dropPrimed(); if (this.with?.id === m.from) this.o.toast(`${name}은 지금은 글로 이야기하고 싶어 해요`, 2600); return }
     if (m.kind === 'voice_end') { if (this.with?.id === m.from && this.voiceOn) { this.voiceOff(false); this.o.toast(`${name}이 목소리를 껐어요 · 인사말로 이어서 이야기할 수 있어요`, 2800) } return }
-    if (m.kind === 'talk_no') { if (this.asking?.id === m.from) { this.asking = null; this.chip(null); this.o.toast(`${name}은 지금 조용히 걷고 싶어 해요`, 2600) } return }
+    if (m.kind === 'talk_no') { dropPrimed(); if (this.asking?.id === m.from) { this.asking = null; this.chip(null); this.o.toast(`${name}은 지금 조용히 걷고 싶어 해요`, 2600) } return }
     if (m.kind === 'talk_end') { if (this.with?.id === m.from) this.end('theirs'); return }
     if (m.kind === 'talk' && this.with?.id === m.from && m.v) this.heard(m.v)
   }
@@ -203,6 +232,7 @@ export class Talk {
     this.syncVoiceBtn()
     document.body.classList.add('talking')
     this.tg()?.botStay(id, true)
+    { const tg = this.tg(); if (tg) tg.talkId = id }
     this.o.sound()?.chime()
     this.o.toast(`${name}과 이야기가 열렸어요 · 가까이 있는 동안 이야기할 수 있어요`, 2800)
   }
@@ -210,8 +240,10 @@ export class Talk {
     const w = this.with; if (!w) return
     this.with = null; this.lastEnd = why
     if (this.voiceOn) this.voiceOff(false)
+    this.typing(false)
     $('talk').classList.add('hide'); document.body.classList.remove('talking'); $('my-say').classList.remove('show')
     this.tg()?.botStay(w.id, false)
+    { const tg = this.tg(); if (tg) tg.talkId = null }
     if (why !== 'theirs' && serverOn && !w.id.startsWith('demo')) void api('POST', '/social', { to: w.id, kind: 'talk_end' })
     this.o.toast(why === 'far' ? '멀어져서 이야기가 끝났어요 · 다시 가까이 가면 말을 걸 수 있어요'
       : why === 'theirs' ? `${w.name}이 이야기를 마쳤어요` : `${w.name}과의 이야기를 마쳤어요`, 3000)
@@ -245,7 +277,7 @@ export class Talk {
     const text = this.textOf(v)
     w.last = text
     this.line(false, text)
-    this.tg()?.showSay(w.id, text, 3800 + text.length * 120)
+    this.tg()?.showSay(w.id, text, Math.max(SAY_S * 1000, 3800 + text.length * 120))
     this.o.sound()?.chime()
   }
   private line(me: boolean, text: string) {
@@ -259,7 +291,7 @@ export class Talk {
   private mySay(text: string) {
     const el = $('my-say'); el.textContent = text; el.classList.toggle('txt', text.length > 12)
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show')
-    this.myBubbleT = 3.8 + text.length * 0.12
+    this.myBubbleT = Math.max(SAY_S, 3.8 + text.length * 0.12)
   }
   private demoReply(id: string, v: string) {
     const i = v.startsWith('p:') ? +v.slice(2) : -1
@@ -280,7 +312,10 @@ export class Talk {
     if (id.startsWith('demo') || !serverOn) {
       // 미리보기: 서버가 없어 상대 목소리는 없다. 내 마이크만 켜서 화면을 보여 준다
       this.demoVoice = { stream: null, id }
-      try { this.demoVoice.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }) } catch { /* 마이크 없음 */ }
+      try { this.demoVoice.stream = await (takePrimed() ?? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })) } catch (e) {
+        const k = micFailKind(e)
+        if (k !== 'other') showMicHelp(k, e, () => navigator.mediaDevices.getUserMedia({ audio: true }).then(st => { if (this.demoVoice) { this.demoVoice.stream = st; this.micUi(true) } else st.getTracks().forEach(t => t.stop()); return true }, () => false))
+      }
       if (!this.demoVoice) { this.demoVoice = null; return }
       $('talk-voice').classList.add('on'); $('tv-state').textContent = `${this.with?.name ?? '길벗'}과 목소리로 이야기 중(미리보기: 상대 목소리 없음)`
       return
@@ -303,8 +338,20 @@ export class Talk {
     this.voice = v
     await v.start()
     if (this.voice !== v) return
-    if (v.noMic) { this.micUi(false); this.o.toast('마이크를 쓸 수 없어 듣기만 해요 · 설정에서 마이크를 허락해 주세요', 3200) }
+    if (v.noMic) {
+      this.micUi(false); $('btn-tv-mic').textContent = '🎙 눌러서 마이크 켜기'
+      // v45.4 앱 안 브라우저·막힘은 단추로 다시 눌러도 안 되므로 바로 할 일을 보여 준다
+      const k = micFailKind(lastMicError)
+      if (k === 'inapp' || k === 'denied') showMicHelp(k, lastMicError, this.micRetry(v)); else this.o.toast('「마이크 켜기」를 눌러 주세요 · 상대 목소리는 들을 수 있어요', 2600)
+    }
     if (!v.peers.size) $('tv-state').textContent = '상대 목소리를 기다리는 중…'
+  }
+  /** v45.5 안내 카드의 「마이크 다시 켜기」: 대화를 끊지 않고 이 손길에서 다시 묻는다 */
+  private micRetry(v: VoiceRoom) {
+    return () => this.voice !== v ? Promise.resolve(false) : v.retryMic().then(r => {
+      if (r !== 'ok' || this.voice !== v) return false
+      this.micUi(true); this.o.toast('마이크가 켜졌어요 · 이제 말해 보세요', 2000); return true
+    })
   }
   /** 목소리 끄기(이야기는 인사말로 이어짐). tell = 상대에게 알림 */
   voiceOff(tell: boolean) {
@@ -317,13 +364,27 @@ export class Talk {
     if (tell) this.o.toast('목소리를 껐어요 · 인사말로 이어서 이야기할 수 있어요', 2400)
   }
   private voiceUi(on: boolean) {
+    // v46 아이폰(웹킷) 버그: 게임 소리(Web Audio)·도인 목소리가 켜져 있으면 음성 통화가 무음이 될 수 있다 → 목소리 대화 동안 게임 소리를 멈춘다
+    document.body.classList.toggle('voicing', on); window.dispatchEvent(new CustomEvent('gow-voice', { detail: on }))
     $('talk').classList.toggle('voice', on); $('talk').classList.remove('chips')
     $('talk-voice').classList.toggle('hide', !on)
     this.syncVoiceBtn()
   }
   private toggleMic() {
     const on = !(this.voice ? this.voice.micOn : this.demoVoice?.stream?.getAudioTracks()[0]?.enabled ?? false)
-    if (this.voice) { if (this.voice.noMic) { this.o.toast('마이크를 쓸 수 없어요 · 설정에서 마이크를 허락해 주세요', 2600); return } this.voice.setMic(on) }
+    if (this.voice) {
+      this.voice.resume()
+      if (this.voice.noMic) {
+        const v = this.voice
+        void v.retryMic().then(r => {
+          if (this.voice !== v) return
+          if (r === 'ok') { this.micUi(true); this.o.toast('마이크가 켜졌어요 · 이제 말해 보세요', 2000) }
+          else showMicHelp(micFailKind(lastMicError), lastMicError, this.micRetry(v))
+        })
+        return
+      }
+      this.voice.setMic(on)
+    }
     this.demoVoice?.stream?.getAudioTracks().forEach(t => { t.enabled = on })
     this.micUi(on)
   }
@@ -379,11 +440,7 @@ export class Talk {
     const seen = tg.source ? null : tg.closest(BOW_NEAR_M + 0.4, true)
     this.glow += ((seen ? 1 : 0) - this.glow) * Math.min(1, dt * (seen ? 2.2 : 1.2))
     this.drawGlow(w, seen)
-    const c = this.o.allowed() ? tg.closest(BOW_NEAR_M) : null
-    if (c && w.player.clip === 'walk' && !w.arrived) {
-      const t = Date.now()
-      if (t - (this.bowedAt.get(c.id) ?? 0) > BOW_AGAIN_MS) { this.bowedAt.set(c.id, t); this.o.bowTo(c) }
-    }
+    // v46 혜화 님 「사람과 마주하면 저절로 합장해서 사람이 많으면 앞으로 못 간다」 → 저절로 합장은 없앴다(합장 단추로만)
     // 말 걸고 기다리기
     if (this.asking) { this.asking.t += dt; if (this.asking.t > ASK_WAIT_S) { const n = this.asking.name; this.asking = null; this.chip(null); this.o.toast(`${n}의 대답이 없어요 · 바쁘신가 봐요`, 2600) } }
     // ③ 가까이 있을 때만
@@ -405,8 +462,11 @@ export class Talk {
     // 내 말풍선을 내 머리 위에
     if (this.myBubbleT > 0) {
       this.myBubbleT -= dt
-      const p = tg.headOf(w.player.group.position, CHAR_HEIGHT, w0, h0), el = $('my-say')
-      if (p) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`
+      // v47.7 고른 아이의 실제 키(동자승 1.32m 고정이 아님) · 앉으면 내려옴 · 머리에 바짝(가까운 내 머리 위 0.25m는 화면에서 너무 떠 보였다)
+      const pl = w.player, p = tg.headOf(pl.group.position, pl.h * (pl.clip === 'sit' ? 0.62 : 1) - 0.13, w0, h0), el = $('my-say')
+      // 1인칭(내 아바타가 사라짐)에서는 화면 가운데 아래쪽 고정 자리 — 보이지 않는 머리 위·화면 밖에 뜨지 않게
+      const q = w.fp > 0.6 ? { x: w0 / 2, y: h0 * 0.84 } : p
+      if (q) el.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -100%)`
       if (this.myBubbleT <= 0) el.classList.remove('show')
     }
   }
@@ -433,12 +493,13 @@ export class Talk {
     if (near) { this.lastNear.copy(near) }
     const px = (me.x + this.lastNear.x) / 2, pz = (me.z + this.lastNear.z) / 2
     const y = Math.min(me.y, this.lastNear.y) + 0.06
-    const s = 3.2 + g * 1.6
+    // v45 빛이 너무 커서 오류처럼 보였다 → 작고 은은하게
+    const s = 1.8 + g * 0.8
     this.glowMesh.visible = this.glowSprite!.visible = true
     this.glowMesh.position.set(px, y, pz); this.glowMesh.scale.set(s, s, 1)
-    ;(this.glowMesh.material as THREE.MeshBasicMaterial).opacity = g * 0.9
-    this.glowSprite!.position.set(px, y + 1.0, pz); this.glowSprite!.scale.set(s * 0.9, 2.6, 1)
-    ;(this.glowSprite!.material as THREE.SpriteMaterial).opacity = g * 0.45
+    ;(this.glowMesh.material as THREE.MeshBasicMaterial).opacity = g * 0.35
+    this.glowSprite!.position.set(px, y + 1.0, pz); this.glowSprite!.scale.set(s * 0.7, 1.8, 1)
+    ;(this.glowSprite!.material as THREE.SpriteMaterial).opacity = g * 0.15
   }
   private lastNear = new THREE.Vector3()
   private nearPos() {

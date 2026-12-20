@@ -272,7 +272,7 @@ export class Social {
       if (m.kind === 'walk_no') { this.o.toast(`${m.name ?? '길벗'}은 지금 혼자 걷고 싶어 합니다`, 2600); continue }
       if (m.kind === 'walk_end') { if (this.walk?.id === m.from) void this.endWalk(false); continue }
       // v40 목소리 요청: 어린이 안전(인사말만 쓰기)이면 묻지 않고 「다음에」
-      if (m.kind === 'voice_req' && this.talk?.kid) { this.talk.answerVoice(m, false); continue }
+      if (m.kind === 'voice_req' && (this.talk?.kid || !this.talk?.voiceOk)) { this.talk?.answerVoice(m, false); continue }
       if (m.kind === 'bond_req' || m.kind === 'walk_req' || m.kind === 'talk_req' || m.kind === 'voice_req') { if (!this.pending.some(p => p.from === m.from && p.kind === m.kind)) this.pending.push(m); continue }
       if (m.kind.startsWith('talk') || m.kind.startsWith('voice')) this.talk?.inbox(m)
     }

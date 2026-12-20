@@ -78,3 +78,23 @@ export function buildObstacles(scene: THREE.Scene, img: { ob_log: HTMLImageEleme
   }
   return list
 }
+
+/** v47.5 세계마다 다른 길막이 그림(obN.webp · obart.json: log·rock·bigtree 칸마다 [u0,v0,u1,v1,가로세로비]).
+ *  혜화 님 「같은 방식의 길을 막는 통나무 등 중복된 표현을 하지 말고」 — 2세계부터는 그 세계에 맞는 것(물가 고목·뒤집힌 배·모래 묻힌 들보·종유석…) */
+export function restyleObstacles(list: Obstacle[], map: THREE.Texture, uv: Record<string, number[]>) {
+  for (const o of list) {
+    if (o.kind === 'puddle' || !o.obj) continue
+    const u = uv[o.kind]; if (!u) continue
+    const span = o.x1 - o.x0
+    const w = o.kind === 'rock' ? span * 1.3 : span + (o.kind === 'log' ? 1.4 : 2.6)
+    let h = w / u[4]
+    if (o.kind === 'log') h = Math.min(h, 1.6); if (o.kind === 'rock') h = Math.min(h, 1.9); if (o.kind === 'bigtree') h = Math.max(h, 2.8)
+    const ww = h * u[4]
+    const g = new THREE.PlaneGeometry(ww, h); g.translate(0, h / 2 - h * 0.04, 0)
+    const a = g.getAttribute('uv') as THREE.BufferAttribute
+    for (let i = 0; i < a.count; i++) a.setXY(i, u[0] + a.getX(i) * (u[2] - u[0]), u[1] + a.getY(i) * (u[3] - u[1]))
+    const m = o.obj as THREE.Mesh
+    m.geometry.dispose(); m.geometry = g
+    const mat = m.material as THREE.MeshBasicMaterial; mat.map = map; mat.needsUpdate = true
+  }
+}

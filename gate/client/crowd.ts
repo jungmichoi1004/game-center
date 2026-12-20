@@ -43,6 +43,8 @@ function lamp() {
 const SHOW_M = 80          // 이보다 멀면 안 그림(안개 속으로 사라짐)
 
 export class Crowd {
+  /** v41 큰길 밖·건물 안 높이 */
+  yAt: ((d: number, x: number) => number) | null = null
   readonly group = new THREE.Group()
   private far = new Map<string, Far>()
   constructor(scene: THREE.Scene, private monkWalk: HTMLImageElement, public max = 36) { scene.add(this.group) }
@@ -118,7 +120,7 @@ export class Crowd {
       mat.opacity = o
       const sh = f.sit ? 0.7 : 1
       f.s.scale.set(L.w, L.h * sh, 1); f.s.center.set(L.cx, L.cy)
-      const p = toWorld(f.d, f.x), y = walkY(f.d) + (f.moving ? Math.abs(Math.sin(f.t * Math.PI / 0.37)) * 0.03 : 0)
+      const p = toWorld(f.d, f.x), y = (this.yAt ? this.yAt(f.d, f.x) : walkY(f.d)) + (f.moving ? Math.abs(Math.sin(f.t * Math.PI / 0.37)) * 0.03 : 0)
       f.s.position.set(p.X, y, p.Z)
       if (f.lamp) { f.lamp.visible = f.bond; f.lamp.position.set(p.X, y + (CHARS.find(c => c.id === f.char)?.h ?? CHAR_HEIGHT) * sh + 0.35, p.Z); (f.lamp.material as THREE.SpriteMaterial).opacity = o }
     }

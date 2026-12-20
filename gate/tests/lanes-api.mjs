@@ -73,7 +73,7 @@ ok(js.j.ok && js.j.members.length === 2 && js.j.members.some(m => m.me), `코드
 const s1 = await here(S, 50)
 ok(s1.j.lane === 3 && s1.j.why === 'doban', `들어올 때 도반(R)이 있는 대숲길로 — 덜 찬 솔바람길보다 먼저 [${s1.j.lane} ${s1.j.why}]`)
 let dv = await get('/doban', R)
-ok(dv.j.members.length === 2 && dv.j.members.find(m => m.me).lane === 3 && dv.j.members.find(m => !m.me).lane === null, '모임 보기: 「길 위에 있음 보이기」를 안 켠 도반은 자리가 안 보임')
+ok(dv.j.members.length === 2 && dv.j.members.find(m => m.me).lane === 3 && dv.j.members.find(m => !m.me).lane === 3, '모임 보기: v46.2 도반은 「보이기」를 안 켜도 서로 자리가 보임')
 await post('/share', { on: true }, S)
 dv = await get('/doban', R)
 ok(dv.j.members.every(m => m.world === W && m.lane === 3 && m.laneName === '대숲길'), '켜면 두 사람 모두 지금 세계·대숲길이 보임')

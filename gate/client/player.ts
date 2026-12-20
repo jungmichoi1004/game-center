@@ -53,7 +53,19 @@ export class Player {
   }
   /** v34 앞모습 합장 그림을 나중에 붙인다(길벗이 나를 마주 보고 합장할 때) */
   setFront(img: HTMLImageElement, cfg: Cfg, aniso = 1) { if (!this.clips.hapf) this.addClip('hapf', img, cfg, aniso) }
+  /** 키(m) — 머리 위 말풍선 자리 */
+  get h() { return this.height }
+  /** v47.10 앉았다 일어서는 중(이때 몸을 돌리거나 걸으면 앉은 그림째 빙글 돌아 화면이 흔들렸다) */
+  get standingUp() { return this.cur === 'sit' && this.sitDir < 0 }
   get hasFront() { return !!this.clips.hapf }
+  /** v46.6 대화할 때 서서 이쪽(카메라)을 보는 앞모습: 합장(앞) 그림의 첫 장면으로 멈춰 선다 */
+  private standF = false
+  frontStand(on: boolean) {
+    if (on === this.standF) return
+    this.standF = on
+    if (on) { if (this.clips.hapf && this.cur === 'walk') { this.use('hapf'); this.setFrame(0) } }
+    else if (this.cur === 'hapf' && !this.hapjangDone) this.use('walk')
+  }
   private addClip(name: ClipName, image: HTMLImageElement, cfg: Cfg, aniso: number) {
     const height = this.height
     {
@@ -66,7 +78,7 @@ export class Player {
       const w = h * cfg.fw / cfg.fh
       const geo = new THREE.PlaneGeometry(w, h)
       geo.translate(w * (0.5 - cfg.anchorX), h * (0.5 - cfg.feetY), 0)
-      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, fog: false })
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, fog: false, depthTest: !this.onTop })
       this.mats.push(mat)
       const mesh = new THREE.Mesh(geo, mat)
       mesh.renderOrder = 10
@@ -76,6 +88,9 @@ export class Player {
     }
   }
 
+  /** v45 내 아바타는 나무·풀·정자 바닥에 가려 잘리지 않게 늘 맨 앞에 그린다 */
+  private onTop = false
+  setOnTop(on: boolean) { this.onTop = on; for (const m of this.mats) { m.depthTest = !on; m.needsUpdate = true } }
   get clip() { return this.cur }
   /** 걷기 1주기 안의 위치(0~1) — 1인칭 머리 흔들림을 발걸음에 맞추는 데 사용 */
   /** 걷기 1주기 안에서 첫 발이 닿는 위치(0~1) */
@@ -144,6 +159,10 @@ export class Player {
       const f = Math.max(0, Math.min(N - 1, Math.floor(this.t)))
       if (f !== this.frame) this.setFrame(f)
       return
+    }
+    if (this.standF && this.clips.hapf && !this.hapjangDone) {
+      if (this.cur === 'walk') this.use('hapf')
+      if (this.cur === 'hapf') { if (this.frame !== 0) this.setFrame(0); this.t = 0; return }
     }
     if (this.cur === 'hapjang' || this.cur === 'hapf') {
       this.t += dt * c.cfg.fps * 1.35

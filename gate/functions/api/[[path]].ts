@@ -305,11 +305,11 @@ app.post('/report', async c => {
 const PRESENCE_LIVE_MS = 9000          // 이보다 오래 소식이 없으면 숲을 떠난 것으로 본다
 const PRESENCE_DROP_MS = 60000         // 이보다 오래된 줄은 지운다
 const PRESENCE_MAX = 40                // v38 한 번에 돌려주는 다른 수행자 수(가까운 순 · 먼 사람은 화면이 작고 단순하게 그림)
-const CLIPS = new Set(['walk', 'hapjang', 'sit'])
+const CLIPS = new Set(['walk', 'hapjang', 'sit', 'talk'])   // v46.6 'talk' = 이야기 중(멈춰 서서 마주 봄)
 const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null
 app.post('/presence', async c => {
   const b = await c.req.json().catch(() => null) as Record<string, unknown> | null
-  const d = num(b?.d, -50, 2000), x = num(b?.x, -20, 20), stage = b?.stage === 2 ? 2 : 1
+  const d = num(b?.d, -400, 2000), x = num(b?.x, -420, 420), stage = b?.stage === 2 ? 2 : 1   // v41 넓은 땅: 큰길에서 멀리 · v45 길 시작 뒤쪽 땅(d -180)·먼 옆(±290m)도 그대로
   if (!b || d === null || x === null) return c.json({ ok: false, error: 'bad_input' }, 400)
   const clip = typeof b.clip === 'string' && CLIPS.has(b.clip) ? b.clip : 'walk'
   const charId = typeof b.char === 'string' && /^[a-z]{2,16}$/.test(b.char) ? b.char : 'monk'
@@ -320,6 +320,11 @@ app.post('/presence', async c => {
   const learn = typeof b.learn === 'string' && /^T\d{2,3}:(i|d|q|q:\d|l\d)$/.test(b.learn) ? b.learn : null
   const coop = typeof b.coop === 'string' && COOP_RE.test(b.coop) ? b.coop : null
   const say = int(b.say, 0, PHRASE_N - 1)
+  // v41 건물·동굴 안(b + 번호) · 방금 찾은 보물 소식(종류:곳 이름, 30자까지)
+  const inr = typeof b.inr === 'string' && /^b\d{1,3}$/.test(b.inr) ? b.inr : null
+  const tr = typeof b.tr === 'string' && /^(small|big|gold|map|gem):[^<>&"']{1,24}$/.test(b.tr) ? b.tr : null
+  // v45 실제 좌표(없으면 null → 거리는 (d, x) 로)
+  const wx = num(b.wx, -2000, 2000), wz = num(b.wz, -2000, 2000)
   const db = c.env.DB!, pid = c.get('pid'), t = now(), room = typeof b.room === 'string' && /^h[0-9a-f]{8}$/.test(b.room) ? b.room : 'w' + world
   // v38 길 나누기: 처음 들어올 때·세계가 바뀔 때·길을 골라 옮길 때만 길을 새로 정한다(2초마다 부르므로 평소엔 그대로)
   const wish = int(b.lane, 1, 999)
@@ -334,16 +339,17 @@ app.post('/presence', async c => {
   const name = displayName(p)
   const tag = [...crypto.getRandomValues(new Uint8Array(6))].map(v => v.toString(16).padStart(2, '0')).join('')
   await db.batch([
-    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop, lane) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    db.prepare(`INSERT INTO presence (player_id, tag, room, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop, lane, inr, tr, tr_at, wx, wz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(player_id) DO UPDATE SET room = excluded.room, lane = excluded.lane, d = excluded.d, x = excluded.x, stage = excluded.stage, clip = excluded.clip, moving = excluded.moving,
         char_id = excluded.char_id, name = excluded.name, bow_at = CASE WHEN ? THEN excluded.bow_at ELSE presence.bow_at END, at = excluded.at, learn = excluded.learn,
-        say = CASE WHEN ? THEN excluded.say ELSE presence.say END, say_at = CASE WHEN ? THEN excluded.say_at ELSE presence.say_at END, coop = excluded.coop`)
-      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, say, say !== null ? t : null, coop, lane, bow ? 1 : 0, say !== null ? 1 : 0, say !== null ? 1 : 0),
+        say = CASE WHEN ? THEN excluded.say ELSE presence.say END, say_at = CASE WHEN ? THEN excluded.say_at ELSE presence.say_at END, coop = excluded.coop, inr = excluded.inr, wx = excluded.wx, wz = excluded.wz,
+        tr = CASE WHEN ? THEN excluded.tr ELSE presence.tr END, tr_at = CASE WHEN ? THEN excluded.tr_at ELSE presence.tr_at END`)
+      .bind(pid, tag, room, d, x, stage, clip, moving, charId, name, bow ? t : 0, t, learn, say, say !== null ? t : null, coop, lane, inr, tr, tr ? t : null, wx, wz, bow ? 1 : 0, say !== null ? 1 : 0, say !== null ? 1 : 0, tr ? 1 : 0, tr ? 1 : 0),
     db.prepare('DELETE FROM presence WHERE at < ?').bind(t - PRESENCE_DROP_MS),
   ])
   const mine = await db.prepare('SELECT tag FROM presence WHERE player_id = ?').bind(pid).first<{ tag: string }>()
   // v32 차단한 사람·나를 차단한 사람은 서로 보이지 않는다
-  const rows = await db.prepare(`SELECT player_id, tag, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop FROM presence
+  const rows = await db.prepare(`SELECT player_id, tag, d, x, stage, clip, moving, char_id, name, bow_at, at, learn, say, say_at, coop, inr, tr, tr_at FROM presence
       WHERE room = ? AND lane = ? AND at > ? AND player_id != ?
         AND player_id NOT IN (SELECT blocked FROM blocks WHERE pid = ?) AND player_id NOT IN (SELECT pid FROM blocks WHERE blocked = ?)
       ORDER BY ABS(d - ?) LIMIT ?`).bind(room, lane, t - PRESENCE_LIVE_MS, pid, pid, pid, d, PRESENCE_MAX).all<any>()
@@ -362,7 +368,8 @@ app.post('/presence', async c => {
     ok: true, now: t, online: cnt?.n ?? 1, you: mine?.tag ?? null,
     lane, laneName: lane ? laneName(lane) : null, all, lanes: lc.length, ...(why ? { why } : {}), ...(full ? { full, fullName: laneName(full) } : {}),
     others: (rows.results ?? []).map(r => ({ id: r.tag, d: r.d, x: r.x, stage: r.stage, clip: r.clip, moving: !!r.moving, char: r.char_id, name: r.name, bowAgo: r.bow_at ? t - r.bow_at : null, age: t - r.at, learn: r.learn ?? null,
-      say: r.say ?? null, sayAgo: r.say_at ? t - r.say_at : null, coop: r.coop ?? null, bond: mates.has(r.player_id) })),
+      say: r.say ?? null, sayAgo: r.say_at ? t - r.say_at : null, coop: r.coop ?? null, bond: mates.has(r.player_id),
+      inr: r.inr ?? null, tr: r.tr ?? null, trAgo: r.tr_at ? t - r.tr_at : null })),
     inbox: (inbox.results ?? []).map(m => ({ id: m.id, from: m.from_tag, name: m.from_name, kind: m.kind, v: m.v, ago: t - m.at })),
   })
 })
@@ -714,7 +721,7 @@ app.post('/race/:code/leave', async c => {
 
 // ══ v32 7단계 공동체와 장기 성장(원본 지시서 §16~18 보충, §42~45, §62) ══
 const authed = async (c: any, next: () => Promise<void>) => { const p = await playerOf(c, false); if (!p) return c.json({ ok: false, error: 'no_player' }, 401); c.set('pid', p); await next() }
-for (const r of ['/social', '/talk/report', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop', '/lanes', '/doban', '/doban/*', '/voice']) app.use(r, authed)
+for (const r of ['/social', '/talk/report', '/bonds', '/bonds/*', '/bond/*', '/block', '/unblock', '/share', '/garden', '/garden/*', '/daily', '/record/*', '/records', '/tour/*', '/coop', '/lanes', '/doban', '/doban/*', '/voice', '/find']) app.use(r, authed)
 
 // ══ v38 길 나누기 · 도반 모임 ══
 /** 내 도반(같은 모임) 수행자 번호 */
@@ -779,6 +786,43 @@ app.get('/lanes', async c => {
   return c.json({ ok: true, world, mine, cap: LANE_CAP, keep: LANE_KEEP, lanes: list.map(v => ({ ...v, open: v.count < LANE_CAP || (v.count < LANE_CAP + LANE_KEEP && (v.bonds > 0 || v.doban.length > 0)) })),
     next: { n: next, name: laneName(next) } })
 })
+// ══ v44 도반 찾기(혜화 님 2026-12-19 「각 도반이 어디 세계에 있는지 보고 이동」) ══
+//  · 세계마다 지금 걷는 사람 수(숨은 세계·경주 제외)
+//  · 내 도반(모임)·인연이 어느 세계 어느 길 어디쯤 있나: 도반은 「길 위에 있음 보이기」를 켠 사람만(도반 모임과 같은 약속),
+//    인연은 나와 그 사람 둘 다 켰을 때만(인연 목록과 같은 약속). 차단한·차단된 사람은 빠진다
+//  · 사람들이 모인 곳 다섯 군데: 이름 없이 수만(40m 칸으로 묶음)
+const FIND_CELL = 40
+app.get('/find', async c => {
+  const db = c.env.DB!, pid = c.get('pid'), t = now()
+  const rows = (await db.prepare(`SELECT pr.player_id, pr.room, pr.lane, pr.d, pr.x, pr.stage, pr.inr, pr.char_id, pr.name, p.share_online FROM presence pr JOIN players p ON p.id = pr.player_id
+      WHERE pr.at > ? AND pr.room LIKE 'w%'`).bind(t - PRESENCE_LIVE_MS).all<any>()).results ?? []
+  const me = await db.prepare('SELECT share_online FROM players WHERE id = ?').bind(pid).first<{ share_online: number }>()
+  const bonds = await bondMates(db, pid), dob = await dobanOf(db, pid)
+  const blocked = new Set(((await db.prepare('SELECT blocked AS o FROM blocks WHERE pid = ?1 UNION SELECT pid AS o FROM blocks WHERE blocked = ?1').bind(pid).all<{ o: number }>()).results ?? []).map(r => r.o))
+  const worlds = Array.from({ length: 10 }, (_, i) => ({ w: i + 1, n: 0 }))
+  const cells = new Map<string, { world: number; lane: number; d: number; x: number; n: number }>()
+  const friends: any[] = []
+  let hidden = 0
+  for (const r of rows) {
+    const w = +String(r.room).slice(1); if (!(w >= 1 && w <= 10)) continue
+    worlds[w - 1].n++
+    if (r.player_id === pid) continue
+    const k = `${w}:${r.lane}:${Math.round(r.d / FIND_CELL)}:${Math.round(r.x / FIND_CELL)}`
+    const cl = cells.get(k) ?? { world: w, lane: r.lane, d: 0, x: 0, n: 0 }; cl.d += r.d; cl.x += r.x; cl.n++; cells.set(k, cl)
+    if (blocked.has(r.player_id)) continue
+    const isDob = dob.mates.includes(r.player_id), isBond = bonds.has(r.player_id)
+    if (!isDob && !isBond) continue
+    // v46.2 도반(함께 모임에 든 사람)은 서로 자리가 늘 보인다(혜화 님 「접속한 도반이 보이지 않는다」). 인연은 예전처럼 둘 다 「길 위에 있음 보이기」를 켰을 때만
+    const can = isDob ? true : !!me?.share_online && !!r.share_online
+    if (!can) { hidden++; continue }
+    friends.push({ kind: isDob ? 'doban' : 'bond', name: r.name ?? '길벗', char: r.char_id ?? 'monk', world: w, lane: r.lane || null, laneName: r.lane ? laneName(r.lane) : null,
+      d: Math.round(r.d * 10) / 10, x: Math.round(r.x * 10) / 10, stage: r.stage === 2 ? 2 : 1, inr: r.inr ?? null })
+  }
+  friends.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'doban' ? -1 : 1) || a.world - b.world)
+  const spots = [...cells.values()].filter(v => v.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5)
+    .map(v => ({ world: v.world, lane: v.lane || null, laneName: v.lane ? laneName(v.lane) : null, d: Math.round(v.d / v.n), x: Math.round(v.x / v.n), n: v.n }))
+  return c.json({ ok: true, worlds, friends: friends.slice(0, 30), hidden, spots, share: !!me?.share_online })
+})
 /** 내 도반 모임: 코드 · 사람들 · 지금 어느 세계 어느 길에 있나 */
 async function dobanView(db: D1Database, pid: number, t: number) {
   const code = (await db.prepare('SELECT code FROM doban_members WHERE pid = ?').bind(pid).first<{ code: string }>())?.code
@@ -787,7 +831,7 @@ async function dobanView(db: D1Database, pid: number, t: number) {
       LEFT JOIN presence pr ON pr.player_id = m.pid WHERE m.code = ? ORDER BY m.at`).bind(code).all<any>()).results ?? []
   return { code, max: DOBAN_MAX, members: r.map(m => {
     // 어디 있는지는 「길 위에 있음 보이기」를 켠 사람만 보인다(인연 목록과 같은 약속)
-    const here = (m.pid === pid || !!m.share_online) && m.here_at && t - m.here_at < PRESENCE_LIVE_MS && String(m.room).startsWith('w')
+    const here = m.here_at && t - m.here_at < PRESENCE_LIVE_MS && String(m.room).startsWith('w')
     return { me: m.pid === pid, leader: m.leader === m.pid, name: displayName(m) ?? '길벗', char: m.char_id ?? 'monk',
       world: here ? +String(m.room).slice(1) : null, lane: here && m.lane ? m.lane : null, laneName: here && m.lane ? laneName(m.lane) : null }
   }) }
@@ -843,8 +887,10 @@ const SOCIAL_KINDS = new Set(['bond_req', 'bond_ok', 'bond_no', 'walk_req', 'wal
 const TALK_ASK_M = 9, TALK_KEEP_M = 14, TALK_ASK_MS = 90e3
 /** 두 사람이 같은 방에서 지금 얼마나 떨어져 있나(m). 한 사람이라도 숲에 없으면 null */
 async function gapOf(db: D1Database, a: number, b: number, t: number) {
-  const r = (await db.prepare('SELECT player_id, d, x, room, lane FROM presence WHERE player_id IN (?, ?) AND at > ?').bind(a, b, t - PRESENCE_LIVE_MS).all<{ player_id: number; d: number; x: number; room: string; lane: number }>()).results ?? []
+  const r = (await db.prepare('SELECT player_id, d, x, room, lane, wx, wz FROM presence WHERE player_id IN (?, ?) AND at > ?').bind(a, b, t - PRESENCE_LIVE_MS).all<{ player_id: number; d: number; x: number; room: string; lane: number; wx: number | null; wz: number | null }>()).results ?? []
   if (r.length < 2 || r[0].room !== r[1].room || r[0].lane !== r[1].lane) return null
+  // v45 둘 다 실제 좌표가 있으면 그것으로(큰길에서 먼 땅에서는 (d, x) 거리가 크게 틀린다)
+  if (r[0].wx != null && r[0].wz != null && r[1].wx != null && r[1].wz != null) return Math.hypot(r[0].wx - r[1].wx, r[0].wz - r[1].wz)
   return Math.hypot(r[0].d - r[1].d, r[0].x - r[1].x)
 }
 const SOCIAL_PER_MIN = 30
