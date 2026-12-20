@@ -82,3 +82,8 @@ export function loadSurf(kind: string): Promise<HTMLImageElement | null> {
   if (!p) { p = img(`surf_${kind}.webp`).catch(() => { scache.delete(kind); return null }); scache.set(kind, p) }
   return p
 }
+/** v47.16 세계마다 다른 건물 앞면 그림(facadeN.webp, 한 줄 네 칸: 큰 법당·작은 절집·기와 민가·초가) */
+export const FACADES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+export function loadFacade(n: number): Promise<HTMLImageElement | null> {
+  return FACADES.includes(n) ? img(`facade${n}.webp`).catch(() => null) : Promise.resolve(null)
+}

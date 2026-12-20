@@ -21,7 +21,7 @@ import { buildRoom, toLocal, toWorldXZ, ROOM_DY, type Room } from './room'
 import { Treasures } from './treasure'
 import { Npcs } from './npc'
 import { regionAt, palette, fix } from './variety'
-import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps, loadCaveRock, loadSurf } from './worldart'
+import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps, loadCaveRock, loadSurf, loadFacade } from './worldart'
 import { Guide } from './guide'
 import { buildLand, makePads, padGround, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
 import { setLandHook, setPadHook, locate, type LandSplat } from './track'
@@ -819,7 +819,17 @@ export class World {
     // v41 큰 건물(한옥) — 모두 한 덩어리
     this.kitTex = mkTex(img.hanok_kit, { aniso }); this.innerTex = mkTex(img.hanok_inner, { aniso })
     void loadKit(PATH_N).then(im => { if (im) { this.kitTex.image = im; this.kitTex.needsUpdate = true } })
-    if (this.land.blds.length) this.scene.add(buildHanok(this.land.blds, this.kitTex, groundAt, mkTex(img.hanok_det, { aniso })))
+    if (this.land.blds.length) {
+      const detTex = mkTex(img.hanok_det, { aniso }), land0 = this.land
+      let hm = buildHanok(this.land.blds, this.kitTex, groundAt, detTex); this.scene.add(hm)
+      // v47.16 세계마다 다른 앞면 그림이 오면 건물을 다시 짓는다(앞벽 한 장 그림 · 창·기둥 장식은 그림에 들어 있다)
+      void loadFacade(PATH_N).then(im => {
+        if (!im || this.land !== land0) return
+        const nm = buildHanok(land0.blds, this.kitTex, groundAt, detTex, mkTex(im, { aniso }))
+        this.scene.remove(hm); hm.geometry.dispose(); for (const c of hm.children) (c as THREE.Mesh).geometry?.dispose()
+        hm = nm; this.scene.add(nm)
+      })
+    }
     this.treasures = new Treasures(this.scene, mkTex(img.treasure), this.land, PATH_N, groundAt)
     this.npcs = new Npcs(this.scene, mkTex(img.lost), this.land, PATH_N, groundAt)
     // v41 함께 여는 돌문: 세계마다 동굴 하나는 큰 돌로 막혀 있다(두 사람 이상 함께 합장하면 열림)

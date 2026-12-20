@@ -31,19 +31,19 @@ void main() {
 
 const COLS = 4, INSET = 0.035
 /** 칸 k 의 (u0, v0, du, dv) — 텍스처 v 는 아래가 0 */
-function cellOf(k: number, ROWS: number) {
-  const cx = k % COLS, cy = Math.floor(k / COLS)
-  const du = 1 / COLS, dv = 1 / ROWS
+function cellOf(k: number, ROWS: number, cols = COLS) {
+  const cx = k % cols, cy = Math.floor(k / cols)
+  const du = 1 / cols, dv = 1 / ROWS
   return [cx * du + du * INSET, 1 - (cy + 1) * dv + dv * INSET, du * (1 - 2 * INSET), dv * (1 - 2 * INSET)]
 }
 
 export class Mesher {
   /** rows: 시트의 줄 수(한옥 재질 시트 4줄 = 칸 0~15, 실내 시트 2줄) */
-  constructor(public rows = 4) {}
+  constructor(public rows = 4, public cols = COLS) {}
   pos: number[] = []; uv: number[] = []; cell: number[] = []; col: number[] = []; idx: number[] = []
   /** 네 점 사각형(반시계) · 텍스처 반복 수(ru, rv) · 칸 · 밝기 */
   quad(p: THREE.Vector3[], ru: number, rv: number, k: number, shade: number, tint: [number, number, number] = [1, 1, 1]) {
-    const b = this.pos.length / 3, c = cellOf(k, this.rows)
+    const b = this.pos.length / 3, c = cellOf(k, this.rows, this.cols)
     const uvs = [[0, 0], [ru, 0], [ru, rv], [0, rv]]
     for (let i = 0; i < 4; i++) {
       this.pos.push(p[i].x, p[i].y, p[i].z); this.uv.push(uvs[i][0], uvs[i][1]); this.cell.push(...c)
@@ -88,7 +88,7 @@ export class Mesher {
 }
 
 /** 건물 하나를 짓는다(실제 좌표, 땅 높이 y) */
-function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number], dm?: Mesher) {
+function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number], dm?: Mesher, fm?: Mesher) {
   const o = new THREE.Matrix4().makeRotationY(-b.rot).premultiply(new THREE.Matrix4().makeTranslation(b.X, y, b.Z))
   const T = (x: number, yy: number, z: number) => new THREE.Matrix4().multiplyMatrices(o, new THREE.Matrix4().makeTranslation(x, yy, z))
   const base = b.kind === 'stall' ? 0.25 : b.kind === 'house' ? 0.5 : 0.8
@@ -193,7 +193,10 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number], dm
     m.quad([P(b.w / 2, wy, z1), P(b.w / 2, wy, z0), P(b.w / 2, wy + wallH, z0), P(b.w / 2, wy + wallH, z1)], 1, wallH / 2.4, wc, 0.86)
     m.quad([P(-b.w / 2, wy, z0), P(-b.w / 2, wy, z1), P(-b.w / 2, wy + wallH, z1), P(-b.w / 2, wy + wallH, z0)], 1, wallH / 2.4, wc, 0.8)
   }
-  if (dm) details(m, dm, b, P, T, wy, wallH, base, bays, bw, thatch)
+  // v47.16 혜화 님 「건물을 더 정교하게」: 세계마다 ChatGPT 가 그린 앞면 그림(facadeN.webp, 위에서부터 0 큰 법당 · 1 작은 절집 · 2 기와 민가 · 3 초가)을 앞벽 한 장으로
+  const fc = fm && b.kind !== 'gatehouse' ? (thatch ? 3 : b.kind === 'house' ? 2 : b.kind === 'hall' && b.w >= 12 ? 0 : 1) : -1
+  if (fm && fc >= 0) fm.quad([P(-b.w / 2, wy, b.dp / 2 + 0.03), P(b.w / 2, wy, b.dp / 2 + 0.03), P(b.w / 2, wy + wallH, b.dp / 2 + 0.03), P(-b.w / 2, wy, b.dp / 2 + 0.03).setY(wy + wallH)], 1, 1, fc, 1.0)
+  if (dm) details(m, dm, b, P, T, wy, wallH, base, bays, bw, thatch, fc >= 0)
   // 처마 밑 단청 띠
   m.box(T(0, wy + wallH, 0), b.w + 0.2, 0.7, b.dp + 0.2, thatch ? 5 : 3, thatch ? 5 : 6, 0.7)
   const rise = b.kind === 'hall' ? Math.max(2.4, b.h * 0.42) : b.kind === 'house' ? 1.8 : 2.4
@@ -205,12 +208,13 @@ function build(m: Mesher, b: Bld, y: number, tint?: [number, number, number], dm
 //  두 번째 시트(8~15): 8 동굴 입구 · 9 삼층석탑 · 10 오층석탑 · 11 초가 판자문(열림) · 12 붉은 대문(열림) · 13 난간 · 14 장터 판매대 · 15 풍경
 const DET = { door: 0, plaque: 1, steps: 2, pillar: 3, lantern: 4, rafter: 5, window: 6, stoneLamp: 7, cave: 8, pagoda3: 9, pagoda5: 10, farmDoor: 11, gateDoors: 12, railing: 13, stall: 14, chime: 15 }
 type PF = (x: number, yy: number, z: number) => THREE.Vector3
-function details(m: Mesher, dm: Mesher, b: Bld, P: PF, T: (x: number, yy: number, z: number) => THREE.Matrix4, wy: number, wallH: number, base: number, bays: number, bw: number, thatch: boolean) {
+function details(m: Mesher, dm: Mesher, b: Bld, P: PF, T: (x: number, yy: number, z: number) => THREE.Matrix4, wy: number, wallH: number, base: number, bays: number, bw: number, thatch: boolean, fac = false) {
   const zf = b.dp / 2, temple = !thatch
   const face = (cx: number, y0: number, w: number, h: number, z: number, k: number, shade = 1) =>
     dm.quad([P(cx - w / 2, y0, z), P(cx + w / 2, y0, z), P(cx + w / 2, y0 + h, z), P(cx - w / 2, y0 + h, z)], 1, 1, k, shade)
   // 기둥: 앞면 칸 사이마다(앞으로 살짝 나와 입체감) · 옆면 모서리
   for (let i = 0; i <= bays; i++) {
+    if (fac) break   // 앞면 그림에 기둥이 그려져 있다
     const x = -b.w / 2 + i * bw
     if (temple) face(x, wy, 0.42, wallH, zf + 0.12, DET.pillar, 0.98)
     else m.box(T(x, wy, zf + 0.1), 0.3, wallH, 0.3, 5, 5, 1.2, [0.82, 0.7, 0.55])
@@ -222,7 +226,7 @@ function details(m: Mesher, dm: Mesher, b: Bld, P: PF, T: (x: number, yy: number
   // 앞면 창: 문 아닌 칸마다 불 켜진 창호
   const mid = Math.floor(bays / 2)
   for (let i = 0; i < bays; i++) {
-    if (i === mid) continue
+    if (i === mid || fac) continue
     const cx = -b.w / 2 + (i + 0.5) * bw
     face(cx, wy + wallH * 0.32, Math.min(bw * 0.62, 1.8), Math.min(wallH * 0.45, 1.5), zf + 0.06, DET.window)
   }
@@ -262,8 +266,8 @@ function details(m: Mesher, dm: Mesher, b: Bld, P: PF, T: (x: number, yy: number
 }
 
 /** 모든 건물을 한 덩어리로 */
-export function buildHanok(blds: Bld[], kit: THREE.Texture, groundAt: (X: number, Z: number) => number, det?: THREE.Texture) {
-  const m = new Mesher(), dm = det ? new Mesher(4) : undefined
+export function buildHanok(blds: Bld[], kit: THREE.Texture, groundAt: (X: number, Z: number) => number, det?: THREE.Texture, fac?: THREE.Texture) {
+  const m = new Mesher(), dm = det ? new Mesher(4) : undefined, fm = fac ? new Mesher(4, 1) : undefined
   for (const b of blds) {
     // 건물 네 귀퉁이 중 가장 낮은 땅에 맞춘다(기단이 땅에 묻히게)
     let y = Infinity
@@ -271,7 +275,7 @@ export function buildHanok(blds: Bld[], kit: THREE.Texture, groundAt: (X: number
       const c = Math.cos(b.rot), s = Math.sin(b.rot), lx = sx * b.w / 2, lz = sz * b.dp / 2
       y = Math.min(y, groundAt(b.X + lx * c - lz * s, b.Z + lx * s + lz * c))
     }
-    build(m, b, y, undefined, dm)
+    build(m, b, y, undefined, dm, fm)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3))
@@ -285,6 +289,7 @@ export function buildHanok(blds: Bld[], kit: THREE.Texture, groundAt: (X: number
   const mesh = new THREE.Mesh(g, mat)
   mesh.renderOrder = 3
   if (dm && det && dm.idx.length) { const d = meshOf(dm, det); d.renderOrder = 3; mesh.add(d) }
+  if (fm && fac && fm.idx.length) { const f = meshOf(fm, fac); f.renderOrder = 3; mesh.add(f) }
   return mesh
 }
 
