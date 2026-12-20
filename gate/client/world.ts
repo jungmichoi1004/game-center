@@ -1115,6 +1115,8 @@ export class World {
   /** v47.19 이야기 무리에 곁에 선 다른 사람들(넓은 대화 화면에 함께 담기) */
   talkGroup: { X: number; Z: number }[] = []
   private talkSide = 0
+  /** v50 합장하려고 돌아서는 중·합장 중(자동 걷기가 몸을 돌리지 않게) */
+  get bowing() { return !!this.faceT || !!this.bowPending || this.player.clip === 'hapjang' }
   faceTo(d: number, x: number) { if (!this.faceT && this.turnBack === null) this.turnBack0 = this.yaw; this.faceT = { d, x } }
   private faceT: { d: number; x: number } | null = null
   /** 인사를 마치면 가던 방향으로 다시 돌아선다 */

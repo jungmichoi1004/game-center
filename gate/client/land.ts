@@ -2,7 +2,7 @@
 // 세계마다 큰길(지금까지의 길) 둘레로 약 500m × 500m 땅을 펼치고, 그 안에 마을·절·정자·암자·들판 같은 「곳」(POI)을 흩어 두고
 // 곳과 곳, 곳과 큰길을 잇는 오솔길을 그물처럼 30갈래 넘게 낸다. 수행자는 길 밖 어디든 걸을 수 있다(가파른 비탈·물·건물만 막힘).
 // 좌표: 실제 좌표(X, Z). 곳의 자리는 큰길 기준 (d, x) 로 정해서 세계의 길 모양을 따라간다.
-import { toWorld, locate, heightAt, PATH, RIVER, D_MIN } from './track'
+import { toWorld, locate, heightAt, pureLand, PATH, RIVER, D_MIN } from './track'
 /** course.ts 의 STOP_D·GATE_D 와 같다(서로 불러 쓰면 고리가 생겨서 숫자로 둔다) */
 const STOP_D = 114, GATE_D = 133
 
@@ -14,7 +14,7 @@ export interface Bld { kind: BldKind; X: number; Z: number; rot: number; w: numb
 export interface Pond { X: number; Z: number; r: number }
 /** v49 아라연잎찐빵 함안본점: 큰길에서 가장 먼 쪽 깊은 곳의 넓은 마당(곳 목록에는 넣지 않는다 — 이정표·지도에 안 나와서 직접 찾아야 한다).
  *  (ux, uz) = 마당 가운데에서 가게 쪽 방향, ent = 숨은 오솔길이 마당에 닿는 자리 */
-export interface Ara { X: number; Z: number; r: number; ux: number; uz: number; name: string; shop: Bld; ent: { X: number; Z: number } }
+export interface Ara { X: number; Z: number; r: number; ux: number; uz: number; name: string; shop: Bld; ent: { X: number; Z: number }; pond?: Pond }
 export const ARA_NAME = '아라연잎찐빵 함안본점'
 export interface Land { n: number; pois: Poi[]; paths: LandPath[]; blds: Bld[]; ponds: Pond[]; x0: number; z0: number; size: number; amp: number; ara?: Ara }
 
@@ -163,6 +163,7 @@ export function buildLand(n: number): Land {
   const ara = placeAra(n, pois, paths, blds, ponds, inside, clearOf)
   if (ara) {
     blds.push(ara.shop)
+    if (ara.pond) ponds.push(ara.pond)
     // 숨은 오솔길 한 갈래: 가장 가까운 곳에서만(큰길로 바로 이어지지 않음, 이정표 없음)
     const near = pois.filter(p => p.kind !== 'pond').sort((a, b) => Math.hypot(a.X - ara.ent.X, a.Z - ara.ent.Z) - Math.hypot(b.X - ara.ent.X, b.Z - ara.ent.Z))[0]
     if (near) {
@@ -261,6 +262,7 @@ export function landRel(X: number, Z: number) {
   }
   const A = LAND.ara
   if (A) { const q = Math.hypot(X - A.X, Z - A.Z); if (q < A.r + 14) h *= sstep(A.r, A.r + 14, q) }
+  if (A?.pond) { const q = Math.hypot(X - A.pond.X, Z - A.pond.Z); if (q < A.pond.r + 12) h *= sstep(A.pond.r + 1, A.pond.r + 12, q) }   // v50 연꽃 호수 둘레 평평하게(물 높이 한 가지)
   // 건물(동굴 포함) 둘레도 평평하게: 문 앞에서 비탈에 막히지 않게
   for (const b of LAND.blds) {
     const R = Math.max(b.w, b.dp) / 2 + 2, q = Math.hypot(X - b.X, Z - b.Z)
@@ -469,7 +471,37 @@ function astar(a: P2, b: P2, hit: (p: P2) => unknown): P2[] | null {
 /** v49 아라연잎찐빵 자리 고르기 */
 function placeAra(n: number, pois: Poi[], paths: LandPath[], blds: Bld[], ponds: Pond[], inside: (X: number, Z: number, m?: number) => boolean, clearOf: (X: number, Z: number, rad: number) => boolean): Ara | null {
   const R = mulberry(77000 + n * 313), rad = 21
-  let best: { X: number; Z: number; s: number } | null = null
+  // 가게는 큰길에서 먼 쪽(마당 안쪽), 문은 마당 쪽. 오솔길은 큰길 쪽(가까운 곳 쪽)에서 들어온다
+  const dirOf = (X: number, Z: number): [number, number] => {
+    const near = pois.filter(p => p.kind !== 'pond').sort((a, b) => Math.hypot(a.X - X, a.Z - Z) - Math.hypot(b.X - X, b.Z - Z))[0]
+    if (!near) return [0, 1]
+    const dx = X - near.X, dz = Z - near.Z, L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]
+  }
+  // v50 혜화 님 「아라연잎찐빵 좌측에 연꽃이 피어 있는 연꽃 호수, 주변에 연꽃도 많이」: 가게를 바라볼 때 왼쪽(아궁이 너머) 마당 끝.
+  //   호수 자리가 없는 곳(땅 끝 언덕 등)은 가게 자리로 고르지 않는다
+  const pondFor = (bX: number, bZ: number, ux: number, uz: number): Pond | null => {
+    const rx = -uz, rz = ux
+    for (const [r0, f0, pr] of [[-27, 4, 8], [-26, 0, 7.5], [-25, 8, 7], [-24, 3, 6]] as const) {
+      const X = bX + rx * r0 + ux * f0, Z = bZ + rz * r0 + uz * f0
+      if (!inside(X, Z, pr + 10) || !clearOf(X, Z, pr + 2)) continue
+      if (pois.some(q => Math.hypot(q.X - X, q.Z - Z) < q.r + pr + 3)) continue
+      if (blds.some(b => Math.hypot(b.X - X, b.Z - Z) < Math.max(b.w, b.dp) / 2 + pr + 3)) continue
+      if (ponds.some(q => Math.hypot(q.X - X, q.Z - Z) < q.r + pr + 3)) continue
+      let pd = Infinity
+      for (const pa of paths) for (let i = 0; i < pa.pts.length - 1; i++) pd = Math.min(pd, segDist(X, Z, pa.pts[i], pa.pts[i + 1]))
+      if (pd < pr + 4) continue
+      return { X, Z, r: pr }
+    }
+    return null
+  }
+  // v50 땅 높이가 큰길 비탈·길 시작 앞·굽이 건너편 길과 섞이는 자리에서는 높이가 뚝 끊겨 마당 한가운데
+  //   몇 m 짜리 비탈 벽이 생길 수 있다(시험 중 7세계 16m, 3세계 22m) → 마당·호수 자리가 모두 넓은 땅 높이만 쓰는 곳만 고른다
+  const cliffy = (bX: number, bZ: number, ux: number, uz: number) => {
+    const rx = -uz, rz = ux
+    for (let f = -28; f <= 24; f += 4) for (let r = -40; r <= 26; r += 4) if (!pureLand(bX + rx * r + ux * f, bZ + rz * r + uz * f)) return true
+    return false
+  }
+  let best: { X: number; Z: number; s: number; pond: Pond } | null = null
   for (let tries = 0; tries < 900; tries++) {
     const d = -10 + R() * (STOP_D - 4), x = (R() < 0.5 ? -1 : 1) * (110 + R() * 140)
     const p = toWorld(d, x)
@@ -481,14 +513,13 @@ function placeAra(n: number, pois: Poi[], paths: LandPath[], blds: Bld[], ponds:
     for (const pa of paths) for (let i = 0; i < pa.pts.length - 1; i++) pd = Math.min(pd, segDist(p.X, p.Z, pa.pts[i], pa.pts[i + 1]))
     if (pd < rad + 6) continue
     const l = locate(p.X, p.Z), sc = Math.abs(l.x) + Math.min(pd, 60) * 0.5
-    if (!best || sc > best.s) best = { X: p.X, Z: p.Z, s: sc }
+    if (best && sc <= best.s) continue
+    const [ux, uz] = dirOf(p.X, p.Z), pond = pondFor(p.X, p.Z, ux, uz)
+    if (pond && !cliffy(p.X, p.Z, ux, uz)) best = { X: p.X, Z: p.Z, s: sc, pond }
   }
   if (!best) return null
-  // 가게는 큰길에서 먼 쪽(마당 안쪽), 문은 마당 쪽. 오솔길은 큰길 쪽(가까운 곳 쪽)에서 들어온다
-  const near = pois.filter(p => p.kind !== 'pond').sort((a, b) => Math.hypot(a.X - best!.X, a.Z - best!.Z) - Math.hypot(b.X - best!.X, b.Z - best!.Z))[0]
-  let ux = 0, uz = 1
-  if (near) { const dx = best.X - near.X, dz = best.Z - near.Z, L = Math.hypot(dx, dz) || 1; ux = dx / L; uz = dz / L }
+  const [ux, uz] = dirOf(best.X, best.Z)
   const sx = best.X + ux * 12, sz = best.Z + uz * 12
   const shop: Bld = { kind: 'house', X: sx, Z: sz, rot: Math.atan2(ux, -uz), w: 13, dp: 7, h: 5.6, enter: false, name: ARA_NAME, poi: -1, tiled: true }
-  return { X: best.X, Z: best.Z, r: rad, ux, uz, name: ARA_NAME, shop, ent: { X: best.X - ux * (rad - 1), Z: best.Z - uz * (rad - 1) } }
+  return { X: best.X, Z: best.Z, r: rad, ux, uz, name: ARA_NAME, shop, ent: { X: best.X - ux * (rad - 1), Z: best.Z - uz * (rad - 1) }, pond: best.pond }
 }

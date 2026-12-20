@@ -490,7 +490,7 @@ function startWorld(l: Loaded, pc?: PlayerChar, terr?: Awaited<ReturnType<typeof
   raf = requestAnimationFrame(loop)
   if (showFps) $('fps').classList.remove('hide')
   ;(window as unknown as { __landDbg: unknown }).__landDbg = { bldAt: _bldAt, inPond: _inPond, locate: _l, toWorld }
-  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, get lanes() { return lanesUi }, track: { groundAt: _g, locate: _l, heightAt: _h, frame: _f }, locate: _l, frame: _f }
+  ;(window as unknown as { __gow: unknown }).__gow = { world, get gov() { return gov }, get together() { return together }, get lanes() { return lanesUi }, get gate() { return gate }, get learn() { return learn }, get auto() { return [autoWalk, autoRun, !!resumeAuto] }, track: { groundAt: _g, locate: _l, heightAt: _h, frame: _f }, locate: _l, frame: _f }
   ;(window as unknown as { __applyWorld: unknown }).__applyWorld = (n: number) => { setWorld(n); return applyWorld(n) }   // 시험용
 }
 function bump(el: HTMLElement) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
@@ -681,6 +681,7 @@ function setWalkUi() {
 $('btn-jump').addEventListener('pointerdown', e => { e.preventDefault(); tryJump(); hideHint() })
 $('btn-auto').addEventListener('pointerdown', () => world?.stopGoal())
 $('btn-auto').addEventListener('click', () => {
+  resumeAuto = null
   if (!autoWalk) { setAuto(true); toast('🚶 자동 걷기 · 한 번 더 누르면 달려요', 1800) }
   else if (!autoRun) { setAuto(true, true); toast('🏃 자동 달리기 · 한 번 더 누르면 멈춰요', 1800) }
   else setAuto(false)
@@ -690,7 +691,7 @@ $('btn-auto').addEventListener('click', () => {
   if (autoWalk) setTimeout(() => { const w = wakeInfo(); if (autoWalk && !w.ok) toast('⚠️ 이 휴대폰에서 화면 유지가 켜지지 않았어요 · 설정에서 상태를 볼 수 있어요', 3200) }, 1500)
 })
 /** v42 조이스틱·자동 걷기 → 걷기·달리기·몸 돌리기(매 장면) */
-let treeBowAt = 0, detour: { X: number; Z: number; until: number } | null = null
+let treeBowAt = 0, gateBowAt = 0, resumeAuto: [boolean, boolean] | null = null, detour: { X: number; Z: number; until: number } | null = null
 function padDrive(dt: number) {
   if (!world) return
   const ok = canDrive() && !world.player.standingUp
@@ -698,6 +699,12 @@ function padDrive(dt: number) {
   document.body.classList.toggle('moving', !!world.walking)
   // v47.2 혜화 님 「목적지를 정하고 자동 걷기를 하면 화살표를 따라 목적지까지」: 길 안내 중 자동 걷기 = 화살표 길을 따라 저절로 걷는다
   world.followCam = false
+  // v50 혜화 님 「자동으로 달리는 중 합장해야 하는 자리에서 멈춰 화면만 뱅글뱅글 · 합장이 저절로 되고 이어 가야」:
+  //  길가 스님 초대 → 1.2초 뒤 저절로 합장하고(「다음에」) 지나간다. 합장하느라 돌아서는 동안에는 자동 걷기가 몸을 돌리지 않는다(서로 돌려 뱅글뱅글)
+  if (autoWalk && !joy) {
+    if (learn.inviteAge > 1200) learn.decline()
+    if (world.bowing) { world.walking = false; world.running = false; return }
+  }
   if (autoWalk && ok && !joy && !look && world.nav?.on && !world.nav.near && world.stage === 1 && !world.room) {
     world.followCam = true
     // v47.10 혜화 님 「자동 걷기 중 화면이 흔들리고, 화살표를 따라가다 딴 데로 갔다 돌아오기를 반복」: 2.5m 앞 점을 쫓으면 길이 조금만 꺾여도 몸이 홱 돌았다 → 4m 앞
@@ -739,7 +746,10 @@ function padDrive(dt: number) {
     }
   }
   if (world.goal && !joy) { if (ok && !look) world.driveGoal(dt); else if (!ok) world.stopGoal(); return }
-  if (autoWalk && (world.arrived || gate.phase !== 'idle' || document.body.dataset.gate === 'finish')) setAuto(false)
+  // v50 관문 앞에 닿으면 자동 걷기 중에는 저절로 합장(문지기 인사 → 물음). 문을 지나면 자동 걷기를 다시 이어 간다
+  if (autoWalk && world.arrived && gate.phase === 'idle' && performance.now() - gateBowAt > 5000 && !$('btn-hapjang').hasAttribute('disabled')) { gateBowAt = performance.now(); resumeAuto = [true, autoRun]; $('btn-hapjang').click() }
+  if (autoWalk && (world.arrived || gate.phase !== 'idle' || document.body.dataset.gate === 'finish')) { if (!resumeAuto && gate.phase !== 'idle') resumeAuto = [true, autoRun]; setAuto(false) }
+  if (resumeAuto && ok && gate.phase === 'idle' && !world.arrived && document.body.dataset.gate !== 'finish') { const [w0, r0] = resumeAuto; resumeAuto = null; setAuto(w0, r0) }
   let straight = !joy
   if (joy) {
     const r = Math.hypot(joy.kx, joy.ky), push = r > JOY_DEAD
@@ -764,9 +774,17 @@ function padDrive(dt: number) {
       world.yaw += dy; world.steered = true
     } else straight = true
     const st = $('stick'); st.classList.toggle('walk', world.walking && !world.running); st.classList.toggle('run', world.running)
-  } else if (autoWalk) { world.walking = ok; world.running = ok && autoRun }
+  } else if (autoWalk) {
+    world.walking = ok; world.running = ok && autoRun
+    // v50 화살표 없이 자동 걷기 중에도: 낮은 장애물은 저절로 뛰어넘고, 길을 막은 큰 나무 앞에서는 저절로 합장해 연다
+    const o = ok ? world.obAhead() : null
+    if (o && o.kind !== 'bigtree' && Math.cos(world.yaw) > 0.5) world.jump()
+    if (o && o.kind === 'bigtree' && performance.now() - treeBowAt > 6000 && !$('btn-hapjang').hasAttribute('disabled')) { treeBowAt = performance.now(); $('btn-hapjang').click() }
+  }
   // v25 곧게 걷기 도움: 조금 틀어진 몸을 길 방향으로 되돌린다
-  if (ok && world.walking && straight && (joy || autoWalk) && !(look && look.f !== 0) && Math.abs(world.yaw) < ALIGN_MAX) world.yaw -= world.yaw * Math.min(1, dt * ALIGN_RATE)
+  // v50 혜화 님 「10세계 찐빵집 마당에서 앞으로 갈 수 없다」: 큰길에서 먼 들판·마당에서는 몸을 큰길 방향으로 되돌리지 않는다
+  //  (자동 걷기 중 마당에서 몸이 자꾸 큰길 쪽으로 틀어져 건물·진열대로 걸어 들어가 막혔다)
+  if (ok && world.walking && straight && (joy || autoWalk) && !(look && look.f !== 0) && Math.abs(world.yaw) < ALIGN_MAX && Math.abs(world.x) < 6) world.yaw -= world.yaw * Math.min(1, dt * ALIGN_RATE)
 }
 // 키보드(컴퓨터): ↑ 걷기, Shift+↑ 달리기, ←→ 몸 돌리기, h 합장, v 시점
 const keys = new Set<string>()

@@ -251,6 +251,22 @@ function groundFrom(d: number, x: number, X: number, Z: number) {
   const pm = pondMask(d, x)
   return pm > 0 ? g + (hy - POND.depth - g) * pm : g
 }
+/** v50 이 자리 땅 높이가 넓은 땅 높이(landHook)만으로 정해지는가 — 큰길 비탈·강·굽이 건너편 길과 섞이면 높이가 뚝 끊길 수 있다 */
+export function pureLand(X: number, Z: number) {
+  const pure = (d: number, x: number) => {
+    if (d < D_MIN + 10) return false
+    const R0 = flatW(d, x) + steepW(d, x)
+    if (Math.abs(x) < R0 + 20) return false
+    if (riverMask(d) > 0 && Math.abs(x) < RIVER.half) return false
+    return pondMask(d, x) <= 0
+  }
+  const { d, x } = locate(X, Z)
+  if (!pure(d, x)) return false
+  const l2 = locate2(X, Z)
+  if (l2.b2 < 0 || l2.r2 - l2.r1 > 14) return true
+  const th = TH[l2.b2], dx = X - TX[l2.b2], dz = Z - TZ[l2.b2]
+  return pure(D_MIN + l2.b2 * STEP, dx * Math.cos(th) + dz * Math.sin(th))
+}
 /** v27 가장 가까운 길 구간과, 길을 따라 멀리 떨어진 다른 구간(굽이 건너편) 중 가장 가까운 곳 */
 function locate2(X: number, Z: number) {
   let b1 = 0, q1 = Infinity

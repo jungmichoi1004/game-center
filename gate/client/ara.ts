@@ -14,6 +14,7 @@ import stallMeta from './ara_stall.json'
 import bigStallMeta from './ara_bigstall.json'
 import stoveMeta from './ara_stove.json'
 import animalMeta from './ara_animals.json'
+import lotusMeta from './ara_lotus.json'
 
 type V2 = { X: number; Z: number }
 interface Meta { cols: number; rows: number; cw: number; ch: number; h: number[] }
@@ -105,6 +106,7 @@ export class AraShop {
   private bubTex = new Map<string, THREE.Texture>()
   private ready = false
   private propsTex: THREE.Texture | null = null
+  private pondTex: THREE.Texture | null = null
   private plateTex: THREE.Texture[] = []
   private plateH = 0.4
   private plateMeta: Meta = PM
@@ -159,6 +161,7 @@ export class AraShop {
     { const rx = -A.uz, rz = A.ux; for (const r of [-2.3, -0.8, 0.8, 2.3]) this.blocks.push({ X: this.st.counter.X + rx * r, Z: this.st.counter.Z + rz * r, r: 0.85 }) }
     for (const s of this.stoves) this.blocks.push({ ...s, r: 0.8 })
     void Promise.all([load('ara_staff.webp'), load('ara_props.webp').catch(() => null), load('ara_walk.webp').catch(() => null), load('ara_stall.webp').catch(() => null), load('ara_animals.webp').catch(() => null), load('ara_bigstall.webp').catch(() => null), load('ara_stove.webp').catch(() => null)]).then(([si, pi, wi, ti, ni, bi, vi]) => { this.build(si, pi, wi, ti); if (ni) this.buildAnimals(ni); this.buildYardKit(bi, vi, glow) })
+    if (A.pond) void Promise.all([load('ara_lotus.webp'), load('water.webp')]).then(([li, wi]) => this.buildPond(A.pond!, li, wi)).catch(() => {})
   }
 
   private build(si: HTMLImageElement, pi: HTMLImageElement | null, wi: HTMLImageElement | null, ti: HTMLImageElement | null) {
@@ -272,6 +275,46 @@ export class AraShop {
       }
     }
   }
+  /** v50 혜화 님 「아라연잎찐빵 좌측에 연꽃이 피어 있는 연꽃 호수, 주변에 연꽃도 많이」 */
+  private buildPond(pd: { X: number; Z: number; r: number }, li: HTMLImageElement, wi: HTMLImageElement) {
+    const R = (() => { let a = (Math.round(pd.X * 7 + pd.Z * 13) >>> 0) || 1; return () => { a ^= a << 13; a ^= a >>> 17; a ^= a << 5; return (a >>> 0) / 4294967296 } })()
+    // 물 높이: 둘레 땅에서 가장 낮은 곳보다 조금 아래
+    let rim = Infinity
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; rim = Math.min(rim, this.groundAt(pd.X + Math.cos(a) * (pd.r + 0.4), pd.Z + Math.sin(a) * (pd.r + 0.4))) }
+    const wy = rim - 0.3
+    const wt = new THREE.Texture(wi); wt.colorSpace = THREE.SRGBColorSpace; wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(pd.r / 1.6, pd.r / 1.6); wt.needsUpdate = true
+    this.pondTex = wt
+    const water = new THREE.Mesh(new THREE.CircleGeometry(pd.r + 1.6, 48), new THREE.MeshBasicMaterial({ map: wt, color: '#cfe6dc', transparent: true, opacity: 0.94, depthWrite: false }))
+    water.rotation.x = -Math.PI / 2; water.position.set(pd.X, wy, pd.Z); water.renderOrder = 2
+    this.group.add(water)
+    const LM = lotusMeta as Meta, base = new THREE.Texture(li); base.colorSpace = THREE.SRGBColorSpace; base.anisotropy = 4; base.needsUpdate = true
+    const cells = [0, 1, 2, 3].map(k => cellTex(base, LM, k))
+    // 물 위에 떠 있는 연잎 무리(바로 위에서 본 그림을 물 위에 눕힌다)
+    const padMat = new THREE.MeshBasicMaterial({ map: cells[3], transparent: true, alphaTest: 0.2, depthWrite: false, side: THREE.DoubleSide })
+    for (let i = 0; i < 16; i++) {
+      const a = R() * Math.PI * 2, q = Math.sqrt(R()) * (pd.r - 1.6), sz = 1.8 + R() * 1.6
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), padMat)
+      m.rotation.set(-Math.PI / 2, 0, R() * 6.28); m.position.set(pd.X + Math.cos(a) * q, wy + 0.02 + i * 0.002, pd.Z + Math.sin(a) * q); m.renderOrder = 3
+      this.group.add(m)
+    }
+    // 물에서 솟은 연꽃·연잎 덤불: 가장자리에 빽빽이, 가운데에도 드문드문
+    const put = (k: number, X: number, Z: number, H: number) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cells[k], transparent: true, alphaTest: 0.15 }))
+      const cellH = H / LM.h[k]; sp.scale.set(cellH * LM.cw / LM.ch * (R() < 0.5 ? 1 : 1), cellH, 1); sp.center.set(0.5, 0.0); sp.renderOrder = 3
+      sp.position.set(X, wy - 0.05, Z); this.group.add(sp)
+    }
+    const n = Math.round(pd.r * 4.2)
+    for (let i = 0; i < n; i++) {
+      const a = (i + R() * 0.6) / n * Math.PI * 2, q = pd.r - 0.9 - R() * 1.4
+      const k = R() < 0.42 ? 1 : R() < 0.7 ? 0 : 2
+      put(k, pd.X + Math.cos(a) * q, pd.Z + Math.sin(a) * q, k === 1 ? 1.6 + R() * 0.7 : 1.0 + R() * 0.5)
+    }
+    for (let i = 0; i < Math.round(pd.r * 1.3); i++) {
+      const a = R() * Math.PI * 2, q = Math.sqrt(R()) * (pd.r - 3)
+      const k = R() < 0.5 ? 0 : R() < 0.5 ? 1 : 2
+      put(k, pd.X + Math.cos(a) * q, pd.Z + Math.sin(a) * q, k === 1 ? 1.5 + R() * 0.6 : 0.9 + R() * 0.5)
+    }
+  }
   private buildAnimals(ni: HTMLImageElement) {
     const nt = new THREE.Texture(ni); nt.colorSpace = THREE.SRGBColorSpace; nt.anisotropy = 2; nt.needsUpdate = true
     const A = this.A, rx = -A.uz, rz = A.ux
@@ -331,6 +374,7 @@ export class AraShop {
     this.cam = cam ?? null
     // 세계 시각(world.time)은 음수에서 시작할 수 있어 따로 센다
     const time = this.time += Math.max(0, Math.min(0.1, dt))
+    if (this.pondTex) { this.pondTex.offset.x = (this.pondTex.offset.x + dt * 0.012) % 1; this.pondTex.offset.y = Math.sin(time * 0.25) * 0.04 }
     const A = this.A, dMe = Math.hypot(P.x - A.X, P.z - A.Z)
     const near = !inRoom && dMe < 70
     this.group.visible = !inRoom && dMe < 255

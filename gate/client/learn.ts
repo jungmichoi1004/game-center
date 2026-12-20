@@ -114,6 +114,8 @@ export class Learn {
   onJournal?: () => void
   /** v32 가르침을 마쳤을 때(가르침 번호, 함께 들은 길벗 임시 번호들) */
   onLearned?: (tid: string, ids: string[]) => void
+  /** v50 초대를 받은 지 몇 ms(초대 중이 아니면 -1) — 자동 달리기 중에는 합장하고 지나간다 */
+  get inviteAge() { return this.state === 'invite' ? performance.now() - this.inviteAt : -1 }
   get busy() { return this.state === 'lesson' || this.state === 'question' || this.state === 'done' }
 
   // ── 만남 알아채기 ──
