@@ -262,7 +262,17 @@ function locate2(X: number, Z: number) {
 /** 그 자리 땅 높이(지형 격자와 나무·풀 배치가 같은 값을 쓴다).
  *  v27: 굽이 건너편 구간과 높이가 크게 다르면(벼랑·언덕) 두 구간의 경계에서 땅이 뚝 끊겨 판자 같은 벽이 생긴다 →
  *  두 구간까지 거리가 비슷한 곳에서는 두 높이를 부드럽게 섞는다 */
+let padHook: ((X: number, Z: number, g: number) => number) | null = null
+/** v47.13 건물 자리 고르기(땅을 깎고 메워 건물 기단 높이로) */
+export function setPadHook(f: ((X: number, Z: number, g: number) => number) | null) { padHook = f }
 export function groundAt(X: number, Z: number) {
+  const g = groundRaw(X, Z)
+  if (!padHook) return g
+  const { d, x } = locate(X, Z)
+  const w = sstep(0.5, 3.5, bandDist(d, x).dist)   // 큰길·갈림길 바닥은 건드리지 않는다
+  return w > 0 ? g + (padHook(X, Z, g) - g) * w : g
+}
+function groundRaw(X: number, Z: number) {
   const { d, x } = locate(X, Z)
   const g1 = groundFrom(d, x, X, Z)
   if (Math.abs(x) < 8) return g1

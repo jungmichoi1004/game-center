@@ -23,8 +23,8 @@ import { Npcs } from './npc'
 import { regionAt, palette, fix } from './variety'
 import { loadLand, loadFlow, loadSky, loadKit, loadOb, loadProps, loadCaveRock } from './worldart'
 import { Guide } from './guide'
-import { buildLand, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
-import { setLandHook, locate, type LandSplat } from './track'
+import { buildLand, makePads, padGround, landAbs, landPathDist, themeOf, inPond, bldAt, LAND_D0, LAND_D1, type Land, type Bld } from './land'
+import { setLandHook, setPadHook, locate, type LandSplat } from './track'
 import { Places } from './places'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
@@ -574,6 +574,7 @@ export class World {
       : mkTex(img.grass_l, { wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, aniso })
     // v41 넓은 땅(1구간 바깥 길 둘레 약 500m): 곳·길 그물·건물 자리를 정하고, 땅 높이에 언덕을 건다
     const land = buildLand(PATH_N); setLandHook(landAbs); this.land = land
+    setPadHook(null); makePads(groundAt); setPadHook(padGround)   // v47.13 건물 자리를 평평하게(땅에 묻히지 않게)
     // v45.7 교차로 이정표
     this.signs = new Signs(this.scene, land, [-8, STOP_D - 4])
     this.nav = new Guide({ land, scene: this.scene, canStand: (X, Z) => this.canStand(X, Z), groundY: (X, Z) => Math.max(groundAt(X, Z), this.deckAt(X, Z)), me: () => this.room ? null : this.pos(), roadD: [-1, STOP_D - 2] })

@@ -261,6 +261,49 @@ export function bldAt(X: number, Z: number, pad = 0.4): Bld | null {
 }
 export { heightAt, PATH, GATE_D }
 
+/** v47.13 혜화 님 「건물이 땅속에 있는 것처럼 나온다」: 큰길 옆 비탈·언덕 위에 선 건물은 가장 낮은 귀퉁이에 맞춰 놓아서
+ *  오르막 쪽 땅이 벽·지붕까지 덮었다 → 건물마다 평평한 자리(기단 높이 = 자리 땅의 가운데 값)를 만들고, 둘레는 비탈로 깎고 메운다 */
+const PAD_SKIRT = 9
+let pads: { b: Bld; y: number; hw: number; hd: number; R: number; c: number; s: number }[] = []
+export function makePads(ground: (X: number, Z: number) => number) {
+  pads = []
+  for (const b of LAND.blds) {
+    if (b.kind === 'cave') continue   // 동굴은 언덕에 파고든 입구
+    const hw = (b.kind === 'pavilion' ? b.w : b.w) / 2 + 1.6, hd = b.dp / 2 + 1.6, c = Math.cos(b.rot), s = Math.sin(b.rot)
+    const hs: number[] = []
+    for (const fx of [-1, -0.5, 0, 0.5, 1]) for (const fz of [-1, -0.5, 0, 0.5, 1]) {
+      const lx = fx * b.w / 2, lz = fz * b.dp / 2
+      hs.push(ground(b.X + lx * c - lz * s, b.Z + lx * s + lz * c))
+    }
+    hs.sort((a, z) => a - z)
+    pads.push({ b, y: hs[hs.length >> 1], hw, hd, R: Math.hypot(hw, hd) + PAD_SKIRT, c, s })
+  }
+  // 같은 곳(절 마당·마을·장터)의 건물끼리 가까우면 한 높이로 맞춘다(자리끼리 둑이 생기지 않게)
+  for (const p of pads) {
+    const near = pads.filter(o => o.b.poi === p.b.poi && Math.hypot(o.b.X - p.b.X, o.b.Z - p.b.Z) < p.R + o.R - PAD_SKIRT)
+    if (near.length < 2) continue
+    const ys = near.map(o => o.y).sort((a, z) => a - z), m = ys[ys.length >> 1]
+    ;(p as { yy?: number }).yy = m
+  }
+  for (const p of pads) { const yy = (p as { yy?: number }).yy; if (yy !== undefined) p.y = yy }
+}
+export function clearPads() { pads = [] }
+/** 땅 높이 g 를 건물 자리 높이로 끌어당긴다(자리 안 = 그 높이, 둘레 PAD_SKIRT m 에 걸쳐 원래 땅으로) */
+export function padGround(X: number, Z: number, g: number) {
+  // 여러 건물 자리가 겹치면(마을·장터) 가까운 자리일수록 무겁게 섞는다
+  let sw = 0, sy = 0, mw = 0
+  for (const p of pads) {
+    const dx = X - p.b.X, dz = Z - p.b.Z
+    if (Math.abs(dx) > p.R || Math.abs(dz) > p.R) continue
+    const lx = dx * p.c + dz * p.s, lz = -dx * p.s + dz * p.c
+    const q = Math.hypot(Math.max(0, Math.abs(lx) - p.hw), Math.max(0, Math.abs(lz) - p.hd))
+    if (q >= PAD_SKIRT) continue
+    const w = 1 - sstep(0, PAD_SKIRT, q), k = w * w * w + 1e-6
+    sw += k; sy += k * p.y; mw = Math.max(mw, w)
+  }
+  return sw ? g + (sy / sw - g) * mw : g
+}
+
 type P2 = { X: number; Z: number }
 /** 건물 안쪽 좌표(가로 lx, 세로 lz — 문은 +lz 쪽) */
 function bldLocal(b: Bld, X: number, Z: number) {
